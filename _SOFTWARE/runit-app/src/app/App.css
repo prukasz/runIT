@@ -90,6 +90,8 @@
 .console-bar-spacer { flex: 1; }
 .console-feed { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px 24px; display: flex; flex-direction: column; gap: 1px; }
 .console-error { margin: 6px 0; }
+.screen-alert { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; max-width: 760px; margin-bottom: 12px; padding: 6px 8px 6px 12px; border: 1px solid color-mix(in srgb, var(--color-red) 50%, var(--divider)); border-radius: 8px; background: var(--error-bg, var(--panel)); }
+.screen-alert > :first-child { flex: 1; margin: 0; }
 .interfaces-buses { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; max-width: 760px; margin-bottom: 12px; }
 .interfaces-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; align-items: start; margin-bottom: 8px; }
 .interfaces-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 12px; margin-bottom: 8px; border: 1px solid var(--divider); border-radius: 8px; }

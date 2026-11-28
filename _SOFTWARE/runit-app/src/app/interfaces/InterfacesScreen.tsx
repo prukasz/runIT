@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Radar, Unplug } from 'lucide-react'
+import { Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Radar, Unplug, X } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { Button, Card, CardStack, ChoiceField, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch, Switch } from '@ui/components'
@@ -51,6 +51,9 @@ interface Props {
   onOpenDevice: (id: number) => void
 }
 
+/** The cards' props: the screen's, and its error bar (`report`: a text shows it, undefined hides it). */
+type CardProps = Props & { readonly report: (text: string | undefined) => void }
+
 /** Who edits a controller's device: the project, or for the board's own the board profile (written to the board from Board profile). */
 const ownerOf = (device: DeviceInfo, props: Props): DevicesState => (device.system ? props.profile : props.devices)
 
@@ -58,7 +61,7 @@ const ownerOf = (device: DeviceInfo, props: Props): DevicesState => (device.syst
 const keptOf = (device: DeviceInfo, props: Props): DeviceInfo => ownerOf(device, props).devices.find((d) => d.id === device.id) ?? device
 
 /** A controller's name, edited on its card where it is kept (`ownerOf`). */
-function DeviceName({ device, props }: { device: DeviceInfo; props: Props }) {
+function DeviceName({ device, props }: { device: DeviceInfo; props: CardProps }) {
   const owner = ownerOf(device, props)
   const kept = keptOf(device, props)
   return (
@@ -74,7 +77,7 @@ const ADVANCED: ReadonlySet<string> = new Set(['parity', 'stop_bits', 'rts_pin',
  * A controller's settings side by side, edited where it is kept (`ownerOf`); the port is the card's, its pins are the chip's own
  * (sys_io_claim_peripheral). A UART's baud rate is one of the usual ones; its seldom changed settings are folded under Advanced.
  */
-function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: Props; kind: ControllerKind }) {
+function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: CardProps; kind: ControllerKind }) {
   const [advanced, setAdvanced] = useState(false)
   const owner = ownerOf(device, props)
   const kept = keptOf(device, props)
@@ -123,27 +126,22 @@ function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: Props;
 /** Whether the board has a device under this id now (what the board last answered). */
 const onBoard = (device: DeviceInfo, props: Props): boolean => props.devices.live.get(device.id)?.state === 'present'
 
-/** What an install or an uninstall said, per card. */
-type Outcome = { readonly tone: 'info' | 'error'; readonly text: string } | undefined
-
 /**
  * A controller put on the board and taken off it with the card: Turn on makes it in the project and, with the board connected,
  * installs it (CREATE with its settings: refused until its pins are set, then Install does it); Install again applies changed
  * settings (REMOVE, then CREATE); Turn off uninstalls it (REMOVE) and takes it out of the project, or the board's own out of its profile.
  */
-function useInstall(props: Props) {
-  const { devices } = props
+function useInstall(props: CardProps) {
+  const { devices, report } = props
   const [busy, setBusy] = useState(false)
-  const [outcome, setOutcome] = useState<Outcome>()
-  const go = async (work: () => Promise<unknown>, done: string): Promise<boolean> => {
+  const go = async (work: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true)
-    setOutcome(undefined)
+    report(undefined)
     try {
       await work()
-      setOutcome({ tone: 'info', text: done })
       return true
     } catch (failure) {
-      setOutcome({ tone: 'error', text: devices.explain(failure) })
+      report(devices.explain(failure))
       return false
     } finally {
       setBusy(false)
@@ -152,13 +150,13 @@ function useInstall(props: Props) {
   }
   const remove = (id: number) => devices.services.device(id, devices.lifecycle.id, DEVICE_COMMANDS.remove)
   /** Installs a device of `type` with `config` under `id`; one on the board already is removed first (its settings change). */
-  const install = (id: number, type: string, config: FieldValues, name: string, present: boolean) =>
+  const install = (id: number, type: string, config: FieldValues, present: boolean) =>
     go(async () => {
       if (present) await remove(id)
       await devices.services.create(id, type, config)
-    }, `${name} is on the board.`)
-  const uninstall = (id: number, name: string) => go(() => remove(id), `${name} is off the board.`)
-  return { busy, outcome, install, uninstall, clear: () => setOutcome(undefined) }
+    })
+  const uninstall = (id: number) => go(() => remove(id))
+  return { busy, install, uninstall, clear: () => report(undefined) }
 }
 
 /**
@@ -166,7 +164,7 @@ function useInstall(props: Props) {
  * is made by the firmware at its start from the profile and is not removed live (SYS_DEVICE_CREATE_SYSTEM): its settings and
  * Remove from profile reach the board when the profile is written (Board profile). `held`: devices are on it.
  */
-function ControllerActions({ device, props, install, held = false }: { device: DeviceInfo; props: Props; install: ReturnType<typeof useInstall>; held?: boolean }) {
+function ControllerActions({ device, props, install, held = false }: { device: DeviceInfo; props: CardProps; install: ReturnType<typeof useInstall>; held?: boolean }) {
   const kept = keptOf(device, props)
   const present = onBoard(device, props)
   if (device.system) {
@@ -181,7 +179,7 @@ function ControllerActions({ device, props, install, held = false }: { device: D
     )
   }
   const off = async () => {
-    if (props.connected && present && !(await install.uninstall(device.id, kept.name))) return
+    if (props.connected && present && !(await install.uninstall(device.id))) return
     install.clear()
     props.devices.removeDevice(device.id)
   }
@@ -189,7 +187,7 @@ function ControllerActions({ device, props, install, held = false }: { device: D
     <div className="project-actions">
       <Button size="sm" variant={present ? 'default' : 'primary'} disabled={!props.connected || install.busy}
         title={!props.connected ? 'Connect the board first' : present ? 'Put it on the board again with these settings' : 'Put it on the board with these settings'}
-        onClick={() => void install.install(device.id, kept.type?.id ?? '', kept.config, kept.name, present)}><PlugZap aria-hidden="true" />{present ? 'Install again' : 'Install'}</Button>
+        onClick={() => void install.install(device.id, kept.type?.id ?? '', kept.config, present)}><PlugZap aria-hidden="true" />{present ? 'Install again' : 'Install'}</Button>
       <Button size="sm" variant="danger" disabled={held || install.busy} title={held ? 'Devices are on it' : 'Off the board, and out of the project'}
         onClick={() => void off()}><Power aria-hidden="true" />Turn off</Button>
     </div>
@@ -197,11 +195,10 @@ function ControllerActions({ device, props, install, held = false }: { device: D
 }
 
 /** Under a controller's settings: that the board does not have it (Install's label says when it does), and what the last install said. */
-function InstallNote({ device, props, install }: { device: DeviceInfo; props: Props; install: ReturnType<typeof useInstall> }) {
+function InstallNote({ device, props, install }: { device: DeviceInfo; props: CardProps; install: ReturnType<typeof useInstall> }) {
   return (
     <>
       {props.connected && !device.system && !onBoard(device, props) && <p className="project-note">{hasPins(keptOf(device, props).config) ? 'Not on the board: Install puts it there.' : 'Not on the board: set its pins, then Install.'}</p>}
-      {install.outcome?.tone === 'error' && <FieldError>{install.outcome.text}</FieldError>}
     </>
   )
 }
@@ -211,14 +208,14 @@ const hasPins = (config: FieldValues): boolean =>
   Object.values(config).some((v) => (Array.isArray(v) ? v.some((p) => p !== null && typeof p === 'object') : v !== null && typeof v === 'object' && 'pin' in v))
 
 /** Turn on: the controller's device made in the project and, with the board connected and its pins set, installed at once. */
-const turnOn = (props: Props, controller: Controller, install: ReturnType<typeof useInstall>, rawMode: number | undefined) => {
+const turnOn = (props: CardProps, controller: Controller, install: ReturnType<typeof useInstall>, rawMode: number | undefined) => {
   const { project, devices } = props
   const made = activate(project.project, devices.board, devices.catalog, controller, rawMode)
   project.edit(() => made.project)
   install.clear()
   const d = made.project.devices.find((x) => x.id === made.id)!
   // Installed at once only when its pins are set (a new one has none: the board would refuse it); else Install, once they are.
-  if (props.connected && hasPins(d.config ?? {})) void install.install(d.id, d.type, d.config ?? {}, d.name, false)
+  if (props.connected && hasPins(d.config ?? {})) void install.install(d.id, d.type, d.config ?? {}, false)
 }
 
 /** The link's dead-man (the other board's silence that ends its session) and whether that end is a safety event. */
@@ -237,7 +234,7 @@ function LinkSafety({ wire, onChange }: { wire: BridgeWire; onChange: (wire: Bri
   )
 }
 
-function UartCard({ controller, props }: { controller: Controller; props: Props }) {
+function UartCard({ controller, props }: { controller: Controller; props: CardProps }) {
   const { project, devices, remote } = props
   const [wire, setWire] = useState<BridgeWire>({ ...DEFAULT_WIRE, uart: controller.port })
   const [linking, setLinking] = useState(false)
@@ -303,7 +300,6 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
         : (
           <div className="project-actions">
             <Button size="sm" onClick={on}><Power aria-hidden="true" />Turn on as a port</Button>
-            {install.outcome?.tone === 'error' && <FieldError>{install.outcome.text}</FieldError>}
             {remote && !linkTaken && <Button size="sm" title="This UART wired to another runIT board" onClick={() => setLinking(true)}><Cable aria-hidden="true" />Use as the link to another board</Button>}
             {remote && linkTaken && <span className="project-note">{linkLabel ?? 'Another UART'} is the link to another board (one link: the main board has one wired board).</span>}
           </div>
@@ -313,7 +309,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
 }
 
 /** The one terminal of the UART tab: which port (of those on in a raw mode), and its terminal. */
-function UartTester({ ports, props }: { ports: readonly { readonly device: DeviceInfo; readonly label: string }[]; props: Props }) {
+function UartTester({ ports, props }: { ports: readonly { readonly device: DeviceInfo; readonly label: string }[]; props: CardProps }) {
   const [chosen, setChosen] = useState<number>()
   const port = ports.find((p) => p.device.id === chosen) ?? ports[0]
   if (!port) return <Card title="Terminal" subhead="Turn a port on (raw mode) to talk to what hangs on it." />
@@ -328,7 +324,7 @@ function UartTester({ ports, props }: { ports: readonly { readonly device: Devic
 }
 
 /** An I2C bus, narrow: off (Turn on) or its pins and pull-ups; testing it is the tester's, under the buses. */
-function I2cBusCard({ controller, props }: { controller: Controller; props: Props }) {
+function I2cBusCard({ controller, props }: { controller: Controller; props: CardProps }) {
   const { project, devices } = props
   const install = useInstall(props)
   const held = holder(devices.devices, project.project, controller)
@@ -350,19 +346,18 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Prop
 }
 
 /** The one tester of the I2C tab: which bus (of those on), Scan (an address it found goes into the form), Recover, the transfer form. */
-function I2cTester({ buses, props }: { buses: readonly { readonly device: DeviceInfo; readonly label: string }[]; props: Props }) {
+function I2cTester({ buses, props }: { buses: readonly { readonly device: DeviceInfo; readonly label: string }[]; props: CardProps }) {
   const { devices } = props
   const [chosen, setChosen] = useState<number>()
   const [scan, setScan] = useState<readonly number[]>()
   const [picked, setPicked] = useState<number>()
-  const [error, setError] = useState<string>()
   const bus = buses.find((b) => b.device.id === chosen) ?? buses[0]
   if (!bus) return <Card title="Test" subhead="Turn a bus on to test it." />
   const on = devicesOnBus(devices.devices, bus.device.id)
   const nameAt = (address: number) => on.find((o) => busAddress(o) === address)?.name
   const call = async (work: () => Promise<void>) => {
-    setError(undefined)
-    try { await work() } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
+    props.report(undefined)
+    try { await work() } catch (failure) { props.report(failure instanceof Error ? failure.message : String(failure)) }
   }
   const runScan = () => call(async () => {
     setScan(undefined)
@@ -385,19 +380,27 @@ function I2cTester({ buses, props }: { buses: readonly { readonly device: Device
         <Button size="sm" disabled={off} title="Pulses SCL: frees the bus when a chip holds SDA low" onClick={() => void recover()}><LifeBuoy aria-hidden="true" />Recover the bus</Button>
       </div>
       {scan && <I2cScanResult addresses={scan} nameAt={nameAt} onPick={setPicked} />}
-      <FieldError>{error}</FieldError>
       <I2cTransfer key={bus.device.id} services={devices.services} bus={bus.device.id} connected={props.connected} nameAt={nameAt} {...(picked !== undefined ? { address: picked } : {})} />
     </Card>
   )
 }
 
 /** A kind's heading: how many controllers the chip has and how many are free. */
-function Heading({ title, list, props }: { title: string; list: readonly Controller[]; props: Props }) {
+function Heading({ title, list, props }: { title: string; list: readonly Controller[]; props: CardProps }) {
   const free = list.filter((c) => holder(props.devices.devices, props.project.project, c).kind === 'off').length
   return <PanelHeader title={`${title} · ${free} of ${list.length} free`} />
 }
 
-export function InterfacesScreen(props: Props) {
+export function InterfacesScreen(screen: Props) {
+  // The last error of the screen's cards, as a bar at its top: a card never grows by it.
+  const [alert, setAlert] = useState<string>()
+  const props: CardProps = { ...screen, report: setAlert }
+  const bar = alert && (
+    <div className="screen-alert" role="alert">
+      <FieldError>{alert}</FieldError>
+      <Button size="icon-sm" aria-label="Close" onClick={() => setAlert(undefined)}><X aria-hidden="true" /></Button>
+    </div>
+  )
   const list = controllers(props.devices.catalog, props.kind)
   if (props.kind === 'uart') {
     const ports = list.flatMap((c) => {
@@ -406,6 +409,7 @@ export function InterfacesScreen(props: Props) {
     })
     return (
       <div className="project-screen">
+        {bar}
         <Heading title="UART" list={list} props={props} />
         <CardStack>
           {list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}
@@ -420,6 +424,7 @@ export function InterfacesScreen(props: Props) {
   })
   return (
     <div className="project-screen">
+      {bar}
       <Heading title="I2C" list={list} props={props} />
       <div className="interfaces-buses">{list.map((c) => <I2cBusCard key={c.port} controller={c} props={props} />)}</div>
       <CardStack><I2cTester buses={on} props={props} /></CardStack>
