@@ -475,7 +475,16 @@ static err_h call(const sys_device_remote_t* where, uint8_t dir, uint16_t op, ui
   const bool read = dir == CMD_DIR_READ;
   out->len = 0;
   const bool direct = read && (op_flags & SYS_DEVICE_OP_DIRECT);
-  if (((where->flags & SYS_DEVICE_REMOTE_WIRED) && wired_now(board)) || direct) {
+  bool wired = false;
+  if ((where->flags & SYS_DEVICE_REMOTE_WIRED) != 0u) {
+    data_matrix_port_id_t port = 0;
+    const err_h route = sys_session_port(board, MODULE_ID_ROUTER, &port);
+    if (route != NULL) {
+      return down(route, board, where->remote_id);
+    }
+    wired = wired_now(board);
+  }
+  if (wired || direct) {
     // Every call waits for its answer: a read's value is of this pass, a write's error comes at once.
     uint8_t answer[ANSWER_MAX];
     uint32_t answer_len = 0;

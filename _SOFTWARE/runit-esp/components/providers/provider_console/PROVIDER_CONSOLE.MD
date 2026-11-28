@@ -27,7 +27,7 @@ The console is marked `STATE_WIRED | STATE_FRAMED | STATE_UP` (plus `STATE_SYSTE
 
 - Largest frame `CMD_FRAME_MAX`; on the line at most `CMD_FRAME_MAX + 2` (CRC) + `3` (COBS) + `2` (`0x00` delimiters).
 - `CONFIG_PROVIDER_CONSOLE_TX_QUEUE` (8 KB) plus an urgent queue of two max-size frames, on the heap, made once.
-- **Interrupt-driven console RX**: the console RX task still polls `uart_read_bytes(..., 10 ms)` and `usb_serial_jtag_read_bytes(..., 10 ms)` (`device_esp32s3_uart` already uses UART ISR events).
+- **Interrupt-driven console RX**: the console RX task wakes on the first UART0 byte (`uart_read_bytes(..., 1, 1 ms)` then non-blocking drain) and polls USB-Serial-JTAG non-blockingly when connected (`device_esp32s3_uart` already uses UART ISR events).
 
 ## Tests
 

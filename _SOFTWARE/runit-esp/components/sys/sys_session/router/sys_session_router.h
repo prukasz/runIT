@@ -28,6 +28,11 @@ typedef struct __attribute__((packed)) {
   uint8_t provider;
 } sys_session_detach_args_t;
 
+/** @brief FORWARD's head: target board id, then the inner request `[key][dir][op][args...]`. */
+typedef struct __attribute__((packed)) {
+  uint8_t board_id; /**< Open board session to forward to (1..0xEF) */
+} sys_session_forward_args_t;
+
 /** @brief A session as PEERS sends it: one row of its answer. */
 typedef struct __attribute__((packed)) {
   uint8_t provider;     /**< The provider it runs over */
@@ -44,11 +49,12 @@ typedef struct __attribute__((packed)) {
  * used from the next start), PEERS R (the value is one row: the answer is u8 count, then a row per session), ATTACH W
  * (the head, then the modules), DETACH W. They are frames of the board's record, replayed at every start.
  */
-#define SESSION_OPERATIONS(X, P)                                             \
-  X(P, OP_ID,     0x01, cmd_none_t, sys_session_id_args_t,     0)            \
-  X(P, OP_PEERS,  0x02, cmd_none_t, sys_session_info_t,        0)            \
-  X(P, OP_ATTACH, 0x03, cmd_none_t, sys_session_attach_args_t, 0)            \
-  X(P, OP_DETACH, 0x04, cmd_none_t, sys_session_detach_args_t, 0)
+#define SESSION_OPERATIONS(X, P)                                              \
+  X(P, OP_ID,      0x01, cmd_none_t, sys_session_id_args_t,      0)           \
+  X(P, OP_PEERS,   0x02, cmd_none_t, sys_session_info_t,         0)           \
+  X(P, OP_ATTACH,  0x03, cmd_none_t, sys_session_attach_args_t,  0)           \
+  X(P, OP_DETACH,  0x04, cmd_none_t, sys_session_detach_args_t,  0)           \
+  X(P, OP_FORWARD, 0x05, cmd_none_t, sys_session_forward_args_t, 0)
 
 CMD_TABLE_DECLARE(SESSION)
 

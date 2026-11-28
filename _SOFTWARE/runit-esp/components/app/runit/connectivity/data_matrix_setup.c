@@ -75,10 +75,10 @@ static const sub_row_t k_console_subs[] = {
 // devices' frames; a call to the peer goes to its router sub-port by name.
 static const sys_session_sub_t k_slave_subs[] = {
     {MODULE_ID_ROUTER, SYS_SESSION_IN}, {MODULE_ID_ERRORS, SYS_SESSION_IN}, {MODULE_ID_SYS_EVENT, SYS_SESSION_IN},
-    {MODULE_ID_WATCH, SYS_SESSION_IN},  {MODULE_ID_REMOTE, SYS_SESSION_IN}};
+    {MODULE_ID_WATCH, SYS_SESSION_IN},  {MODULE_ID_REMOTE, SYS_SESSION_IN}, {MODULE_ID_VM, SYS_SESSION_IN}};
 static const sys_session_sub_t k_master_subs[] = {
     {MODULE_ID_ROUTER, SYS_SESSION_IN},  {MODULE_ID_ERRORS, SYS_SESSION_OUT}, {MODULE_ID_SYS_EVENT, SYS_SESSION_OUT},
-    {MODULE_ID_WATCH, SYS_SESSION_OUT},  {MODULE_ID_REMOTE, SYS_SESSION_IN}};
+    {MODULE_ID_WATCH, SYS_SESSION_OUT},  {MODULE_ID_REMOTE, SYS_SESSION_IN},  {MODULE_ID_VM, SYS_SESSION_OUT}};
 
 // A session of the board's own and its dead-man: the default (a safety one when there is a time), or, on BLE with no
 // default, BLE_SILENCE_MS with no safety: only to notice the app that is gone (RUNIT.MD "The app's BLE link").

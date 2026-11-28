@@ -1,9 +1,14 @@
 import type { ServiceCatalog } from '../catalog/services'
 import { bundledEnums, bundledServiceCatalog } from '../definitions'
 import { createDeviceCall } from '../protocol/calls'
+import { decodeFrame, encodeFrame, encodeHello } from '../protocol/frame'
+import { fragment, Reassembler } from '../transport/framing'
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } from '../transport/types'
+import { CommandError } from './commands'
+import { ATT_VALUE_MAX } from './link'
 import type { RunitLink } from './link'
 import { Services } from './services'
+import { Sessions } from './sessions'
 
 /*
  * The platform of a link to a board behind the one this app is connected to (the master): a tunnel (DATA_MATRIX.MD) through
@@ -43,7 +48,7 @@ export interface BridgeWire {
 }
 
 /** The wire of the runIT PCB to a devkit's RX and TX pins: UART1, GPIO 17 and 18, the console's rate. */
-export const DEFAULT_WIRE: BridgeWire = { uart: 1, tx: 17, rx: 18, baud: 115200 }
+export const DEFAULT_WIRE: BridgeWire = { uart: 1, tx: 17, rx: 18, baud: 921600 }
 
 /** The one reference of the board behind the master: which board it is, its hello says. */
 export const REMOTE_BOARD: BleDeviceRef = { id: 'bridge', name: 'Remote board' }
@@ -154,5 +159,188 @@ export class BridgePlatform implements BlePlatform {
     if (!there) return
     if (Number(there.type_id) !== this.catalog.device(UART_TYPE).typeId) throw new Error(`The main board's device ${BRIDGE_DEVICE} is not a UART: the bridge needs that ID.`)
     await this.services.device(BRIDGE_DEVICE, lifecycle.id, 'REMOVE', undefined, { side: 'write', label: 'bridge UART REMOVE' })
+  }
+}
+
+/** `SESSION_OP_FORWARD` (sys_session_router.h): `[board_id u8][inner request...]`. */
+const SESSION_OP_FORWARD = 5
+/** Offset applied to proxied remote watch IDs so they never collide with master's `sys_watch_client` slots (1..24). */
+const PROXY_WATCH_ID_OFFSET = 64
+const PROXY_WATCH_ID_SPAN = 255 - PROXY_WATCH_ID_OFFSET
+const SYS_OP_BYE = 5
+const WATCH_OP_ADD = 1
+const WATCH_OP_REMOVE = 2
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Proxies a `RunitLink` session to the wired slave board through the master's already-open `SYS_SESSION_SLAVE` session
+ * using `SESSION FORWARD` (and relayed `errors`/`events`/`watches`/`vm` streams). Master's slave session is never
+ * torn down when switching perspectives, so master's VM keeps calling the slave's devices with zero interruption.
+ */
+export class ProxyPlatform implements BlePlatform {
+  readonly available = true
+  private readonly bridge: BridgePlatform
+  private readonly sessions: Sessions
+  private packets = 0
+
+  constructor(
+    private readonly master: RunitLink,
+    wire: () => BridgeWire,
+    catalog: ServiceCatalog = bundledServiceCatalog(),
+  ) {
+    this.bridge = new BridgePlatform(master, wire, catalog)
+    this.sessions = new Sessions(master, new Services(master, catalog))
+  }
+
+  get heard(): number {
+    return this.packets
+  }
+
+  requestDevice(): Promise<BleDeviceRef> {
+    return Promise.resolve(REMOTE_BOARD)
+  }
+
+  knownDevices(): Promise<readonly BleDeviceRef[]> {
+    return Promise.resolve([REMOTE_BOARD])
+  }
+
+  forget(): Promise<void> {
+    return Promise.resolve()
+  }
+
+  /** Ensures master has UART 63 attached as `SYS_SESSION_SLAVE` without disturbing an already-attached session. */
+  async ensureSlave(): Promise<void> {
+    if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
+    const list = await this.sessions.peers({ timeoutMs: 1500 })
+    const existing = list.find((p) => p.provider === BRIDGE_UART_PROVIDER)
+    if (existing) return
+    await this.bridge.attachSlave()
+  }
+
+  /** Forces a fresh `SYS_SESSION_SLAVE` attach (e.g. after a master Write swept devices). */
+  async attachSlave(): Promise<void> {
+    await this.bridge.attachSlave()
+  }
+
+  /** Releases the slave session and UART 63 on master. */
+  async release(): Promise<void> {
+    await this.bridge.release()
+  }
+
+  async open(_device: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {
+    this.packets = 0
+    if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
+    await this.ensureSlave()
+
+    // Wait for master's UART slave session to complete its HELLO handshake with the board behind it.
+    let peer = (await this.sessions.peers({ timeoutMs: 1500 })).find((p) => p.provider === BRIDGE_UART_PROVIDER && p.open && p.peerId !== undefined && p.peerId > 0)
+    const deadline = Date.now() + 6000
+    while (!peer && Date.now() < deadline && this.master.state === 'connected') {
+      await sleep(250)
+      peer = (await this.sessions.peers({ timeoutMs: 1500 }).catch(() => [])).find((p) => p.provider === BRIDGE_UART_PROVIDER && p.open && p.peerId !== undefined && p.peerId > 0)
+    }
+    if (!peer || peer.peerId === undefined) throw new Error('No wired board answered on the master UART session.')
+
+    const boardId = peer.peerId
+    const buildId = peer.buildId
+    const bootId = ((this.master.session?.bootId ?? 1) ^ (boardId << 8) ^ (buildId & 0xff)) >>> 0
+    const defs = this.master.defs
+    const reassembler = new Reassembler(defs)
+    let clientId = defs.src.clientFirst
+    let closed = false
+
+    const deliverSession = (raw: Uint8Array) => {
+      if (closed) return
+      this.packets++
+      for (const pkt of fragment(defs, raw, ATT_VALUE_MAX)) handlers.onPacket(spec.write, pkt)
+    }
+
+    const offStatus = this.master.onStatus((status) => {
+      if (status.state !== 'connected' && !closed) {
+        closed = true
+        cleanup()
+        handlers.onClosed('The main board disconnected.')
+      }
+    })
+
+    // Relay PUSH streams originating from `boardId` that master forwards up over BLE.
+    const offStream = this.master.onStream((sf) => {
+      if (closed || sf.src !== boardId) return
+      if (sf.name === 'watches' && sf.data.length >= 3) {
+        const rawId = sf.data[1]!
+        if (rawId <= PROXY_WATCH_ID_OFFSET) return
+        const copy = sf.data.slice()
+        copy[0] = clientId
+        copy[1] = rawId - PROXY_WATCH_ID_OFFSET
+        const raw = encodeFrame(defs, { kind: defs.kind.push, flags: sf.urgent ? defs.flags.urgent : 0, src: boardId, key: sf.key, seq: sf.seq ?? 0 }, copy)
+        this.packets++
+        handlers.onPacket(defs.gatt.telemetry, raw)
+        return
+      }
+      if (sf.name === 'errors' || sf.name === 'events' || sf.name === 'vm') {
+        const raw = encodeFrame(defs, { kind: defs.kind.push, flags: sf.urgent ? defs.flags.urgent : 0, src: boardId, key: sf.key, seq: sf.seq ?? 0 }, sf.data)
+        deliverSession(raw)
+      }
+    })
+
+    const cleanup = () => {
+      offStatus()
+      offStream()
+    }
+
+    const shiftWatchId = (id: number): number => ((id - 1) % PROXY_WATCH_ID_SPAN) + 1 + PROXY_WATCH_ID_OFFSET
+
+    const forwardRequest = async (key: number, seq: number, body: Uint8Array) => {
+      // Never forward SYS BYE over master's slave session: that would end master's session with the slave!
+      if (key === defs.keys.sys && body.length >= 2 && body[0] === defs.dir.write && body[1] === SYS_OP_BYE) {
+        deliverSession(encodeFrame(defs, { kind: defs.kind.answer, src: boardId, key, seq }, new Uint8Array(0)))
+        return
+      }
+      const inner = new Uint8Array(1 + body.length)
+      inner[0] = key
+      inner.set(body, 1)
+      if (key === defs.keys.watch && inner.length >= 4 && inner[1] === defs.dir.write && (inner[2] === WATCH_OP_ADD || inner[2] === WATCH_OP_REMOVE)) {
+        inner[3] = shiftWatchId(inner[3]!)
+      }
+      const fwd = new Uint8Array(3 + inner.length)
+      fwd[0] = defs.dir.write
+      fwd[1] = SESSION_OP_FORWARD
+      fwd[2] = boardId
+      fwd.set(inner, 3)
+      try {
+        const answer = await this.master.request({ key: defs.keys.session!, body: fwd }, { timeoutMs: 4500, label: `SESSION FORWARD (${boardId})` })
+        deliverSession(encodeFrame(defs, { kind: defs.kind.answer, src: boardId, key, seq }, answer))
+      } catch (err) {
+        if (err instanceof CommandError && err.raw) {
+          deliverSession(encodeFrame(defs, { kind: defs.kind.answer, error: true, src: boardId, key, seq }, err.raw))
+        }
+      }
+    }
+
+    return {
+      write: async (packet: Uint8Array) => {
+        if (closed) throw new Error('The proxy channel is closed.')
+        const res = reassembler.push(packet)
+        if (!res || 'dropped' in res) return
+        const frame = decodeFrame(defs, res.frame)
+        if (!frame) return
+        if (frame.kind === defs.kind.control) {
+          if (frame.data[0] === defs.control.hello) {
+            clientId = frame.src
+            deliverSession(encodeHello(defs, { id: boardId, bootId, buildId }))
+          }
+          return
+        }
+        if (frame.kind === defs.kind.request) {
+          void forwardRequest(frame.key, frame.seq, frame.data)
+        }
+      },
+      close: async () => {
+        if (closed) return
+        closed = true
+        cleanup()
+      },
+    }
   }
 }

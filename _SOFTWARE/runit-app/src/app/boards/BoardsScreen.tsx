@@ -70,8 +70,8 @@ export function BoardsScreen({ registry, project, link, services, board, connect
     return () => clearInterval(timer)
   }, [connected, readPeers])
 
-  // Wired remote board detection: while detecting (app tunnel), read its profile, remember it as wired, then hand UART back to master.
-  const remoteConnected = !!(remote && remote.mode === 'app' && remote.state === 'connected')
+  // Wired remote board detection: read its profile over the always-on proxied link and remember it in the project.
+  const remoteConnected = !!(remote && remote.on && remote.state === 'connected')
   const remoteSession = remoteConnected ? remote.link.session : undefined
   const [remoteProfile, setRemoteProfile] = useState<{ readonly text: string; readonly name?: string; readonly devices: readonly KnownBoardDevice[]; readonly done: boolean }>()
   const rememberedKey = useRef<string | undefined>(undefined)
@@ -195,7 +195,7 @@ export function BoardsScreen({ registry, project, link, services, board, connect
         </Card>
 
         {remote && wire && (
-          <Card title="Wired board (UART)" icon={<Cable aria-hidden="true" />} subhead={remote.on ? 'Linked to master on this view; switches automatically when you open the remote board.' : 'Pins of this board wired to the other board\'s RX and TX.'}
+          <Card title="Wired board (UART)" icon={<Cable aria-hidden="true" />} subhead={remote.on ? 'Master keeps the UART slave session open; the app proxies through it with zero interruption.' : 'Pins of this board wired to the other board\'s RX and TX.'}
             actions={<Badge tone={wireTone} size="compact">{wireBadge}</Badge>}>
             <FormRow label="UART" note="A controller of this board nothing else uses.">
               <SegmentedSwitch label="UART" value={String(wire.uart) as '1' | '2'} options={UARTS} onChange={(value) => { if (!remote.on) setWire({ uart: Number(value) }) }} />
@@ -209,6 +209,11 @@ export function BoardsScreen({ registry, project, link, services, board, connect
             <FormRow label="Baud rate" note="The other board's console rate.">
               <NumberField aria-label="Baud rate" integer min={1200} max={5000000} value={wire.baud} disabled={remote.on} onCommit={(baud) => baud !== undefined && setWire({ baud })} />
             </FormRow>
+            {remote.on && ownId === 0 && (
+              <p className="boards-note is-error" role="status">
+                This board has id 0: set a non-zero id in &ldquo;This board&rdquo; above and restart, so wired boards can accept remote device subscriptions.
+              </p>
+            )}
             {remote.on && wireError && <p className="boards-reason" role="status">{wireError}</p>}
             <div className="project-actions">
               {remote.on

@@ -65,7 +65,7 @@ export const download = (name: string, text: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function useProject(of: Perspective = 'main') {
+export function useProject(of: Perspective = 'main', active = true) {
   const [keys] = useState(() => storageKeys(of))
   const [history, setHistory] = useState<History<ProjectFile>>(() => startHistory(readProject(keys.current) ?? emptyProject()))
   const [savedText, setSavedText] = useState<string | undefined>(() => readStored(keys.saved, (raw) => raw, undefined))
@@ -135,6 +135,7 @@ export function useProject(of: Perspective = 'main') {
 
   // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo the project; in a text field they stay the field's own.
   useEffect(() => {
+    if (!active) return
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return
       const target = event.target as HTMLElement | null
@@ -145,7 +146,7 @@ export function useProject(of: Perspective = 'main') {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo])
+  }, [active, undo, redo])
 
   return {
     project,

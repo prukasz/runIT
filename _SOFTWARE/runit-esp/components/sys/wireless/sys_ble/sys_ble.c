@@ -456,6 +456,8 @@ typedef struct {
   bool framed;
 } out_t;
 
+static bool s_notify_err_reported;
+
 // One packet of s_pkt; again while NimBLE has no buffer and the link is the same. False when it can't go.
 static bool send_packet(const out_t* o, uint32_t len) {
   int rc;
@@ -465,10 +467,15 @@ static bool send_packet(const out_t* o, uint32_t len) {
     const bool same = g_ble.connected && g_ble.conn == o->conn;
     unlock();
     if (!same) {
+      s_notify_err_reported = false;
       return false;
     }
   }
-  if (rc != 0 && rc != BLE_HS_ENOTCONN) {
+  if (rc == 0 || rc == BLE_HS_ENOTCONN) {
+    s_notify_err_reported = false;
+  } else if (!s_notify_err_reported) {
+    // Report once per failure streak: err_report pushes back onto BLE TX and must not self-amplify into a tight loop.
+    s_notify_err_reported = true;
     err_report(ERR_NEW(ERR_BLE_STACK, .rc = rc));
   }
   return rc == 0;
@@ -551,12 +558,16 @@ void sys_ble_task(void* arg) {
 
     out_t o;
     uint32_t len;
+    uint32_t burst = 0;
     do {
       lock();
       len = take_item(&o);
       unlock();
       if (len > 0) {
         send_item(&o, len);
+        if ((++burst & 15u) == 0u) {
+          vTaskDelay(1);  // let IDLE0 feed task_wdt during sustained TX bursts
+        }
       }
     } while (len > 0);
   }

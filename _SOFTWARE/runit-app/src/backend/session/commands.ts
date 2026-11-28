@@ -31,7 +31,7 @@ export class CommandError extends Error {
   constructor(
     message: string,
     readonly code: CommandErrorCode,
-    readonly details: { readonly seq?: number; readonly record?: ErrorRecord; readonly cause?: unknown } = {},
+    readonly details: { readonly seq?: number; readonly record?: ErrorRecord; readonly raw?: Uint8Array; readonly cause?: unknown } = {},
   ) {
     super(message, details.cause === undefined ? undefined : { cause: details.cause })
     this.name = 'CommandError'
@@ -39,6 +39,10 @@ export class CommandError extends Error {
 
   get record(): ErrorRecord | undefined {
     return this.details.record
+  }
+
+  get raw(): Uint8Array | undefined {
+    return this.details.raw
   }
 }
 
@@ -231,7 +235,7 @@ export class CommandClient {
     const record = decodeErrorRecord(this.defs, data, this.options.errors)
     const cause = record?.cause
     const named = cause?.info ? `${cause.info.name}${cause.fields && Object.keys(cause.fields).length ? ` ${JSON.stringify(cause.fields)}` : ''}` : cause ? `tag ${hex(cause.tag)}` : 'no error record'
-    return new CommandError(`The board refused ${entry.options.label ?? `request ${hex(seq)}`}: ${named}.`, 'device-error', { seq, ...(record ? { record } : {}) })
+    return new CommandError(`The board refused ${entry.options.label ?? `request ${hex(seq)}`}: ${named}.`, 'device-error', { seq, raw: data, ...(record ? { record } : {}) })
   }
 
   private emit(event: CommandEvent): void {

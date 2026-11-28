@@ -131,35 +131,61 @@ const LINK_VIEW: Record<LinkState, { tone: string; Icon: typeof Bluetooth; title
 }
 
 /**
- * The app: the connection to the main board, the board behind it (remote/), and the workspace of the one shown. The
- * workspace is made anew when the other board is shown, so nothing of one board is on the screens of the other.
+ * The app: the connection to the main board, the board behind it (remote/), and a persistent workspace for each board.
+ * Keeping both workspaces mounted (hiding the inactive one) preserves Watch Live subscriptions, VM state, console logs,
+ * device selection and scroll/tabs across perspective switches.
  */
 export function App() {
   const [auto, setAuto] = usePersistedFlag('runit.autoReconnect', true)
+  const [theme, setTheme] = usePersistedChoice('runit.theme', ['dark', 'light'] as const, 'dark')
   const main = useLink(auto)
   const [picked, setPerspective] = useState<Perspective>('main')
   const [pendingRemoteDevice, setPendingRemoteDevice] = useState<number | undefined>()
   const remote = useRemote(main.link, main.state, picked)
   const perspective: Perspective = remote.on ? picked : 'main'
   return (
-    <Workspace
-      key={perspective}
-      perspective={perspective}
-      onPerspective={setPerspective}
-      onOpenRemoteDevice={(remoteId) => { setPendingRemoteDevice(remoteId); setPerspective('remote') }}
-      initialDevice={perspective === 'remote' ? pendingRemoteDevice : undefined}
-      onConsumeInitialDevice={() => setPendingRemoteDevice(undefined)}
-      main={main}
-      remote={remote}
-      auto={auto}
-      onAuto={setAuto}
-    />
+    <>
+      <Workspace
+        key="main"
+        perspective="main"
+        active={perspective === 'main'}
+        theme={theme}
+        onTheme={setTheme}
+        onPerspective={setPerspective}
+        onOpenRemoteDevice={(remoteId) => { setPendingRemoteDevice(remoteId); setPerspective('remote') }}
+        onConsumeInitialDevice={() => setPendingRemoteDevice(undefined)}
+        main={main}
+        remote={remote}
+        auto={auto}
+        onAuto={setAuto}
+      />
+      {remote.on && (
+        <Workspace
+          key="remote"
+          perspective="remote"
+          active={perspective === 'remote'}
+          theme={theme}
+          onTheme={setTheme}
+          onPerspective={setPerspective}
+          onOpenRemoteDevice={(remoteId) => { setPendingRemoteDevice(remoteId); setPerspective('remote') }}
+          initialDevice={pendingRemoteDevice}
+          onConsumeInitialDevice={() => setPendingRemoteDevice(undefined)}
+          main={main}
+          remote={remote}
+          auto={auto}
+          onAuto={setAuto}
+        />
+      )}
+    </>
   )
 }
 
 /** The screens over one board: the main one, or (`perspective` remote) the board behind it, by that board's own link. */
-function Workspace({ perspective, onPerspective, onOpenRemoteDevice, initialDevice, onConsumeInitialDevice, main, remote, auto, onAuto }: {
+function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenRemoteDevice, initialDevice, onConsumeInitialDevice, main, remote, auto, onAuto }: {
   perspective: Perspective
+  active: boolean
+  theme: 'dark' | 'light'
+  onTheme: (next: 'dark' | 'light') => void
   onPerspective: (perspective: Perspective) => void
   onOpenRemoteDevice: (remoteId: number) => void
   initialDevice?: number
@@ -174,11 +200,10 @@ function Workspace({ perspective, onPerspective, onOpenRemoteDevice, initialDevi
   const state = behind ? remote.state : main.state
   const { reason, board: myBoard, searching, available, scan, choose, cancelScan, connect, disconnect, forget } = main
   const panels = usePanels()
-  const project = useProject(perspective)
+  const project = useProject(perspective, active)
   const runSettings = useRunSettings()
   const vm = useVm(link, state, project.project.program, runSettings.holdMs)
   const code = useCode(project)
-  const [theme, setTheme] = usePersistedChoice('runit.theme', ['dark', 'light'] as const, 'dark')
   const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Code', 'Devices', 'Settings', 'Console'], 'Project')
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
   const [storedDevicesMode, setDevicesMode] = usePersistedChoice<ScreenMode>('runit.devices.mode', SCREEN_MODES, 'details')
@@ -198,8 +223,8 @@ function Workspace({ perspective, onPerspective, onOpenRemoteDevice, initialDevi
     const remoteBoard = readStoredBoard('remote', catalog)
     const remoteProject = readStoredProject('remote') ?? emptyProject()
     return { board: remoteBoard, devices: deviceList(remoteProject, catalog, remoteBoard) }
-  }, [behind, remote.state, project.project.boards])
-  const devices = useDevices(link, state, project, autoSync, boardProfile, 'app', remoteContext, !behind ? remote.reattachSlave : undefined)
+  }, [behind, active, remote.state, project.project.boards])
+  const devices = useDevices(link, state, project, autoSync, boardProfile, 'app', remoteContext, !behind ? remote.beginMasterWrite : undefined, !behind ? remote.reattachSlave : undefined)
   // When switching to the remote board by clicking a ghost device on the master, open that device right away.
   useEffect(() => {
     if (initialDevice === undefined) return
@@ -423,7 +448,7 @@ function Workspace({ perspective, onPerspective, onOpenRemoteDevice, initialDevi
   return (
     <ConsoleContext.Provider value={{ console: board, jumps }}>
     <LiveContext.Provider value={vm.live}>
-    <WorkspaceShell className={`theme-${theme} ${panels.resizing ? 'is-resizing' : ''} ${behind ? 'is-remote' : ''}`}>
+    <WorkspaceShell hidden={!active} className={`theme-${theme} ${panels.resizing ? 'is-resizing' : ''} ${behind ? 'is-remote' : ''}`}>
       <ExplorerPanel open={panels.leftOpen} width={panels.left}>
         <div className="side-panel-header left-strip">
           {panels.leftOpen && <ViewTabs view={view} onView={showView} />}
@@ -562,7 +587,7 @@ function Workspace({ perspective, onPerspective, onOpenRemoteDevice, initialDevi
               <button className={`help-toggle ${help ? 'selected' : ''}`.trim()} aria-label="Help" aria-pressed={help} title={help ? 'Hide the help' : 'Help: outlines on the fields and buttons of this screen, a click shows what each does'} onClick={() => setHelp(!help)}>
                 <CircleHelp aria-hidden="true" />
               </button>
-              <button aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+              <button aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => onTheme(theme === 'dark' ? 'light' : 'dark')}>
                 {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
               </button>
             </>
@@ -603,8 +628,6 @@ function Workspace({ perspective, onPerspective, onOpenRemoteDevice, initialDevi
                     connected={state === 'connected'}
                     {...(!behind ? { remote, mainConnected: main.state === 'connected', onOpenRemote: () => onPerspective('remote') } : {})}
                     onOpenDevice={(id) => {
-                      const d = devices.devices.find((o) => o.id === id)
-                      if (d?.board !== undefined && openRemoteDevice(d.board, boardDeviceId(d))) return
                       setView('Devices')
                       devices.select({ kind: 'device', id })
                     }}

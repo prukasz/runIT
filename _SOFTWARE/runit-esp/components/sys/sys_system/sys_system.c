@@ -77,19 +77,23 @@ static void on_urgent(void) {
   }
 }
 
-// A command for every open session: never answered.
-static void broadcast(const uint8_t* req, uint32_t len, uint8_t flags) {
-  err_report(sys_session_broadcast((cmd_in_t){req, len}, flags));
+// A command for every open board session except `except`: never answered.
+static void broadcast(const uint8_t* req, uint32_t len, uint8_t flags, uint8_t except) {
+  err_report(sys_session_broadcast_except((cmd_in_t){req, len}, flags, except));
 }
 
-void sys_system_broadcast_time(void) {
+void sys_system_broadcast_time_except(uint8_t except) {
   const uint64_t unix_ms = board_time_unix_ms();
   if (unix_ms == 0) {
     return;
   }
   uint8_t req[3 + sizeof(unix_ms)] = {MODULE_ID_SYS, CMD_DIR_WRITE, SYS_OP_TIME};
   memcpy(req + 3, &unix_ms, sizeof(unix_ms));
-  broadcast(req, sizeof(req), 0);
+  broadcast(req, sizeof(req), 0, except);
+}
+
+void sys_system_broadcast_time(void) {
+  sys_system_broadcast_time_except(CMD_SRC_NONE);
 }
 
 static void on_time_tick(void* arg) {
@@ -99,20 +103,22 @@ static void on_time_tick(void* arg) {
 
 // A session opened (SESSION_EV_REACHED): a board that has just come up takes this board's time.
 static err_h on_reached(const sys_event_t* event, void* ctx) {
-  (void)event;
   (void)ctx;
-  sys_system_broadcast_time();
+  const uint8_t peer = (uint8_t)event->key.source;
+  if (peer >= CMD_SRC_BOARD_FIRST && peer <= CMD_SRC_BOARD_LAST) {
+    sys_system_broadcast_time();
+  }
   return NULL;
 }
 
 // A session gone (SESSION_EV_GONE): one with the safety flag ended, by silence or its link lost. The safe state, and
-// every other open session is told to stop.
+// every other open board session is told to stop.
 static err_h on_gone(const sys_event_t* event, void* ctx) {
   (void)ctx;
   if (SYS_EVENT_DATA(event, SESSION_EV_GONE)->safety != 0u) {
     trigger(SYS_SAFE_DEADMAN);
     const uint8_t req[] = {MODULE_ID_SYS, CMD_DIR_WRITE, SYS_OP_STOP};
-    broadcast(req, sizeof(req), ROUTER_FLAG_URGENT);
+    broadcast(req, sizeof(req), ROUTER_FLAG_URGENT, CMD_SRC_NONE);
   }
   return NULL;
 }

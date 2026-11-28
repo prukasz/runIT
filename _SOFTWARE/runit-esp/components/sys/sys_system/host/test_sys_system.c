@@ -62,14 +62,19 @@ err_h sys_session_leave(uint8_t peer) {  // the session's own: its dead-man off,
 
 static int s_bcast_calls;
 static uint8_t s_bcast_flags;
+static uint8_t s_bcast_except;
 static uint8_t s_bcast_data[32];
 static uint32_t s_bcast_len;
-err_h sys_session_broadcast(cmd_in_t req, uint8_t flags) {
+err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except) {
   s_bcast_calls++;
   s_bcast_flags = flags;
+  s_bcast_except = except;
   s_bcast_len = req.len < sizeof(s_bcast_data) ? req.len : sizeof(s_bcast_data);
   memcpy(s_bcast_data, req.data, s_bcast_len);
   return NULL;
+}
+err_h sys_session_broadcast(cmd_in_t req, uint8_t flags) {
+  return sys_session_broadcast_except(req, flags, CMD_SRC_NONE);
 }
 
 

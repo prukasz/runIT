@@ -625,7 +625,17 @@ export const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, pro
     const link = project.boards?.find((b) => b.id === own.board)?.link ?? 'wireless'
     return [remoteFrame(defs, catalog, { ...own, board: own.board }, link)]
   }
-  return [...(device.system || !own ? [] : [installFrame(defs, catalog, own)]), ...device.defaults.map((s) => stepFrame(defs, catalog, s))]
+  const frames: Uint8Array[] = device.system || !own ? [] : [installFrame(defs, catalog, own)]
+  // System devices survive the REMOVE sweep on re-Write: a pin configured on an earlier Write (or live) refuses a second
+  // IO MODE with ERR_IO_PIN_IN_USE unless reset first. Devices with a defaultMode (e.g. TCA6424A) accept MODE directly.
+  const resetBeforeMode = device.system && !device.type?.pins?.defaultMode && !device.type?.pins?.fixedModes
+  for (const s of device.defaults) {
+    if (resetBeforeMode && s.kind === 'device' && s.contract === 'IO' && s.command === PIN_START_COMMANDS.mode && typeof s.args?.pin === 'number') {
+      frames.push(requestFrame(deviceCall(catalog, s.device, 'IO', 'RESET', { pin: s.args.pin }, 'write').request))
+    }
+    frames.push(stepFrame(defs, catalog, s))
+  }
+  return frames
 }
 
 /** The sections of the stored project the devices are: the board's devices with start commands, then every project device. */

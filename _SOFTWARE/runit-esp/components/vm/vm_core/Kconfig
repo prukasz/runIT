@@ -23,7 +23,7 @@ menu "VM Configuration"
 
         config VM_EXEC_BLOCK_WD_MS
             int "Block watchdog timeout (ms)"
-            default 20
+            default 100
             help
                 Maximum duration in milliseconds a single block may execute before timing out.
 

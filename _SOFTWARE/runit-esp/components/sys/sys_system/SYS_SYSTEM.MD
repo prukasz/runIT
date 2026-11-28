@@ -31,7 +31,7 @@ A session has a dead-man of its own (SYS_SESSION.MD "The dead-man"): at ATTACH (
 
 ## The time
 
-A board that has a time (a client set it with TIME) sends it on every open session as a broadcast, when a peer is reached and every `CONFIG_SYS_SYSTEM_TIME_PERIOD_S` (a board timer), so the clocks of the boards that talk agree and an event's `t_ms` compares across them. Nothing while no client has set the time.
+A board that has a time (a client set it with TIME) sends it on every other open board session (excluding the sender so two boards never echo it back and forth, and skipping clients), when a board peer is reached and every `CONFIG_SYS_SYSTEM_TIME_PERIOD_S` (a board timer), so the clocks of the boards that talk agree and an event's `t_ms` compares across them. Nothing while no client has set the time.
 
 ## Remote (`sys_system_router`, root key `MODULE_ID_SYS`)
 

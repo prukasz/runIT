@@ -197,6 +197,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   // and paste blocks (not while typing in a field).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (!surfaceRef.current?.offsetParent) return
       if (isEditing(event.target)) return
       if (event.key === 'Escape') {
         window.clearTimeout(linkTimer.current)

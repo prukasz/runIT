@@ -114,7 +114,10 @@ class Link:
         """The frames that come in `wait` seconds, as (kind, flags, src, key, seq, body)."""
         end = time.monotonic() + wait
         while time.monotonic() < end:
-            self.buf += self.s.read(512)
+            chunk = self.s.read(self.s.in_waiting or 1)
+            if not chunk:
+                continue
+            self.buf += chunk
             while b"\x00" in self.buf:
                 cut = self.buf.index(0)
                 cand, self.buf = bytes(self.buf[:cut]), self.buf[cut + 1:]
@@ -218,7 +221,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port")
     ap.add_argument("bytes", nargs="*", help="one command in hex bytes; default: PING and PEERS")
-    ap.add_argument("--baud", type=int, default=115200, help="CONFIG_ESP_CONSOLE_UART_BAUDRATE")
+    ap.add_argument("--baud", type=int, default=921600, help="CONFIG_ESP_CONSOLE_UART_BAUDRATE")
     ap.add_argument("--silence", type=float, default=0, help="after the hello, say nothing this many seconds")
     ap.add_argument("--listen", type=float, default=0, help="after commands, listen for PUSH frames this many seconds")
     ap.add_argument("--smoke", action="store_true", help="PING, data matrix LIST, a testdev pin, a watch")

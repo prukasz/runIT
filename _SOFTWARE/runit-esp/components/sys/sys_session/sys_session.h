@@ -180,12 +180,16 @@ uint32_t sys_session_deadman_get(uint8_t peer);
 MUST_USE err_h sys_session_leave(uint8_t peer);
 
 /**
- * @brief Sends a command on every open session (STOP, the time), never answered (NOREPLY). The board that makes it
- * does not run it: it has done what it broadcasts. NOWAIT, any task.
- * @param[in] req   The command: [key][dir][code | id + op][args], 2..CMD_DATA_MAX + 1 bytes.
- * @param[in] flags ROUTER_FLAG_URGENT, or 0.
+ * @brief Sends a command on every open board session except `except` (CMD_SRC_NONE: every board), never answered
+ * (NOREPLY). Clients (>= CMD_SRC_CLIENT_FIRST) are skipped. The board that makes it does not run it. NOWAIT, any task.
+ * @param[in] req    The command: [key][dir][code | id + op][args], 2..CMD_DATA_MAX + 1 bytes.
+ * @param[in] flags  ROUTER_FLAG_URGENT, or 0.
+ * @param[in] except Peer to skip (typically origin->src so two boards never echo broadcasts back and forth).
  * @return NULL; ERR_BAD_ARG.
  */
+MUST_USE err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except);
+
+/** @brief Sends a command on every open board session (sys_session_broadcast_except with CMD_SRC_NONE). */
 MUST_USE err_h sys_session_broadcast(cmd_in_t req, uint8_t flags);
 
 #ifdef __cplusplus

@@ -97,13 +97,12 @@ static void send_add(uint8_t slot, uint8_t gen, uint8_t board, cmd_in_t read) {
 // board is its src.
 static void on_entry(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* packet,
                      uint32_t size) {
-  (void)self;
-  (void)from;
-  (void)flags;
   cmd_hdr_t hdr;
   if (size < CMD_HEAD + SYS_WATCH_ENTRY_HEAD) {
     return;
   }
+  // Relay slave watch entries out to other linked consumers (e.g. BLE telemetry) while still serving local cached reads.
+  data_matrix_send_except(self, from, flags, packet, size);
   memcpy(&hdr, packet, CMD_HEAD);
   const uint8_t src = hdr.src;
   const uint8_t* data = packet + CMD_HEAD;
@@ -146,18 +145,19 @@ static err_h on_gone(const sys_event_t* event, void* ctx) {
 static void on_idle_tick(void* arg) {
   (void)arg;
   FOR_EACH_SLOT(s) {
-    bool idle;
+    bool send_remove;
     uint8_t board;
     {
       U_MUTEX_GUARD(sys_watch_client_mutex);
-      idle = s->state != SLOT_FREE && now_ms() - s->read_ms > CONFIG_SYS_WATCH_IDLE_MS;
+      const bool idle = s->state != SLOT_FREE && now_ms() - s->read_ms > CONFIG_SYS_WATCH_IDLE_MS;
+      send_remove = idle && s->state == SLOT_ACTIVE;
       board = s->board;
       if (idle) {
         s->state = SLOT_FREE;
         s->gen++;
       }
     }
-    if (idle) {
+    if (send_remove) {
       const uint8_t req[] = {MODULE_ID_WATCH, CMD_DIR_WRITE, WATCH_OP_REMOVE, (uint8_t)(s - s_cl.slots + 1)};
       err_free(sys_session_request(board, (cmd_in_t){req, sizeof(req)}, 0, 0, NULL, NULL));
     }

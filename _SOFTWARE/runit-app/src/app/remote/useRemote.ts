@@ -1,48 +1,51 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BRIDGE_UART_PROVIDER, BridgePlatform, DEFAULT_WIRE, REMOTE_BOARD, RunitLink, Services, Sessions } from '@backend'
+import { BRIDGE_UART_PROVIDER, DEFAULT_WIRE, ProxyPlatform, REMOTE_BOARD, RunitLink, Sessions } from '@backend'
 import type { BridgeWire, LinkState, LinkStatus, SessionPeer } from '@backend'
 import { readStored, writeStored } from '@ui/hooks/useStorage'
 import { parseRemote, remoteReason } from './remote'
 import type { Perspective, StoredRemote } from './remote'
 
 /*
- * Seamless dual-mode link to the wired remote board behind the main board:
+ * Always-on wired remote link through the main board's `SYS_SESSION_SLAVE` session:
  *
- *   - On the main board (`perspective === 'main'`, once detected): hands the UART to the master board itself as a
- *     `SYS_SESSION_SLAVE` session (`platform.attachSlave()`), so the master's VM can call the slave's devices directly.
- *   - On the remote board (`perspective === 'remote'`, or during initial Connect & detect): detaches the master session
- *     and bridges the UART to BLE (`BridgePlatform`) so the app talks to the slave directly in its own workspace.
- *
- * Switching perspectives flips the UART role automatically, and after a Write on the master (which sweeps devices),
- * `reattachSlave()` brings the master's slave session right back.
+ *   - Master keeps UART 63 attached as `SYS_SESSION_SLAVE` continuously so its VM never loses the slave board.
+ *   - `ProxyPlatform` forwards the remote workspace's commands through `SESSION FORWARD` and receives the slave's
+ *     relayed `errors`/`events`/`watches`/`vm` streams — switching perspectives never tears down UART 63.
+ *   - After a master Write (which sweeps devices), `reattachSlave()` restores UART 63 and the slave session.
  */
 
 const KEY = 'runit.remote.link'
-/** One attempt: the UART and its links made on the main board, then the other board's hello. */
+/** One attempt: ensure UART 63 + SYS_SESSION_SLAVE, wait for slave HELLO, then open proxied session. */
 const OPEN_TIMEOUT_MS = 8000
-/** Keepalive while the app holds the UART tunnel. */
-const PING_EVERY_MS = 3000
-/** How often PEERS is checked while the master holds the slave session. */
+/** How often PEERS is checked while linked to track slave status and heal after a master restart. */
 const SLAVE_POLL_MS = 2500
 
 export type RemoteMode = 'off' | 'app' | 'master'
 
 interface Held {
-  readonly platform: BridgePlatform
+  readonly platform: ProxyPlatform
   readonly link: RunitLink
   wire: BridgeWire
 }
 
-export function useRemote(master: RunitLink, masterState: LinkState, perspective: Perspective) {
-  const [stored, setStored] = useState<StoredRemote>(() => readStored(KEY, parseRemote, { on: false, wire: DEFAULT_WIRE }))
+const samePeer = (a: SessionPeer | undefined, b: SessionPeer | undefined): boolean =>
+  a === b || (!!a && !!b && a.provider === b.provider && a.open === b.open && a.peerId === b.peerId && a.role === b.role && a.buildId === b.buildId && a.deadmanMs === b.deadmanMs)
+
+export function useRemote(master: RunitLink, masterState: LinkState, _perspective: Perspective) {
+  const [stored, setStored] = useState<StoredRemote>(() => readStored(KEY, parseRemote, { on: false, v: 2, wire: DEFAULT_WIRE }))
   const [detecting, setDetecting] = useState(false)
   const [slavePeer, setSlavePeer] = useState<SessionPeer | undefined>()
   const [slaveError, setSlaveError] = useState<string | undefined>()
   const held = useRef<Held | undefined>(undefined)
   if (!held.current) {
-    const made = { wire: stored.wire } as { wire: BridgeWire; platform: BridgePlatform; link: RunitLink }
-    made.platform = new BridgePlatform(master, () => made.wire)
-    made.link = new RunitLink(made.platform, { reconnect: { delaysMs: [0, 500, 1000, 2000, 4000], openTimeoutMs: OPEN_TIMEOUT_MS }, timeoutMs: 3000 })
+    const made = { wire: stored.wire } as { wire: BridgeWire; platform: ProxyPlatform; link: RunitLink }
+    made.platform = new ProxyPlatform(master, () => made.wire)
+    // Reserve 4 bytes for the outer SESSION FORWARD header ([dir][op][board_id][inner_key]) so storeRecord chunks fit.
+    made.link = new RunitLink(made.platform, {
+      defs: { ...master.defs, frameMax: master.defs.frameMax - 4 },
+      reconnect: { delaysMs: [0, 500, 1000, 2000, 4000], openTimeoutMs: OPEN_TIMEOUT_MS },
+      timeoutMs: 4500,
+    })
     held.current = made
   }
   const { platform, link } = held.current
@@ -51,22 +54,19 @@ export function useRemote(master: RunitLink, masterState: LinkState, perspective
 
   useEffect(() => link.onStatus((next: LinkStatus) => {
     const reason = next.state === 'connected' ? undefined : remoteReason(next.reason, platform.heard, master.state === 'connected')
-    setStatus({ state: next.state, ...(reason ? { reason } : {}) })
+    setStatus((prev) => (prev.state === next.state && prev.reason === reason ? prev : { state: next.state, ...(reason ? { reason } : {}) }))
   }), [link, master, platform])
 
   const keep = useCallback((next: StoredRemote) => {
-    setStored(next)
-    writeStored(KEY, JSON.stringify(next))
+    const stamped: StoredRemote = { ...next, v: 2 }
+    setStored(stamped)
+    writeStored(KEY, JSON.stringify(stamped))
   }, [])
 
-  // Desired UART mode: app tunnel while viewing the remote board or detecting it; master slave-session otherwise.
-  const mode: RemoteMode = !stored.on || masterState !== 'connected'
-    ? 'off'
-    : (perspective === 'remote' || detecting)
-    ? 'app'
-    : 'master'
+  // Master always keeps SYS_SESSION_SLAVE open while connected; remote workspace proxies through it with zero teardown.
+  const mode: RemoteMode = !stored.on || masterState !== 'connected' ? 'off' : 'master'
 
-  // Serialize UART role transitions so rapid perspective switches never race.
+  // Serialize UART attach/release transitions so rapid actions never race.
   const chain = useRef<Promise<void>>(Promise.resolve())
   const enqueue = useCallback((fn: () => Promise<void>) => {
     const next = chain.current.then(fn, fn)
@@ -74,71 +74,68 @@ export function useRemote(master: RunitLink, masterState: LinkState, perspective
     return next
   }, [])
 
-  const closeAppTunnel = useCallback(async () => {
-    if (link.state === 'connected') {
-      await new Services(link).call('SYS', 'BYE', undefined, { timeoutMs: 500, label: 'SYS BYE (remote)' }).catch(() => undefined)
-    }
-    if (link.state !== 'idle' && link.state !== 'closed') {
-      await link.disconnect().catch(() => undefined)
-    }
-  }, [link])
+  const slaveFailed = useRef(false)
+  const transitionBusy = useRef(false)
+  const masterWriting = useRef(false)
 
   useEffect(() => {
     let alive = true
     if (mode === 'off') {
+      slaveFailed.current = false
       setSlavePeer(undefined)
       setSlaveError(undefined)
+      if (link.state !== 'idle' && link.state !== 'closed') {
+        void link.disconnect().catch(() => undefined)
+      }
       return () => { alive = false }
     }
-    if (mode === 'app') {
-      setSlavePeer(undefined)
-      setSlaveError(undefined)
-      void enqueue(async () => {
-        if (!alive) return
-        if (link.state === 'idle') void link.connect(REMOTE_BOARD, { retry: true }).catch(() => undefined)
-      })
-      return () => { alive = false }
-    }
-    // mode === 'master': close any app tunnel and hand UART 63 to the master as a slave-board session.
+    // mode === 'master': ensure UART 63 slave session is open on master, then connect the proxied remote link.
+    slaveFailed.current = false
     void enqueue(async () => {
       if (!alive || master.state !== 'connected') return
-      await closeAppTunnel()
-      if (!alive || master.state !== 'connected') return
+      transitionBusy.current = true
       try {
-        await platform.attachSlave()
+        await platform.ensureSlave()
+        slaveFailed.current = false
         if (alive) setSlaveError(undefined)
+        if (alive && link.state === 'idle') void link.connect(REMOTE_BOARD, { retry: true }).catch(() => undefined)
       } catch (e) {
+        slaveFailed.current = true
         if (alive) setSlaveError(e instanceof Error ? e.message : String(e))
+      } finally {
+        transitionBusy.current = false
       }
     })
     return () => { alive = false }
-  }, [mode, master, link, platform, enqueue, closeAppTunnel])
+  }, [mode, master, link, platform, enqueue])
 
-  // Keepalive while in app tunnel mode.
-  useEffect(() => {
-    if (mode !== 'app' || status.state !== 'connected') return
-    const services = new Services(link)
-    const timer = setInterval(() => void services.call('SYS', 'PING', undefined, { label: 'SYS PING (remote)' }).catch(() => undefined), PING_EVERY_MS)
-    return () => clearInterval(timer)
-  }, [mode, status.state, link])
-
-  // Poll PEERS while in master mode: updates `slavePeer` status and heals if UART 63 was swept.
+  // Poll PEERS while linked: updates `slavePeer` status only when it changes, and heals if UART 63 was lost (e.g. master reboot).
   useEffect(() => {
     if (mode !== 'master') return
     let alive = true
     const sessions = new Sessions(master)
     const poll = async () => {
-      if (!alive || master.state !== 'connected') return
+      if (!alive || master.state !== 'connected' || transitionBusy.current || masterWriting.current) return
       try {
         const list = await sessions.peers({ timeoutMs: 1200 })
-        if (!alive) return
+        if (!alive || transitionBusy.current || masterWriting.current) return
         const peer = list.find((p) => p.provider === BRIDGE_UART_PROVIDER)
-        setSlavePeer(peer)
-        if (!peer) {
-          // Master lost the session (e.g. after a restart or sweep): re-attach automatically.
+        setSlavePeer((prev) => (samePeer(prev, peer) ? prev : peer))
+        if (!peer && !slaveFailed.current) {
           void enqueue(async () => {
-            if (!alive || master.state !== 'connected') return
-            await platform.attachSlave().catch(() => undefined)
+            if (!alive || master.state !== 'connected' || masterWriting.current) return
+            transitionBusy.current = true
+            try {
+              await platform.attachSlave()
+              slaveFailed.current = false
+              if (alive) setSlaveError(undefined)
+              if (alive && link.state === 'idle') void link.connect(REMOTE_BOARD, { retry: true }).catch(() => undefined)
+            } catch (e) {
+              slaveFailed.current = true
+              if (alive) setSlaveError(e instanceof Error ? e.message : String(e))
+            } finally {
+              transitionBusy.current = false
+            }
           })
         }
       } catch {
@@ -148,7 +145,7 @@ export function useRemote(master: RunitLink, masterState: LinkState, perspective
     const start = setTimeout(() => void poll(), 400)
     const timer = setInterval(() => void poll(), SLAVE_POLL_MS)
     return () => { alive = false; clearTimeout(start); clearInterval(timer) }
-  }, [mode, master, platform, enqueue])
+  }, [mode, master, link, platform, enqueue])
 
   const connect = useCallback((wire: BridgeWire) => {
     setSlaveError(undefined)
@@ -160,31 +157,46 @@ export function useRemote(master: RunitLink, masterState: LinkState, perspective
     setDetecting(false)
   }, [])
 
-  /** Re-attaches the master's slave-board UART session (called right after a master Write sweeps devices). */
+  /** Suspends slave polling while a master Write sweeps devices, preventing mid-Write races on UART 63. */
+  const beginMasterWrite = useCallback(() => {
+    masterWriting.current = true
+  }, [])
+
+  /** Re-attaches the master's slave-board UART session (called right after a master Write finishes). */
   const reattachSlave = useCallback(async () => {
-    if (!stored.on || master.state !== 'connected' || perspective !== 'main' || detecting) return
+    masterWriting.current = false
+    if (!stored.on || master.state !== 'connected') return
+    slaveFailed.current = false
     await enqueue(async () => {
       if (master.state !== 'connected') return
+      transitionBusy.current = true
       try {
         await platform.attachSlave()
+        slaveFailed.current = false
         setSlaveError(undefined)
+        if (link.state === 'idle') void link.connect(REMOTE_BOARD, { retry: true }).catch(() => undefined)
       } catch (e) {
+        slaveFailed.current = true
         setSlaveError(e instanceof Error ? e.message : String(e))
+      } finally {
+        transitionBusy.current = false
       }
     })
-  }, [stored.on, master, perspective, detecting, enqueue, platform])
+  }, [stored.on, master, link, enqueue, platform])
 
-  /** Drops the link and removes the bridge/slave UART and session from the master. */
+  /** Drops the proxied link and removes the slave UART and session from the master. */
   const disconnect = useCallback(async () => {
     setDetecting(false)
     setSlavePeer(undefined)
     setSlaveError(undefined)
     keep({ on: false, wire: held.current!.wire })
     await enqueue(async () => {
-      await closeAppTunnel()
+      if (link.state !== 'idle' && link.state !== 'closed') {
+        await link.disconnect().catch(() => undefined)
+      }
       if (master.state === 'connected') await platform.release().catch(() => undefined)
     })
-  }, [keep, enqueue, closeAppTunnel, master, platform])
+  }, [keep, enqueue, link, master, platform])
 
   return {
     link,
@@ -195,8 +207,9 @@ export function useRemote(master: RunitLink, masterState: LinkState, perspective
     finishDetect,
     slavePeer,
     slaveError,
+    beginMasterWrite,
     reattachSlave,
-    /** Wanted: connected (either linked to master or open as app tunnel). */
+    /** Wanted: connected (linked to master and proxied to app). */
     on: stored.on,
     wire: stored.wire,
     setWire: (wire: BridgeWire) => keep({ on: stored.on, wire }),

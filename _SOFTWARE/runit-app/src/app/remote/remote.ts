@@ -10,15 +10,22 @@ export interface StoredRemote {
   /** The remote board is wanted (connected, until Disconnect). */
   readonly on: boolean
   readonly wire: BridgeWire
+  /** Schema revision so old default baud (115200) upgrades once to DEFAULT_WIRE.baud (921600) while preserving later user edits. */
+  readonly v?: number
 }
 
+const REMOTE_STORAGE_VERSION = 2
+
 export const parseRemote = (raw: string): StoredRemote | undefined => {
-  const read = JSON.parse(raw) as { on?: unknown; wire?: Partial<Record<keyof BridgeWire, unknown>> }
+  const read = JSON.parse(raw) as { on?: unknown; v?: unknown; wire?: Partial<Record<keyof BridgeWire, unknown>> }
   const wire = read.wire ?? {}
   const number = (value: unknown, fallback: number): number => (typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : fallback)
+  const rawBaud = number(wire.baud, DEFAULT_WIRE.baud)
+  const baud = read.v === REMOTE_STORAGE_VERSION ? rawBaud : (rawBaud === 115200 ? DEFAULT_WIRE.baud : rawBaud)
   return {
     on: read.on === true,
-    wire: { uart: number(wire.uart, DEFAULT_WIRE.uart), tx: number(wire.tx, DEFAULT_WIRE.tx), rx: number(wire.rx, DEFAULT_WIRE.rx), baud: number(wire.baud, DEFAULT_WIRE.baud) },
+    v: REMOTE_STORAGE_VERSION,
+    wire: { uart: number(wire.uart, DEFAULT_WIRE.uart), tx: number(wire.tx, DEFAULT_WIRE.tx), rx: number(wire.rx, DEFAULT_WIRE.rx), baud },
   }
 }
 

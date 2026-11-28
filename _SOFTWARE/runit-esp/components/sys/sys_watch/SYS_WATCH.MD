@@ -50,7 +50,7 @@ A cached read is an `ON_CHANGE` watch this board keeps on another one, and the l
 5. **The owner checks that it receives:** the watch's board does not check where its entries go. An `ACTIVE` slot with nothing newer than `3 * CONFIG_SYS_WATCH_READ_PERIOD_MS` (no entry since ADD's OK, or the last one that old; the watch sends one at least every `max_silence`, twice the period) goes back to `ADDING` and sends ADD again; that read answers `ERR_WATCH_STALE` (an entry it had) or `ERR_WATCH_NO_VALUE` (none). So a watch gone on its board, or entries that do not reach this one, are added again every three periods and never served as fresh.
 6. **After a write (`sys_watch_stale`):** the slots on `board` whose command has the write's router key and `target_len` bytes after `dir` go back to `ADDING` and send ADD again. ADD's OK comes after the write's answer, so every entry taken from then on was read after the write, and a watch just added sends its first read at once.
 7. **A peer gone** (`SESSION_EV_GONE`): its slots go back to `ADDING`; the next read adds the watch again.
-8. **Idle:** a slot not read for `CONFIG_SYS_WATCH_IDLE_MS` is freed and its watch removed with `WATCH REMOVE` (a 100 ms `board_timer`).
+8. **Idle:** a slot not read for `CONFIG_SYS_WATCH_IDLE_MS` is freed, and when `ACTIVE` its watch is removed with `WATCH REMOVE` (a 100 ms `board_timer`).
 
 ## Remote (`sys_watch_router`, root key `MODULE_ID_WATCH`)
 

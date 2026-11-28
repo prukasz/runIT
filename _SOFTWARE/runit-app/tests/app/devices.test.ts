@@ -125,6 +125,20 @@ describe('the devices of the view', () => {
     expect(sections[1]!.frames).toHaveLength(2)
   })
 
+  it('resets a system GPIO pin before IO MODE so re-writing the project never fails with ERR_IO_PIN_IN_USE', () => {
+    const esp = board.devices.find((d) => d.descriptor === 'device_esp32s3_gpio')!
+    const pushPull = bundledEnums().sys_io_mode_e!.members.find((m) => m.name === 'SYS_IO_MODE_OUTPUT_PUSH_PULL')!.value
+    const withGpio: ProjectFile = {
+      ...emptyProject('Gpio'),
+      boardDefaults: [{ device: esp.id, steps: [{ kind: 'device', device: esp.id, contract: 'IO', command: 'MODE', args: { pin: 4, mode: pushPull } }] }],
+    }
+    const [section] = deviceSections(defs, catalog, withGpio, board)
+    expect(section?.id).toBe(deviceRecordOf(esp.id))
+    expect(section?.frames).toHaveLength(2)
+    expect(readDeviceFrame(catalog, section!.frames[0]!)).toMatchObject({ device: esp.id, entry: { id: 'IO' }, command: { id: 'RESET' }, side: 'write', args: { pin: 4 } })
+    expect(readDeviceFrame(catalog, section!.frames[1]!)).toMatchObject({ device: esp.id, entry: { id: 'IO' }, command: { id: 'MODE' }, side: 'write', args: { pin: 4, mode: pushPull } })
+  })
+
   it('the firmware\'s onboard actions are never the project\'s', () => {
     const onboard = onboardActionIds()
     expect(onboard.size).toBeGreaterThan(0)

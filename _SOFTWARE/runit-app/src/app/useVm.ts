@@ -178,7 +178,8 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     }, REDRAW_EVERY_MS)
   }, [tick])
 
-  useEffect(() => link.on('vm', (data) => {
+  useEffect(() => link.on('vm', (data, frame) => {
+    if (link.session && frame.src !== link.session.boardId) return
     const w = watch.current
     const update = w?.reader.read(data)
     if (w && update && values.current.apply(update, w.plan, performance.now())) schedule()

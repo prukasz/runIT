@@ -3,8 +3,8 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'reac
 import { FRAME_GAP, KEY_STEP, viewWidth } from './panelWidth'
 
 /** The app's stable three-column frame. Screens supply their own content. */
-export function WorkspaceShell({ className = '', children }: { className?: string; children: ReactNode }) {
-  return <main className={`shell ${className}`.trim()}>{children}</main>
+export function WorkspaceShell({ className = '', hidden = false, children }: { className?: string; hidden?: boolean; children: ReactNode }) {
+  return <main className={`shell ${className}`.trim()} hidden={hidden} style={hidden ? { display: 'none' } : undefined}>{children}</main>
 }
 
 export function ExplorerPanel({ open, width, children }: { open: boolean; width: number; children: ReactNode }) {

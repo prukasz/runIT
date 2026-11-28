@@ -58,7 +58,7 @@ They are frames of the board's record (`SYS_ACTIONS_ID_DATA_MATRIX`), replayed a
 
 ## Config (`Kconfig`)
 
-`DATA_MATRIX_PORTS` 32 (one place is 16 B on the board: 512 B), `DATA_MATRIX_TARGETS` 8 (the router's and the streams' ports are linked with every session; a send takes a pointer each of the sender's stack: 32 B).
+`DATA_MATRIX_PORTS` 64 (one place is 16 B on the board: 1024 B), `DATA_MATRIX_TARGETS` 8 (the router's and the streams' ports are linked with every session; a send takes a pointer each of the sender's stack: 32 B).
 
 ## Every byte of a provider through the matrix
 

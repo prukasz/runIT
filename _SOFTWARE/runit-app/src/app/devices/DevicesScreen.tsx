@@ -280,6 +280,7 @@ function RemoteGhostScreen({ device, state, onOpenRemoteDevice, onOpenBoards }: 
       <PanelHeader icon={<DeviceTile tags={device.type?.tags} />}
         title={<EditableField className="devices-title" value={device.name} maxLength={48} aria-label="Device name" onChange={(name) => state.updateDevice(device.id, (d) => ({ ...d, name }), `device-name:${device.id}`)} />}>
         <Badge tone="neutral" title={`Remote alias of device ${remoteId} on ${boardName}`}>Remote · {boardName}</Badge>
+        <LiveBadge device={device} live={state.live.get(device.id)} connected={state.connected} />
       </PanelHeader>
       <CardStack>
         <ErrorsCard about={`device:${device.id}`} />

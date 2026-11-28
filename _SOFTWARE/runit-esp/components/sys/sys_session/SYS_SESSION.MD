@@ -79,7 +79,7 @@ No time: nothing is sent and the silence ends nothing.
 
 ## To every session
 
-`sys_session_broadcast(req, flags)` sends a command on every open session (STOP, the time): a REQUEST with `NOREPLY`, `seq` 0, out of each session port. The board that makes it does not run it: it has done what it broadcasts (a broadcast of the clock would make the board set its clock, and broadcast it, for ever).
+`sys_session_broadcast(req, flags)` / `sys_session_broadcast_except(req, flags, except)` sends a command on every open **board** session (`CMD_SRC_BOARD_FIRST..CMD_SRC_BOARD_LAST`, skipping `except` and skipping clients): a REQUEST with `NOREPLY`, `seq` 0, out of each session port. Excluding the sender (`origin->src`) stops two boards from echoing broadcasts (such as `SYS TIME`) back and forth forever.
 
 ## Reached and gone: events
 
@@ -95,6 +95,7 @@ The frames and the table are in `sys_session_router.h`; `contract_session.json` 
 | `0x02` | PEERS | read | → `u8 count`, then `sys_session_info_t` per session, 11 B: `u8 provider`, `u8 open`, `u8 peer_id` (`CMD_SRC_NONE` before its hello), `u8 safety`, `u32 build_id`, `u16 deadman_ms` (0: none), `u8 role` (`SYS_SESSION_SLAVE`, `SYS_SESSION_MASTER` or 0: a client) |
 | `0x03` | ATTACH | write | `sys_session_attach_args_t` `{u8 provider, u8 flags, u16 deadman_ms}`, then a `u8` module per sub-port (none with the slave or master flag) |
 | `0x04` | DETACH | write | `sys_session_detach_args_t` `{u8 provider}` |
+| `0x05` | FORWARD | write | `sys_session_forward_args_t` `{u8 board_id}` + inner `[key][dir][...]` → that board's raw answer |
 
 ## Errors (`MODULE_ID_SESSION`)
 

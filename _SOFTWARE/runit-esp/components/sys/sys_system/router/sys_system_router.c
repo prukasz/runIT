@@ -60,7 +60,8 @@ ROUTER_READ(SYS, OP_TIME) {
 
 ROUTER_WRITE(SYS, OP_TIME) {
   ERR_CHECK(board_time_set(args->unix_ms), ERR_BAD_ARG);
-  sys_system_broadcast_time();  // on every open session
+  const cmd_req_t* origin = router_origin();
+  sys_system_broadcast_time_except(origin != NULL ? origin->src : CMD_SRC_NONE);  // every other board, never back to sender
   return NULL;
 }
 

@@ -12,7 +12,7 @@ import { boardHoldsJson, readBoardProfile, writeBoardProfile } from './boardProf
 import { bootSteps, withBoard } from './boardEditor'
 import { readFromBoard, writeToBoard } from './boardSync'
 import type { SyncProgress } from './boardSync'
-import { baseConfig, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, hydrateRemoteDevices, lifecycleOf, nextActionId, nextDeviceId, pinNamer, renumberDevice, SINGLE_TYPES } from './devices'
+import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, hydrateRemoteDevices, lifecycleOf, nextActionId, nextDeviceId, pinNamer, renumberDevice, SINGLE_TYPES } from './devices'
 import type { DeviceInfo, DeviceOps, RemoteBoardContext } from './devices'
 
 type ProjectState = Pick<ReturnType<typeof useProject>, 'project' | 'edit'>
@@ -45,7 +45,7 @@ export interface DevicesNote {
  * edited project IS the profile: its devices are added, changed and removed like a project's, and Write and Read are the profile's
  * to and from the board; it has no actions and no program. When the board connects, this instance loads the board's profile.
  */
-export function useDevices(link: RunitLink, linkState: LinkState, project: ProjectState, autoSync = false, profile?: BoardProfileState, scope: 'app' | 'board' = 'app', remoteContext?: RemoteBoardContext, onAfterWrite?: () => Promise<void>) {
+export function useDevices(link: RunitLink, linkState: LinkState, project: ProjectState, autoSync = false, profile?: BoardProfileState, scope: 'app' | 'board' = 'app', remoteContext?: RemoteBoardContext, onBeforeWrite?: () => void, onAfterWrite?: () => Promise<void>) {
   const catalog = useMemo(bundledServiceCatalog, [])
   const board = scope === 'board' ? profile!.bare : profile!.board
   const boot = useMemo(() => bootSteps(profile!.project), [profile!.project])
@@ -137,10 +137,44 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     else { occupied.current.clear(); setLive(new Map()) }
   }, [connected, probe])
 
+  // Auto-install missing wired remote aliases on the master (CREATE_REMOTE is a RAM alias with no hardware side effects,
+  // so adding one in Boards or restarting the master never leaves `Board 1 GPIO does not exist`).
+  const remoteTried = useRef(new Set<string>())
+  useEffect(() => { remoteTried.current.clear() }, [connected])
+  useEffect(() => {
+    if (!connected || scope !== 'app' || busy !== undefined) return
+    const wiredBoards = new Set((project.project.boards ?? []).filter((b) => b.link === 'wired').map((b) => b.id))
+    if (wiredBoards.size === 0) return
+    const missing = project.project.devices.filter((d) => {
+      if (d.board === undefined || !wiredBoards.has(d.board)) return false
+      const known = live.get(d.id)
+      const key = `${d.id}:${d.board}:${boardDeviceId(d)}:${d.type}`
+      return known?.state === 'missing' && !remoteTried.current.has(key)
+    })
+    if (missing.length === 0) return
+    for (const d of missing) remoteTried.current.add(`${d.id}:${d.board}:${boardDeviceId(d)}:${d.type}`)
+    let alive = true
+    void (async () => {
+      let installed = false
+      for (const d of missing) {
+        if (!alive) return
+        try {
+          await services.createRemote(d.id, d.type, d.board!, boardDeviceId(d), 'wired')
+          installed = true
+        } catch {
+          // Leave in remoteTried until reconnect so we do not loop on a refusal.
+        }
+      }
+      if (alive && installed) void probe()
+    })()
+    return () => { alive = false }
+  }, [connected, scope, busy, project.project.boards, project.project.devices, live, services, probe])
+
   // The board says when a device is suspended or resumed (the DEVICE events, SYS_DEVICE.MD): the view follows it without
   // asking. A sweep (the safe state, a critical fault, every device at once) comes as one event from SYS_DEVICE_ID_NONE: then
   // every device is asked again.
-  useEffect(() => link.on('events', (data) => {
+  useEffect(() => link.on('events', (data, frame) => {
+    if (link.session && frame.src !== link.session.boardId) return
     const event = decodeEvent(catalog, data)
     if (!event?.event || event.contract !== lifecycle) return
     const suspended = event.event.id === DEVICE_EVENTS.suspended ? true : event.event.id === DEVICE_EVENTS.resumed ? false : undefined
@@ -266,11 +300,17 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       setSynced(snapshot)
       return 'The profile is on the board; it restarts to create its devices.'
     }
-    const text = await writeToBoard(link, catalog, board, project.project, setBusy)
-    await onAfterWrite?.()
-    setSynced(snapshot)
-    return text
-  }), [run, scope, link, catalog, board, project.project, snapshot, boot, profile, services, onAfterWrite])
+    onBeforeWrite?.()
+    try {
+      const text = await writeToBoard(link, catalog, board, project.project, setBusy)
+      await onAfterWrite?.()
+      setSynced(snapshot)
+      return text
+    } catch (err) {
+      await onAfterWrite?.()
+      throw err
+    }
+  }), [run, scope, link, catalog, board, project.project, snapshot, boot, profile, services, onBeforeWrite, onAfterWrite])
 
   const read = useCallback(() => run(async () => {
     if (scope === 'board') {

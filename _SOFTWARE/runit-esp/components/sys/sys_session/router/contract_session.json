@@ -213,6 +213,37 @@
           ]
         }
       }
+    },
+    {
+      "id": "FORWARD",
+      "op": 5,
+      "symbol": "SESSION_OP_FORWARD",
+      "label": "Forward a command to a board",
+      "description": "Sends an inner router request to an open board session and returns its raw answer without closing this board's session with it.",
+      "write": {
+        "args": {
+          "struct": "sys_session_forward_args_t",
+          "fields": [
+            {
+              "id": "board_id",
+              "label": "Board id",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "min": 1,
+              "max": 239
+            },
+            {
+              "id": "request",
+              "label": "Request",
+              "type": "string",
+              "raw_type": "bytes",
+              "description": "Inner router request [key][dir][...]"
+            }
+          ]
+        }
+      }
     }
   ]
 }

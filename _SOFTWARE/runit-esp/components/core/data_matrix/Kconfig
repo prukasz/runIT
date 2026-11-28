@@ -2,7 +2,7 @@ menu "data_matrix"
 
     config DATA_MATRIX_PORTS
         int "Ports"
-        default 32
+        default 64
         range 2 254
         help
           The ports the switch can hold: the modules', the providers' and

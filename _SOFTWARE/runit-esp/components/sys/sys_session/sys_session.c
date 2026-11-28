@@ -177,7 +177,7 @@ static void send_hello(session_t* s) {
   send_control(s, SYS_SESSION_HELLO, &me, sizeof(me));
 }
 
-err_h sys_session_broadcast(cmd_in_t req, uint8_t flags) {
+err_h sys_session_broadcast_except(cmd_in_t req, uint8_t flags, uint8_t except) {
   ERR_CHECK(req.data != NULL && req.len >= 2u && req.len <= CMD_DATA_MAX + 1u, ERR_BAD_ARG);
   const cmd_hdr_t hdr = {
       .type = (uint8_t)(CMD_TYPE(CMD_REQUEST) | ROUTER_FLAG_NOREPLY | (flags & ROUTER_FLAG_URGENT)),
@@ -189,13 +189,18 @@ err_h sys_session_broadcast(cmd_in_t req, uint8_t flags) {
   memcpy(frame + CMD_HEAD, req.data + 1, req.len - 1u);
   FOR_EACH_SESSION(s) {
     portENTER_CRITICAL(&s_lock);
-    const bool open = s->used && s->open;
+    const bool send = s->used && s->open && s->peer >= CMD_SRC_BOARD_FIRST && s->peer <= CMD_SRC_BOARD_LAST &&
+                      s->peer != except;
     portEXIT_CRITICAL(&s_lock);
-    if (open) {
+    if (send) {
       data_matrix_send(&s->line, CMD_SEND_NOWAIT | (flags & CMD_SEND_URGENT), frame, sizeof(frame));
     }
   }
   return NULL;
+}
+
+err_h sys_session_broadcast(cmd_in_t req, uint8_t flags) {
+  return sys_session_broadcast_except(req, flags, CMD_SRC_NONE);
 }
 
 /* ----------------------------------------------------------------------------

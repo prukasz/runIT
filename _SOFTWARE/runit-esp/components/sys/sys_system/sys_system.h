@@ -51,10 +51,12 @@ MUST_USE err_h sys_system_leave_safe_state(void);
 void sys_system_safe_state_get(uint8_t* reason, uint32_t* for_ms);
 
 /**
- * @brief Sends this board's clock on every open session, so an event's t_ms compares across boards: when a client sets
- * it, when a peer is reached, and every CONFIG_SYS_SYSTEM_TIME_PERIOD_S. Nothing while no client has set the time. Any
- * task.
+ * @brief Sends this board's clock on every open board session except `except` (CMD_SRC_NONE: every board), so an
+ * event's t_ms compares across boards without echoing back to the sender. Nothing while no client has set the time.
  */
+void sys_system_broadcast_time_except(uint8_t except);
+
+/** @brief Sends this board's clock on every open board session (sys_system_broadcast_time_except with CMD_SRC_NONE). */
 void sys_system_broadcast_time(void);
 
 /** @brief Restarts the board RESTART_DELAY_MS from now, so the answer of the command that asks leaves first. */

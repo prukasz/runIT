@@ -23,7 +23,7 @@
 #define USB_JTAG_PIECE  (USB_JTAG_TX_BUF / 2u)      // the longest write the driver takes at once
 #define UART_TX_BUF     4096u                       // the console's UART TX buffer: a burst waits there, not here
 #define READ_CHUNK      64u
-#define READ_WAIT_MS    10u
+#define READ_WAIT_MS    1u
 
 U_TASK_DEFINE(console_rx_task_h, CONFIG_PROVIDER_CONSOLE_RX_TASK_STACK);
 U_TASK_DEFINE(console_tx_task_h, CONFIG_PROVIDER_CONSOLE_TX_TASK_STACK);
@@ -136,9 +136,27 @@ static void rx_task(void* arg) {
   console_port_t* p = arg;
   uint8_t chunk[READ_CHUNK];
   while (true) {
-    rx_bytes(p, &p->uart_rx, chunk, uart_read_bytes(p->uart, chunk, sizeof(chunk), MSEC(READ_WAIT_MS)));
+    // Wake on the first byte from UART0 (at most READ_WAIT_MS), then drain all buffered bytes with zero wait so short
+    // frames are never held back by a multi-byte read timeout.
+    int n = uart_read_bytes(p->uart, chunk, 1u, MSEC(READ_WAIT_MS));
+    if (n > 0) {
+      rx_bytes(p, &p->uart_rx, chunk, n);
+      size_t avail = 0;
+      while (uart_get_buffered_data_len(p->uart, &avail) == ESP_OK && avail > 0) {
+        const size_t want = avail < sizeof(chunk) ? avail : sizeof(chunk);
+        n = uart_read_bytes(p->uart, chunk, want, 0);
+        if (n <= 0) {
+          break;
+        }
+        rx_bytes(p, &p->uart_rx, chunk, n);
+      }
+    }
 #if USB_JTAG
-    rx_bytes(p, &p->usb_rx, chunk, usb_serial_jtag_read_bytes(chunk, sizeof(chunk), MSEC(READ_WAIT_MS)));
+    if (usb_serial_jtag_is_connected()) {
+      while ((n = usb_serial_jtag_read_bytes(chunk, sizeof(chunk), 0)) > 0) {
+        rx_bytes(p, &p->usb_rx, chunk, n);
+      }
+    }
 #endif
   }
 }

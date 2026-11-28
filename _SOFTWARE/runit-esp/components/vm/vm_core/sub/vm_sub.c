@@ -108,8 +108,14 @@ typedef struct {
   uint8_t packet;
 } sub_frame_t;
 
-/* The telemetry out, one way: its links say where it goes (the app's session). */
-static data_matrix_port_t s_port = {.id = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_VM)};
+/* A slave board's VM telemetry frame: relay up to linked consumers (e.g. the app's BLE session) except where it came from. */
+static void vm_stream_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_t flags, const uint8_t* data,
+                         uint32_t len) {
+  data_matrix_send_except(self, from, flags, data, len);
+}
+
+/* The telemetry out (and relay in from slave board sessions): its links say where it goes (the app's session). */
+static data_matrix_port_t s_port = {.id = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_VM), .in = vm_stream_in};
 
 static struct {
   sub_frame_t desc;

@@ -5,7 +5,6 @@ import { Button, Card, CardStack, ChoiceField, FieldError, FormGrid, FormRow, Nu
 import { ErrorsCard } from '../console/ErrorView'
 import type { Choice } from '@ui/components'
 import type { ProjectDevice, Step } from '../project/projectFile'
-import { isBoardOwn } from '../boards/boards'
 import { FieldsForm } from './FieldsForm'
 import { I2cScanResult } from './I2cScanResult'
 import { I2C_SCAN, scanAddresses, scanBitmap } from './i2cScan'
@@ -121,12 +120,10 @@ function LifecycleBar({ device, state }: { device: DeviceInfo; state: DevicesSta
     }
     void state.probe()
   }
-  // A device on another board is that board's: its alias is made here (the board's own GPIO), anything else is made there, which
-  // the firmware cannot reach yet (no link to another board).
   const install = async (d: ProjectDevice) => {
     if (d.board === undefined) return state.services.create(d.id, d.type, d.config)
-    if (!isBoardOwn(state.board, d)) throw new Error(`${d.name} is a device of another board: it is made there, and the firmware cannot reach another board yet.`)
-    return state.services.createRemote(d.id, d.type, d.board, boardDeviceId(d))
+    const link = state.project.boards?.find((b) => b.id === d.board)?.link ?? 'wireless'
+    return state.services.createRemote(d.id, d.type, d.board, boardDeviceId(d), link)
   }
   return (
     <div className="devices-lifecycle">
