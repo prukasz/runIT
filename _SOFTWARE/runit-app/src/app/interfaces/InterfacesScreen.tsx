@@ -235,16 +235,13 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
     const peer = remote.slavePeer
     const reason = remote.slaveError ?? (!linked ? remote.reason : undefined)
     return (
-      <Card title={controller.label} icon={<Cable aria-hidden="true" />}
-        subhead="The link to another board">
-        <div className="connections-label">Session</div>
+      <Card title={controller.label} icon={<Cable aria-hidden="true" />}>
         <div className="interfaces-row">
           <span className="interfaces-row-item"><strong>{board ? `${board.name} · id ${board.id}` : 'Board not found yet'}</strong></span>
           <span className={`interfaces-row-item ${props.mainConnected && peer?.open ? 'is-ok' : 'is-warn'}`.trim()}>{props.mainConnected && peer?.open ? 'Connected' : 'Not connected'}</span>
         </div>
         <LinkSafety wire={shown} onChange={(next) => void remote.apply(next)} />
         {reason && !peer?.open && <p className="boards-reason" role="status">{reason}</p>}
-        <div className="connections-label">Wire</div>
         <div className="interfaces-fields">
           <FormRow label="TX pin"><span>{shown.tx}</span></FormRow>
           <FormRow label="RX pin"><span>{shown.rx}</span></FormRow>
