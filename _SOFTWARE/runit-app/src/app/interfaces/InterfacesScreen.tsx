@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowLeftRight, Cable, LifeBuoy, Plug, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, RunitLink } from '@backend'
-import { Button, Card, CardStack, FieldError, FormGrid, FormRow, NumberField, PanelHeader, TextField } from '@ui/components'
+import { Button, Card, CardStack, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch, TextField } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import { FieldsForm } from '../devices/FieldsForm'
 import { I2cScanResult } from '../devices/I2cScanResult'
@@ -19,8 +19,9 @@ import { I2cTransfer } from './I2cTransfer'
 /*
  * The Project view's Interfaces tabs, one per kind: every UART or I2C controller of the chip (interfaces.ts), how many are free,
  * each a card that is off until activated with its parameters. A UART is a port (its settings; in raw mode its terminal right under them) or, on the
- * main board, the link to the wired board (its pins and rate: Connect finds the board, Boards shows it). An I2C bus has its pins,
- * Scan (an address it found is put in the transfer form) and Recover, and the transfer form (I2cTransfer.tsx). The board's own
+ * main board, the link to the wired board (its pins and rate: Connect finds the board, Boards shows it). The I2C buses are narrow
+ * cards (their pins and pull-ups), under them one tester: which bus, Scan (an address it found goes into the form), Recover, and
+ * the transfer form (I2cTransfer.tsx). The board's own
  * controllers are edited here too, in its profile (Remove from the board profile); Devices and Board profile only list them.
  */
 
@@ -49,29 +50,31 @@ interface Props {
 const ownerOf = (device: DeviceInfo, props: Props): DevicesState => (device.system ? props.profile : props.devices)
 
 /** A device's name and settings, edited where it is kept (`ownerOf`); the port field is the card's. */
-function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: Props; kind: ControllerKind }) {
+function DeviceForm({ device, props, kind, named = true }: { device: DeviceInfo; props: Props; kind: ControllerKind; named?: boolean }) {
   const owner = ownerOf(device, props)
   const kept = owner.devices.find((d) => d.id === device.id) ?? device
   const context = { devices: owner.devices, board: owner.board }
   const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || isBusField(f as never)
   return (
     <>
-      <FormRow label="Name" {...(device.system ? { note: "The board's own: kept in its profile, written to it from Board profile." } : {})}>
-        <TextField aria-label="Name" value={kept.name} onChange={(e) => owner.updateDevice(kept.id, (d) => ({ ...d, name: e.target.value }), `name:${kept.id}`)} />
-      </FormRow>
+      {named && (
+        <FormRow label="Name" {...(device.system ? { note: "The board's own: kept in its profile, written to it from Board profile." } : {})}>
+          <TextField aria-label="Name" value={kept.name} onChange={(e) => owner.updateDevice(kept.id, (d) => ({ ...d, name: e.target.value }), `name:${kept.id}`)} />
+        </FormRow>
+      )}
       {kept.type?.config && (
-        <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide}
+        <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={named}
           onChange={(config) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)} />
       )}
     </>
   )
 }
 
-/** Turn off (the device leaves the project), or for the board's own Remove from the board profile. `busy`: something is on it. */
+/** Turn off (the device leaves the project), or for the board's own Remove from profile (the board's profile). `busy`: something is on it. */
 function OwnerActions({ device, props, busy = false }: { device: DeviceInfo; props: Props; busy?: boolean }) {
   return (
     <Button size="sm" variant="danger" disabled={busy} title={busy ? 'Devices are on it' : device.system ? 'The board does not make it at its start any more, once the profile is written (Board profile)' : 'Out of the project'}
-      onClick={() => ownerOf(device, props).removeDevice(device.id)}><Power aria-hidden="true" />{device.system ? 'Remove from the board profile' : 'Turn off'}</Button>
+      onClick={() => ownerOf(device, props).removeDevice(device.id)}><Power aria-hidden="true" />{device.system ? 'Remove from profile' : 'Turn off'}</Button>
   )
 }
 
@@ -146,23 +149,36 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
   )
 }
 
-function I2cCard({ controller, props }: { controller: Controller; props: Props }) {
+/** An I2C bus, narrow: off (Turn on) or its pins and pull-ups; testing it is the tester's, under the buses. */
+function I2cBusCard({ controller, props }: { controller: Controller; props: Props }) {
   const { project, devices } = props
-  const [scan, setScan] = useState<readonly number[]>()
-  const [picked, setPicked] = useState<number>()
-  const [error, setError] = useState<string>()
   const held = holder(devices.devices, project.project, controller)
   if (held.kind !== 'device') {
     return (
-      <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead="Off">
-        <div className="project-actions">
-          <Button size="sm" onClick={() => project.edit((p) => activate(p, devices.board, devices.catalog, controller, undefined).project)}><Power aria-hidden="true" />Turn on</Button>
-        </div>
-      </Card>
+      <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead="Off"
+        actions={<Button size="sm" onClick={() => project.edit((p) => activate(p, devices.board, devices.catalog, controller, undefined).project)}><Power aria-hidden="true" />Turn on</Button>} />
     )
   }
   const d = held.device
-  const on = devicesOnBus(devices.devices, d.id)
+  const busy = devicesOnBus(devices.devices, d.id).length > 0
+  return (
+    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={d.system ? `${d.name}: the board's own` : d.name}
+      actions={<OwnerActions device={d} props={props} busy={busy} />}>
+      <DeviceForm device={d} props={props} kind="i2c" named={false} />
+    </Card>
+  )
+}
+
+/** The one tester of the I2C tab: which bus (of those on), Scan (an address it found goes into the form), Recover, the transfer form. */
+function I2cTester({ buses, props }: { buses: readonly { readonly device: DeviceInfo; readonly label: string }[]; props: Props }) {
+  const { devices } = props
+  const [chosen, setChosen] = useState<number>()
+  const [scan, setScan] = useState<readonly number[]>()
+  const [picked, setPicked] = useState<number>()
+  const [error, setError] = useState<string>()
+  const bus = buses.find((b) => b.device.id === chosen) ?? buses[0]
+  if (!bus) return <Card title="Test" subhead="Turn a bus on to test it." />
+  const on = devicesOnBus(devices.devices, bus.device.id)
   const nameAt = (address: number) => on.find((o) => busAddress(o) === address)?.name
   const call = async (work: () => Promise<void>) => {
     setError(undefined)
@@ -170,25 +186,27 @@ function I2cCard({ controller, props }: { controller: Controller; props: Props }
   }
   const runScan = () => call(async () => {
     setScan(undefined)
-    const { value } = await devices.services.device(d.id, I2C_SCAN.contract, I2C_SCAN.command, undefined, { side: 'read' })
+    const { value } = await devices.services.device(bus.device.id, I2C_SCAN.contract, I2C_SCAN.command, undefined, { side: 'read' })
     const bitmap = scanBitmap(value)
     setScan(bitmap ? scanAddresses(bitmap) : [])
   })
   const recover = () => call(async () => {
-    await devices.services.device(d.id, 'I2C', 'RECOVER', undefined, { side: 'write' })
+    await devices.services.device(bus.device.id, 'I2C', 'RECOVER', undefined, { side: 'write' })
   })
+  const choose = (id: number) => { setChosen(id); setScan(undefined); setPicked(undefined) }
   const off = !props.connected
   return (
-    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={d.system ? `${d.name}: the board's own` : d.name}
-      actions={<OwnerActions device={d} props={props} busy={on.length > 0} />}>
-      <FormGrid><DeviceForm device={d} props={props} kind="i2c" /></FormGrid>
+    <Card title="Test" icon={<Radar aria-hidden="true" />}>
+      {buses.length > 1 && (
+        <SegmentedSwitch label="Bus" value={String(bus.device.id)} options={buses.map((b) => [String(b.device.id), `${b.label} · ${b.device.name}`] as const)} onChange={(v) => choose(Number(v))} />
+      )}
       <div className="project-actions">
         <Button size="sm" disabled={off} title={off ? 'Connect the board first' : 'Asks every address of the bus'} onClick={() => void runScan()}><Radar aria-hidden="true" />Scan</Button>
         <Button size="sm" disabled={off} title="Pulses SCL: frees the bus when a chip holds SDA low" onClick={() => void recover()}><LifeBuoy aria-hidden="true" />Recover the bus</Button>
       </div>
       {scan && <I2cScanResult addresses={scan} nameAt={nameAt} onPick={setPicked} />}
       <FieldError>{error}</FieldError>
-      <I2cTransfer services={devices.services} bus={d.id} connected={props.connected} nameAt={nameAt} {...(picked !== undefined ? { address: picked } : {})} />
+      <I2cTransfer key={bus.device.id} services={devices.services} bus={bus.device.id} connected={props.connected} nameAt={nameAt} {...(picked !== undefined ? { address: picked } : {})} />
     </Card>
   )
 }
@@ -201,10 +219,23 @@ function Heading({ title, list, props }: { title: string; list: readonly Control
 
 export function InterfacesScreen(props: Props) {
   const list = controllers(props.devices.catalog, props.kind)
+  if (props.kind === 'uart') {
+    return (
+      <div className="project-screen">
+        <Heading title="UART" list={list} props={props} />
+        <CardStack>{list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}</CardStack>
+      </div>
+    )
+  }
+  const on = list.flatMap((c) => {
+    const held = holder(props.devices.devices, props.project.project, c)
+    return held.kind === 'device' ? [{ device: held.device, label: c.label }] : []
+  })
   return (
     <div className="project-screen">
-      <Heading title={props.kind === 'uart' ? 'UART' : 'I2C'} list={list} props={props} />
-      <CardStack>{list.map((c) => (props.kind === 'uart' ? <UartCard key={c.port} controller={c} props={props} /> : <I2cCard key={c.port} controller={c} props={props} />))}</CardStack>
+      <Heading title="I2C" list={list} props={props} />
+      <div className="interfaces-buses">{list.map((c) => <I2cBusCard key={c.port} controller={c} props={props} />)}</div>
+      <CardStack><I2cTester buses={on} props={props} /></CardStack>
     </div>
   )
 }

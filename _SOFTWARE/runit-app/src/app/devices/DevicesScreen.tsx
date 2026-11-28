@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeftRight, BookOpen, ListChecks, Lock, Play, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { bundledEnums, deviceCall, frameRequest, onboardActions } from '@backend'
+import { bundledEnums, deviceCall, frameRequest, onboardActions, PIN_REF_SIZE } from '@backend'
 import type { Request } from '@backend'
 import { Badge, Button, Card, CardStack, ChoiceField, DeviceTile, EditableField, FieldError, FormGrid, FormRow, PanelHeader, RefPill, TreeSlab, deviceIcon } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
@@ -63,7 +63,7 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
     const boardValues: FieldValues = Object.fromEntries(type.config.fields.flatMap((f): [string, FieldInput][] => {
       const pins = device.uses.filter((u) => u.field === f.id).map((u) => u.pin)
       const fromI2c = f.id === 'i2c_bus' ? device.i2c?.bus : f.id === 'i2c_addr' ? device.i2c?.address : undefined
-      const value = fromI2c ?? device.config[f.id] ?? (f.pinRef ? ((f.size ?? 3) / 3 === 1 ? pins[0] : pins) : undefined)
+      const value = fromI2c ?? device.config[f.id] ?? (f.pinRef ? ((f.size ?? PIN_REF_SIZE) / PIN_REF_SIZE === 1 ? pins[0] : pins) : undefined)
       return value === undefined || value === null || (Array.isArray(value) && value.length === 0) ? [] : [[f.id, value as FieldInput]]
     }))
     const values: FieldValues = { ...boardValues, ...(live ? startSettings(device, live) : {}), ...read }

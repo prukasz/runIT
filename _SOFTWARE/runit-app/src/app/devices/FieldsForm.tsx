@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChoiceField, FormGrid, FormRow, NumberField, Slider, Switch, TextField, ToggleChip } from '@ui/components'
 import type { Choice } from '@ui/components'
-import { bundledServiceCatalog } from '@backend'
+import { bundledServiceCatalog, PIN_REF_SIZE } from '@backend'
 import type { FieldInput, FieldValues, Layout, PinRef, WireField } from '@backend'
 import { boardDeviceId, deviceChannels, devicePins, hexText, isReserved, noPinReady, offersMember, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, usedBy } from './devices'
 import type { DeviceInfo } from './devices'
@@ -82,7 +82,7 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
   const label = `${field.label}${field.unit ? ` (${field.unit})` : ''}`
   const prefs = useAppPrefs()
   if (field.pinRef) {
-    const count = (field.size ?? 3) / 3
+    const count = (field.size ?? PIN_REF_SIZE) / PIN_REF_SIZE
     const list: (PinRef | null)[] = count === 1 ? [(value as PinRef | null | undefined) ?? null] : Array.from({ length: count }, (_, i) => ((value as (PinRef | null)[] | undefined)?.[i]) ?? null)
     const set = (i: number, pin: PinRef | null) => {
       const next = list.map((p, j) => (j === i ? pin : p))
