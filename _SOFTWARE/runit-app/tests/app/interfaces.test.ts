@@ -5,7 +5,7 @@ import type { ProjectFile } from '../../src/app/project/projectFile'
 import { deviceList } from '../../src/app/devices/devices'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import { activate, CONSOLE_UART, controllers, holder, UART_TYPE } from '../../src/app/interfaces/interfaces'
-import { describeBytes, DUMP_CHUNK, dumpReads, parseByte } from '../../src/app/interfaces/i2c'
+import { describeBytes, parseByte } from '../../src/app/interfaces/i2c'
 
 const catalog = bundledServiceCatalog()
 const board = bundledBoard('devkit')
@@ -45,11 +45,5 @@ describe('the I2C tab', () => {
     expect(describeBytes([0x2a])).toEqual(['2A', '42', '0b00101010'])
     expect(describeBytes([0x01, 0x02])).toEqual(['01 02', '258 (high byte first)', '513 (low byte first)'])
     expect(describeBytes([1, 2, 3])).toEqual(['01 02 03'])
-  })
-
-  it('dumps every register in reads that cover 0x00 to 0xFF once', () => {
-    const reads = dumpReads()
-    expect(reads[0]).toEqual({ reg: 0, len: DUMP_CHUNK })
-    expect(reads.reduce((n, r) => n + r.len, 0)).toBe(256)
   })
 })

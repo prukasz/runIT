@@ -1,24 +1,24 @@
 import { useCallback, useRef, useState } from 'react'
-import { Download, Grid3x3, Radar, Send } from 'lucide-react'
+import { ArrowDownUp, Download, Radar, Send } from 'lucide-react'
 import type { Services } from '@backend'
 import { Button, FieldError, FormGrid, FormRow, LogLine, NumberField, SegmentedSwitch, TextField } from '@ui/components'
 import type { LogLevel } from '@ui/components'
 import { addressText } from '../devices/i2cScan'
 import { clock } from '../console/ErrorView'
 import { parseHex } from './serial'
-import { describeBytes, dumpReads, hexByte, hexBytes, parseByte } from './i2c'
+import { describeBytes, hexByte, hexBytes, parseByte } from './i2c'
 
 /*
- * An I2C bus's transfer form (the I2C tab, under the bus): an address (typed, or a scan's address picked), then Read a register (the bytes, a
- * byte also in decimal and binary, two also as a number), Write bytes to one, or every register at once as a 16 × 16 grid (a tap
- * on a cell picks that register). Probe asks whether it answers. All by RAW / PROBE (CONTRACT_I2C.MD); RAW refuses an address a
+ * An I2C bus's transfer form (the I2C tab's tester): an address (typed, or a scan's address picked), then Read a register (the bytes, a
+ * byte also in decimal and binary, two also as a number), Write bytes to one, or Write + read: the bytes written,
+ * then the register read back. Probe asks whether it answers. All by RAW / PROBE (CONTRACT_I2C.MD); RAW refuses an address a
  * chip driver of the board holds. Each request and its answer is a line of the log under it.
  */
 
 const CONTRACT = 'I2C'
 const LINES_KEPT = 300
-type Mode = 'read' | 'write' | 'all'
-const MODES = [['read', 'Read'], ['write', 'Write'], ['all', 'All registers']] as const
+type Mode = 'read' | 'write' | 'readwrite'
+const MODES = [['read', 'Read'], ['write', 'Write'], ['readwrite', 'Write + read']] as const
 
 interface Line { readonly id: number; readonly at: number; readonly level: LogLevel; readonly source: string; readonly text: string }
 
@@ -37,7 +37,6 @@ export function I2cTransfer({ services, bus, connected, address, nameAt }: { ser
   const [count, setCount] = useState(1)
   const [data, setData] = useState('')
   const [shown, setShown] = useState<readonly string[]>()
-  const [dump, setDump] = useState<readonly (number | undefined)[]>()
   const [busy, setBusy] = useState(false)
   const [lines, setLines] = useState<readonly Line[]>([])
   const [error, setError] = useState<string>()
@@ -72,31 +71,30 @@ export function I2cTransfer({ services, bus, connected, address, nameAt }: { ser
     setShown(describeBytes(bytes))
     add('I', 'read', `${at} [0x${hexByte(r)}] → ${hexBytes(bytes)}`)
   })
+  const writeBytes = async (address: number, r: number): Promise<Uint8Array | undefined> => {
+    const bytes = parseHex(data)
+    if (bytes.length === 0) { setError('Type the bytes to write, in hex: AA 0B.'); return undefined }
+    await services.device(bus, CONTRACT, 'RAW', { addr: address, reg: r, data: bytes }, { side: 'write' })
+    add('D', 'write', `${addressText(address)} [0x${hexByte(r)}] ← ${hexBytes(bytes)}`)
+    return bytes
+  }
   const write = () => run(async (address) => {
     const r = register()
-    if (r === undefined) return
-    const bytes = parseHex(data)
-    if (bytes.length === 0) return setError('Type the bytes to write, in hex: AA 0B.')
-    await services.device(bus, CONTRACT, 'RAW', { addr: address, reg: r, data: bytes }, { side: 'write' })
-    add('D', 'write', `${at} [0x${hexByte(r)}] ← ${hexBytes(bytes)}`)
+    if (r !== undefined) await writeBytes(address, r)
   })
-  const readAll = () => run(async (address) => {
-    const cells: (number | undefined)[] = Array(256).fill(undefined)
-    let failed = 0
-    for (const chunk of dumpReads()) {
-      try {
-        (await readBytes(address, chunk.reg, chunk.len)).forEach((b, i) => { cells[chunk.reg + i] = b })
-      } catch { failed++ }
-    }
-    setDump(cells)
-    add(failed ? 'W' : 'I', 'read', `${at}: every register${failed ? `, ${failed} of ${dumpReads().length} reads refused` : ''}`)
+  /** The bytes written, then the register read back: as many bytes as Bytes to read says. */
+  const writeRead = () => run(async (address) => {
+    const r = register()
+    if (r === undefined || !(await writeBytes(address, r))) return
+    const back = await readBytes(address, r, count)
+    setShown(describeBytes(back))
+    add('I', 'read', `${addressText(address)} [0x${hexByte(r)}] → ${hexBytes(back)}`)
   })
   const probe = () => run(async (address) => {
     const { value } = await services.device(bus, CONTRACT, 'PROBE', { addr: address }, { side: 'read' })
     const ack = Boolean((value as { ack?: unknown } | undefined)?.ack)
     add(ack ? 'I' : 'W', 'probe', `${at} ${ack ? 'answers' : 'does not answer'}`)
   })
-  const pick = (r: number) => { setReg(`0x${hexByte(r)}`); setMode('read') }
 
   const off = !connected || busy
   return (
@@ -110,48 +108,31 @@ export function I2cTransfer({ services, bus, connected, address, nameAt }: { ser
         </FormRow>
       </FormGrid>
       <SegmentedSwitch label="What to do" value={mode} options={MODES} onChange={setMode} />
-      {mode !== 'all' && (
-        <FormGrid>
-          <FormRow label="Register" note="Hex: 0x00 to 0xFF.">
-            <TextField aria-label="Register" value={reg} placeholder="0x00" onChange={(e) => setReg(e.currentTarget.value)} />
+      <FormGrid>
+        <FormRow label="Register" note="Hex: 0x00 to 0xFF.">
+          <TextField aria-label="Register" value={reg} placeholder="0x00" onChange={(e) => setReg(e.currentTarget.value)} />
+        </FormRow>
+        {mode !== 'read' && (
+          <FormRow label="Bytes to write" note="Hex: AA 0B, or 0xAA, 0x0B.">
+            <TextField aria-label="Bytes to write" value={data} placeholder="AA 0B" onChange={(e) => setData(e.currentTarget.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void (mode === 'write' ? write() : writeRead()) }} />
           </FormRow>
-          {mode === 'read'
-            ? (
-              <FormRow label="Bytes">
-                <NumberField aria-label="Bytes to read" integer min={1} max={255} value={count} onCommit={(n) => n !== undefined && setCount(n)} />
-              </FormRow>
-            )
-            : (
-              <FormRow label="Bytes" note="Hex: AA 0B, or 0xAA, 0x0B.">
-                <TextField aria-label="Bytes to write" value={data} placeholder="AA 0B" onChange={(e) => setData(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void write() }} />
-              </FormRow>
-            )}
-        </FormGrid>
-      )}
+        )}
+        {mode !== 'write' && (
+          <FormRow label="Bytes to read">
+            <NumberField aria-label="Bytes to read" integer min={1} max={255} value={count} onCommit={(n) => n !== undefined && setCount(n)} />
+          </FormRow>
+        )}
+      </FormGrid>
       <div className="project-actions">
         {mode === 'read' && <Button variant="primary" disabled={off} onClick={() => void read()}><Download aria-hidden="true" />Read</Button>}
         {mode === 'write' && <Button variant="primary" disabled={off} onClick={() => void write()}><Send aria-hidden="true" />Write</Button>}
-        {mode === 'all' && <Button variant="primary" disabled={off} title="Reads 0x00 to 0xFF" onClick={() => void readAll()}><Grid3x3 aria-hidden="true" />Read every register</Button>}
+        {mode === 'readwrite' && <Button variant="primary" disabled={off} title="Writes the bytes, then reads the register back" onClick={() => void writeRead()}><ArrowDownUp aria-hidden="true" />Write and read</Button>}
         <Button disabled={lines.length === 0} onClick={() => setLines([])}>Clear the log</Button>
       </div>
-      {mode === 'read' && shown && (
+      {mode !== 'write' && shown && (
         <div className="i2c-value" role="status">
           {shown.map((s, i) => <span key={i} className={i === 0 ? 'i2c-value-hex' : 'i2c-value-alt'}>{s}</span>)}
-        </div>
-      )}
-      {mode === 'all' && dump && (
-        <div className="i2c-dump" role="grid" aria-label={`Registers of ${at}`}>
-          <span className="i2c-dump-head" />
-          {Array.from({ length: 16 }, (_, c) => <span key={`h${c}`} className="i2c-dump-head">{c.toString(16).toUpperCase()}</span>)}
-          {Array.from({ length: 16 }, (_, row) => [
-            <span key={`r${row}`} className="i2c-dump-head">{hexByte(row * 16)}</span>,
-            ...Array.from({ length: 16 }, (_, c) => {
-              const r = row * 16 + c
-              const v = dump[r]
-              // ui-raw: a cell of the register grid, too small for a Button
-              return <button key={r} type="button" className="i2c-dump-cell" title={`Register 0x${hexByte(r)}: read it`} onClick={() => pick(r)}>{v === undefined ? '··' : hexByte(v)}</button>
-            }),
-          ])}
         </div>
       )}
       <FieldError>{error}</FieldError>

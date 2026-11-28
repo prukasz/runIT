@@ -96,10 +96,6 @@
 .i2c-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 10px 12px; border: 1px solid var(--divider); border-radius: 8px; }
 .i2c-value-hex { font-family: var(--font-mono, monospace); font-size: 18px; font-weight: 600; }
 .i2c-value-alt { font-family: var(--font-mono, monospace); color: var(--muted); }
-.i2c-dump { display: grid; grid-template-columns: repeat(17, minmax(0, 1fr)); gap: 2px; font-family: var(--font-mono, monospace); font-size: 12px; }
-.i2c-dump-head { color: var(--muted); text-align: center; padding: 3px 0; }
-.i2c-dump-cell { padding: 3px 0; border: 1px solid transparent; border-radius: 4px; background: var(--hover); color: inherit; font: inherit; cursor: pointer; }
-.i2c-dump-cell:hover { border-color: var(--accent); }
 .console-errors { display: flex; flex-direction: column; gap: 8px; }
 
 /* The board's safe state (SafeState.tsx): the right panel's edge blinks red while it lasts; its notice at the top of the open panel. */
