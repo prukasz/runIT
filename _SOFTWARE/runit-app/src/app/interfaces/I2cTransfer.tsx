@@ -9,7 +9,7 @@ import { parseHex } from './serial'
 import { describeBytes, dumpReads, hexByte, hexBytes, parseByte } from './i2c'
 
 /*
- * Talking to one address of an I2C bus (the I2C tab, under the bus, once an address is picked): Read a register (the bytes, a
+ * An I2C bus's transfer form (the I2C tab, under the bus): an address (typed, or a scan's address picked), then Read a register (the bytes, a
  * byte also in decimal and binary, two also as a number), Write bytes to one, or every register at once as a 16 × 16 grid (a tap
  * on a cell picks that register). Probe asks whether it answers. All by RAW / PROBE (CONTRACT_I2C.MD); RAW refuses an address a
  * chip driver of the board holds. Each request and its answer is a line of the log under it.
@@ -24,7 +24,14 @@ interface Line { readonly id: number; readonly at: number; readonly level: LogLe
 
 const message = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
-export function I2cTransfer({ services, bus, connected, address, name }: { services: Services; bus: number; connected: boolean; address: number; name?: string }) {
+/** `address`: one picked elsewhere (a scan's), put in the field when it changes; `nameAt`: the device the board knows at an address. */
+export function I2cTransfer({ services, bus, connected, address, nameAt }: { services: Services; bus: number; connected: boolean; address?: number; nameAt: (address: number) => string | undefined }) {
+  const [addr, setAddr] = useState(address !== undefined ? addressText(address) : '')
+  const [picked, setPicked] = useState(address)
+  if (address !== picked) {
+    setPicked(address)
+    if (address !== undefined) setAddr(addressText(address))
+  }
   const [mode, setMode] = useState<Mode>('read')
   const [reg, setReg] = useState('0x00')
   const [count, setCount] = useState(1)
@@ -39,31 +46,33 @@ export function I2cTransfer({ services, bus, connected, address, name }: { servi
     const id = next.current++
     setLines((old) => [...old.slice(1 - LINES_KEPT), { id, at: Date.now(), level, source, text }])
   }, [])
-  const at = addressText(address)
+  const typed = parseByte(addr, 0x7f)
+  const at = typed === undefined ? '' : addressText(typed)
 
-  const run = async (work: () => Promise<void>) => {
+  const run = async (work: (address: number) => Promise<void>) => {
     setError(undefined)
+    if (typed === undefined) return setError('The address is a 7-bit hex number: 0x00 to 0x7F.')
     setBusy(true)
-    try { await work() } catch (failure) { setError(message(failure)) } finally { setBusy(false) }
+    try { await work(typed) } catch (failure) { setError(message(failure)) } finally { setBusy(false) }
   }
   const register = (): number | undefined => {
     const r = parseByte(reg)
     if (r === undefined) setError('The register is a hex byte: 0x00 to 0xFF.')
     return r
   }
-  const readBytes = async (r: number, len: number): Promise<number[]> => {
+  const readBytes = async (address: number, r: number, len: number): Promise<number[]> => {
     const { value } = await services.device(bus, CONTRACT, 'RAW', { addr: address, reg: r, len }, { side: 'read' })
     return Array.from((value as { data?: ArrayLike<number> } | undefined)?.data ?? [])
   }
 
-  const read = () => run(async () => {
+  const read = () => run(async (address) => {
     const r = register()
     if (r === undefined) return
-    const bytes = await readBytes(r, count)
+    const bytes = await readBytes(address, r, count)
     setShown(describeBytes(bytes))
     add('I', 'read', `${at} [0x${hexByte(r)}] → ${hexBytes(bytes)}`)
   })
-  const write = () => run(async () => {
+  const write = () => run(async (address) => {
     const r = register()
     if (r === undefined) return
     const bytes = parseHex(data)
@@ -71,18 +80,18 @@ export function I2cTransfer({ services, bus, connected, address, name }: { servi
     await services.device(bus, CONTRACT, 'RAW', { addr: address, reg: r, data: bytes }, { side: 'write' })
     add('D', 'write', `${at} [0x${hexByte(r)}] ← ${hexBytes(bytes)}`)
   })
-  const readAll = () => run(async () => {
+  const readAll = () => run(async (address) => {
     const cells: (number | undefined)[] = Array(256).fill(undefined)
     let failed = 0
     for (const chunk of dumpReads()) {
       try {
-        (await readBytes(chunk.reg, chunk.len)).forEach((b, i) => { cells[chunk.reg + i] = b })
+        (await readBytes(address, chunk.reg, chunk.len)).forEach((b, i) => { cells[chunk.reg + i] = b })
       } catch { failed++ }
     }
     setDump(cells)
     add(failed ? 'W' : 'I', 'read', `${at}: every register${failed ? `, ${failed} of ${dumpReads().length} reads refused` : ''}`)
   })
-  const probe = () => run(async () => {
+  const probe = () => run(async (address) => {
     const { value } = await services.device(bus, CONTRACT, 'PROBE', { addr: address }, { side: 'read' })
     const ack = Boolean((value as { ack?: unknown } | undefined)?.ack)
     add(ack ? 'I' : 'W', 'probe', `${at} ${ack ? 'answers' : 'does not answer'}`)
@@ -92,10 +101,14 @@ export function I2cTransfer({ services, bus, connected, address, name }: { servi
   const off = !connected || busy
   return (
     <div className="serial-terminal">
-      <div className="i2c-target">
-        <span className="i2c-target-name">{at} · {name ?? 'unknown device'}</span>
-        <Button size="sm" disabled={off} title="Whether it answers" onClick={() => void probe()}><Radar aria-hidden="true" />Probe</Button>
-      </div>
+      <FormGrid>
+        <FormRow label="Address" note={typed === undefined ? '7-bit, hex: 0x00 to 0x7F, or pick one the scan found.' : (nameAt(typed) ?? 'No device of this board here.')}>
+          <span className="boards-row">
+            <TextField aria-label="Address" value={addr} placeholder="0x40" onChange={(e) => setAddr(e.currentTarget.value)} />
+            <Button size="sm" disabled={off} title="Whether it answers" onClick={() => void probe()}><Radar aria-hidden="true" />Probe</Button>
+          </span>
+        </FormRow>
+      </FormGrid>
       <SegmentedSwitch label="What to do" value={mode} options={MODES} onChange={setMode} />
       {mode !== 'all' && (
         <FormGrid>

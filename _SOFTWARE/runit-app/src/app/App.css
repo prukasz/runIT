@@ -92,8 +92,6 @@
 .console-error { margin: 6px 0; }
 .serial-terminal { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .serial-terminal-lines { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
-.i2c-target { display: flex; align-items: center; gap: 10px; }
-.i2c-target-name { flex: 1; font-weight: 600; font-family: var(--font-mono, monospace); }
 .i2c-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 10px 12px; border: 1px solid var(--divider); border-radius: 8px; }
 .i2c-value-hex { font-family: var(--font-mono, monospace); font-size: 18px; font-weight: 600; }
 .i2c-value-alt { font-family: var(--font-mono, monospace); color: var(--muted); }

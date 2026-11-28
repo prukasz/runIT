@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { ArrowLeftRight, Cable, Cpu, LifeBuoy, Plug, Power, Radar, Unplug } from 'lucide-react'
+import { ArrowLeftRight, Cable, LifeBuoy, Plug, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, RunitLink } from '@backend'
-import { Badge, Button, Card, CardStack, FieldError, FormGrid, FormRow, NumberField, PanelHeader, TextField, TreeSlab } from '@ui/components'
+import { Button, Card, CardStack, FieldError, FormGrid, FormRow, NumberField, PanelHeader, TextField } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import { FieldsForm } from '../devices/FieldsForm'
-import { addressText, I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
-import { parseByte } from './i2c'
+import { I2cScanResult } from '../devices/I2cScanResult'
+import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
 import { isBusField } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { ProjectState } from '../project/useProject'
@@ -19,9 +19,9 @@ import { I2cTransfer } from './I2cTransfer'
 /*
  * The Project view's Interfaces tabs, one per kind: every UART or I2C controller of the chip (interfaces.ts), how many are free,
  * each a card that is off until activated with its parameters. A UART is a port (its settings; in raw mode its terminal right under them) or, on the
- * main board, the link to the wired board (its pins and rate: Connect finds the board, Boards shows it). An I2C bus has its pins and
- * the addresses on it (the devices the board knows there and what a scan found), one picked to talk to (I2cTransfer.tsx). The
- * board's own controllers are edited here too, in its profile; Devices and Board profile only list them.
+ * main board, the link to the wired board (its pins and rate: Connect finds the board, Boards shows it). An I2C bus has its pins,
+ * Scan (an address it found is put in the transfer form) and Recover, and the transfer form (I2cTransfer.tsx). The board's own
+ * controllers are edited here too, in its profile (Remove from the board profile); Devices and Board profile only list them.
  */
 
 const uartMode = (name: string): number | undefined => bundledEnums().sys_uart_mode_e?.members.find((m) => m.name === name)?.value
@@ -67,11 +67,11 @@ function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: Props;
   )
 }
 
-/** Turn off: the device leaves the project, or the board's profile for the board's own. `busy`: something is on it. */
+/** Turn off (the device leaves the project), or for the board's own Remove from the board profile. `busy`: something is on it. */
 function OwnerActions({ device, props, busy = false }: { device: DeviceInfo; props: Props; busy?: boolean }) {
   return (
-    <Button size="sm" variant="danger" disabled={busy} title={busy ? 'Devices are on it' : device.system ? "Out of the board's profile" : undefined}
-      onClick={() => ownerOf(device, props).removeDevice(device.id)}><Power aria-hidden="true" />Turn off</Button>
+    <Button size="sm" variant="danger" disabled={busy} title={busy ? 'Devices are on it' : device.system ? 'The board does not make it at its start any more, once the profile is written (Board profile)' : 'Out of the project'}
+      onClick={() => ownerOf(device, props).removeDevice(device.id)}><Power aria-hidden="true" />{device.system ? 'Remove from the board profile' : 'Turn off'}</Button>
   )
 }
 
@@ -150,7 +150,6 @@ function I2cCard({ controller, props }: { controller: Controller; props: Props }
   const { project, devices } = props
   const [scan, setScan] = useState<readonly number[]>()
   const [picked, setPicked] = useState<number>()
-  const [other, setOther] = useState('')
   const [error, setError] = useState<string>()
   const held = holder(devices.devices, project.project, controller)
   if (held.kind !== 'device') {
@@ -165,13 +164,12 @@ function I2cCard({ controller, props }: { controller: Controller; props: Props }
   const d = held.device
   const on = devicesOnBus(devices.devices, d.id)
   const nameAt = (address: number) => on.find((o) => busAddress(o) === address)?.name
-  // The addresses to talk to: the devices the board knows on the bus and whatever the last scan found.
-  const addresses = [...new Set([...on.flatMap((o) => (busAddress(o) === undefined ? [] : [busAddress(o)!])), ...(scan ?? [])])].sort((x, y) => x - y)
   const call = async (work: () => Promise<void>) => {
     setError(undefined)
     try { await work() } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
   const runScan = () => call(async () => {
+    setScan(undefined)
     const { value } = await devices.services.device(d.id, I2C_SCAN.contract, I2C_SCAN.command, undefined, { side: 'read' })
     const bitmap = scanBitmap(value)
     setScan(bitmap ? scanAddresses(bitmap) : [])
@@ -179,45 +177,18 @@ function I2cCard({ controller, props }: { controller: Controller; props: Props }
   const recover = () => call(async () => {
     await devices.services.device(d.id, 'I2C', 'RECOVER', undefined, { side: 'write' })
   })
-  const useOther = () => {
-    const a = parseByte(other, 0x7f)
-    if (a === undefined) return setError('An address is a 7-bit hex number: 0x00 to 0x7F.')
-    setPicked(a)
-    setOther('')
-  }
   const off = !props.connected
   return (
     <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={d.system ? `${d.name}: the board's own` : d.name}
       actions={<OwnerActions device={d} props={props} busy={on.length > 0} />}>
       <FormGrid><DeviceForm device={d} props={props} kind="i2c" /></FormGrid>
-      <div className="connections-label">On the bus</div>
       <div className="project-actions">
         <Button size="sm" disabled={off} title={off ? 'Connect the board first' : 'Asks every address of the bus'} onClick={() => void runScan()}><Radar aria-hidden="true" />Scan</Button>
         <Button size="sm" disabled={off} title="Pulses SCL: frees the bus when a chip holds SDA low" onClick={() => void recover()}><LifeBuoy aria-hidden="true" />Recover the bus</Button>
       </div>
-      {scan && <p className="project-note">{scan.length === 0 ? 'Nothing answered.' : `${scan.length} answered.`}</p>}
-      <div className="project-list">
-        {addresses.map((address) => {
-          const name = nameAt(address)
-          const answered = scan?.includes(address)
-          return (
-            <TreeSlab key={address} icon={<Cpu aria-hidden="true" />} label={`${addressText(address)} · ${name ?? 'unknown'}`} selected={picked === address}
-              title={`Talk to ${addressText(address)}`}
-              badges={scan ? <Badge tone={answered ? 'success' : 'warning'} size="compact">{answered ? 'answers' : 'no answer'}</Badge> : undefined}
-              onClick={() => setPicked(address)} />
-          )
-        })}
-      </div>
-      <FormRow label="Other address" note="7-bit, hex: a module the scan does not show yet.">
-        <span className="boards-row">
-          <TextField aria-label="Other address" value={other} placeholder="0x40" onChange={(e) => setOther(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') useOther() }} />
-          <Button size="sm" onClick={useOther}>Talk to it</Button>
-        </span>
-      </FormRow>
+      {scan && <I2cScanResult addresses={scan} nameAt={nameAt} onPick={setPicked} />}
       <FieldError>{error}</FieldError>
-      {picked !== undefined
-        ? <I2cTransfer key={picked} services={devices.services} bus={d.id} connected={props.connected} address={picked} {...(nameAt(picked) ? { name: nameAt(picked)! } : {})} />
-        : <p className="project-note">Pick an address to read or write its registers.</p>}
+      <I2cTransfer services={devices.services} bus={d.id} connected={props.connected} nameAt={nameAt} {...(picked !== undefined ? { address: picked } : {})} />
     </Card>
   )
 }
