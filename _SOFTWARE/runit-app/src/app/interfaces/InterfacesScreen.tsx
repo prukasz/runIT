@@ -242,11 +242,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
         </div>
         <LinkSafety wire={shown} onChange={(next) => void remote.apply(next)} />
         {reason && !peer?.open && <p className="boards-reason" role="status">{reason}</p>}
-        <div className="interfaces-fields">
-          <FormRow label="TX pin"><span>{shown.tx}</span></FormRow>
-          <FormRow label="RX pin"><span>{shown.rx}</span></FormRow>
-          <FormRow label="Baud rate"><span>{shown.baud.toLocaleString('en-US')}</span></FormRow>
-        </div>
+        <p className="project-note">TX {shown.tx} · RX {shown.rx} · {shown.baud.toLocaleString('en-US')} baud</p>
         <div className="project-actions">
           <Button size="sm" variant="danger" onClick={() => void remote.disconnect()}><Unplug aria-hidden="true" />Disconnect</Button>
           {props.wiredName && props.onOpenRemote && <Button size="sm" onClick={props.onOpenRemote}><ArrowLeftRight aria-hidden="true" />Show the board</Button>}
