@@ -213,11 +213,16 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
   if (held.kind === 'link' && remote) {
     const shown = remote.wire
     const linked = remote.state === 'connected'
+    // The board on the other end, as the project remembers it once detected (boards/useBoards.ts).
+    const board = project.project.boards?.[0]
     const reason = remote.slaveError ?? (!linked ? remote.reason : undefined)
     return (
       <Card title={controller.label} icon={<Cable aria-hidden="true" />}
         subhead={`Link to ${props.wiredName ?? 'the other board'}: ${!props.mainConnected ? 'waiting for this board' : remote.detecting ? 'finding the board…' : linked ? 'linked' : 'linking…'}`}>
         <FormGrid>
+          <FormRow label="Board" note={board ? 'The id is the one the board says.' : undefined}>
+            <span>{board ? `${board.name} · id ${board.id}` : remote.detecting || !linked ? 'Not found yet' : 'Found: being remembered…'}</span>
+          </FormRow>
           <FormRow label="TX pin"><span>{shown.tx}</span></FormRow>
           <FormRow label="RX pin"><span>{shown.rx}</span></FormRow>
           <FormRow label="Baud rate"><span>{shown.baud.toLocaleString('en-US')}</span></FormRow>
