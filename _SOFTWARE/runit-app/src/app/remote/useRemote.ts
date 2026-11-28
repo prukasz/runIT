@@ -177,6 +177,27 @@ export function useRemote(master: RunitLink, masterState: LinkState, uart: Bridg
     })
   }, [stored.on, master, link, enqueue, platform])
 
+  /** The link's settings changed while it is up (its dead-man, its safety flag): kept in the project, the slave session made again with them. */
+  const apply = useCallback(async (wire: BridgeWire) => {
+    held.current!.wire = wire
+    setUart(wire)
+    if (master.state !== 'connected') return
+    await enqueue(async () => {
+      transitionBusy.current = true
+      try {
+        await platform.attachSlave()
+        slaveFailed.current = false
+        setSlaveError(undefined)
+        if (link.state === 'idle') void link.connect(REMOTE_BOARD, { retry: true }).catch(() => undefined)
+      } catch (e) {
+        slaveFailed.current = true
+        setSlaveError(e instanceof Error ? e.message : String(e))
+      } finally {
+        transitionBusy.current = false
+      }
+    })
+  }, [setUart, master, enqueue, platform, link])
+
   /** Drops the proxied link and removes the slave UART and session from the master. */
   const disconnect = useCallback(async () => {
     setDetecting(false)
@@ -202,6 +223,7 @@ export function useRemote(master: RunitLink, masterState: LinkState, uart: Bridg
     slaveError,
     beginMasterWrite,
     reattachSlave,
+    apply,
     /** Wanted: the project has the UART to the wired board. */
     on: stored.on,
     wire: stored.wire,

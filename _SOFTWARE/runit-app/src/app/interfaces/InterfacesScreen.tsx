@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowLeftRight, Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
-import { Button, Card, CardStack, ChoiceField, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch } from '@ui/components'
+import { Button, Card, CardStack, ChoiceField, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch, Switch } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import { fieldValue, FieldsForm } from '../devices/FieldsForm'
 import { I2cScanResult } from '../devices/I2cScanResult'
@@ -14,6 +14,7 @@ import type { RemoteState } from '../remote/useRemote'
 import { activate, busAddress, controllers, devicesOnBus, holder, PORT_FIELD } from './interfaces'
 import type { Controller, ControllerKind } from './interfaces'
 import { SerialTerminal } from './SerialTerminal'
+import { deadmanChoices, deadmanLabel } from '../routing/connections'
 import { BaudField } from './BaudField'
 import { I2cTransfer } from './I2cTransfer'
 
@@ -199,6 +200,22 @@ const turnOn = (props: Props, controller: Controller, install: ReturnType<typeof
   if (props.connected) void install.install(d.id, d.type, d.config ?? {}, d.name, false)
 }
 
+/** The link's dead-man (the other board's silence that ends its session) and whether that end is a safety event. */
+function LinkSafety({ wire, onChange }: { wire: BridgeWire; onChange: (wire: BridgeWire) => void }) {
+  const deadman = wire.deadmanMs ?? 0
+  return (
+    <div className="interfaces-fields">
+      <FormRow label="Dead-man" note="How long the other board may be silent before its session ends.">
+        <SegmentedSwitch label="Dead-man" value={String(deadman)} options={deadmanChoices(deadman).map((ms) => [String(ms), deadmanLabel(ms)] as const)}
+          onChange={(v) => onChange({ ...wire, deadmanMs: Number(v) })} />
+      </FormRow>
+      <FormRow label="When it ends" note="This board goes to its safe state when the other board falls silent.">
+        <Switch label="Safe state" checked={wire.safety ?? false} disabled={deadman === 0} onChange={(safety) => onChange({ ...wire, safety })} />
+      </FormRow>
+    </div>
+  )
+}
+
 function UartCard({ controller, props }: { controller: Controller; props: Props }) {
   const { project, devices, remote } = props
   const [wire, setWire] = useState<BridgeWire>({ ...DEFAULT_WIRE, uart: controller.port })
@@ -213,20 +230,25 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
   if (held.kind === 'link' && remote) {
     const shown = remote.wire
     const linked = remote.state === 'connected'
-    // The board on the other end, as the project remembers it once detected (boards/useBoards.ts).
+    // The board on the other end, as the project remembers it once detected (boards/useBoards.ts), and its session on this one.
     const board = project.project.boards?.[0]
+    const peer = remote.slavePeer
     const reason = remote.slaveError ?? (!linked ? remote.reason : undefined)
     return (
       <Card title={controller.label} icon={<Cable aria-hidden="true" />}
         subhead={`Link to ${props.wiredName ?? 'the other board'}: ${!props.mainConnected ? 'waiting for this board' : remote.detecting ? 'finding the board…' : linked ? 'linked' : 'linking…'}`}>
-        <FormGrid>
+        <div className="interfaces-fields">
           <FormRow label="Board" note={board ? 'The id is the one the board says.' : undefined}>
             <span>{board ? `${board.name} · id ${board.id}` : remote.detecting || !linked ? 'Not found yet' : 'Found: being remembered…'}</span>
+          </FormRow>
+          <FormRow label="State">
+            <span>{!props.mainConnected ? 'This board is not connected' : peer?.open ? `It answers${peer.peerId ? ` (id ${peer.peerId})` : ''}` : 'No answer from it'}</span>
           </FormRow>
           <FormRow label="TX pin"><span>{shown.tx}</span></FormRow>
           <FormRow label="RX pin"><span>{shown.rx}</span></FormRow>
           <FormRow label="Baud rate"><span>{shown.baud.toLocaleString('en-US')}</span></FormRow>
-        </FormGrid>
+        </div>
+        <LinkSafety wire={shown} onChange={(next) => void remote.apply(next)} />
         {reason && <p className="boards-reason" role="status">{reason}</p>}
         <div className="project-actions">
           <Button size="sm" variant="danger" onClick={() => void remote.disconnect()}><Unplug aria-hidden="true" />Disconnect</Button>
@@ -257,6 +279,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
               <FormRow label="RX pin" note="Comes from the other board's TX."><NumberField aria-label="RX pin" integer min={0} max={48} value={wire.rx} onCommit={(rx) => rx !== undefined && setWire({ ...wire, rx })} /></FormRow>
               <FormRow label="Baud rate" note="The other board's console rate."><BaudField value={wire.baud} onChange={(baud) => setWire({ ...wire, baud })} /></FormRow>
             </FormGrid>
+            <LinkSafety wire={wire} onChange={setWire} />
             <div className="project-actions">
               <Button size="sm" variant="primary" disabled={!props.mainConnected} title={props.mainConnected ? undefined : 'Connect this board first'} onClick={() => { remote.connect(wire); setLinking(false) }}><Plug aria-hidden="true" />Connect</Button>
               <Button size="sm" onClick={() => setLinking(false)}>Cancel</Button>

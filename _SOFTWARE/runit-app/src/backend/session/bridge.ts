@@ -45,6 +45,10 @@ export interface BridgeWire {
   readonly rx: number
   /** The other board's console rate (`CONFIG_ESP_CONSOLE_UART_BAUDRATE`). */
   readonly baud: number
+  /** The slave session's dead-man: the other board's silence that ends it (`deadman_ms`, SYS_SESSION.MD); absent or 0: none. */
+  readonly deadmanMs?: number
+  /** Its end is a safety event (`SYS_SESSION_SAFETY`): this board goes to its safe state when the other board falls silent. */
+  readonly safety?: boolean
 }
 
 /** The wire of the runIT PCB to a devkit's RX and TX pins: UART1, GPIO 17 and 18, the console's rate. */
@@ -142,10 +146,11 @@ export class BridgePlatform implements BlePlatform {
     if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
     await this.release()
     await this.createUart()
+    const wire = this.wire()
     await this.services.call('SESSION', 'ATTACH', {
       provider: BRIDGE_UART_PROVIDER,
-      flags: enumValue('session_flag', 'SYS_SESSION_SLAVE'),
-      deadman_ms: 0,
+      flags: enumValue('session_flag', 'SYS_SESSION_SLAVE') | (wire.safety ? enumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
+      deadman_ms: wire.deadmanMs ?? 0,
       modules: Uint8Array.from([]),
     }, { side: 'write', label: 'slave SESSION ATTACH' })
   }

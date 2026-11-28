@@ -196,6 +196,7 @@ export const parseProject = (text: string): ParseResult => {
 }
 
 const isWire = (w: unknown): w is BridgeWire => isObject(w) && ['uart', 'tx', 'rx', 'baud'].every((k) => Number.isInteger(w[k]))
+  && (w.deadmanMs === undefined || Number.isInteger(w.deadmanMs)) && (w.safety === undefined || typeof w.safety === 'boolean')
 
 /** A project's contents (the file's, or a board's `project` inside it). */
 const readProject = (data: Record<string, unknown>): ParseResult => {
