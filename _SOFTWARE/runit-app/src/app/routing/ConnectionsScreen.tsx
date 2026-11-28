@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Bluetooth, Cable, Link2, RefreshCw, Terminal, Trash2, Wifi } from 'lucide-react'
+import { Bluetooth, Cable, ChevronDown, ChevronRight, Link2, RefreshCw, Terminal, Trash2, Wifi } from 'lucide-react'
 import type { SessionPeer } from '@backend'
 import { Button, Card, CardStack, EditableField, FieldError, PanelHeader, SegmentedSwitch, Switch, ToggleChip } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
@@ -16,15 +16,14 @@ import './Routing.css'
  * The Connections window: the board's data matrix, its providers and their sessions in one place, made for a touch screen. A
  * provider is a card; what it carries is a row of chips, one per module of the board (tap to link, tap again to unlink: the links
  * a chip stands for are `connections.ts`); a provider that can host a session shows it: its peer, its dead-man (a row of
- * choices) and, for a session the app does not run on, its safety flag. A session whose peer is a board (a slave below this
+ * choices) and, for a session the app does not run on, its safety flag: a line says who is on the other end, the rest is folded
+ * under Session settings. A session whose peer is a board (a slave below this
  * board, or its master above) links the board's errors, events, entries and commands by itself. Under this board's providers, those
  * of the board wired to it, read over its link (the same cards, the same actions).
  */
 
 const providerIcon = (type: number) =>
   type === PROV_TYPE.ble ? Bluetooth : type === PROV_TYPE.console ? Terminal : type === PROV_TYPE.mqtt ? Wifi : Cable
-
-const hex2 = (n: number): string => `0x${n.toString(16).toUpperCase().padStart(2, '0')}`
 
 /** Who is on the other end of a session: a client (the app, with the modules it is given), a slave board or the master board. */
 const ROLE_OPTIONS = [['0', 'A client'], [String(SESSION_ROLE.slave), 'A slave board'], [String(SESSION_ROLE.master), 'The master board']] as const
@@ -51,7 +50,26 @@ function SessionBlock({ provider, session, routing, modules, known, own }: {
   const busy = !routing.connected || !!routing.busy
   const changed = session !== undefined && (deadman !== session.deadmanMs || safety !== session.safety)
 
+  const [advanced, setAdvanced] = useState(false)
   if (!provider.framed || provider.id >= 128) return null
+  // Who is on the other end, in a line; the dead-man, the safety flag, starting and ending a session are folded away.
+  const who = !session ? undefined
+    : !session.open ? `Waiting for the ${roleLabel(session.role) || 'peer'}`
+    : own ? 'This app'
+    : `${roleLabel(session.role) ? `The ${roleLabel(session.role)}` : 'A client'}${session.peerId ? ` (id ${session.peerId})` : ''}`
+  const fold = (
+    <Button size="sm" onClick={() => setAdvanced(!advanced)}>
+      {advanced ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}Session settings
+    </Button>
+  )
+  if (!advanced) {
+    return (
+      <div className="connections-session">
+        {who && <p className="connections-status">Session: {who}</p>}
+        {fold}
+      </div>
+    )
+  }
 
   const start = async () => {
     if (await routing.attachSession(provider.id, deadman, safety, picked, role)) setOpen(false)
@@ -69,7 +87,7 @@ function SessionBlock({ provider, session, routing, modules, known, own }: {
   if (!session) {
     return (
       <div className="connections-session">
-        <div className="connections-label">Session</div>
+        {fold}
         {!open
           ? <Button disabled={busy} onClick={() => setOpen(true)}><Link2 aria-hidden="true" />Start a session</Button>
           : (
@@ -105,11 +123,8 @@ function SessionBlock({ provider, session, routing, modules, known, own }: {
   const shown = own ? session.deadmanMs : deadman
   return (
     <div className="connections-session">
-      <div className="connections-label">Session</div>
-      <p className="connections-status">
-        {session.open ? `Open · ${own ? 'this app' : `${roleLabel(session.role) || 'peer'} ${hex2(session.peerId ?? 0)}`}` : `Waiting for the ${roleLabel(session.role) || 'peer'}`}
-        {session.safety ? ' · safe state when it ends' : ''}
-      </p>
+      <p className="connections-status">Session: {who}{session.safety ? ' · safe state when it ends' : ''}</p>
+      {fold}
       <div className="connections-label">Dead-man</div>
       <SegmentedSwitch label="Dead-man" value={String(shown)} options={deadmanOptions(shown)} onChange={(v) => (own ? void ownDeadman(Number(v)) : setDeadman(Number(v)))} />
       {own
