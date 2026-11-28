@@ -161,22 +161,37 @@ function useInstall(props: Props) {
   return { busy, outcome, install, uninstall, clear: () => setOutcome(undefined) }
 }
 
-/** A controller's state on the board and its buttons: Install (again), Turn off / Remove from profile. `held`: devices on it. */
+/**
+ * A controller's buttons. A project's: Install (again) and Turn off (uninstalled, then out of the project). The board's own
+ * is made by the firmware at its start from the profile and is not removed live (SYS_DEVICE_CREATE_SYSTEM): its settings and
+ * Remove from profile reach the board when the profile is written (Board profile). `held`: devices are on it.
+ */
 function ControllerActions({ device, props, install, held = false }: { device: DeviceInfo; props: Props; install: ReturnType<typeof useInstall>; held?: boolean }) {
   const kept = keptOf(device, props)
   const present = onBoard(device, props)
+  if (device.system) {
+    return (
+      <>
+        <p className="project-note">The board's own: a change reaches it when its profile is written (Board profile, Write).</p>
+        <div className="project-actions">
+          <Button size="sm" variant="danger" disabled={held} title={held ? 'Devices are on it' : 'Out of the profile: the board does not make it once the profile is written'}
+            onClick={() => ownerOf(device, props).removeDevice(device.id)}><Power aria-hidden="true" />Remove from profile</Button>
+        </div>
+      </>
+    )
+  }
   const off = async () => {
     if (props.connected && present && !(await install.uninstall(device.id, kept.name))) return
     install.clear()
-    ownerOf(device, props).removeDevice(device.id)
+    props.devices.removeDevice(device.id)
   }
   return (
     <div className="project-actions">
       <Button size="sm" variant={present ? 'default' : 'primary'} disabled={!props.connected || install.busy}
         title={!props.connected ? 'Connect the board first' : present ? 'Put it on the board again with these settings' : 'Put it on the board with these settings'}
         onClick={() => void install.install(device.id, kept.type?.id ?? '', kept.config, kept.name, present)}><PlugZap aria-hidden="true" />{present ? 'Install again' : 'Install'}</Button>
-      <Button size="sm" variant="danger" disabled={held || install.busy} title={held ? 'Devices are on it' : device.system ? 'Off the board, and out of its profile (written from Board profile)' : 'Off the board, and out of the project'}
-        onClick={() => void off()}><Power aria-hidden="true" />{device.system ? 'Remove from profile' : 'Turn off'}</Button>
+      <Button size="sm" variant="danger" disabled={held || install.busy} title={held ? 'Devices are on it' : 'Off the board, and out of the project'}
+        onClick={() => void off()}><Power aria-hidden="true" />Turn off</Button>
     </div>
   )
 }
@@ -185,7 +200,7 @@ function ControllerActions({ device, props, install, held = false }: { device: D
 function InstallNote({ device, props, install }: { device: DeviceInfo; props: Props; install: ReturnType<typeof useInstall> }) {
   return (
     <>
-      {props.connected && !onBoard(device, props) && <p className="project-note">{hasPins(keptOf(device, props).config) ? 'Not on the board: Install puts it there.' : 'Not on the board: set its pins, then Install.'}</p>}
+      {props.connected && !device.system && !onBoard(device, props) && <p className="project-note">{hasPins(keptOf(device, props).config) ? 'Not on the board: Install puts it there.' : 'Not on the board: set its pins, then Install.'}</p>}
       {install.outcome?.tone === 'error' && <FieldError>{install.outcome.text}</FieldError>}
     </>
   )
