@@ -5,5 +5,6 @@
 .ui-card-header svg { width: 16px; height: 16px; color: var(--color-amber); }
 .ui-card-header h3 { margin: 0; }
 .ui-card-subhead { font-size: var(--text-sm); color: var(--muted); margin: 0 0 14px; }
-.ui-card-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.ui-card-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.ui-card-title > :last-child { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0 0 0 auto; }
 .ui-card-title h3, .ui-card-title .ui-card-header { margin: 0; }

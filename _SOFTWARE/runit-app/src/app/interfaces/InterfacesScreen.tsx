@@ -273,7 +273,8 @@ function UartCard({ controller, props }: { controller: Controller; props: CardPr
     const peer = remote.slavePeer
     const reason = remote.slaveError ?? (!linked ? remote.reason : undefined)
     return (
-      <Card title={controller.label} icon={<Cable aria-hidden="true" />}>
+      <Card title={controller.label} icon={<Cable aria-hidden="true" />}
+        actions={<Button size="sm" variant="danger" onClick={() => void remote.disconnect()}><Unplug aria-hidden="true" />Disconnect</Button>}>
         <div className="interfaces-row">
           <span className="interfaces-row-item"><strong>{board ? `${board.name} · id ${board.id}` : 'Board not found yet'}</strong></span>
           <span className={`interfaces-row-item ${props.mainConnected && peer?.open ? 'is-ok' : 'is-warn'}`.trim()}>{props.mainConnected && peer?.open ? 'Connected' : 'Not connected'}</span>
@@ -281,9 +282,6 @@ function UartCard({ controller, props }: { controller: Controller; props: CardPr
         <LinkSafety wire={shown} onChange={(next) => void remote.apply(next)} />
         {reason && !peer?.open && <p className="boards-reason" role="status">{reason}</p>}
         <p className="project-note">TX {shown.tx} · RX {shown.rx} · {shown.baud.toLocaleString('en-US')} baud</p>
-        <div className="project-actions">
-          <Button size="sm" variant="danger" onClick={() => void remote.disconnect()}><Unplug aria-hidden="true" />Disconnect</Button>
-        </div>
       </Card>
     )
   }
@@ -291,16 +289,22 @@ function UartCard({ controller, props }: { controller: Controller; props: CardPr
   if (held.kind === 'device') {
     const d = held.device
     return (
-      <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={d.system && locked} />}>
+      <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={d.system && locked} />}
+        actions={<ControllerActions device={d} props={props} install={install} lock={{ locked, set: setLocked }} />}>
         <DeviceForm device={d} props={props} kind="uart" locked={d.system && locked} />
         <InstallNote device={d} props={props} install={install} />
-        <ControllerActions device={d} props={props} install={install} lock={{ locked, set: setLocked }} />
       </Card>
     )
   }
 
   return (
-    <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead="Off">
+    <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead="Off"
+      actions={linking ? undefined : (
+        <div className="project-actions">
+          <Button size="sm" onClick={on}><Power aria-hidden="true" />Turn on as a port</Button>
+          {remote && !linkTaken && <Button size="sm" title="This UART wired to another runIT board" onClick={() => setLinking(true)}><Cable aria-hidden="true" />Use as the link to another board</Button>}
+        </div>
+      )}>
       {linking && remote
         ? (
           <>
@@ -316,13 +320,7 @@ function UartCard({ controller, props }: { controller: Controller; props: CardPr
             </div>
           </>
         )
-        : (
-          <div className="project-actions">
-            <Button size="sm" onClick={on}><Power aria-hidden="true" />Turn on as a port</Button>
-            {remote && !linkTaken && <Button size="sm" title="This UART wired to another runIT board" onClick={() => setLinking(true)}><Cable aria-hidden="true" />Use as the link to another board</Button>}
-            {remote && linkTaken && <span className="project-note">{linkLabel ?? 'Another UART'} is the link to another board (one link: the main board has one wired board).</span>}
-          </div>
-        )}
+        : remote && linkTaken && <p className="project-note">{linkLabel ?? 'Another UART'} is the link to another board.</p>}
     </Card>
   )
 }
@@ -357,10 +355,10 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Card
   const d = held.device
   const onBus = devicesOnBus(devices.devices, d.id)
   return (
-    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={d.system && locked} />}>
+    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={d.system && locked} />}
+      actions={<ControllerActions device={d} props={props} install={install} on={onBus} lock={{ locked, set: setLocked }} />}>
       <DeviceForm device={d} props={props} kind="i2c" locked={d.system && locked} />
       <InstallNote device={d} props={props} install={install} />
-      <ControllerActions device={d} props={props} install={install} on={onBus} lock={{ locked, set: setLocked }} />
     </Card>
   )
 }
