@@ -10,6 +10,8 @@ import { remoteReason } from './remote'
  *   - `ProxyPlatform` forwards the remote workspace's commands through `SESSION FORWARD` and receives the slave's
  *     relayed `errors`/`events`/`watches`/`vm` streams — switching perspectives never tears down UART 63.
  *   - After a master Write (which sweeps devices), `reattachSlave()` restores UART 63 and the slave session.
+ *   - The PEERS poll makes the slave session again when it is gone, or has waited for the other board longer than STALE_MS (the
+ *     board was off or unplugged and came back); a failed attach is tried again after RETRY_MS. `apply` makes it again at once.
  *
  * The UART is the project's (`ProjectFile.uart`): set, the wired board is wanted; `connect` sets it and `disconnect` clears it.
  */
@@ -18,6 +20,10 @@ import { remoteReason } from './remote'
 const OPEN_TIMEOUT_MS = 8000
 /** How often PEERS is checked while linked to track slave status and heal after a master restart. */
 const SLAVE_POLL_MS = 2500
+/** A slave session that waits for the other board this long is made again (its hello again: the board came back, a cable was plugged). */
+const STALE_MS = 8000
+/** After a failed attach, the next try waits this long (the other board may be off for a while). */
+const RETRY_MS = 10000
 
 export type RemoteMode = 'off' | 'app' | 'master'
 
@@ -68,6 +74,9 @@ export function useRemote(master: RunitLink, masterState: LinkState, uart: Bridg
   }, [])
 
   const slaveFailed = useRef(false)
+  /** When the last attach failed, and since when the slave session waits for the other board (heals below). */
+  const failedAt = useRef(0)
+  const waitingSince = useRef<number | undefined>(undefined)
   const transitionBusy = useRef(false)
   const masterWriting = useRef(false)
 
@@ -114,7 +123,14 @@ export function useRemote(master: RunitLink, masterState: LinkState, uart: Bridg
         if (!alive || transitionBusy.current || masterWriting.current) return
         const peer = list.find((p) => p.provider === BRIDGE_UART_PROVIDER)
         setSlavePeer((prev) => (samePeer(prev, peer) ? prev : peer))
-        if (!peer && !slaveFailed.current) {
+        // The session is made again when it is gone, or when it has waited for the other board too long; after a failure, later.
+        const now = Date.now()
+        if (peer && !peer.open) waitingSince.current ??= now
+        else waitingSince.current = undefined
+        const stale = waitingSince.current !== undefined && now - waitingSince.current > STALE_MS
+        const due = !slaveFailed.current || now - failedAt.current > RETRY_MS
+        if ((!peer || stale) && due) {
+          waitingSince.current = undefined
           void enqueue(async () => {
             if (!alive || master.state !== 'connected' || masterWriting.current) return
             transitionBusy.current = true
@@ -125,6 +141,7 @@ export function useRemote(master: RunitLink, masterState: LinkState, uart: Bridg
               if (alive && link.state === 'idle') void link.connect(REMOTE_BOARD, { retry: true }).catch(() => undefined)
             } catch (e) {
               slaveFailed.current = true
+              failedAt.current = Date.now()
               if (alive) setSlaveError(e instanceof Error ? e.message : String(e))
             } finally {
               transitionBusy.current = false
@@ -191,6 +208,7 @@ export function useRemote(master: RunitLink, masterState: LinkState, uart: Bridg
         if (link.state === 'idle') void link.connect(REMOTE_BOARD, { retry: true }).catch(() => undefined)
       } catch (e) {
         slaveFailed.current = true
+        failedAt.current = Date.now()
         setSlaveError(e instanceof Error ? e.message : String(e))
       } finally {
         transitionBusy.current = false

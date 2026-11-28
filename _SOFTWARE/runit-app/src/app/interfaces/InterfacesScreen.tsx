@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeftRight, Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Radar, Unplug } from 'lucide-react'
+import { ArrowLeftRight, Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Radar, RotateCcw, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { Button, Card, CardStack, ChoiceField, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch, Switch } from '@ui/components'
@@ -236,20 +236,24 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
     const reason = remote.slaveError ?? (!linked ? remote.reason : undefined)
     return (
       <Card title={controller.label} icon={<Cable aria-hidden="true" />}
-        subhead={`Link to ${props.wiredName ?? 'the other board'}: ${!props.mainConnected ? 'waiting for this board' : remote.detecting ? 'finding the board…' : linked ? 'linked' : 'linking…'}`}>
+        subhead="The link to another board">
+        <div className="connections-label">Connection</div>
+        <div className="interfaces-row">
+          <span className="interfaces-row-item"><strong>{board ? `${board.name} · id ${board.id}` : 'Board not found yet'}</strong></span>
+          <span className={`interfaces-row-item ${peer?.open ? 'is-ok' : 'is-warn'}`.trim()}>
+            {!props.mainConnected ? 'This board is not connected' : peer?.open ? 'It answers' : remote.detecting ? 'Finding it…' : 'No answer: trying again'}
+          </span>
+          <Button size="sm" disabled={!props.mainConnected} title="Make its session again now" onClick={() => void remote.apply(shown)}><RotateCcw aria-hidden="true" />Reconnect</Button>
+        </div>
+        {reason && <p className="boards-reason" role="status">{reason}</p>}
+        <div className="connections-label">Wire</div>
         <div className="interfaces-fields">
-          <FormRow label="Board" note={board ? 'The id is the one the board says.' : undefined}>
-            <span>{board ? `${board.name} · id ${board.id}` : remote.detecting || !linked ? 'Not found yet' : 'Found: being remembered…'}</span>
-          </FormRow>
-          <FormRow label="State">
-            <span>{!props.mainConnected ? 'This board is not connected' : peer?.open ? `It answers${peer.peerId ? ` (id ${peer.peerId})` : ''}` : 'No answer from it'}</span>
-          </FormRow>
           <FormRow label="TX pin"><span>{shown.tx}</span></FormRow>
           <FormRow label="RX pin"><span>{shown.rx}</span></FormRow>
           <FormRow label="Baud rate"><span>{shown.baud.toLocaleString('en-US')}</span></FormRow>
         </div>
+        <div className="connections-label">Session</div>
         <LinkSafety wire={shown} onChange={(next) => void remote.apply(next)} />
-        {reason && <p className="boards-reason" role="status">{reason}</p>}
         <div className="project-actions">
           <Button size="sm" variant="danger" onClick={() => void remote.disconnect()}><Unplug aria-hidden="true" />Disconnect</Button>
           {props.wiredName && props.onOpenRemote && <Button size="sm" onClick={props.onOpenRemote}><ArrowLeftRight aria-hidden="true" />Show the board</Button>}
