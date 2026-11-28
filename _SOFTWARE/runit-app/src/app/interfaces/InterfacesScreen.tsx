@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Lock, LockOpen, Radar, Unplug, X } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
@@ -31,6 +31,9 @@ import { I2cTransfer } from './I2cTransfer'
 const uartMode = (name: string): number | undefined => bundledEnums().sys_uart_mode_e?.members.find((m) => m.name === name)?.value
 const FRAMED = uartMode('SYS_UART_MODE_FRAMED')
 const RAW = uartMode('SYS_UART_MODE_RAW')
+
+/** How long a notification of the screen stays. */
+const ALERT_MS = 7000
 
 /** A port in a raw mode (raw bytes or lines): the terminal talks to it; a framed one is a session's or a client's. */
 const isRaw = (d: DeviceInfo): boolean => FRAMED !== undefined && Number(d.config.mode ?? FRAMED) !== FRAMED
@@ -409,8 +412,13 @@ function Heading({ title, list, props }: { title: string; list: readonly Control
 }
 
 export function InterfacesScreen(screen: Props) {
-  // The last error of the screen's cards, as a bar at its top: a card never grows by it.
+  // The last error of the screen's cards, as a notification over the screen: a card never grows by it; it goes by itself.
   const [alert, setAlert] = useState<string>()
+  useEffect(() => {
+    if (!alert) return
+    const timer = setTimeout(() => setAlert(undefined), ALERT_MS)
+    return () => clearTimeout(timer)
+  }, [alert])
   const props: CardProps = { ...screen, report: setAlert }
   const bar = alert && (
     <div className="screen-alert" role="alert">
