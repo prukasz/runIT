@@ -6,53 +6,26 @@ import type { Section } from '../devices/devices'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 
 /*
- * The other boards of the project, pure (no link, no UI): boards the project leads, each with its id, its address and the
- * provider of its link, and the devices a project puts on them.
+ * The other boards of the project, pure (no link, no UI): boards wired to this one by its UART (`ProjectFile.uart`), each
+ * remembered once detected (its id is the one the board says), and the devices a project puts on them.
  *
  *   devices   a project device on another board (`ProjectDevice.board`) is created there with its config and start commands, its
  *             ids those of that board (`boardSections`), and is an alias on this board (devices.ts `remoteFrame`).
- *
- * Finding a board (a BLE scan) and linking it (CONNECT, the data matrix's role and route) are not here: the firmware has no BLE
- * central yet.
  */
 
 /** The service commands this file sends (SYS descriptors). */
 export const BOARD_COMMANDS = { system: 'SYS', restart: 'RESTART' } as const
 
-/** The first provider id the app gives a link: above the board's own (1..4) and the ports and characteristics a project makes (0x10..). */
-export const FIRST_LINK_PROVIDER = 0x30
-/** The last one: the UART devices' providers begin at 0x40. */
-export const LAST_LINK_PROVIDER = 0x3f
-
-/* ---- addresses ---- */
-
-/** An address as the firmware sends it (least significant byte first) as it is shown: `F4:12:FA:01:02:03`. */
-export const formatAddress = (bytes: ArrayLike<number>): string =>
-  Array.from(bytes).reverse().map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join(':')
-
-/** The bytes of a shown address, least significant first; undefined when it is not six hex bytes. */
-export const addressBytes = (address: string): number[] | undefined => {
-  const parts = address.trim().split(/[:-]/)
-  if (parts.length !== 6 || !parts.every((p) => /^[0-9a-f]{2}$/i.test(p))) return undefined
-  return parts.map((p) => parseInt(p, 16)).reverse()
-}
-
-/* ---- the links ---- */
-
 /**
- * What is wrong with the boards: an id twice, this board's id, a provider twice, an address that is none, a device on a board
- * the project does not have, a device using a pin of a device on another board (a pin is wired on its own board).
+ * What is wrong with the boards: an id twice, this board's id, a device on a board the project does not have, a device using a
+ * pin of a device on another board (a pin is wired on its own board).
  */
 export const boardProblems = (project: ProjectFile, ownId: number | undefined, catalog?: ServiceCatalog): string[] => {
   const boards = project.boards ?? []
   const problems: string[] = []
   boards.forEach((b, i) => {
-    if (ownId !== undefined && b.id === ownId) problems.push(`${b.name} has the id of the board the app is connected to (${b.id}): give one of them another id.`)
+    if (ownId !== undefined && b.id === ownId) problems.push(`${b.name} has the id of the board the app is connected to (${b.id}): give this board another id.`)
     if (boards.findIndex((o) => o.id === b.id) !== i) problems.push(`${b.name} has the id of ${boards.find((o) => o.id === b.id)!.name} (${b.id}).`)
-    if (b.link !== 'wired') {
-      if (b.provider !== undefined && boards.findIndex((o) => o.provider === b.provider) !== i) problems.push(`${b.name} has the link of another board (provider ${b.provider}).`)
-      if (!b.address || !addressBytes(b.address)) problems.push(`${b.name}: "${b.address ?? ''}" is not a BLE address.`)
-    }
   })
   const boardOf = (device: number) => project.devices.find((d) => d.id === device)?.board
   for (const d of project.devices) {
@@ -65,41 +38,26 @@ export const boardProblems = (project: ProjectFile, ownId: number | undefined, c
 }
 
 /**
- * Remembers a detected wired board in `project`: adds it when absent, or updates its id / profile / known devices when
- * already remembered (keeping any name the user gave it). Returns `undefined` when nothing changed.
+ * Remembers the detected wired board in `project`: adds it when the project has none, else updates the one it has (the board on
+ * the UART: its id, profile and known devices; the name the user gave it and its own project stay; the devices on it follow a
+ * new id). Returns `undefined` when nothing changed.
  */
 export const rememberWiredBoard = (
   project: ProjectFile,
   detected: { readonly id: number; readonly name?: string; readonly profile?: string; readonly knownDevices?: ProjectBoard['knownDevices'] },
 ): ProjectFile | undefined => {
   const boards = project.boards ?? []
-  const wiredIdx = boards.findIndex((b) => b.link === 'wired')
-  const index = wiredIdx >= 0 ? wiredIdx : boards.findIndex((b) => b.id === detected.id)
-  if (index < 0) {
-    const added: ProjectBoard = {
-      id: detected.id,
-      name: detected.name?.trim() || `Board ${detected.id}`,
-      link: 'wired',
-      ...(detected.profile !== undefined ? { profile: detected.profile } : {}),
-      ...(detected.knownDevices && detected.knownDevices.length > 0 ? { knownDevices: detected.knownDevices } : {}),
-    }
-    return { ...project, boards: [...boards, added] }
-  }
-  const current = boards[index]!
-  // Upgrade an existing board entry with the same id to wired (dropping any stale BLE fields), preserving its name.
-  const { address: _a, addressType: _t, provider: _p, ...keep } = current
-  const next: ProjectBoard = {
-    ...keep,
+  const current = boards[0]
+  const facts = {
     id: detected.id,
-    link: 'wired',
     ...(detected.profile !== undefined ? { profile: detected.profile } : {}),
     ...(detected.knownDevices && detected.knownDevices.length > 0 ? { knownDevices: detected.knownDevices } : {}),
   }
+  if (!current) return { ...project, boards: [{ name: detected.name?.trim() || `Board ${detected.id}`, ...facts }] }
+  const next: ProjectBoard = { ...current, ...facts }
   if (JSON.stringify(current) === JSON.stringify(next)) return undefined
-  const movedDevices = current.id === next.id
-    ? project.devices
-    : project.devices.map((d) => (d.board === current.id ? { ...d, board: next.id } : d))
-  return { ...project, boards: boards.map((b, i) => (i === index ? next : b)), devices: movedDevices }
+  const devices = current.id === next.id ? project.devices : project.devices.map((d) => (d.board === current.id ? { ...d, board: next.id } : d))
+  return { ...project, boards: [next, ...boards.slice(1)], devices }
 }
 
 /** The name of a board of the project by its id. */

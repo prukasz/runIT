@@ -1,33 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { amend, record, redo as redoHistory, startHistory, undo as undoHistory } from './history'
 import type { History } from './history'
-import { emptyProject, parseProject, PROJECT_EXTENSION, projectFileName, serializeProject } from './projectFile'
+import { boardProject, emptyProject, parseProject, PROJECT_EXTENSION, projectFileName, serializeProject, withBoardProject } from './projectFile'
 import type { ProjectFile } from './projectFile'
 import { newProjectId, readIndex, readProjectText, removeProjectText, writeIndex, writeProjectText } from './projectStore'
 import type { ProjectIndex } from './projectStore'
-import type { Perspective } from '../remote/remote'
 
 /*
  * The open project and the list of projects the app keeps (projectStore.ts): its undo history, New, Import and Export, switching
  * to another project of the list and deleting one. The open project is written to storage on every change; a switch starts a
- * new undo history.
+ * new undo history. One project holds every board: the wired board's view edits its part (`boardView`), in the same history.
  */
 
-/** The remote board's project: one, outside the list. */
-const REMOTE_ID = 'remote'
 /** Edits of one field closer together than this are one undo step. */
 const COALESCE_MS = 1500
 
-/** Reads the last stored project of a perspective (`'main'` or `'remote'`) from browser storage. */
-export const readStoredProject = (of: Perspective): ProjectFile | undefined => {
-  if (of === 'remote') return readProjectText(REMOTE_ID)
-  const index = readIndex()
-  return index && readProjectText(index.current)
-}
-
 /** The index the app starts with: the stored one when its open project reads, else a new empty project is made and opened. */
-const startIndex = (of: Perspective): { index: ProjectIndex; project: ProjectFile } => {
-  if (of === 'remote') return { index: { current: REMOTE_ID, entries: [] }, project: readProjectText(REMOTE_ID) ?? emptyProject() }
+const startIndex = (): { index: ProjectIndex; project: ProjectFile } => {
   const stored = readIndex()
   const open = stored && readProjectText(stored.current)
   if (stored && open) return { index: stored, project: open }
@@ -71,14 +60,13 @@ export const download = (name: string, text: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function useProject(of: Perspective = 'main', active = true) {
-  const [start] = useState(() => startIndex(of))
+export function useProject() {
+  const [start] = useState(startIndex)
   const [index, setIndex] = useState<ProjectIndex>(start.index)
   const [history, setHistory] = useState<History<ProjectFile>>(() => startHistory(start.project))
   const [note, setNote] = useState<FileNote | undefined>()
   const project = history.present
   const text = serializeProject(project)
-  const listed = of === 'main'
 
   /* The text the open project had when it was opened: storing it again is no change (its time stays). */
   const opened = useRef(text)
@@ -86,13 +74,12 @@ export function useProject(of: Perspective = 'main', active = true) {
     if (text === opened.current) return
     opened.current = text
     writeProjectText(index.current, text)
-    if (!listed) return
     setIndex((i) => {
       const next = { ...i, entries: i.entries.map((e) => (e.id === i.current ? { ...e, name: project.name, changed: Date.now() } : e)) }
       writeIndex(next)
       return next
     })
-  }, [text, index.current, listed, project.name])
+  }, [text, index.current, project.name])
 
   /* The last edit's key and time: edits with the same `key` less than COALESCE_MS apart (typing in one field) are one undo step. */
   const last = useRef<{ key: string; at: number } | undefined>(undefined)
@@ -177,7 +164,6 @@ export function useProject(of: Perspective = 'main', active = true) {
 
   // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo the project; in a text field they stay the field's own.
   useEffect(() => {
-    if (!active) return
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return
       const target = event.target as HTMLElement | null
@@ -188,7 +174,7 @@ export function useProject(of: Perspective = 'main', active = true) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, undo, redo])
+  }, [undo, redo])
 
   return {
     project,
@@ -200,7 +186,7 @@ export function useProject(of: Perspective = 'main', active = true) {
     canRedo: history.future.length > 0,
     /** The open project's text as it is stored (its size is shown). */
     text,
-    /** The projects of the list (none for the remote board's) and the open one's id. */
+    /** The projects of the list and the open one's id. */
     projects: index.entries,
     current: index.current,
     newProject,
@@ -211,4 +197,19 @@ export function useProject(of: Perspective = 'main', active = true) {
     note,
     clearNote: () => setNote(undefined),
   }
+}
+
+export type ProjectState = ReturnType<typeof useProject>
+
+/**
+ * The project as the view of board `id` (a wired board) sees it: that board's own project (`ProjectBoard.project`), edited in
+ * the one project's history; the file actions and the list stay the whole project's.
+ */
+export function useBoardView(main: ProjectState, id: number): ProjectState {
+  const { edit: editMain } = main
+  const edit = useCallback<ProjectState['edit']>((change, key) =>
+    editMain((p) => withBoardProject(p, id, change(boardProject(p, id))), key && `board:${id}:${key}`), [editMain, id])
+  const rename = useCallback((name: string) => edit((p) => (p.name === name ? p : { ...p, name }), 'name'), [edit])
+  const project = useMemo(() => boardProject(main.project, id), [main.project, id])
+  return { ...main, project, edit, rename }
 }

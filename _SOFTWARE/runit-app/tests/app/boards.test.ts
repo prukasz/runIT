@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog, readDeviceFrame } from '../../src/backend'
-import { emptyProject, parseProject, serializeProject } from '../../src/app/project/projectFile'
+import { boardProject, emptyProject, parseProject, serializeProject, withBoardProject } from '../../src/app/project/projectFile'
 import type { ProjectFile } from '../../src/app/project/projectFile'
 import { boardType, deviceList, deviceRecordOf, deviceSections, hydrateRemoteDevices, SINGLE_TYPES } from '../../src/app/devices/devices'
 import { createEngine } from '../../src/engine'
 import { blockPinChoices, deviceChoicesFor } from '../../src/app/code/useBlocks'
-import { buildProviderRegistry } from '../../src/app/routing/providerRegistry'
-import { FIRST_LINK_PROVIDER, LAST_LINK_PROVIDER, addressBytes, boardProblems, boardSections, formatAddress, rememberWiredBoard } from '../../src/app/boards/boards'
+import { boardProblems, boardSections, rememberWiredBoard } from '../../src/app/boards/boards'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 
 const defs = bundledLinkDefinitions()
@@ -18,7 +17,7 @@ const gpioType = boardType(catalog, gpio.descriptor)!.id
 /** A master and one slave: the slave's GPIO as device 20 here, its pin 5 an output at start; a servo on the slave on pin 6. */
 const project: ProjectFile = {
   ...emptyProject('Two boards'),
-  boards: [{ id: 2, name: 'Arm', address: 'F4:12:FA:01:02:03', addressType: 0, provider: 0x30 }],
+  boards: [{ id: 2, name: 'Arm' }],
   devices: [
     { id: 20, type: gpioType, name: 'Arm GPIO', board: 2, remoteId: gpio.id, defaults: [{ kind: 'device', device: 20, contract: 'IO', command: 'MODE', args: { pin: 5, mode: 3 } }] },
     { id: 21, type: 'servo', name: 'Arm servo', board: 2, config: { pwm_pin: { device: 20, pin: 6 }, servo_type: 0, byte_mode: 0, invert: 0, angle_min_deg: 0, angle_max_deg: 180, default_pos: 90, min_us: 500, max_us: 2400, deadband_us: 0 } },
@@ -28,24 +27,13 @@ const project: ProjectFile = {
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ')
 
 describe('the other boards of a project', () => {
-  it('shows an address most significant byte first and sends it least significant first', () => {
-    expect(formatAddress([3, 2, 1, 0xfa, 0x12, 0xf4])).toBe('F4:12:FA:01:02:03')
-    expect(addressBytes('f4:12:fa:01:02:03')).toEqual([3, 2, 1, 0xfa, 0x12, 0xf4])
-    expect(addressBytes('F4:12:FA')).toBeUndefined()
-  })
-
-  it('the register gives a new link the lowest provider id nothing holds', () => {
-    const registry = buildProviderRegistry({ live: [], project, devices: [] })
-    expect(registry.freeFrom(FIRST_LINK_PROVIDER, LAST_LINK_PROVIDER)).toBe(0x31)
-  })
-
   it('a device on another board is only its alias here: CREATE_REMOTE of its type, board and id there', () => {
     const sections = deviceSections(defs, catalog, project, board)
     const alias = sections.find((s) => s.id === deviceRecordOf(20))!
     expect(alias.frames).toHaveLength(1)
     const read = readDeviceFrame(catalog, alias.frames[0]!)!
     expect(read).toMatchObject({ device: 20, side: 'write', command: { id: 'CREATE_REMOTE' } })
-    expect(read.args).toEqual({ type: catalog.device(gpioType).typeId, board: 2, remote_id: gpio.id, flags: catalog.remoteFlags.wireless })
+    expect(read.args).toEqual({ type: catalog.device(gpioType).typeId, board: 2, remote_id: gpio.id, flags: catalog.remoteFlags.wired })
   })
 
   it('on the other board its own GPIO is only set up, and the servo is created on a pin of that GPIO', () => {
@@ -70,13 +58,27 @@ describe('the other boards of a project', () => {
     expect(boardProblems({ ...project, boards: [] }, 1, catalog).some((p) => /does not have/.test(p))).toBe(true)
   })
 
-  it('keeps the boards and where each device is in the project file', () => {
-    const parsed = parseProject(serializeProject(project))
+  it('keeps the boards, the id of this board, the UART and where each device is in the project file', () => {
+    const full: ProjectFile = { ...project, boardId: 1, uart: { uart: 1, tx: 17, rx: 18, baud: 921600 } }
+    const parsed = parseProject(serializeProject(full))
     expect(parsed.ok && parsed.project.boards).toEqual(project.boards)
+    expect(parsed.ok && parsed.project).toMatchObject({ boardId: 1, uart: full.uart })
     expect(parsed.ok && parsed.project.devices[0]).toMatchObject({ board: 2, remoteId: gpio.id })
+    expect(parseProject(serializeProject({ ...project, uart: { uart: 1 } as never })).ok).toBe(false)
   })
 
-  it('remembers a detected wired board, round-trips it without a BLE address, and creates WIRED aliases for its devices', () => {
+  it('holds the project of each board: read with its mistakes named after the board, edited in place', () => {
+    expect(boardProject(project, 2)).toEqual(emptyProject('Arm'))
+    const inner = { ...emptyProject('Arm side'), program: { variables: [{ kind: 'value' as const, id: 'a', name: 'a', type: 'i32' as const, count: 1 }, { kind: 'value' as const, id: 'b', name: 'a', type: 'i32' as const, count: 1 }], blocks: [] } }
+    const nested = withBoardProject(project, 2, inner)
+    expect(boardProject(nested, 2)).toBe(inner)
+    expect(nested.devices).toBe(project.devices)
+    const parsed = parseProject(serializeProject(nested))
+    expect(parsed.ok && boardProject(parsed.project, 2).name).toBe('Arm side')
+    expect(parsed.ok && parsed.problems.some((p) => p.startsWith('Arm: '))).toBe(true)
+  })
+
+  it('remembers a detected wired board, round-trips it, and creates WIRED aliases for its devices', () => {
     const base = emptyProject('Wired')
     const first = rememberWiredBoard(base, {
       id: 1,
@@ -85,7 +87,7 @@ describe('the other boards of a project', () => {
       knownDevices: [{ id: gpio.id, type: gpioType, name: 'ESP32-S3 GPIO' }],
     })!
     expect(first.boards).toEqual([
-      { id: 1, name: 'runIT devkit', link: 'wired', profile: 'runIT devkit, 3 devices', knownDevices: [{ id: gpio.id, type: gpioType, name: 'ESP32-S3 GPIO' }] },
+      { id: 1, name: 'runIT devkit', profile: 'runIT devkit, 3 devices', knownDevices: [{ id: gpio.id, type: gpioType, name: 'ESP32-S3 GPIO' }] },
     ])
     // Same detection again changes nothing.
     expect(rememberWiredBoard(first, {
@@ -101,7 +103,7 @@ describe('the other boards of a project', () => {
       devices: [{ id: 20, type: gpioType, name: 'Slave A GPIO', board: 1, remoteId: gpio.id }],
     }
     const moved = rememberWiredBoard(renamed, { id: 3, name: 'runIT devkit', profile: 'runIT devkit, 3 devices' })!
-    expect(moved.boards![0]).toMatchObject({ id: 3, name: 'Slave A', link: 'wired' })
+    expect(moved.boards![0]).toMatchObject({ id: 3, name: 'Slave A' })
     expect(moved.devices[0]!.board).toBe(3)
     expect(boardProblems(moved, 2, catalog)).toEqual([])
     const parsed = parseProject(serializeProject(moved))
@@ -137,8 +139,8 @@ describe('the other boards of a project', () => {
     expect(blockPinChoices(state, ioType, 'get_level', 'pin', remoteGpio)).toEqual([4, 5])
     expect(blockPinChoices(state, ioType, 'set_level', 'pin', remoteGpio)).toEqual([5])
     expect(deviceChoicesFor(state, ioType, 'get_voltage').some((d) => d.id === 20)).toBe(false)
-    // Upgrading an existing wireless board with the same id turns it into a wired board while keeping its name.
-    const upgraded = rememberWiredBoard(project, { id: 2, name: 'runIT devkit', profile: 'runIT devkit, 3 devices' })!
-    expect(upgraded.boards).toEqual([{ id: 2, name: 'Arm', link: 'wired', profile: 'runIT devkit, 3 devices' }])
+    // The board on the UART updates the one the project has, its name and its own project kept.
+    const updated = rememberWiredBoard(withBoardProject(project, 2, emptyProject('Arm side')), { id: 2, name: 'runIT devkit', profile: 'runIT devkit, 3 devices' })!
+    expect(updated.boards).toEqual([{ id: 2, name: 'Arm', profile: 'runIT devkit, 3 devices', project: emptyProject('Arm side') }])
   })
 })

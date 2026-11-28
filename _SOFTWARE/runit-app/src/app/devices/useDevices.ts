@@ -143,7 +143,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
   useEffect(() => { remoteTried.current.clear() }, [connected])
   useEffect(() => {
     if (!connected || scope !== 'app' || busy !== undefined) return
-    const wiredBoards = new Set((project.project.boards ?? []).filter((b) => b.link === 'wired').map((b) => b.id))
+    const wiredBoards = new Set((project.project.boards ?? []).map((b) => b.id))
     if (wiredBoards.size === 0) return
     const missing = project.project.devices.filter((d) => {
       if (d.board === undefined || !wiredBoards.has(d.board)) return false

@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BRIDGE_UART_PROVIDER, DEFAULT_WIRE, ProxyPlatform, REMOTE_BOARD, RunitLink, Sessions } from '@backend'
 import type { BridgeWire, LinkState, LinkStatus, SessionPeer } from '@backend'
-import { readStored, writeStored } from '@ui/hooks/useStorage'
-import { parseRemote, remoteReason } from './remote'
-import type { Perspective, StoredRemote } from './remote'
+import { remoteReason } from './remote'
 
 /*
  * Always-on wired remote link through the main board's `SYS_SESSION_SLAVE` session:
@@ -12,9 +10,10 @@ import type { Perspective, StoredRemote } from './remote'
  *   - `ProxyPlatform` forwards the remote workspace's commands through `SESSION FORWARD` and receives the slave's
  *     relayed `errors`/`events`/`watches`/`vm` streams — switching perspectives never tears down UART 63.
  *   - After a master Write (which sweeps devices), `reattachSlave()` restores UART 63 and the slave session.
+ *
+ * The UART is the project's (`ProjectFile.uart`): set, the wired board is wanted; `connect` sets it and `disconnect` clears it.
  */
 
-const KEY = 'runit.remote.link'
 /** One attempt: ensure UART 63 + SYS_SESSION_SLAVE, wait for slave HELLO, then open proxied session. */
 const OPEN_TIMEOUT_MS = 8000
 /** How often PEERS is checked while linked to track slave status and heal after a master restart. */
@@ -31,8 +30,8 @@ interface Held {
 const samePeer = (a: SessionPeer | undefined, b: SessionPeer | undefined): boolean =>
   a === b || (!!a && !!b && a.provider === b.provider && a.open === b.open && a.peerId === b.peerId && a.role === b.role && a.buildId === b.buildId && a.deadmanMs === b.deadmanMs)
 
-export function useRemote(master: RunitLink, masterState: LinkState, _perspective: Perspective) {
-  const [stored, setStored] = useState<StoredRemote>(() => readStored(KEY, parseRemote, { on: false, v: 2, wire: DEFAULT_WIRE }))
+export function useRemote(master: RunitLink, masterState: LinkState, uart: BridgeWire | undefined, setUart: (uart: BridgeWire | undefined) => void) {
+  const stored = { on: uart !== undefined, wire: uart ?? DEFAULT_WIRE }
   const [detecting, setDetecting] = useState(false)
   const [slavePeer, setSlavePeer] = useState<SessionPeer | undefined>()
   const [slaveError, setSlaveError] = useState<string | undefined>()
@@ -56,12 +55,6 @@ export function useRemote(master: RunitLink, masterState: LinkState, _perspectiv
     const reason = next.state === 'connected' ? undefined : remoteReason(next.reason, platform.heard, master.state === 'connected')
     setStatus((prev) => (prev.state === next.state && prev.reason === reason ? prev : { state: next.state, ...(reason ? { reason } : {}) }))
   }), [link, master, platform])
-
-  const keep = useCallback((next: StoredRemote) => {
-    const stamped: StoredRemote = { ...next, v: 2 }
-    setStored(stamped)
-    writeStored(KEY, JSON.stringify(stamped))
-  }, [])
 
   // Master always keeps SYS_SESSION_SLAVE open while connected; remote workspace proxies through it with zero teardown.
   const mode: RemoteMode = !stored.on || masterState !== 'connected' ? 'off' : 'master'
@@ -150,8 +143,8 @@ export function useRemote(master: RunitLink, masterState: LinkState, _perspectiv
   const connect = useCallback((wire: BridgeWire) => {
     setSlaveError(undefined)
     setDetecting(true)
-    keep({ on: true, wire })
-  }, [keep])
+    setUart(wire)
+  }, [setUart])
 
   const finishDetect = useCallback(() => {
     setDetecting(false)
@@ -189,14 +182,14 @@ export function useRemote(master: RunitLink, masterState: LinkState, _perspectiv
     setDetecting(false)
     setSlavePeer(undefined)
     setSlaveError(undefined)
-    keep({ on: false, wire: held.current!.wire })
+    setUart(undefined)
     await enqueue(async () => {
       if (link.state !== 'idle' && link.state !== 'closed') {
         await link.disconnect().catch(() => undefined)
       }
       if (master.state === 'connected') await platform.release().catch(() => undefined)
     })
-  }, [keep, enqueue, link, master, platform])
+  }, [setUart, enqueue, link, master, platform])
 
   return {
     link,
@@ -209,10 +202,9 @@ export function useRemote(master: RunitLink, masterState: LinkState, _perspectiv
     slaveError,
     beginMasterWrite,
     reattachSlave,
-    /** Wanted: connected (linked to master and proxied to app). */
+    /** Wanted: the project has the UART to the wired board. */
     on: stored.on,
     wire: stored.wire,
-    setWire: (wire: BridgeWire) => keep({ on: stored.on, wire }),
     connect,
     disconnect,
   }

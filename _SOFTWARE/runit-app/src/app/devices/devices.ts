@@ -88,7 +88,7 @@ export const hydrateRemoteDevices = (
   remote?: RemoteBoardContext,
 ): DeviceInfo[] => {
   if (!remote) return [...devices]
-  const wiredIds = new Set((project.boards ?? []).filter((b) => b.link === 'wired').map((b) => b.id))
+  const wiredIds = new Set((project.boards ?? []).map((b) => b.id))
   return devices.map((d) => {
     if (d.board === undefined || !wiredIds.has(d.board)) return d
     const real = remote.devices.find((r) => r.id === boardDeviceId(d))
@@ -611,9 +611,8 @@ export const remoteFrame = (
   defs: LinkDefinitions,
   catalog: ServiceCatalog,
   device: ProjectDevice & { readonly board: number },
-  link: 'wired' | 'wireless' = 'wireless',
 ): Uint8Array =>
-  requestFrame(createRemoteDeviceCall(catalog, device.id, device.type, device.board, boardDeviceId(device), link).request)
+  requestFrame(createRemoteDeviceCall(catalog, device.id, device.type, device.board, boardDeviceId(device), 'wired').request)
 
 /**
  * The frames of a device's record on this board: CREATE for a project device, then its start commands; a device on another board
@@ -622,8 +621,7 @@ export const remoteFrame = (
 export const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, project: ProjectFile, device: DeviceInfo): Uint8Array[] => {
   const own = project.devices.find((d) => d.id === device.id)
   if (own?.board !== undefined) {
-    const link = project.boards?.find((b) => b.id === own.board)?.link ?? 'wireless'
-    return [remoteFrame(defs, catalog, { ...own, board: own.board }, link)]
+    return [remoteFrame(defs, catalog, { ...own, board: own.board })]
   }
   const frames: Uint8Array[] = device.system || !own ? [] : [installFrame(defs, catalog, own)]
   // System devices survive the REMOVE sweep on re-Write: a pin configured on an earlier Write (or live) refuses a second

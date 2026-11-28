@@ -122,8 +122,7 @@ function LifecycleBar({ device, state }: { device: DeviceInfo; state: DevicesSta
   }
   const install = async (d: ProjectDevice) => {
     if (d.board === undefined) return state.services.create(d.id, d.type, d.config)
-    const link = state.project.boards?.find((b) => b.id === d.board)?.link ?? 'wireless'
-    return state.services.createRemote(d.id, d.type, d.board, boardDeviceId(d), link)
+    return state.services.createRemote(d.id, d.type, d.board, boardDeviceId(d), 'wired')
   }
   return (
     <div className="devices-lifecycle">

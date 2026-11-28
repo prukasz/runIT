@@ -1,6 +1,6 @@
-import { ArrowLeftRight, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, Moon, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, PenTool, Play, Redo2, RotateCcw, RotateCw, ScrollText, Settings, SlidersHorizontal, SquareDashedMousePointer, Sun, Trash2, Undo2, Workflow } from 'lucide-react'
+import { ArrowLeftRight, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, Moon, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, PenTool, Play, Redo2, RotateCcw, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Sun, Trash2, Undo2, Workflow } from 'lucide-react'
 import { bundledServiceCatalog } from '@backend'
-import type { LinkState } from '@backend'
+import type { BridgeWire, LinkState } from '@backend'
 import { Badge, HelpOverlay, PanelHeader, SegmentedSwitch } from '@ui/components'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { DetailsPanel, ExplorerPanel, MainScreen, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
@@ -12,9 +12,10 @@ import { DebugPanel } from './run/DebugPanel'
 import { useRunSettings } from './run/useRunSettings'
 import { LiveContext } from './run/live'
 import { ProjectScreen } from './project/ProjectScreen'
-import { emptyProject } from './project/projectFile'
-import { readStoredProject, useProject } from './project/useProject'
-import { useEffect, useMemo, useState } from 'react'
+import { boardProject, emptyProject } from './project/projectFile'
+import { useBoardView, useProject } from './project/useProject'
+import type { ProjectState } from './project/useProject'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DevicesExplorer } from './devices/DevicesExplorer'
 import { DevicesScreen } from './devices/DevicesScreen'
 import { DeviceTestPanel, PinPanel } from './devices/DeviceTestPanel'
@@ -27,7 +28,7 @@ import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
 import { useAppZoom } from './appSettings/useAppZoom'
 import { SettingsScreen } from './settings/SettingsScreen'
 import { APP_TAB, POWER_TAB, SettingsTabs, settingsTabOf, tabSections } from './settings/SettingsTabs'
-import { BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, PROJECT_TAB, ProjectTabs } from './project/ProjectTabs'
+import { BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, PROJECT_TAB, ProjectTabs, SETTINGS_TAB } from './project/ProjectTabs'
 import { useRemote } from './remote/useRemote'
 import type { RemoteState } from './remote/useRemote'
 import type { Perspective } from './remote/remote'
@@ -36,6 +37,8 @@ import { buildProviderRegistry } from './routing/providerRegistry'
 import { ConnectionsScreen } from './routing/ConnectionsScreen'
 import { uartProviderNames } from './routing/routing'
 import { BoardsScreen } from './boards/BoardsScreen'
+import { useBoards } from './boards/useBoards'
+import type { WiredProfile } from './boards/useBoards'
 import { CONSOLE_SHOWS, ConsoleExplorer, ConsoleScreen } from './console/ConsoleScreen'
 import type { ConsoleShow } from './console/ConsoleScreen'
 import { ConsoleContext, useConsole } from './console/useConsole'
@@ -63,10 +66,9 @@ import { PartCreator } from './hardware/PartCreator'
 
 /** The screens, as tabs along the top of the left panel (the Console's on the right). */
 const VIEWS = [
-  { name: 'Project', icon: FolderOpen, title: 'Project', note: 'The project file and what the board is made of.' },
+  { name: 'Project', icon: FolderOpen, title: 'Project', note: 'The projects, what the board is made of and its settings.' },
   { name: 'Code', icon: Code2, title: 'Code', note: 'Variables, blocks and the canvas.' },
   { name: 'Devices', icon: Cpu, title: 'Devices', note: 'The board\'s devices, their pins and commands.' },
-  { name: 'Settings', icon: Settings, title: 'Settings', note: 'The board\'s settings and the app\'s.' },
   { name: 'Console', icon: ScrollText, title: 'Console', note: 'The logs and errors of the board.' },
 ] as const
 type ViewName = (typeof VIEWS)[number]['name']
@@ -139,15 +141,31 @@ export function App() {
   const [auto, setAuto] = usePersistedFlag('runit.autoReconnect', true)
   const [theme, setTheme] = usePersistedChoice('runit.theme', ['dark', 'light'] as const, 'dark')
   const main = useLink(auto)
+  // One project holds every board: the wired board's view edits its part of it (useProject.ts `useBoardView`).
+  const project = useProject()
+  const { edit } = project
+  const setUart = useCallback((uart: BridgeWire | undefined) => edit((p) => {
+    const { uart: _old, ...rest } = p
+    return uart ? { ...rest, uart } : rest
+  }), [edit])
   const [picked, setPerspective] = useState<Perspective>('main')
   const [pendingRemoteDevice, setPendingRemoteDevice] = useState<number | undefined>()
-  const remote = useRemote(main.link, main.state, picked)
-  const perspective: Perspective = remote.on ? picked : 'main'
+  const remote = useRemote(main.link, main.state, project.project.uart, setUart)
+  const catalog = useMemo(bundledServiceCatalog, [])
+  const { profile: wiredProfile } = useBoards(project, main.link, main.state, remote, catalog)
+  // The wired board's view is there once the board is detected (remembered in the project) and while its UART is set.
+  const wired = remote.on ? project.project.boards?.[0] : undefined
+  const remoteProject = useBoardView(project, wired?.id ?? -1)
+  const perspective: Perspective = wired ? picked : 'main'
   return (
     <>
       <Workspace
         key="main"
         perspective="main"
+        project={project}
+        wiredProfile={wiredProfile}
+        {...(wired ? { wiredProject: remoteProject, wiredName: wired.name } : {})}
+        switchable={!!wired}
         active={perspective === 'main'}
         theme={theme}
         onTheme={setTheme}
@@ -159,10 +177,12 @@ export function App() {
         auto={auto}
         onAuto={setAuto}
       />
-      {remote.on && (
+      {wired && (
         <Workspace
           key="remote"
           perspective="remote"
+          project={remoteProject}
+          switchable
           active={perspective === 'remote'}
           theme={theme}
           onTheme={setTheme}
@@ -181,8 +201,16 @@ export function App() {
 }
 
 /** The screens over one board: the main one, or (`perspective` remote) the board behind it, by that board's own link. */
-function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenRemoteDevice, initialDevice, onConsumeInitialDevice, main, remote, auto, onAuto }: {
+function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName, switchable, active, theme, onTheme, onPerspective, onOpenRemoteDevice, initialDevice, onConsumeInitialDevice, main, remote, auto, onAuto }: {
   perspective: Perspective
+  /** The project as this board's view sees it: the whole one, or (remote) the wired board's part of it. */
+  project: ProjectState
+  wiredProfile?: WiredProfile
+  /** On the main board while the wired board is there: its part of the project and its name (its providers in Connections). */
+  wiredProject?: ProjectState
+  wiredName?: string
+  /** The wired board's view is there: the header's button switches between the boards. */
+  switchable: boolean
   active: boolean
   theme: 'dark' | 'light'
   onTheme: (next: 'dark' | 'light') => void
@@ -200,11 +228,10 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
   const state = behind ? remote.state : main.state
   const { reason, board: myBoard, searching, available, scan, choose, cancelScan, connect, disconnect, forget } = main
   const panels = usePanels()
-  const project = useProject(perspective, active)
   const runSettings = useRunSettings()
   const vm = useVm(link, state, project.project.program, runSettings.holdMs)
   const code = useCode(project)
-  const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Code', 'Devices', 'Settings', 'Console'], 'Project')
+  const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Code', 'Devices', 'Console'], 'Project')
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
   const [storedDevicesMode, setDevicesMode] = usePersistedChoice<ScreenMode>('runit.devices.mode', SCREEN_MODES, 'details')
   const devicesMode: ScreenMode = DEVICES_CANVAS ? storedDevicesMode : 'details'
@@ -221,7 +248,8 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
     if (behind) return undefined
     const catalog = bundledServiceCatalog()
     const remoteBoard = readStoredBoard('remote', catalog)
-    const remoteProject = readStoredProject('remote') ?? emptyProject()
+    const wiredBoard = project.project.boards?.[0]
+    const remoteProject = wiredBoard ? boardProject(project.project, wiredBoard.id) : emptyProject()
     return { board: remoteBoard, devices: deviceList(remoteProject, catalog, remoteBoard) }
   }, [behind, active, remote.state, project.project.boards])
   const devices = useDevices(link, state, project, autoSync, boardProfile, 'app', remoteContext, !behind ? remote.beginMasterWrite : undefined, !behind ? remote.reattachSlave : undefined)
@@ -235,7 +263,7 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
   // Opens a remote ghost device on its own board when the wired remote link is active; returns false otherwise.
   const openRemoteDevice = (boardId: number, remoteDeviceId: number): boolean => {
     if (behind || !remote.on || main.state !== 'connected') return false
-    const isWiredBoard = project.project.boards?.some((b) => b.id === boardId && b.link === 'wired')
+    const isWiredBoard = project.project.boards?.some((b) => b.id === boardId)
       || remote.slavePeer?.peerId === boardId
       || remote.link.session?.boardId === boardId
     if (!isWiredBoard) return false
@@ -254,16 +282,21 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
   // The variable picked in the tree, as a path: on the canvas a tap on a block offers its pins for it.
   const pickedDraft = code.selected ? draftForVariable(code.tree, code.selected.variable.id) : undefined
   const pickedPath = pickedDraft && toPath(pickedDraft)
-  // The board's settings, read as soon as the link is up (the Settings view shows them).
+  // The board's settings, read as soon as the link is up (the Project view's settings tabs show them).
   const boardSettings = useBoardSettings(link, state === 'connected', project)
   // A provider is called by the user's name, else (a framed UART's) by its device's.
   const providerNames = useMemo(() => ({ ...uartProviderNames(devices.devices), ...project.project.providerNames }), [devices.devices, project.project.providerNames])
   const routing = useRouting(link, state === 'connected', providerNames)
   const providers = useMemo(() => buildProviderRegistry({ live: routing.snapshot.providers, project: project.project, devices: devices.devices }), [routing.snapshot.providers, project.project, devices.devices])
+  // On the main board, the wired board's providers and sessions too, over its link (Connections).
+  const wiredDevices = remoteContext?.devices
+  const wiredNames = useMemo(() => ({ ...uartProviderNames(wiredDevices ?? []), ...wiredProject?.project.providerNames }), [wiredDevices, wiredProject?.project.providerNames])
+  const wiredRouting = useRouting(remote.link, !!wiredProject && remote.state === 'connected', wiredNames)
+  const wiredProviders = useMemo(() => wiredProject && buildProviderRegistry({ live: wiredRouting.snapshot.providers, project: wiredProject.project, devices: wiredDevices ?? [] }), [wiredRouting.snapshot.providers, wiredProject, wiredDevices])
   const settingTabs = tabSections(boardSettings.sections, link.defs.keys.project)
   // The Project view opens on its landing page (the project); a board tab is a page reached from it, not remembered.
   const [projectTab, setProjectTab] = useState<string>(PROJECT_TAB)
-  // The Settings view's tab: remembered for the session; one gone (its service not described) falls back to the first.
+  // The settings tab shown (Project view): remembered for the session; one gone (its service not described) falls back to the first.
   const [pickedSettingsTab, setSettingsTab] = useState<string>('')
   const settingsTab = settingsTabOf(pickedSettingsTab, settingTabs)
   // The board editor (Project > Board profile) is the Devices view over the board's profile: the toolbar, the panels and the centre act on it.
@@ -311,7 +344,7 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
       if (ref.kind === 'router_key') {
         if (ref.id === link.defs.keys.project) return { kind: 'settings', name: 'Project', open: () => { setView('Project'); setProjectTab(PROJECT_TAB) } }
         const s = settingTabs.find((t) => t.service.key === ref.id)
-        return s && { kind: 'settings', name: s.title, open: () => { setView('Settings'); setSettingsTab(s.service.id) } }
+        return s && { kind: 'settings', name: s.title, open: () => { setView('Project'); setProjectTab(SETTINGS_TAB); setSettingsTab(s.service.id) } }
       }
       return undefined
     },
@@ -387,7 +420,7 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
   // Which board the app shows: while a wired remote board is enabled, main view links it to the master and remote view opens the app tunnel.
   const remoteReady = remote.mode === 'master' ? !!remote.slavePeer?.open : remote.state === 'connected'
   const remoteTone = remoteReady ? 'status-ok' : remote.state === 'reconnecting' ? 'status-lost' : 'status-warn'
-  const perspectiveButton = remote.on && (
+  const perspectiveButton = switchable && (
     <button className={`${remoteTone} ${behind ? 'selected' : ''}`.trim()} aria-label="Remote board" aria-pressed={behind}
       data-help="Switches between the main board (linked to the slave) and the remote board's own view."
       title={behind ? 'Showing the remote board: back to the main board (hands the UART back to master)' : `Show the remote board${remoteReady ? ' (linked to master)' : ''}`}
@@ -470,10 +503,9 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
                   <>
                     <ProjectSummary name={project.project.name} selected={projectTab === PROJECT_TAB} onOpen={() => setProjectTab(PROJECT_TAB)} />
                     <ProjectTabs tab={projectTab} onTab={(tab) => { if (tab === BOARD_TAB) boardEditor.select(undefined); setProjectTab(tab) }} />
+                    <SettingsTabs sections={settingTabs} state={boardSettings} tab={projectTab === SETTINGS_TAB ? settingsTab : ''} onTab={(tab) => { setSettingsTab(tab); setProjectTab(SETTINGS_TAB) }} />
                   </>
                 )
-                : view === 'Settings'
-                ? <SettingsTabs sections={settingTabs} state={boardSettings} tab={settingsTab} onTab={setSettingsTab} />
                 : view === 'Code'
                 ? (
                   <>
@@ -508,7 +540,7 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
               )}
               <button aria-label="Undo" data-help="Undoes the last change (Ctrl+Z)." title="Undo (Ctrl+Z)" disabled={!(profileEdit ? boardProfile.canUndo : project.canUndo)} onClick={profileEdit ? boardProfile.undo : project.undo}><Undo2 aria-hidden="true" /></button>
               <button aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!(profileEdit ? boardProfile.canRedo : project.canRedo)} onClick={profileEdit ? boardProfile.redo : project.redo}><Redo2 aria-hidden="true" /></button>
-              {(view === 'Devices' || view === 'Project' || view === 'Settings') && (
+              {(view === 'Devices' || view === 'Project') && (
                 <>
                   <button aria-label="Read from the board" data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back." title={state === 'connected' ? 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)' : 'Connect the board first'}
                     disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
@@ -605,7 +637,7 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
             ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
             : screens
             ? <div className={`view-placeholder ${mode === 'canvas' ? 'canvas-empty' : ''}`}><h2>{current.title} · {mode === 'canvas' ? 'Canvas' : 'Details'}</h2><p>{screens[mode]}</p></div>
-            : view === 'Settings'
+            : view === 'Project' && projectTab === SETTINGS_TAB
               ? (settingsTab === POWER_TAB
                 ? <PowerDisplayScreen project={project} services={devices.services} board={devices.board} devices={devices.devices} connected={state === 'connected'} />
                 : settingsTab === APP_TAB || !tabSection
@@ -617,16 +649,18 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
                   ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
                   : <BoardProfileScreen profile={boardProfile} editor={boardEditor} />)
                 : projectTab === CONNECTIONS_TAB
-                ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)} />
+                ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)}
+                    {...(wiredProject && wiredProviders && wiredRouting.connected
+                      ? { wired: { name: wiredName ?? 'Wired board', routing: wiredRouting, registry: wiredProviders, onName: (id: number, name: string) => setProviderName(wiredProject, id, name) } }
+                      : {})} />
                 : projectTab === BOARDS_TAB
                 ? <BoardsScreen
-                    registry={providers}
                     project={project}
                     link={link}
                     services={devices.services}
                     board={devices.board}
                     connected={state === 'connected'}
-                    {...(!behind ? { remote, mainConnected: main.state === 'connected', onOpenRemote: () => onPerspective('remote') } : {})}
+                    {...(!behind ? { remote, wiredProfile, mainConnected: main.state === 'connected', onOpenRemote: () => onPerspective('remote') } : {})}
                     onOpenDevice={(id) => {
                       setView('Devices')
                       devices.select({ kind: 'device', id })

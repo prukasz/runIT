@@ -103,10 +103,9 @@ describe('the settings the project keeps, as records of the stored project', () 
 
   it('refuses a way whose provider is the board\'s own, another way\'s or a board link\'s', () => {
     const way = (provider: number, chr: number) => ({ provider, chr, framed: false, name: '' })
-    expect(gattProblems(gatt, [0x30])).toEqual([])
+    expect(gattProblems(gatt)).toEqual([])
     expect(gattProblems([{ uuid: 0xee00, characteristics: [way(1, 0xee01)] }])).toHaveLength(1)
     expect(gattProblems([{ uuid: 0xee00, characteristics: [way(0x11, 0xee01), way(0x11, 0xee02)] }])).toHaveLength(1)
-    expect(gattProblems(gatt, [0x11])).toHaveLength(1)
   })
 
   it('writes each kept setting as its record', () => {

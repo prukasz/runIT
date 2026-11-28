@@ -9,15 +9,14 @@ import type { DeviceInfo } from '../devices/devices'
  *
  *   board    a provider the board has now (its own, a UART's, one made over the link)
  *   way      a Bluetooth way of the project (made at Apply / Write)
- *   link     the link to another board of the project
  */
 
-export type ProviderHolder = 'board' | 'way' | 'link'
+export type ProviderHolder = 'board' | 'way'
 
 export interface ProviderEntry {
   readonly id: number
   readonly holder: ProviderHolder
-  /** The user's name, else what it is (its type, a way's, a link's board) with a number when several are alike. */
+  /** The user's name, else what it is (its type, a way's) with a number when several are alike. */
   readonly name: string
 }
 
@@ -46,7 +45,6 @@ export function buildProviderRegistry(inputs: {
     held.push({ id, holder, base, given: names[String(id)]?.trim() ?? '' })
   }
   for (const p of live) add(p.id, 'board', providerTypeLabel(p.type))
-  for (const b of project.boards ?? []) if (b.provider !== undefined) add(b.provider, 'link', `Link to ${b.name}`)
   for (const s of project.settings.gatt ?? []) for (const c of s.characteristics) add(c.provider, 'way', providerTypeLabel(PROV_TYPE.ble))
   // Unnamed providers of one kind are told apart by a number, in the order of their ids.
   const kinds = new Map<string, number[]>()

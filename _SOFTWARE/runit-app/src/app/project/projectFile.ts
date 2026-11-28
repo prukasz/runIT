@@ -1,7 +1,7 @@
 import { checkVariables, flattenVariables } from '@engine'
 import type { PowerReading } from '../power/powerDisplay'
 import type { Project } from '@engine'
-import type { FieldValues } from '@backend'
+import type { BridgeWire, FieldValues } from '@backend'
 import { EMPTY_LAYOUT, readLayout } from '../code/canvas/layout'
 import type { CanvasLayout } from '../code/canvas/layout'
 import { readHardware } from '../hardware/layout'
@@ -78,25 +78,19 @@ export interface KnownBoardDevice {
 }
 
 /**
- * Another board of the project: wired to this board by a UART (`link: 'wired'`), or linked over BLE (`link: 'wireless'`, default).
- * On this board its devices are aliases (DEVICE CREATE_REMOTE); the app remembers detected wired boards here too.
+ * Another board of the project, wired to this board by its UART (`ProjectFile.uart`) and remembered once detected. On this board
+ * its devices are aliases (DEVICE CREATE_REMOTE); what the project does on that board itself is its own `project`.
  */
 export interface ProjectBoard {
-  /** Its board id (`SYS_SESSION_ID`): other than this board's. */
+  /** Its board id (`SYS_SESSION_ID`), as the board says it: other than this board's. */
   readonly id: number
   readonly name: string
-  /** How this board is reached: `'wired'` (UART) or `'wireless'` (BLE; default when absent). */
-  readonly link?: 'wired' | 'wireless'
-  /** Its BLE address as it is shown, most significant byte first (`F4:12:FA:01:02:03`), for wireless boards. */
-  readonly address?: string
-  /** 0 public, 1 random (wireless boards). */
-  readonly addressType?: number
-  /** The id of this board's provider that is the link to it (wireless boards). */
-  readonly provider?: number
   /** Summary of the board's profile when last detected (e.g. `runIT devkit, 3 devices`). */
   readonly profile?: string
   /** Devices of the board's profile when last detected, so they can be added on this board. */
   readonly knownDevices?: readonly KnownBoardDevice[]
+  /** The project on that board (its view in the app): its program, devices and settings. Absent: an empty one. */
+  readonly project?: ProjectFile
 }
 
 /** A user action: a list of commands stored as a record of the user class, run by an app, the VM or an error policy. */
@@ -164,7 +158,11 @@ export interface ProjectFile {
    * The app's own; what it decides is in `devices` and `boardDefaults` (`hardware/apply.ts`). Unset: nothing placed yet.
    */
   readonly hardware?: HardwareLayout
-  /** The other boards of the project, linked to this one over BLE. Absent: none. */
+  /** This board's id (`SYS_SESSION_ID`): read from the board when it connects, written to it when the user gives another. */
+  readonly boardId?: number
+  /** The UART to the wired board: set, the app keeps the wired board linked whenever this board is connected. */
+  readonly uart?: BridgeWire
+  /** The other boards of the project (wired to this one). Absent: none. */
   readonly boards?: readonly ProjectBoard[]
   /** The board's profile only: the pins nothing may take (strapping pins, USB), with why. A bus's or a port's pins are its device's. */
   readonly reservedPins?: readonly ProfileReservedPin[]
@@ -194,6 +192,13 @@ export const parseProject = (text: string): ParseResult => {
   if (typeof data.version !== 'number' || data.version > PROJECT_VERSION) {
     return { ok: false, error: `The project was saved by a newer app (format version ${String(data.version)}); this one reads up to ${PROJECT_VERSION}.` }
   }
+  return readProject(data)
+}
+
+const isWire = (w: unknown): w is BridgeWire => isObject(w) && ['uart', 'tx', 'rx', 'baud'].every((k) => Number.isInteger(w[k]))
+
+/** A project's contents (the file's, or a board's `project` inside it). */
+const readProject = (data: Record<string, unknown>): ParseResult => {
   const program = data.program
   if (!isObject(program) || !Array.isArray(program.variables) || !Array.isArray(program.blocks)) {
     return { ok: false, error: 'The project has no program (variables and blocks).' }
@@ -219,14 +224,21 @@ export const parseProject = (text: string): ParseResult => {
     || (settings.gatt !== undefined && !Array.isArray(settings.gatt))) {
     return { ok: false, error: "The board settings of the project are not readable." }
   }
-  const boards = data.boards ?? []
-  const validBoard = (b: unknown): boolean => {
-    if (!isObject(b) || !Number.isInteger(b.id) || typeof b.name !== 'string') return false
-    if (b.link === 'wired') return true
-    return typeof b.address === 'string' && Number.isInteger(b.addressType) && Number.isInteger(b.provider)
-  }
-  if (!Array.isArray(boards) || !boards.every(validBoard)) {
+  const rawBoards = data.boards ?? []
+  if (!Array.isArray(rawBoards) || !rawBoards.every((b) => isObject(b) && Number.isInteger(b.id) && typeof b.name === 'string')) {
     return { ok: false, error: 'The other boards of the project are not readable (each needs an id and a name).' }
+  }
+  if (data.boardId !== undefined && !Number.isInteger(data.boardId)) return { ok: false, error: "This board's id in the project is not a number." }
+  if (data.uart !== undefined && !isWire(data.uart)) return { ok: false, error: 'The UART to the wired board is not readable (its UART, TX, RX and rate).' }
+  // A board's own project is read like the file's: its mistakes are the project's, named after the board.
+  const nested: string[] = []
+  const boards: ProjectBoard[] = []
+  for (const b of rawBoards as Record<string, unknown>[]) {
+    if (!isObject(b.project)) { boards.push(b as unknown as ProjectBoard); continue }
+    const read = readProject(b.project)
+    if (!read.ok) return { ok: false, error: `${String(b.name)}: ${read.error}` }
+    nested.push(...read.problems.map((p) => `${String(b.name)}: ${p}`))
+    boards.push({ ...(b as unknown as ProjectBoard), project: read.project })
   }
   const project: ProjectFile = {
     name: typeof data.name === 'string' && data.name.trim() ? data.name : 'Untitled',
@@ -241,12 +253,26 @@ export const parseProject = (text: string): ParseResult => {
     // A display that is not readable is left out: the board's default stands in.
     ...(Array.isArray(data.powerDisplay) && data.powerDisplay.every((r) => isObject(r) && typeof r.name === 'string' && isObject(r.read)) ? { powerDisplay: data.powerDisplay as unknown as PowerReading[] } : {}),
     ...(data.hardware !== undefined ? { hardware: readHardware(data.hardware) } : {}),
-    ...(boards.length > 0 ? { boards: boards as unknown as ProjectBoard[] } : {}),
+    ...(data.boardId !== undefined ? { boardId: data.boardId as number } : {}),
+    ...(data.uart !== undefined ? { uart: data.uart as BridgeWire } : {}),
+    ...(boards.length > 0 ? { boards } : {}),
     ...(Array.isArray(data.reservedPins) && data.reservedPins.every((r) => isObject(r) && Number.isInteger(r.device) && Number.isInteger(r.pin) && typeof r.label === 'string') ? { reservedPins: data.reservedPins as unknown as ProfileReservedPin[] } : {}),
     ...(isObject(data.power) && isObject(data.power.limits) && Array.isArray(data.power.rails) ? { power: data.power as unknown as BoardPower } : {}),
   }
-  return { ok: true, project, problems: checkVariables(project.program.variables).map((problem) => problem.message) }
+  return { ok: true, project, problems: [...checkVariables(project.program.variables).map((problem) => problem.message), ...nested] }
 }
+
+/** The project on board `id` of the project (empty when it has none yet). */
+export const boardProject = (project: ProjectFile, id: number): ProjectFile => {
+  const board = project.boards?.find((b) => b.id === id)
+  return board?.project ?? emptyProject(board?.name)
+}
+
+/** The project with board `id`'s own project put in place. */
+export const withBoardProject = (project: ProjectFile, id: number, next: ProjectFile): ProjectFile => ({
+  ...project,
+  boards: (project.boards ?? []).map((b) => (b.id === id ? { ...b, project: next } : b)),
+})
 
 /** What the project holds, for a summary. */
 export const projectCounts = (project: ProjectFile) => ({

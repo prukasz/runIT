@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Bluetooth, Cable, Link2, RefreshCw, Terminal, Trash2, Wifi } from 'lucide-react'
 import type { SessionPeer } from '@backend'
-import { Badge, Button, Card, CardStack, EditableField, FieldError, SegmentedSwitch, Switch, ToggleChip } from '@ui/components'
+import { Button, Card, CardStack, EditableField, FieldError, PanelHeader, SegmentedSwitch, Switch, ToggleChip } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import type { ProviderRegistry } from './providerRegistry'
 import { chipLinks, chipState, deadmanChoices, deadmanLabel, sessionModules } from './connections'
@@ -16,7 +16,8 @@ import './Routing.css'
  * provider is a card; what it carries is a row of chips, one per module of the board (tap to link, tap again to unlink: the links
  * a chip stands for are `connections.ts`); a provider that can host a session shows it: its peer, its dead-man (a row of
  * choices) and, for a session the app does not run on, its safety flag. A session whose peer is a board (a slave below this
- * board, or its master above) links the board's errors, events, entries and commands by itself. Providers are made at the foot.
+ * board, or its master above) links the board's errors, events, entries and commands by itself. Under this board's providers, those
+ * of the board wired to it, read over its link (the same cards, the same actions).
  */
 
 const providerIcon = (type: number) =>
@@ -166,6 +167,7 @@ function ProviderCard({ registry, provider, session, others, links, modules, rou
   return (
     <Card
       title={registry.name(provider.id)}
+      {...(provider.up ? {} : { subhead: 'Down' })}
       actions={!provider.system
         ? <Button size="sm" variant="danger" disabled={busy} title={`Remove ${registry.name(provider.id)}`} onClick={() => void routing.removeProvider(provider.id)}><Trash2 aria-hidden="true" />Remove</Button>
         : undefined}
@@ -173,10 +175,6 @@ function ProviderCard({ registry, provider, session, others, links, modules, rou
       <div className="connections-head">
         <Icon aria-hidden="true" />
         <EditableField className="connections-name" value={provider.name ?? ''} maxLength={32} placeholder={registry.name(provider.id)} aria-label={`Name of ${registry.name(provider.id)}`} onChange={(name) => onName(provider.id, name)} />
-        <Badge tone="info" size="compact">{provider.typeLabel}</Badge>
-        {provider.system && <Badge tone="neutral" size="compact">system</Badge>}
-        <Badge tone={provider.up ? 'success' : 'warning'} size="compact">{provider.up ? 'up' : 'down'}</Badge>
-        <Badge tone="neutral" size="compact">{provider.framed ? 'framed' : 'raw'}</Badge>
       </div>
 
       <div className="connections-label">{session ? 'Carries, through its session' : 'Carries'}</div>
@@ -208,23 +206,14 @@ function ProviderCard({ registry, provider, session, others, links, modules, rou
   )
 }
 
-export function ConnectionsScreen({ routing, registry, onName }: {
-  registry: ProviderRegistry
-  routing: RoutingState
-  onName: (id: number, name: string) => void
-}) {
+/** One board's providers: what it is doing, its feedback and a card per provider. */
+function BoardProviders({ routing, registry, onName }: { routing: RoutingState; registry: ProviderRegistry; onName: (id: number, name: string) => void }) {
   const modules = useMemo(() => standardModulePorts(routing.link.defs), [routing.link.defs])
   const { providers, sessions, links } = routing.snapshot
   const ownId = routing.link.session?.clientId
   return (
-    <div className="project-screen connections">
-      <div className="project-actions">
-        <Button size="sm" disabled={!routing.connected || !!routing.busy} onClick={() => void routing.refresh()}>
-          <RefreshCw aria-hidden="true" className={routing.busy ? 'spinning' : undefined} />Refresh
-        </Button>
-        {routing.busy && <span className="bar-note" role="status">{routing.busy}…</span>}
-      </div>
-      {!routing.connected && <p className="project-note">Not connected: these are the board&apos;s providers as it starts. Connect the board to change them.</p>}
+    <>
+      {routing.busy && <span className="bar-note" role="status">{routing.busy}…</span>}
       {routing.note && <p className="routing-note">{routing.note}</p>}
       <FieldError>{routing.error}</FieldError>
       <CardStack>
@@ -237,6 +226,41 @@ export function ConnectionsScreen({ routing, registry, onName }: {
           )
         })}
       </CardStack>
+    </>
+  )
+}
+
+/** The board wired to this one, as the Connections window shows it: its name, its routing and the names of its providers. */
+export interface WiredConnections {
+  readonly name: string
+  readonly routing: RoutingState
+  readonly registry: ProviderRegistry
+  readonly onName: (id: number, name: string) => void
+}
+
+export function ConnectionsScreen({ routing, registry, onName, wired }: {
+  registry: ProviderRegistry
+  routing: RoutingState
+  onName: (id: number, name: string) => void
+  /** Present while the wired board is linked. */
+  wired?: WiredConnections
+}) {
+  const busy = !routing.connected || !!routing.busy || !!wired?.routing.busy
+  return (
+    <div className="project-screen connections">
+      <div className="project-actions">
+        <Button size="sm" disabled={busy} onClick={() => { void routing.refresh(); void wired?.routing.refresh() }}>
+          <RefreshCw aria-hidden="true" className={routing.busy || wired?.routing.busy ? 'spinning' : undefined} />Refresh
+        </Button>
+      </div>
+      {!routing.connected && <p className="project-note">Not connected: these are the board&apos;s providers as it starts. Connect the board to change them.</p>}
+      <BoardProviders routing={routing} registry={registry} onName={onName} />
+      {wired && (
+        <>
+          <PanelHeader title={wired.name} />
+          <BoardProviders routing={wired.routing} registry={wired.registry} onName={wired.onName} />
+        </>
+      )}
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { DeviceTile, PaletteSectionHeader, TreeSlab } from '@ui/components'
 
 /*
  * The tabs of the Project view's left panel, under the project (its landing page, App.tsx `ProjectSummary`): what the board is
- * made of and linked to. The settings of the board's services and of the app are in the Settings view (settings/SettingsTabs.tsx).
+ * made of and linked to; under them the project's settings, the board's services' and the app's (settings/SettingsTabs.tsx).
  */
 
 /** The tab id of the project itself: the landing page. */
@@ -18,6 +18,9 @@ export const BOARDS_TAB = 'boards'
  * chosen, else the chosen device (devices/DevicesScreen.tsx over the profile); the left panel lists the profile and its devices.
  */
 export const BOARD_TAB = 'board'
+
+/** The tab of a setting (settings/SettingsTabs.tsx): which one is App.tsx's settings tab. */
+export const SETTINGS_TAB = 'settings'
 
 /** The tab of the board's connections: its providers, what they carry, their sessions and dead-man (routing/ConnectionsScreen.tsx). */
 export const CONNECTIONS_TAB = 'connections'

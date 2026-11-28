@@ -15,7 +15,7 @@ import type { ProviderRegistry } from '../routing/providerRegistry'
 import type { BoardSettingsState, SettingSource } from './useBoardSettings'
 
 /*
- * A tab of the Settings view: the settings of one service descriptor. Every label, unit, choice and help text is the
+ * A settings tab of the Project view: the settings of one service descriptor. Every label, unit, choice and help text is the
  * descriptor's (the write command's fields); the values are the project's, or the board's while the project keeps none.
  */
 

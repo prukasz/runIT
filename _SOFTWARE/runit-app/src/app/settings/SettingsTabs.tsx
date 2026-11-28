@@ -6,7 +6,7 @@ import type { BoardSettingsState } from './useBoardSettings'
 import { useErrors } from '../console/useConsole'
 
 /*
- * The tabs of the Settings view's left panel: the board's, a tab per service descriptor with settings (settings.ts), then the
+ * The settings tabs of the Project view's left panel (under its board tabs): the board's, a tab per service descriptor with settings (settings.ts), then the
  * app's (the Live power display, App settings). The project service's own settings (what the board does with the project at
  * start) are on the Project view's landing page.
  */
