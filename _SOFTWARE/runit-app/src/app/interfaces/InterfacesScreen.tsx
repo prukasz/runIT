@@ -237,22 +237,19 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
     return (
       <Card title={controller.label} icon={<Cable aria-hidden="true" />}
         subhead="The link to another board">
-        <div className="connections-label">Connection</div>
+        <div className="connections-label">Session</div>
         <div className="interfaces-row">
           <span className="interfaces-row-item"><strong>{board ? `${board.name} · id ${board.id}` : 'Board not found yet'}</strong></span>
-          <span className={`interfaces-row-item ${peer?.open ? 'is-ok' : 'is-warn'}`.trim()}>
-            {!props.mainConnected ? 'This board is not connected' : peer?.open ? 'It answers' : remote.detecting ? 'Finding it…' : 'No answer: it connects again by itself'}
-          </span>
+          <span className={`interfaces-row-item ${props.mainConnected && peer?.open ? 'is-ok' : 'is-warn'}`.trim()}>{props.mainConnected && peer?.open ? 'Connected' : 'Not connected'}</span>
         </div>
-        {reason && <p className="boards-reason" role="status">{reason}</p>}
+        <LinkSafety wire={shown} onChange={(next) => void remote.apply(next)} />
+        {reason && !peer?.open && <p className="boards-reason" role="status">{reason}</p>}
         <div className="connections-label">Wire</div>
         <div className="interfaces-fields">
           <FormRow label="TX pin"><span>{shown.tx}</span></FormRow>
           <FormRow label="RX pin"><span>{shown.rx}</span></FormRow>
           <FormRow label="Baud rate"><span>{shown.baud.toLocaleString('en-US')}</span></FormRow>
         </div>
-        <div className="connections-label">Session</div>
-        <LinkSafety wire={shown} onChange={(next) => void remote.apply(next)} />
         <div className="project-actions">
           <Button size="sm" variant="danger" onClick={() => void remote.disconnect()}><Unplug aria-hidden="true" />Disconnect</Button>
           {props.wiredName && props.onOpenRemote && <Button size="sm" onClick={props.onOpenRemote}><ArrowLeftRight aria-hidden="true" />Show the board</Button>}
