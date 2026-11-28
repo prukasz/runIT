@@ -1,4 +1,4 @@
-import { Card, CardStack, FormRow, Slider, Switch } from '@ui/components'
+import { Card, CardStack, FormRow, SegmentedSwitch, Slider, Switch } from '@ui/components'
 import { useAppPrefs } from './AppPrefs'
 import type { useAppZoom } from './useAppZoom'
 
@@ -8,11 +8,16 @@ import type { useAppZoom } from './useAppZoom'
 
 const percent = (factor: number) => `${Math.round(factor * 100)} %`
 
-export function AppSettingsScreen({ zoom }: { zoom: ReturnType<typeof useAppZoom> }) {
+export function AppSettingsScreen({ zoom, theme, onTheme }: { zoom: ReturnType<typeof useAppZoom>; theme: 'dark' | 'light'; onTheme: (theme: 'dark' | 'light') => void }) {
   const prefs = useAppPrefs()
   return (
     <div className="project-screen">
       <CardStack>
+        <Card title="Theme">
+          <FormRow label="Colours">
+            <SegmentedSwitch label="Theme" value={theme} options={[['dark', 'Dark'], ['light', 'Light']]} onChange={onTheme} />
+          </FormRow>
+        </Card>
         <Card title="Interface scale" help="How large the app draws everything. Ctrl + / Ctrl − change it too, Ctrl 0 returns to 130 %.">
           {zoom.zoom === undefined
             ? <p className="project-note">The desktop app sets its scale here; in a browser, use the browser's zoom (Ctrl + / Ctrl −).</p>
