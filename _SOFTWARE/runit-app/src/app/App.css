@@ -49,8 +49,9 @@
 .project-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .project-note { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
 .project-problems { margin: 6px 0 0; padding-left: 18px; color: var(--color-red-soft); font-size: 12px; }
-.project-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--muted); }
-.project-counts .badge + .badge { margin-left: 10px; }
+.project-actions.is-inline { margin-top: 0; }
+.project-list { display: flex; flex-direction: column; gap: 2px; }
+.project-changed { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .project-summary { padding: 12px 14px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
 .project-summary:hover { border-color: color-mix(in srgb, var(--accent) 32%, var(--divider)); background: var(--hover); }
 .project-summary.is-selected { border-color: color-mix(in srgb, var(--accent) 55%, var(--divider)); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }

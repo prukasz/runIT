@@ -111,12 +111,12 @@ function ViewTabs({ view, onView }: { view: ViewName; onView: (view: ViewName) =
   )
 }
 
-/** The top of the Project view's left panel: the project's name and whether it is saved; a click opens its landing page. */
-function ProjectSummary({ name, unsaved, selected, onOpen }: { name: string; unsaved: boolean; selected: boolean; onOpen: () => void }) {
+/** The top of the Project view's left panel: the project's name; a click opens its landing page (the list of projects). */
+function ProjectSummary({ name, selected, onOpen }: { name: string; selected: boolean; onOpen: () => void }) {
   return (
-    <div className={`project-summary ${selected ? 'is-selected' : ''}`.trim()} role="button" tabIndex={0} aria-pressed={selected} title="The project: its file, what it holds, what the board holds"
+    <div className={`project-summary ${selected ? 'is-selected' : ''}`.trim()} role="button" tabIndex={0} aria-pressed={selected} title="The project and the list of projects"
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}>
-      <PanelHeader title={name}>{unsaved && <Badge tone="warning">unsaved</Badge>}</PanelHeader>
+      <PanelHeader title={name} />
     </div>
   )
 }
@@ -468,7 +468,7 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
                 : view === 'Project'
                 ? (
                   <>
-                    <ProjectSummary name={project.project.name} unsaved={project.unsaved} selected={projectTab === PROJECT_TAB} onOpen={() => setProjectTab(PROJECT_TAB)} />
+                    <ProjectSummary name={project.project.name} selected={projectTab === PROJECT_TAB} onOpen={() => setProjectTab(PROJECT_TAB)} />
                     <ProjectTabs tab={projectTab} onTab={(tab) => { if (tab === BOARD_TAB) boardEditor.select(undefined); setProjectTab(tab) }} />
                   </>
                 )
@@ -633,7 +633,7 @@ function Workspace({ perspective, active, theme, onTheme, onPerspective, onOpenR
                     }}
                     onAddDevice={(boardId) => { setView('Devices'); devices.select({ kind: 'add', board: boardId }) }}
                   />
-                : <ProjectScreen project={project} link={link} connected={state === 'connected'} />)
+                : <ProjectScreen project={project} />)
               : <div className="view-placeholder"><h2>{current.title}</h2><p>Nothing here yet.</p></div>}
         </MainScreen>
       </div>

@@ -1,36 +1,42 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { readStored, writeStored } from '@ui/hooks/useStorage'
 import { amend, record, redo as redoHistory, startHistory, undo as undoHistory } from './history'
 import type { History } from './history'
 import { emptyProject, parseProject, PROJECT_EXTENSION, projectFileName, serializeProject } from './projectFile'
 import type { ProjectFile } from './projectFile'
+import { newProjectId, readIndex, readProjectText, removeProjectText, writeIndex, writeProjectText } from './projectStore'
+import type { ProjectIndex } from './projectStore'
 import type { Perspective } from '../remote/remote'
 
 /*
- * The open project: its undo history, the file (New, Open, Save) and what the browser keeps of it. The current project is
- * written to browser storage on every change, so a reload or a restart of the app opens it again; New and Open keep the one
- * they replace, and Restore previous swaps it back (so a restore is undone the same way). "Unsaved" compares the project with
- * the text last saved or opened.
+ * The open project and the list of projects the app keeps (projectStore.ts): its undo history, New, Import and Export, switching
+ * to another project of the list and deleting one. The open project is written to storage on every change; a switch starts a
+ * new undo history.
  */
 
-/** Where the project is kept: each board the app shows (remote/remote.ts `Perspective`) has its own. */
-const storageKeys = (of: Perspective) => {
-  const prefix = of === 'remote' ? 'runit.remote.project' : 'runit.project'
-  return { current: `${prefix}.current`, saved: `${prefix}.saved`, previous: `${prefix}.previous` }
-}
+/** The remote board's project: one, outside the list. */
+const REMOTE_ID = 'remote'
 /** Edits of one field closer together than this are one undo step. */
 const COALESCE_MS = 1500
 
-const readProject = (key: string): ProjectFile | undefined => readStored<ProjectFile | undefined>(key, (raw) => {
-  const read = parseProject(raw)
-  return read.ok ? read.project : undefined
-}, undefined)
-
 /** Reads the last stored project of a perspective (`'main'` or `'remote'`) from browser storage. */
-export const readStoredProject = (of: Perspective): ProjectFile | undefined => readProject(storageKeys(of).current)
+export const readStoredProject = (of: Perspective): ProjectFile | undefined => {
+  if (of === 'remote') return readProjectText(REMOTE_ID)
+  const index = readIndex()
+  return index && readProjectText(index.current)
+}
 
-const removeStored = (key: string) => {
-  try { localStorage.removeItem(key) } catch { /* a convenience only */ }
+/** The index the app starts with: the stored one when its open project reads, else a new empty project is made and opened. */
+const startIndex = (of: Perspective): { index: ProjectIndex; project: ProjectFile } => {
+  if (of === 'remote') return { index: { current: REMOTE_ID, entries: [] }, project: readProjectText(REMOTE_ID) ?? emptyProject() }
+  const stored = readIndex()
+  const open = stored && readProjectText(stored.current)
+  if (stored && open) return { index: stored, project: open }
+  const project = emptyProject()
+  const id = newProjectId()
+  const index = { current: id, entries: [...(stored?.entries ?? []).filter((e) => readProjectText(e.id)), { id, name: project.name, changed: Date.now() }] }
+  writeProjectText(id, serializeProject(project))
+  writeIndex(index)
+  return { index, project }
 }
 
 /** What the last file action said: a message, an error, or the mistakes found in an opened project. */
@@ -66,21 +72,27 @@ export const download = (name: string, text: string) => {
 }
 
 export function useProject(of: Perspective = 'main', active = true) {
-  const [keys] = useState(() => storageKeys(of))
-  const [history, setHistory] = useState<History<ProjectFile>>(() => startHistory(readProject(keys.current) ?? emptyProject()))
-  const [savedText, setSavedText] = useState<string | undefined>(() => readStored(keys.saved, (raw) => raw, undefined))
-  const [previous, setPrevious] = useState<ProjectFile | undefined>(() => readProject(keys.previous))
+  const [start] = useState(() => startIndex(of))
+  const [index, setIndex] = useState<ProjectIndex>(start.index)
+  const [history, setHistory] = useState<History<ProjectFile>>(() => startHistory(start.project))
   const [note, setNote] = useState<FileNote | undefined>()
   const project = history.present
   const text = serializeProject(project)
+  const listed = of === 'main'
 
-  useEffect(() => writeStored(keys.current, text), [keys, text])
-
-  const markSaved = (saved: string | undefined) => {
-    setSavedText(saved)
-    if (saved === undefined) removeStored(keys.saved)
-    else writeStored(keys.saved, saved)
-  }
+  /* The text the open project had when it was opened: storing it again is no change (its time stays). */
+  const opened = useRef(text)
+  useEffect(() => {
+    if (text === opened.current) return
+    opened.current = text
+    writeProjectText(index.current, text)
+    if (!listed) return
+    setIndex((i) => {
+      const next = { ...i, entries: i.entries.map((e) => (e.id === i.current ? { ...e, name: project.name, changed: Date.now() } : e)) }
+      writeIndex(next)
+      return next
+    })
+  }, [text, index.current, listed, project.name])
 
   /* The last edit's key and time: edits with the same `key` less than COALESCE_MS apart (typing in one field) are one undo step. */
   const last = useRef<{ key: string; at: number } | undefined>(undefined)
@@ -96,41 +108,71 @@ export function useProject(of: Perspective = 'main', active = true) {
   const undo = useCallback(() => { last.current = undefined; setHistory(undoHistory) }, [])
   const redo = useCallback(() => { last.current = undefined; setHistory(redoHistory) }, [])
 
-  /** Puts `next` in place of the project, keeping the one it replaces for Restore previous. A new history starts. */
-  const replace = (next: ProjectFile, saved: string | undefined) => {
-    writeStored(keys.previous, serializeProject(project))
-    setPrevious(project)
-    setHistory(startHistory(next))
-    markSaved(saved)
+  /** Opens project `id` of `next` (the index with it in), `opened` its contents: a new undo history starts. */
+  const show = (next: ProjectIndex, id: string, contents: ProjectFile) => {
+    const shown = { ...next, current: id }
+    opened.current = serializeProject(contents)
+    last.current = undefined
+    writeIndex(shown)
+    setIndex(shown)
+    setHistory(startHistory(contents))
+  }
+
+  /** Adds `contents` to the list as a new project and opens it. */
+  const add = (contents: ProjectFile) => {
+    const id = newProjectId()
+    writeProjectText(id, serializeProject(contents))
+    show({ ...index, entries: [...index.entries, { id, name: contents.name, changed: Date.now() }] }, id, contents)
   }
 
   const newProject = () => {
-    replace(emptyProject(), undefined)
-    setNote({ tone: 'info', text: 'A new project. The one before can be restored.' })
+    add(emptyProject())
+    setNote(undefined)
   }
 
-  const open = async () => {
+  const switchTo = (id: string) => {
+    if (id === index.current) return
+    const contents = readProjectText(id)
+    if (!contents) return setNote({ tone: 'error', text: 'That project is not readable any more.' })
+    show(index, id, contents)
+    setNote(undefined)
+  }
+
+  /** Deletes project `id`; deleting the open one opens the last changed other one, or a new empty one when it was the only one. */
+  const remove = (id: string) => {
+    removeProjectText(id)
+    const entries = index.entries.filter((e) => e.id !== id)
+    if (id !== index.current) {
+      const next = { ...index, entries }
+      writeIndex(next)
+      setIndex(next)
+      return
+    }
+    const other = [...entries].sort((a, b) => b.changed - a.changed).map((e) => ({ id: e.id, contents: readProjectText(e.id) })).find((e) => e.contents)
+    if (other) show({ ...index, entries }, other.id, other.contents!)
+    else {
+      const contents = emptyProject()
+      const fresh = newProjectId()
+      writeProjectText(fresh, serializeProject(contents))
+      show({ ...index, entries: [{ id: fresh, name: contents.name, changed: Date.now() }] }, fresh, contents)
+    }
+  }
+
+  const importFile = async () => {
     const file = await chooseFile()
     if (!file) return
     const read = parseProject(file.text)
     if (!read.ok) return setNote({ tone: 'error', text: `${file.name}: ${read.error}` })
-    replace(read.project, serializeProject(read.project))
+    add(read.project)
     setNote(read.problems.length
-      ? { tone: 'error', text: `${file.name} opened, with ${read.problems.length} mistake(s) to fix:`, problems: read.problems }
-      : { tone: 'info', text: `${file.name} opened.` })
+      ? { tone: 'error', text: `${file.name} imported, with ${read.problems.length} mistake(s) to fix:`, problems: read.problems }
+      : { tone: 'info', text: `${file.name} imported.` })
   }
 
-  const save = () => {
+  const exportFile = () => {
     const name = projectFileName(project.name)
     download(name, text)
-    markSaved(text)
-    setNote({ tone: 'info', text: `Saved as ${name}.` })
-  }
-
-  const restorePrevious = () => {
-    if (!previous) return
-    replace(previous, undefined)
-    setNote({ tone: 'info', text: `${previous.name} restored. Restore again to go back.` })
+    setNote({ tone: 'info', text: `Exported as ${name}.` })
   }
 
   // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo the project; in a text field they stay the field's own.
@@ -156,13 +198,16 @@ export function useProject(of: Perspective = 'main', active = true) {
     redo,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
-    /** Changed since it was last saved or opened (a new project counts as unsaved). */
-    unsaved: savedText !== text,
+    /** The open project's text as it is stored (its size is shown). */
+    text,
+    /** The projects of the list (none for the remote board's) and the open one's id. */
+    projects: index.entries,
+    current: index.current,
     newProject,
-    open: () => void open(),
-    save,
-    previous,
-    restorePrevious,
+    switchTo,
+    remove,
+    importFile: () => void importFile(),
+    exportFile,
     note,
     clearNote: () => setNote(undefined),
   }
