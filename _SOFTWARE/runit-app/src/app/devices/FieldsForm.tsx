@@ -58,7 +58,8 @@ const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): C
   if (!pins) return []
   const ownerBoard = d.remoteBoard ?? context.board
   const notes = pinNotes(ownerBoard, boardDeviceId(d))
-  const users = (d.remoteDevices ? usedBy(d.remoteDevices, boardDeviceId(d)) : usedBy(context.devices, d.id)).filter((u) => u.by.id !== context.own?.id)
+  // Every pin something uses, the device's own other fields too (its TX is not its RX); the field's own pin stays (`current`).
+  const users = d.remoteDevices ? usedBy(d.remoteDevices, boardDeviceId(d)) : usedBy(context.devices, d.id)
   return Array.from({ length: pins.count }, (_, pin) => pin)
     .filter((pin) => (current?.device === d.id && current.pin === pin) || (!users.some((u) => u.use.pin.pin === pin) && ((d.board !== undefined && !d.remoteBoard) || !isReserved(ownerBoard, boardDeviceId(d), pin))))
     .map((pin): Choice<number> => {
