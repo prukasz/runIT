@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cable, Cpu, Monitor, Network, Plug, ScrollText, SlidersHorizontal, Zap } from 'lucide-react'
+import { Cable, Cpu, Monitor, Network, Radar, ScrollText, SlidersHorizontal, Waypoints, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Badge, DeviceTile, PaletteSectionHeader, TreeSlab } from '@ui/components'
 import type { SettingSection } from '../settings/settings'
@@ -10,7 +10,8 @@ import { useErrors } from '../console/useConsole'
  * The tabs of the Project view's left panel, under the project (its landing page, App.tsx `ProjectSummary`), one list: what the
  * board is made of, linked to and set to. The services' settings (settings/settings.ts) are tabs of it: a section that belongs to
  * another tab is shown on it (`MERGED_INTO`: the Bluetooth ways' on Connections, the power manager's on Power), every other one
- * is a tab of its own. The sessions' one setting, this board's id, is the Boards tab's own field. Under it the app's own settings.
+ * is a tab of its own. The sessions' one setting, this board's id, is the Boards tab's own field. Then the Interfaces
+ * group, a tab per kind of controller with how many are free; under it the app's own settings.
  */
 
 /** The tab id of the project itself: the landing page. */
@@ -28,8 +29,9 @@ export const BOARDS_TAB = 'boards'
 /** The tab of the board's connections: its providers, what they carry, their sessions (routing/ConnectionsScreen.tsx) and the Bluetooth ways. */
 export const CONNECTIONS_TAB = 'connections'
 
-/** The tab of the chip's interface controllers, UART and I2C (interfaces/InterfacesScreen.tsx). */
-export const INTERFACES_TAB = 'interfaces'
+/** The tabs of the chip's interface controllers, one per kind (interfaces/InterfacesScreen.tsx), in the Interfaces group. */
+export const UART_TAB = 'interfaces:uart'
+export const I2C_TAB = 'interfaces:i2c'
 
 /** The tab of the board's power: the Live power display (power/PowerDisplayScreen.tsx) and the power manager's settings. */
 export const POWER_TAB = 'power'
@@ -58,19 +60,27 @@ const differs = (section: SettingSection, state: BoardSettingsState): boolean =>
   section.groups.some((g) => g.recordId !== undefined && state.formDiffers(g)) || section.tables.some((t) => state.tableDiffers(t))
   || (section.record?.editor === 'ble' && state.gattDiffers())
 
-export function ProjectTabs({ tab, onTab, sections, state }: { tab: string; onTab: (tab: string) => void; sections: readonly SettingSection[]; state: BoardSettingsState }) {
+/** How many controllers of a kind are free, of how many. */
+export interface FreeCount { readonly free: number; readonly total: number }
+
+export function ProjectTabs({ tab, onTab, sections, state, free }: {
+  tab: string; onTab: (tab: string) => void; sections: readonly SettingSection[]; state: BoardSettingsState
+  free: { readonly uart: FreeCount; readonly i2c: FreeCount }
+}) {
   const [boardOpen, setBoardOpen] = useState(true)
+  const [interfacesOpen, setInterfacesOpen] = useState(true)
   const [appOpen, setAppOpen] = useState(true)
   // The board's errors of a tab's commands (its sections' router keys), not read yet.
   const errors = useErrors()
   const own = sections.filter((s) => !(s.service.id in MERGED_INTO))
-  const slab = (id: string, Icon: LucideIcon, label: string, title?: string) => {
+  const slab = (id: string, Icon: LucideIcon, label: string, title?: string, count?: FreeCount) => {
     const on = sectionsOn(sections, id)
     const unread = on.reduce((n, s) => n + (s.service.key === undefined || !errors ? 0 : errors.console.unread(`router_key:${s.service.key}`)), 0)
     const changed = on.some((s) => differs(s, state))
     return (
       <TreeSlab key={id} icon={<DeviceTile size="small" icon={Icon} />} label={label} {...(title ? { title } : {})} selected={tab === id} isError={unread > 0}
         badges={<>
+          {count && <Badge tone="count" size="compact" title={`${count.free} of ${count.total} free`}>{count.free}/{count.total}</Badge>}
           {changed && <Badge tone="warning" size="compact" title="Not on the board yet">changed</Badge>}
           {unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}
         </>}
@@ -79,15 +89,21 @@ export function ProjectTabs({ tab, onTab, sections, state }: { tab: string; onTa
   }
   return (
     <div className="settings-tabs">
-      <PaletteSectionHeader label="Board" count={5 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
+      <PaletteSectionHeader label="Board" count={4 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
       {boardOpen && (
         <>
           {slab(BOARD_TAB, Cpu, 'Board profile', "The board's profile: its devices, their settings and what they do at every start; open, save, read and write it")}
           {slab(BOARDS_TAB, Network, 'Boards', "This board's id and the board wired to it: its UART, its id and devices")}
-          {slab(CONNECTIONS_TAB, Cable, 'Connections', 'Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways')}
-          {slab(INTERFACES_TAB, Plug, 'Interfaces', "The UART and I2C controllers: turn one on with its settings, a port's terminal, the link to another board, a bus scan")}
+          {slab(CONNECTIONS_TAB, Waypoints, 'Connections', 'Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways')}
           {slab(POWER_TAB, Zap, 'Power', "The power manager's settings and what the right panel shows of the board's power")}
           {own.map((s) => slab(sectionTab(s), s.service.id === 'LOG' ? ScrollText : SlidersHorizontal, s.title, s.service.description))}
+        </>
+      )}
+      <PaletteSectionHeader label="Interfaces" count={2} open={interfacesOpen} onToggle={() => setInterfacesOpen(!interfacesOpen)} />
+      {interfacesOpen && (
+        <>
+          {slab(UART_TAB, Cable, 'UART', "The UART controllers: a port with its terminal, or the link to another board", free.uart)}
+          {slab(I2C_TAB, Radar, 'I2C', 'The I2C buses: their pins, the devices on them, a scan', free.i2c)}
         </>
       )}
       <PaletteSectionHeader label="App" count={1} open={appOpen} onToggle={() => setAppOpen(!appOpen)} />

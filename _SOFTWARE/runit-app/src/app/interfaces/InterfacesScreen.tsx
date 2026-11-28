@@ -16,8 +16,8 @@ import type { Controller, ControllerKind } from './interfaces'
 import { SerialTerminal } from './SerialTerminal'
 
 /*
- * The Project view's Interfaces tab: every UART and I2C controller of the chip (interfaces.ts), how many are free, each a card that
- * is off until activated with its parameters. A UART is a port (its settings; in raw mode its terminal right under them) or, on the
+ * The Project view's Interfaces tabs, one per kind: every UART or I2C controller of the chip (interfaces.ts), how many are free,
+ * each a card that is off until activated with its parameters. A UART is a port (its settings; in raw mode its terminal right under them) or, on the
  * main board, the link to the wired board (its pins and rate: Connect finds the board, Boards shows it). An I2C bus has its pins,
  * the devices on it and a scan that names what answered.
  */
@@ -27,6 +27,8 @@ const FRAMED = uartMode('SYS_UART_MODE_FRAMED')
 const RAW = uartMode('SYS_UART_MODE_RAW')
 
 interface Props {
+  /** Which controllers: the UART tab's or the I2C tab's. */
+  kind: ControllerKind
   project: ProjectState
   devices: DevicesState
   link: RunitLink
@@ -183,14 +185,11 @@ function Heading({ title, list, props }: { title: string; list: readonly Control
 }
 
 export function InterfacesScreen(props: Props) {
-  const uarts = controllers(props.devices.catalog, 'uart')
-  const buses = controllers(props.devices.catalog, 'i2c')
+  const list = controllers(props.devices.catalog, props.kind)
   return (
     <div className="project-screen">
-      <Heading title="UART" list={uarts} props={props} />
-      <CardStack>{uarts.map((c) => <UartCard key={c.port} controller={c} props={props} />)}</CardStack>
-      <Heading title="I2C" list={buses} props={props} />
-      <CardStack>{buses.map((c) => <I2cCard key={c.port} controller={c} props={props} />)}</CardStack>
+      <Heading title={props.kind === 'uart' ? 'UART' : 'I2C'} list={list} props={props} />
+      <CardStack>{list.map((c) => (props.kind === 'uart' ? <UartCard key={c.port} controller={c} props={props} /> : <I2cCard key={c.port} controller={c} props={props} />))}</CardStack>
     </div>
   )
 }

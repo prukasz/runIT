@@ -58,6 +58,12 @@ export const holder = (devices: readonly DeviceInfo[], project: ProjectFile, con
   return { kind: 'off' }
 }
 
+/** How many controllers of a kind are free, of how many. */
+export const freeCount = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], project: ProjectFile, kind: ControllerKind): { free: number; total: number } => {
+  const list = controllers(catalog, kind)
+  return { free: list.filter((c) => holder(devices, project, c).kind === 'off').length, total: list.length }
+}
+
 /**
  * The project with a device made for a controller (its port set, the rest the type's defaults; a UART starts in raw mode, for a
  * module's terminal), and that device's id.
