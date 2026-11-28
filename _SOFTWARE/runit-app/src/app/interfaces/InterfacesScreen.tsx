@@ -158,7 +158,7 @@ function useInstall(props: Props) {
       await devices.services.create(id, type, config)
     }, `${name} is on the board.`)
   const uninstall = (id: number, name: string) => go(() => remove(id), `${name} is off the board.`)
-  return { busy, outcome, install, uninstall }
+  return { busy, outcome, install, uninstall, clear: () => setOutcome(undefined) }
 }
 
 /** A controller's state on the board and its buttons: Install (again), Turn off / Remove from profile. `held`: devices on it. */
@@ -167,6 +167,7 @@ function ControllerActions({ device, props, install, held = false }: { device: D
   const present = onBoard(device, props)
   const off = async () => {
     if (props.connected && present && !(await install.uninstall(device.id, kept.name))) return
+    install.clear()
     ownerOf(device, props).removeDevice(device.id)
   }
   return (
@@ -184,19 +185,25 @@ function ControllerActions({ device, props, install, held = false }: { device: D
 function InstallNote({ device, props, install }: { device: DeviceInfo; props: Props; install: ReturnType<typeof useInstall> }) {
   return (
     <>
-      {props.connected && <p className="project-note">{onBoard(device, props) ? 'On the board.' : 'Not on the board: Install puts it there.'}</p>}
+      {props.connected && <p className="project-note">{onBoard(device, props) ? 'On the board.' : hasPins(keptOf(device, props).config) ? 'Not on the board: Install puts it there.' : 'Not on the board: set its pins, then Install.'}</p>}
       {install.outcome?.tone === 'error' && <FieldError>{install.outcome.text}</FieldError>}
     </>
   )
 }
 
-/** Turn on: the controller's device made in the project and, with the board connected, installed at once. */
+/** Whether a config names a pin: a controller with none is refused by the board (sys_io_claim_peripheral, validate_cfg). */
+const hasPins = (config: FieldValues): boolean =>
+  Object.values(config).some((v) => (Array.isArray(v) ? v.some((p) => p !== null && typeof p === 'object') : v !== null && typeof v === 'object' && 'pin' in v))
+
+/** Turn on: the controller's device made in the project and, with the board connected and its pins set, installed at once. */
 const turnOn = (props: Props, controller: Controller, install: ReturnType<typeof useInstall>, rawMode: number | undefined) => {
   const { project, devices } = props
   const made = activate(project.project, devices.board, devices.catalog, controller, rawMode)
   project.edit(() => made.project)
+  install.clear()
   const d = made.project.devices.find((x) => x.id === made.id)!
-  if (props.connected) void install.install(d.id, d.type, d.config ?? {}, d.name, false)
+  // Installed at once only when its pins are set (a new one has none: the board would refuse it); else Install, once they are.
+  if (props.connected && hasPins(d.config ?? {})) void install.install(d.id, d.type, d.config ?? {}, d.name, false)
 }
 
 /** The link's dead-man (the other board's silence that ends its session) and whether that end is a safety event. */
@@ -222,6 +229,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
   const install = useInstall(props)
   const held = holder(devices.devices, project.project, controller)
   const linkTaken = project.project.uart !== undefined
+  const linkLabel = controllers(devices.catalog, 'uart').find((c) => c.port === project.project.uart?.uart)?.label
   const on = () => turnOn(props, controller, install, RAW)
 
   if (held.kind === 'console') return <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead="The board's console." />
@@ -281,7 +289,8 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
           <div className="project-actions">
             <Button size="sm" onClick={on}><Power aria-hidden="true" />Turn on as a port</Button>
             {install.outcome?.tone === 'error' && <FieldError>{install.outcome.text}</FieldError>}
-            {remote && <Button size="sm" disabled={linkTaken} title={linkTaken ? 'Another UART is the link' : 'This UART wired to another runIT board'} onClick={() => setLinking(true)}><Cable aria-hidden="true" />Use as the link to another board</Button>}
+            {remote && !linkTaken && <Button size="sm" title="This UART wired to another runIT board" onClick={() => setLinking(true)}><Cable aria-hidden="true" />Use as the link to another board</Button>}
+            {remote && linkTaken && <span className="project-note">{linkLabel ?? 'Another UART'} is the link to another board (one link: the main board has one wired board).</span>}
           </div>
         )}
     </Card>
