@@ -9,7 +9,7 @@
 .switch input:checked + .switch-track { border-color: var(--status-ok); background: var(--status-ok); }
 .switch input:checked + .switch-track::after { left: calc(100% - 17px); background: #fff; }
 .switch input:focus-visible + .switch-track { outline: 1px solid var(--accent); outline-offset: 2px; }
-.switch-label { font-size: 13px; font-weight: 550; color: var(--active); }
+.switch-label { font-size: var(--text-md); font-weight: 550; color: var(--active); }
 
 /* True / false: false is red, true is green. */
 .switch.is-truefalse .switch-track { border-color: var(--status-lost); background: color-mix(in srgb, var(--status-lost) 30%, transparent); }

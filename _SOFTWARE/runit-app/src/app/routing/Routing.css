@@ -1,14 +1,14 @@
 /* The Connections window (ConnectionsScreen.tsx) */
 
-.routing-note { margin: 8px 0 0; font-size: 12px; color: var(--color-green); }
+.routing-note { margin: 8px 0 0; font-size: var(--text-sm); color: var(--color-green); }
 .routing-cfg-block { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider); }
 
 /* Touch targets: a chip row per provider */
 .connections .ui-chip, .connections .segmented-switch button, .connections .connections-session .ui-button { min-height: 44px; }
 .connections-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
 .connections-name { flex: 1 1 160px; min-width: 0; }
-.connections-label { margin: 14px 0 6px; font-size: 12px; color: var(--muted); }
+.connections-label { margin: 14px 0 6px; font-size: var(--text-sm); color: var(--muted); }
 .connections-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .connections-chips .ui-chip.is-partial { border-style: dashed; }
 .connections-session { margin-top: 6px; padding-top: 4px; border-top: 1px solid var(--divider); }
-.connections-status { margin: 0 0 6px; font-size: 13px; }
+.connections-status { margin: 0 0 6px; font-size: var(--text-md); }

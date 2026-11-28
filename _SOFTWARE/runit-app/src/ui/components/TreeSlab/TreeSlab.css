@@ -117,7 +117,7 @@
   height: auto !important;
   padding: 0 3px;
   color: var(--active);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-align: left;
   background: transparent;
   border: none;
@@ -157,7 +157,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--active);
   line-height: 1.25;
@@ -165,7 +165,7 @@
 
 /* Inline rename (double-click): the editor takes the label's place. */
 .tree-slab-item.is-editing { cursor: text; }
-.tree-slab-rename { width: 100%; min-width: 0; height: 22px; padding: 0 6px; border: 1px solid var(--accent); border-radius: 4px; background: var(--background); color: var(--active); font-size: 12px; font-weight: 500; outline: none; }
+.tree-slab-rename { width: 100%; min-width: 0; height: 22px; padding: 0 6px; border: 1px solid var(--accent); border-radius: 4px; background: var(--background); color: var(--active); font-size: var(--text-sm); font-weight: 500; outline: none; }
 
 /* Disclosure slot in header */
 .tree-slab-disclosure-slot {
@@ -391,7 +391,7 @@
 /* ---------- 5. TreeSlab additions ---------- */
 /* lead badge: the type / folder / device marker is the existing .tree-slab-icon, the slab's first slot */
 /* name as an editable field inside the tile (double-click rename today; this is the always-on variant) */
-.tree-slab-label .form-field-control { height: 26px; font-size: 12px; font-weight: 500; }
+.tree-slab-label .form-field-control { height: 26px; font-size: var(--text-sm); font-weight: 500; }
 /* reference slot: sits after the badges, before the trash */
 .tree-slab-ref { display: inline-flex; align-items: center; flex: none; margin-left: 4px; }
 .tree-slab-badges + .tree-slab-ref { margin-left: 6px; }

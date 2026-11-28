@@ -638,7 +638,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
             : view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB)
               ? <InterfacesScreen key={projectTab} kind={projectTab === UART_TAB ? 'uart' : 'i2c'} project={project} profile={boardEditor} devices={devices} link={link} connected={state === 'connected'}
                   onOpenDevice={(id) => { setView('Devices'); devices.select({ kind: 'device', id }) }}
-                  {...(!behind ? { remote, mainConnected: main.state === 'connected', ...(wiredName ? { wiredName } : {}), ...(switchable ? { onOpenRemote: () => onPerspective('remote') } : {}) } : {})} />
+                  {...(!behind ? { remote, mainConnected: main.state === 'connected', ...(wiredName ? { wiredName } : {}) } : {})} />
             : view === 'Project' && projectTab === POWER_TAB
               ? <PowerDisplayScreen project={project} services={devices.services} board={devices.board} devices={devices.devices} connected={state === 'connected'} settings={settingsCards} />
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
@@ -660,7 +660,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                     services={devices.services}
                     board={devices.board}
                     connected={state === 'connected'}
-                    {...(!behind ? { remote, wiredProfile, mainConnected: main.state === 'connected', onOpenRemote: () => onPerspective('remote') } : {})}
+                    {...(!behind ? { remote, wiredProfile, mainConnected: main.state === 'connected' } : {})}
                     onOpenDevice={(id) => {
                       setView('Devices')
                       devices.select({ kind: 'device', id })

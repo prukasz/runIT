@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeftRight, Cable, Cpu, Plus, Trash2 } from 'lucide-react'
+import { Cable, Cpu, Plus, Trash2 } from 'lucide-react'
 import { Sessions } from '@backend'
 import type { RunitLink, Services } from '@backend'
 import { Button, Card, CardStack, FormRow, NumberField, PanelHeader, TextField } from '@ui/components'
@@ -18,7 +18,7 @@ import './Boards.css'
  * id is the one it says, useBoards.ts): its state, its name and the devices of it the project uses.
  */
 
-export function BoardsScreen({ project, link, services, board, connected, remote, wiredProfile, mainConnected, onOpenRemote, onOpenDevice, onAddDevice }: {
+export function BoardsScreen({ project, link, services, board, connected, remote, wiredProfile, mainConnected, onOpenDevice, onAddDevice }: {
   project: ProjectState
   link: RunitLink
   services: Services
@@ -28,7 +28,6 @@ export function BoardsScreen({ project, link, services, board, connected, remote
   remote?: RemoteState
   wiredProfile?: WiredProfile
   mainConnected?: boolean
-  onOpenRemote?: () => void
   onOpenDevice?: (id: number) => void
   onAddDevice?: (boardId: number) => void
 }) {
@@ -104,7 +103,6 @@ export function BoardsScreen({ project, link, services, board, connected, remote
           <Card title={wired.name} icon={<Cable aria-hidden="true" />} subhead={`${state}${remote.on ? ` · over UART${remote.wire.uart}` : ''}`}>
             {reason && <p className="boards-reason" role="status">{reason}</p>}
             <div className="project-actions">
-              {remote.on && onOpenRemote && <Button size="sm" onClick={onOpenRemote}><ArrowLeftRight aria-hidden="true" />Show the board</Button>}
               {!remote.on && <Button size="sm" variant="danger" onClick={() => forget(wired)}><Trash2 aria-hidden="true" />Forget the board</Button>}
             </div>
             <FormRow label="Name">

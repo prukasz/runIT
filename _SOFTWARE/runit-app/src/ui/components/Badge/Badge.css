@@ -9,15 +9,15 @@
   border-radius: 4px;
   color: var(--badge-color);
   background: color-mix(in srgb, var(--badge-color) 10%, transparent);
-  font: 600 10px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: 600 var(--text-xs)/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
   white-space: nowrap;
   user-select: none;
 }
 
 .badge.is-pushed { margin-left: auto; }
 .badge.is-system { font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; }
-.badge.is-compact { min-height: 0; padding: 1px 3px; border: 0; border-radius: 3px; font-size: 8.5px; font-weight: 700; line-height: 1; }
-.badge.is-detail { padding: 3px 7px; font-family: inherit; font-size: 11px; }
+.badge.is-compact { min-height: 0; padding: 1px 3px; border: 0; border-radius: 3px; font-size: var(--text-xs); font-weight: 700; line-height: 1; }
+.badge.is-detail { padding: 3px 7px; font-family: inherit; font-size: var(--text-sm); }
 .badge.is-caps { padding: 2px 6px; font-family: inherit; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
 .badge.is-filled { color: var(--on-accent); background: var(--badge-color); border-color: var(--badge-color); }
 .badge.is-count { --badge-color: var(--color-teal); }

@@ -7,7 +7,7 @@
 .code-explorer-adds > button { flex: 1; min-width: 0; }
 /* The tree takes the rest of the panel: a drop on its empty space moves the variable to the top level. */
 .code-tree { display: flex; flex: 1; flex-direction: column; gap: 2px; min-height: 80px; }
-.code-hint { margin: 4px 0; color: var(--muted); font-size: 12px; }
+.code-hint { margin: 4px 0; color: var(--muted); font-size: var(--text-sm); }
 .code-explorer .tree-slab-content { min-width: 0; max-width: 100%; }
 
 /* Centre: one entry per variable, a folder's entries inside it under a guide line. */

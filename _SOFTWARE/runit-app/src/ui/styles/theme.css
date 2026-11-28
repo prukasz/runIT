@@ -1,3 +1,10 @@
+/*
+ * The type scale: the app's only text sizes. Every font size in the CSS is one of these (a badge or tiny meta xs, a note,
+ * data or code sm, the body, fields and buttons md, a card's title or a name to stand out lg, a screen's title or a big
+ * value xl); the shell's text is md.
+ */
+:root { --text-xs: 10px; --text-sm: 12px; --text-md: 13px; --text-lg: 15px; --text-xl: 18px; }
+
 /* Shared surfaces and semantic colors. Keep theme values here so every view
    responds to the same light/dark switch. */
 .shell {

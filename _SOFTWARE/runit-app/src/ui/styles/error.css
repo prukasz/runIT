@@ -16,5 +16,5 @@
 
 .adorned-field-wrap.is-error .form-field-control { border-color: var(--error); box-shadow: 0 0 0 1px var(--error); }
 .adorned-field-wrap.is-error .field-adornment-icon { color: var(--error); opacity: 1; }
-.field-error { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: 11px; color: var(--error); }
+.field-error { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: var(--text-sm); color: var(--error); }
 .field-error svg { width: 12px; height: 12px; }

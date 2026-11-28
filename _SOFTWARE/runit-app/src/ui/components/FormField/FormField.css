@@ -1,6 +1,6 @@
 .form-field-control { box-sizing: border-box; min-width: 0; width: 100%; height: var(--field-height, 32px); padding: var(--field-padding, 4px 8px); border: 1px solid var(--divider); border-radius: var(--field-radius, 5px); background-color: var(--field-background, var(--input-bg, var(--background))); color: var(--active); font: inherit; font-size: var(--field-font-size, inherit); outline: none; transition: border-color 120ms ease, box-shadow 120ms ease; }
 .form-field-control::placeholder { color: var(--muted); opacity: .6; }
-.form-field-control.form-field-panel { height: 32px; padding: 0 10px; border-radius: 6px; background-color: var(--panel); font-size: 13px; }
+.form-field-control.form-field-panel { height: 32px; padding: 0 10px; border-radius: 6px; background-color: var(--panel); font-size: var(--text-md); }
 .form-field-control.form-field-panel:disabled { background-color: color-mix(in srgb, var(--active) 5%, var(--panel)); color: var(--muted); }
 .form-field-control:hover:not(:disabled):not([readonly]) { border-color: color-mix(in srgb, var(--accent) 40%, var(--divider)); }
 .form-field-control:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -23,4 +23,4 @@ select.form-select-control { padding-right: 28px !important; background-image: l
 /* minmax(0, 1fr): a column never grows past its half for a wide control (a slider, a long select). */
 .form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
-.form-hint { font-size: 11px; color: var(--muted); line-height: 1.35; margin-top: 3px; }
+.form-hint { font-size: var(--text-sm); color: var(--muted); line-height: 1.35; margin-top: 3px; }

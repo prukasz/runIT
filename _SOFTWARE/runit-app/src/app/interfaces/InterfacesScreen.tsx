@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeftRight, Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Radar, Unplug } from 'lucide-react'
+import { Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { Button, Card, CardStack, ChoiceField, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch, Switch } from '@ui/components'
@@ -48,7 +48,6 @@ interface Props {
   remote?: RemoteState
   mainConnected?: boolean
   wiredName?: string
-  onOpenRemote?: () => void
   onOpenDevice: (id: number) => void
 }
 
@@ -245,7 +244,6 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
         <p className="project-note">TX {shown.tx} · RX {shown.rx} · {shown.baud.toLocaleString('en-US')} baud</p>
         <div className="project-actions">
           <Button size="sm" variant="danger" onClick={() => void remote.disconnect()}><Unplug aria-hidden="true" />Disconnect</Button>
-          {props.wiredName && props.onOpenRemote && <Button size="sm" onClick={props.onOpenRemote}><ArrowLeftRight aria-hidden="true" />Show the board</Button>}
         </div>
       </Card>
     )
