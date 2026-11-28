@@ -4,7 +4,7 @@ import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { Button, Card, CardStack, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
-import { FieldsForm } from '../devices/FieldsForm'
+import { fieldValue, FieldsForm } from '../devices/FieldsForm'
 import { I2cScanResult } from '../devices/I2cScanResult'
 import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
 import { isBusField, SINGLE_TYPES } from '../devices/devices'
@@ -83,6 +83,10 @@ function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: Props;
   const baud = kind === 'uart' ? kept.type?.config?.fields.find((f) => f.id === 'baud') : undefined
   const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || f.id === baud?.id || ADVANCED.has(f.id) || isBusField(f as never)
   const hasAdvanced = kind === 'uart' && (kept.type?.config?.fields.some((f) => ADVANCED.has(f.id)) ?? false)
+  // What the chosen line mode does, as its enum member says it (a user does not know what Framed or Raw means).
+  const modeField = kind === 'uart' ? kept.type?.config?.fields.find((f) => f.id === 'mode') : undefined
+  const modeChoice = modeField?.choices?.find((c) => String(c.value) === String(fieldValue(modeField, kept.config)))
+  const mode = modeChoice?.description && `${modeChoice.label}: ${modeChoice.description}.`
   const change = (config: FieldValues) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)
   if (!kept.type?.config) return null
   return (
@@ -96,6 +100,7 @@ function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: Props;
         )}
         <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={false} onChange={change} />
       </div>
+      {mode && <p className="project-note">{mode}</p>}
       {hasAdvanced && (
         <>
           <Button size="sm" onClick={() => setAdvanced(!advanced)}>{advanced ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}Advanced</Button>
