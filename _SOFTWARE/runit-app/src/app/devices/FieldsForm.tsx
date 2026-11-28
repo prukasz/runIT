@@ -64,7 +64,7 @@ const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): C
 }
 
 /** A pin of any device, in two parts: the device (only those with a free pin of the mode the field requires), then its pin. */
-function PinRefControl({ error, disabled, label, value, requires, context, onChange }: { error: boolean; disabled: boolean; label: string; value: PinRef | null; requires: string | undefined; context: PinContext; onChange: (value: PinRef | null) => void }) {
+function PinRefControl({ error, disabled, label, value, requires, optional, context, onChange }: { error: boolean; disabled: boolean; label: string; value: PinRef | null; requires: string | undefined; optional: boolean; context: PinContext; onChange: (value: PinRef | null) => void }) {
   const [picked, setPicked] = useState<number | undefined>()
   const device = value?.device ?? picked
   const candidates = context.devices.filter((d) => d.type?.pins && d.id !== context.own?.id && (!requires || d.type.pins.modes.includes(requires))
@@ -74,7 +74,8 @@ function PinRefControl({ error, disabled, label, value, requires, context, onCha
   if (only) {
     return (
       <ChoiceField<number> aria-label={label} value={value?.device === only.id ? value.pin : undefined} choices={freePins(context, only, value)} disabled={disabled} error={error}
-        placeholder="Choose a pin" onChange={(pin) => pin !== undefined && onChange({ device: only.id, pin })} />
+        {...(optional ? { emptyLabel: 'None' } : {})} placeholder={optional ? 'None' : 'Choose a pin'}
+        onChange={(pin) => (pin === undefined ? optional && onChange(null) : onChange({ device: only.id, pin }))} />
     )
   }
   const devices = candidates.filter((d) => d.id === device || freePins(context, d, value).length > 0).map((d): Choice<number> => ({ value: d.id, label: d.name }))
@@ -102,7 +103,7 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
     return (
       <>
         {list.map((pin, i) => (
-          <PinRefControl key={i} disabled={disabled} error={missing && !pin} label={count === 1 ? label : `${label} ${i + 1}`} value={pin} requires={field.requires} context={context} onChange={(next) => set(i, next)} />
+          <PinRefControl key={i} disabled={disabled} error={missing && !pin} label={count === 1 ? label : `${label} ${i + 1}`} value={pin} requires={field.requires} optional={field.optional} context={context} onChange={(next) => set(i, next)} />
         ))}
       </>
     )
