@@ -9,8 +9,8 @@ import { useErrors } from '../console/useConsole'
 /*
  * The tabs of the Project view's left panel, under the project (its landing page, App.tsx `ProjectSummary`), one list: what the
  * board is made of, linked to and set to. The services' settings (settings/settings.ts) are tabs of it: a section that belongs to
- * another tab is shown on it (`MERGED_INTO`: the sessions' and the Bluetooth ways' on Connections, the power manager's on Power),
- * every other one is a tab of its own. Under it the app's own settings.
+ * another tab is shown on it (`MERGED_INTO`: the Bluetooth ways' on Connections, the power manager's on Power), every other one
+ * is a tab of its own. The sessions' one setting, this board's id, is the Boards tab's own field. Under it the app's own settings.
  */
 
 /** The tab id of the project itself: the landing page. */
@@ -25,7 +25,7 @@ export const BOARD_TAB = 'board'
 /** The tab of the project's other boards (boards/BoardsScreen.tsx). */
 export const BOARDS_TAB = 'boards'
 
-/** The tab of the board's connections: its providers, what they carry, their sessions (routing/ConnectionsScreen.tsx), the sessions' and Bluetooth settings. */
+/** The tab of the board's connections: its providers, what they carry, their sessions (routing/ConnectionsScreen.tsx) and the Bluetooth ways. */
 export const CONNECTIONS_TAB = 'connections'
 
 /** The tab of the board's power: the Live power display (power/PowerDisplayScreen.tsx) and the power manager's settings. */
@@ -35,14 +35,17 @@ export const POWER_TAB = 'power'
 export const APP_TAB = 'app-settings'
 
 /** The settings sections shown on another tab, by their service's id. */
-const MERGED_INTO: Readonly<Record<string, string>> = { SESSION: CONNECTIONS_TAB, BLE: CONNECTIONS_TAB, POWER_MANAGER: POWER_TAB }
+const MERGED_INTO: Readonly<Record<string, string>> = { BLE: CONNECTIONS_TAB, POWER_MANAGER: POWER_TAB }
+
+/** The sections not shown as settings: the project's own service's, and the sessions' (its one setting, the board id, is on Boards). */
+const NOT_SETTINGS = new Set(['SESSION'])
 
 /** The tab a settings section is on: the one it belongs to, else its own. */
 export const sectionTab = (section: SettingSection): string => MERGED_INTO[section.service.id] ?? `settings:${section.service.id}`
 
-/** The sections with settings the project shows: every one but the project service's own. */
+/** The sections with settings the project shows. */
 export const projectSections = (sections: readonly SettingSection[], projectKey: number | undefined): SettingSection[] =>
-  sections.filter((s) => s.service.key !== projectKey)
+  sections.filter((s) => s.service.key !== projectKey && !NOT_SETTINGS.has(s.service.id))
 
 /** The sections tab `tab` shows. */
 export const sectionsOn = (sections: readonly SettingSection[], tab: string): SettingSection[] => sections.filter((s) => sectionTab(s) === tab)

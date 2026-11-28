@@ -245,7 +245,7 @@ export function ConnectionsScreen({ routing, registry, onName, wired, settings }
   onName: (id: number, name: string) => void
   /** Present while the wired board is linked. */
   wired?: WiredConnections
-  /** This board's settings of its sessions and Bluetooth ways, under its providers (the Project view's Connections tab). */
+  /** This board's Bluetooth ways, under its providers (the Project view's Connections tab). */
   settings?: ReactNode
 }) {
   const busy = !routing.connected || !!routing.busy || !!wired?.routing.busy
