@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeftRight, Cable, LifeBuoy, Plug, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
-import type { BridgeWire, RunitLink } from '@backend'
+import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { Button, Card, CardStack, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import { FieldsForm } from '../devices/FieldsForm'
@@ -14,11 +14,13 @@ import type { RemoteState } from '../remote/useRemote'
 import { activate, busAddress, controllers, devicesOnBus, holder, PORT_FIELD } from './interfaces'
 import type { Controller, ControllerKind } from './interfaces'
 import { SerialTerminal } from './SerialTerminal'
+import { BaudField } from './BaudField'
 import { I2cTransfer } from './I2cTransfer'
 
 /*
  * The Project view's Interfaces tabs, one per kind: every UART or I2C controller of the chip (interfaces.ts), how many are free,
- * each a card that is off until activated with its parameters. A UART is a port (its settings; in raw mode its terminal right under them) or, on the
+ * each a narrow card that is off until activated with its parameters, and under them one window to test them. A UART is a port
+ * (its settings, the baud rate from the usual ones; the terminal under the cards talks to a port in a raw mode) or, on the
  * main board, the link to the wired board (its pins and rate: Connect finds the board, Boards shows it). The I2C buses are narrow
  * cards (their pins and pull-ups), under them one tester: which bus, Scan (an address it found goes into the form), Recover, and
  * the transfer form (I2cTransfer.tsx). The board's own
@@ -28,6 +30,9 @@ import { I2cTransfer } from './I2cTransfer'
 const uartMode = (name: string): number | undefined => bundledEnums().sys_uart_mode_e?.members.find((m) => m.name === name)?.value
 const FRAMED = uartMode('SYS_UART_MODE_FRAMED')
 const RAW = uartMode('SYS_UART_MODE_RAW')
+
+/** A port in a raw mode (raw bytes or lines): the terminal talks to it; a framed one is a session's or a client's. */
+const isRaw = (d: DeviceInfo): boolean => FRAMED !== undefined && Number(d.config.mode ?? FRAMED) !== FRAMED
 
 interface Props {
   /** Which controllers: the UART tab's or the I2C tab's. */
@@ -68,11 +73,21 @@ function DeviceForm({ device, props, kind, grid = true }: { device: DeviceInfo; 
   const kept = keptOf(device, props)
   const chip = new Set(owner.devices.filter((d) => d.board === undefined && SINGLE_TYPES.has(d.type?.id ?? '')).map((d) => d.id))
   const context = { devices: owner.devices, board: owner.board, own: kept, pinSources: chip }
-  const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || isBusField(f as never)
-  return kept.type?.config
-    ? <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={grid}
-        onChange={(config) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)} />
-    : null
+  const baud = kind === 'uart' ? kept.type?.config?.fields.find((f) => f.id === 'baud') : undefined
+  const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || f.id === baud?.id || isBusField(f as never)
+  const change = (config: FieldValues) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)
+  if (!kept.type?.config) return null
+  return (
+    <>
+      {baud && (
+        <FormRow label={baud.label}>
+          <BaudField value={typeof kept.config.baud === 'number' ? kept.config.baud : Number(baud.default)} {...(baud.min !== undefined ? { min: baud.min } : {})} {...(baud.max !== undefined ? { max: baud.max } : {})}
+            onChange={(b) => change({ ...kept.config, baud: b })} />
+        </FormRow>
+      )}
+      <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={grid} onChange={change} />
+    </>
+  )
 }
 
 /** Turn off (the device leaves the project), or for the board's own Remove from profile (the board's profile). `busy`: something is on it. */
@@ -84,7 +99,7 @@ function OwnerActions({ device, props, busy = false }: { device: DeviceInfo; pro
 }
 
 function UartCard({ controller, props }: { controller: Controller; props: Props }) {
-  const { project, devices, remote, link, connected } = props
+  const { project, devices, remote } = props
   const [wire, setWire] = useState<BridgeWire>({ ...DEFAULT_WIRE, uart: controller.port })
   const [linking, setLinking] = useState(false)
   const held = holder(devices.devices, project.project, controller)
@@ -103,7 +118,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
         <FormGrid>
           <FormRow label="TX pin"><span>{shown.tx}</span></FormRow>
           <FormRow label="RX pin"><span>{shown.rx}</span></FormRow>
-          <FormRow label="Baud rate"><span>{shown.baud}</span></FormRow>
+          <FormRow label="Baud rate"><span>{shown.baud.toLocaleString('en-US')}</span></FormRow>
         </FormGrid>
         {reason && <p className="boards-reason" role="status">{reason}</p>}
         <div className="project-actions">
@@ -116,14 +131,11 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
 
   if (held.kind === 'device') {
     const d = held.device
-    const raw = FRAMED !== undefined && Number(d.config.mode ?? FRAMED) !== FRAMED
     return (
       <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}
         actions={<OwnerActions device={d} props={props} />}>
-        <DeviceForm device={d} props={props} kind="uart" />
-        {raw
-          ? <SerialTerminal link={link} connected={connected} port={d.id} />
-          : <p className="project-note">Framed: a session or a client uses it (Connections). Raw mode gives it a terminal here.</p>}
+        <DeviceForm device={d} props={props} kind="uart" grid={false} />
+        {!isRaw(d) && <p className="project-note">Framed: a session or a client uses it (Connections). In a raw mode the terminal below talks to it.</p>}
       </Card>
     )
   }
@@ -136,7 +148,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
             <FormGrid>
               <FormRow label="TX pin" note="Goes to the other board's RX."><NumberField aria-label="TX pin" integer min={0} max={48} value={wire.tx} onCommit={(tx) => tx !== undefined && setWire({ ...wire, tx })} /></FormRow>
               <FormRow label="RX pin" note="Comes from the other board's TX."><NumberField aria-label="RX pin" integer min={0} max={48} value={wire.rx} onCommit={(rx) => rx !== undefined && setWire({ ...wire, rx })} /></FormRow>
-              <FormRow label="Baud rate" note="The other board's console rate."><NumberField aria-label="Baud rate" integer min={1200} max={5000000} value={wire.baud} onCommit={(baud) => baud !== undefined && setWire({ ...wire, baud })} /></FormRow>
+              <FormRow label="Baud rate" note="The other board's console rate."><BaudField value={wire.baud} onChange={(baud) => setWire({ ...wire, baud })} /></FormRow>
             </FormGrid>
             <div className="project-actions">
               <Button size="sm" variant="primary" disabled={!props.mainConnected} title={props.mainConnected ? undefined : 'Connect this board first'} onClick={() => { remote.connect(wire); setLinking(false) }}><Plug aria-hidden="true" />Connect</Button>
@@ -150,6 +162,21 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
             {remote && <Button size="sm" disabled={linkTaken} title={linkTaken ? 'Another UART is the link' : 'This UART wired to another runIT board'} onClick={() => setLinking(true)}><Cable aria-hidden="true" />Use as the link to another board</Button>}
           </div>
         )}
+    </Card>
+  )
+}
+
+/** The one terminal of the UART tab: which port (of those on in a raw mode), and its terminal. */
+function UartTester({ ports, props }: { ports: readonly { readonly device: DeviceInfo; readonly label: string }[]; props: Props }) {
+  const [chosen, setChosen] = useState<number>()
+  const port = ports.find((p) => p.device.id === chosen) ?? ports[0]
+  if (!port) return <Card title="Terminal" subhead="Turn a port on (raw mode) to talk to what hangs on it." />
+  return (
+    <Card title="Terminal" icon={<Cable aria-hidden="true" />}>
+      {ports.length > 1 && (
+        <SegmentedSwitch label="Port" value={String(port.device.id)} options={ports.map((p) => [String(p.device.id), `${p.label} · ${p.device.name}`] as const)} onChange={(v) => setChosen(Number(v))} />
+      )}
+      <SerialTerminal key={port.device.id} link={props.link} connected={props.connected} port={port.device.id} />
     </Card>
   )
 }
@@ -225,10 +252,15 @@ function Heading({ title, list, props }: { title: string; list: readonly Control
 export function InterfacesScreen(props: Props) {
   const list = controllers(props.devices.catalog, props.kind)
   if (props.kind === 'uart') {
+    const ports = list.flatMap((c) => {
+      const held = holder(props.devices.devices, props.project.project, c)
+      return held.kind === 'device' && isRaw(held.device) ? [{ device: held.device, label: c.label }] : []
+    })
     return (
       <div className="project-screen">
         <Heading title="UART" list={list} props={props} />
-        <CardStack>{list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}</CardStack>
+        <div className="interfaces-buses">{list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}</div>
+        <CardStack><UartTester ports={ports} props={props} /></CardStack>
       </div>
     )
   }

@@ -46,7 +46,11 @@ export const isMissing = (field: WireField, values: FieldValues): boolean => {
   return v === undefined || v === null || (Array.isArray(v) && v.some((x) => x === null))
 }
 
-export const fieldValue = (field: WireField, values: FieldValues): FieldInput | undefined => values[field.id] ?? (field.default as FieldInput | undefined)
+/** A field's value, else its default; an enum's default is the member's name in the descriptor, the value its member's number. */
+export const fieldValue = (field: WireField, values: FieldValues): FieldInput | undefined => {
+  const value = values[field.id] ?? (field.default as FieldInput | undefined)
+  return typeof value === 'string' ? ((field.choices?.find((c) => c.name === value)?.value as FieldInput | undefined) ?? value) : value
+}
 
 /** The pins of device `d` a reference may take: free ones only (not used by another device, not reserved), and the one it holds now. */
 const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): Choice<number>[] => {
