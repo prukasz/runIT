@@ -302,6 +302,10 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
   const bool used = s->used;
   const bool open = s->open;
   const uint8_t peer = s->peer;
+  // A session with no dead-man of its own sends nothing by itself: it answers the peer's keepalive, so the peer's
+  // dead-man hears it (a board wired below another one, its console's session; one with a dead-man pings by itself
+  // and answers none: no ping-pong).
+  const bool answer_ping = op == SYS_SESSION_PING && s->deadman_ms == 0u;
   s->silent_ms = open ? 0u : s->silent_ms;  // every frame of the peer is its sign of life
   data_matrix_port_t* port = sub_port(s, kind == CMD_PUSH ? hdr.key : MODULE_ID_ROUTER);
   portEXIT_CRITICAL(&s_lock);
@@ -310,6 +314,10 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
   }
   if (!open) {
     start_over(s);
+    return;
+  }
+  if (answer_ping) {
+    send_control(s, SYS_SESSION_PING, NULL, 0);
     return;
   }
   // A command or an answer is the peer's own: one in another's name is dropped (a PUSH may be a board's behind it).

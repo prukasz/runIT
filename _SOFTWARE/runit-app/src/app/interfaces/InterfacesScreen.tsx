@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeftRight, Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Radar, RotateCcw, Unplug } from 'lucide-react'
+import { ArrowLeftRight, Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { Button, Card, CardStack, ChoiceField, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch, Switch } from '@ui/components'
@@ -241,9 +241,8 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
         <div className="interfaces-row">
           <span className="interfaces-row-item"><strong>{board ? `${board.name} · id ${board.id}` : 'Board not found yet'}</strong></span>
           <span className={`interfaces-row-item ${peer?.open ? 'is-ok' : 'is-warn'}`.trim()}>
-            {!props.mainConnected ? 'This board is not connected' : peer?.open ? 'It answers' : remote.detecting ? 'Finding it…' : 'No answer: trying again'}
+            {!props.mainConnected ? 'This board is not connected' : peer?.open ? 'It answers' : remote.detecting ? 'Finding it…' : 'No answer: it connects again by itself'}
           </span>
-          <Button size="sm" disabled={!props.mainConnected} title="Make its session again now" onClick={() => void remote.apply(shown)}><RotateCcw aria-hidden="true" />Reconnect</Button>
         </div>
         {reason && <p className="boards-reason" role="status">{reason}</p>}
         <div className="connections-label">Wire</div>

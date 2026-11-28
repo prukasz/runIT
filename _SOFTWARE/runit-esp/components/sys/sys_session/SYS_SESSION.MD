@@ -72,7 +72,7 @@ One board timer (every 10 ms) does it all: the dead-man's pings and ends, the he
 A session has a dead-man **of its own**: a time, or none. The attach sets it, `sys_session_deadman_set(peer, ms, safety)` changes it (sys_system's DEADMAN, for the session the command came on; `ms` 0: off), `sys_session_leave(peer)` turns it off (BYE: the peer leaves on purpose, `SESSION_EV_LEFT`), and the PEERS row says it. What a peer set is that peer's: each new session (a hello on a session not open) starts with the attach's time and flag again. With a time:
 
 - the session ends after that much silence (`SESSION_EV_GONE` with `silent` 1: the peer is gone, its link may still be up);
-- the **keepalive** is a third of it: the board sends a PING that often. Both sides with the same time keep each other alive; a client that set the time itself sends at least that often;
+- the **keepalive** is a third of it: the board sends a PING that often. A session with no dead-man of its own answers a PING with one (a board wired below another one, on its console's session), so a dead-man on one side alone hears the other; one with a dead-man answers none. A client that set the time itself sends at least that often;
 - with the flag `SYS_SESSION_SAFETY` its end is a **safety event**: `SESSION_EV_GONE` carries `safety` 1 and sys_system enters the safe state (SYS_SYSTEM.MD). Without the flag it only ends.
 
 No time: nothing is sent and the silence ends nothing.
