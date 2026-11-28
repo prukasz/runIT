@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Radar, Unplug, X } from 'lucide-react'
+import { Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, PlugZap, Power, Lock, LockOpen, Radar, Unplug, X } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { Button, Card, CardStack, ChoiceField, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch, Switch } from '@ui/components'
@@ -61,11 +61,11 @@ const ownerOf = (device: DeviceInfo, props: Props): DevicesState => (device.syst
 const keptOf = (device: DeviceInfo, props: Props): DeviceInfo => ownerOf(device, props).devices.find((d) => d.id === device.id) ?? device
 
 /** A controller's name, edited on its card where it is kept (`ownerOf`). */
-function DeviceName({ device, props }: { device: DeviceInfo; props: CardProps }) {
+function DeviceName({ device, props, locked = false }: { device: DeviceInfo; props: CardProps; locked?: boolean }) {
   const owner = ownerOf(device, props)
   const kept = keptOf(device, props)
   return (
-    <EditableField value={kept.name} maxLength={32} aria-label={`Name of ${kept.name}`} title={device.system ? "Kept in the board's profile (written to it from Board profile)" : 'Kept in the project'}
+    <EditableField value={kept.name} maxLength={32} aria-label={`Name of ${kept.name}`} disabled={locked} title={device.system ? "Kept in the board's profile (written to it from Board profile)" : 'Kept in the project'}
       onChange={(name) => owner.updateDevice(kept.id, (d) => ({ ...d, name }), `name:${kept.id}`)} />
   )
 }
@@ -77,7 +77,7 @@ const ADVANCED: ReadonlySet<string> = new Set(['parity', 'stop_bits', 'rts_pin',
  * A controller's settings side by side, edited where it is kept (`ownerOf`); the port is the card's, its pins are the chip's own
  * (sys_io_claim_peripheral). A UART's baud rate is one of the usual ones; its seldom changed settings are folded under Advanced.
  */
-function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: CardProps; kind: ControllerKind }) {
+function DeviceForm({ device, props, kind, locked = false }: { device: DeviceInfo; props: CardProps; kind: ControllerKind; locked?: boolean }) {
   const [advanced, setAdvanced] = useState(false)
   const owner = ownerOf(device, props)
   const kept = keptOf(device, props)
@@ -97,24 +97,24 @@ function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: CardPr
         {baud && (
           <FormRow label={baud.label}>
             <BaudField value={typeof kept.config.baud === 'number' ? kept.config.baud : Number(baud.default)} {...(baud.min !== undefined ? { min: baud.min } : {})} {...(baud.max !== undefined ? { max: baud.max } : {})}
-              onChange={(b) => change({ ...kept.config, baud: b })} />
+              disabled={locked} onChange={(b) => change({ ...kept.config, baud: b })} />
           </FormRow>
         )}
         {modeField && (
           <FormRow label={modeField.label}>
-            <ChoiceField<number> aria-label={modeField.label} value={isRaw(kept) ? Number(fieldValue(modeField, kept.config)) : undefined} placeholder="Choose where a message ends"
+            <ChoiceField<number> aria-label={modeField.label} disabled={locked} value={isRaw(kept) ? Number(fieldValue(modeField, kept.config)) : undefined} placeholder="Choose where a message ends"
               choices={modes.map((c) => ({ value: Number(c.value), label: c.label, ...(c.description ? { description: c.description } : {}) }))}
               onChange={(m) => m !== undefined && change({ ...kept.config, mode: m })} />
           </FormRow>
         )}
-        <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={false} onChange={change} />
+        <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={false} disabled={locked} onChange={change} />
       </div>
       {hasAdvanced && (
         <>
           <Button size="sm" onClick={() => setAdvanced(!advanced)}>{advanced ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}Advanced</Button>
           {advanced && (
             <div className="interfaces-fields">
-              <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={(f) => !ADVANCED.has(f.id)} grid={false} onChange={change} />
+              <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={(f) => !ADVANCED.has(f.id)} grid={false} disabled={locked} onChange={change} />
             </div>
           )}
         </>
@@ -164,18 +164,26 @@ function useInstall(props: CardProps) {
  * is made by the firmware at its start from the profile and is not removed live (SYS_DEVICE_CREATE_SYSTEM): its settings and
  * Remove from profile reach the board when the profile is written (Board profile). `held`: devices are on it.
  */
-function ControllerActions({ device, props, install, held = false }: { device: DeviceInfo; props: CardProps; install: ReturnType<typeof useInstall>; held?: boolean }) {
+function ControllerActions({ device, props, install, held = false, lock }: {
+  device: DeviceInfo; props: CardProps; install: ReturnType<typeof useInstall>; held?: boolean
+  /** The board's own: locked until Unlock (whoever makes the board's profile changes it). */
+  lock: { readonly locked: boolean; readonly set: (locked: boolean) => void }
+}) {
   const kept = keptOf(device, props)
   const present = onBoard(device, props)
   if (device.system) {
     return (
-      <>
-        <p className="project-note">The board's own: a change reaches it when its profile is written (Board profile, Write).</p>
-        <div className="project-actions">
-          <Button size="sm" variant="danger" disabled={held} title={held ? 'Devices are on it' : 'Out of the profile: the board does not make it once the profile is written'}
-            onClick={() => ownerOf(device, props).removeDevice(device.id)}><Power aria-hidden="true" />Remove from profile</Button>
-        </div>
-      </>
+      <div className="project-actions">
+        {lock.locked
+          ? <Button size="sm" title="The board's own, from its profile: unlock to change it (it reaches the board when the profile is written)" onClick={() => lock.set(false)}><LockOpen aria-hidden="true" />Unlock</Button>
+          : (
+            <>
+              <Button size="sm" onClick={() => lock.set(true)}><Lock aria-hidden="true" />Lock</Button>
+              <Button size="sm" variant="danger" disabled={held} title={held ? 'Devices are on it' : 'Out of the profile: the board does not make it once the profile is written'}
+                onClick={() => ownerOf(device, props).removeDevice(device.id)}><Power aria-hidden="true" />Remove from profile</Button>
+            </>
+          )}
+      </div>
     )
   }
   const off = async () => {
@@ -238,6 +246,7 @@ function UartCard({ controller, props }: { controller: Controller; props: CardPr
   const { project, devices, remote } = props
   const [wire, setWire] = useState<BridgeWire>({ ...DEFAULT_WIRE, uart: controller.port })
   const [linking, setLinking] = useState(false)
+  const [locked, setLocked] = useState(true)
   const install = useInstall(props)
   const held = holder(devices.devices, project.project, controller)
   const linkTaken = project.project.uart !== undefined
@@ -272,10 +281,10 @@ function UartCard({ controller, props }: { controller: Controller; props: CardPr
   if (held.kind === 'device') {
     const d = held.device
     return (
-      <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}>
-        <DeviceForm device={d} props={props} kind="uart" />
+      <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={d.system && locked} />}>
+        <DeviceForm device={d} props={props} kind="uart" locked={d.system && locked} />
         <InstallNote device={d} props={props} install={install} />
-        <ControllerActions device={d} props={props} install={install} />
+        <ControllerActions device={d} props={props} install={install} lock={{ locked, set: setLocked }} />
       </Card>
     )
   }
@@ -326,6 +335,7 @@ function UartTester({ ports, props }: { ports: readonly { readonly device: Devic
 /** An I2C bus, narrow: off (Turn on) or its pins and pull-ups; testing it is the tester's, under the buses. */
 function I2cBusCard({ controller, props }: { controller: Controller; props: CardProps }) {
   const { project, devices } = props
+  const [locked, setLocked] = useState(true)
   const install = useInstall(props)
   const held = holder(devices.devices, project.project, controller)
   if (held.kind !== 'device') {
@@ -337,10 +347,10 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Card
   const d = held.device
   const busy = devicesOnBus(devices.devices, d.id).length > 0
   return (
-    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}>
-      <DeviceForm device={d} props={props} kind="i2c" />
+    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={d.system && locked} />}>
+      <DeviceForm device={d} props={props} kind="i2c" locked={d.system && locked} />
       <InstallNote device={d} props={props} install={install} />
-      <ControllerActions device={d} props={props} install={install} held={busy} />
+      <ControllerActions device={d} props={props} install={install} held={busy} lock={{ locked, set: setLocked }} />
     </Card>
   )
 }
