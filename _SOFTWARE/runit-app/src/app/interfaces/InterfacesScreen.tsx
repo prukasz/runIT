@@ -171,21 +171,21 @@ function ControllerActions({ device, props, install, held = false }: { device: D
     ownerOf(device, props).removeDevice(device.id)
   }
   return (
-    <span className="boards-row">
+    <div className="project-actions">
       <Button size="sm" variant={present ? 'default' : 'primary'} disabled={!props.connected || install.busy}
         title={!props.connected ? 'Connect the board first' : present ? 'Put it on the board again with these settings' : 'Put it on the board with these settings'}
         onClick={() => void install.install(device.id, kept.type?.id ?? '', kept.config, kept.name, present)}><PlugZap aria-hidden="true" />{present ? 'Install again' : 'Install'}</Button>
       <Button size="sm" variant="danger" disabled={held || install.busy} title={held ? 'Devices are on it' : device.system ? 'Off the board, and out of its profile (written from Board profile)' : 'Off the board, and out of the project'}
         onClick={() => void off()}><Power aria-hidden="true" />{device.system ? 'Remove from profile' : 'Turn off'}</Button>
-    </span>
+    </div>
   )
 }
 
-/** Under a controller's settings: whether the board has it, and what the last install said. */
+/** Under a controller's settings: that the board does not have it (Install's label says when it does), and what the last install said. */
 function InstallNote({ device, props, install }: { device: DeviceInfo; props: Props; install: ReturnType<typeof useInstall> }) {
   return (
     <>
-      {props.connected && <p className="project-note">{onBoard(device, props) ? 'On the board.' : hasPins(keptOf(device, props).config) ? 'Not on the board: Install puts it there.' : 'Not on the board: set its pins, then Install.'}</p>}
+      {props.connected && !onBoard(device, props) && <p className="project-note">{hasPins(keptOf(device, props).config) ? 'Not on the board: Install puts it there.' : 'Not on the board: set its pins, then Install.'}</p>}
       {install.outcome?.tone === 'error' && <FieldError>{install.outcome.text}</FieldError>}
     </>
   )
@@ -260,10 +260,10 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
   if (held.kind === 'device') {
     const d = held.device
     return (
-      <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}
-        actions={<ControllerActions device={d} props={props} install={install} />}>
+      <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}>
         <DeviceForm device={d} props={props} kind="uart" />
         <InstallNote device={d} props={props} install={install} />
+        <ControllerActions device={d} props={props} install={install} />
       </Card>
     )
   }
@@ -326,10 +326,10 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Prop
   const d = held.device
   const busy = devicesOnBus(devices.devices, d.id).length > 0
   return (
-    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}
-      actions={<ControllerActions device={d} props={props} install={install} held={busy} />}>
+    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}>
       <DeviceForm device={d} props={props} kind="i2c" />
       <InstallNote device={d} props={props} install={install} />
+      <ControllerActions device={d} props={props} install={install} held={busy} />
     </Card>
   )
 }
