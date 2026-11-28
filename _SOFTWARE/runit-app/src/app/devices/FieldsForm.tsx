@@ -26,6 +26,8 @@ export interface PinContext {
   readonly changesPin?: boolean
   /** The states a pin of the own device is in now (`pinStateOf`): a command's pin field lists only the pins in a state it wants (`pin_state`). */
   readonly pinStates?: (pin: number) => readonly string[]
+  /** The devices whose pins a pin reference may take (a controller's pins are the chip's own); absent: any with pins. */
+  readonly pinSources?: ReadonlySet<number>
 }
 
 /** "No pin" (`SYS_IO_PIN_NONE` in enums.json): its device and pin numbers, which a `device` / `pin` pair shows as None. */
@@ -65,7 +67,16 @@ const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): C
 function PinRefControl({ error, disabled, label, value, requires, context, onChange }: { error: boolean; disabled: boolean; label: string; value: PinRef | null; requires: string | undefined; context: PinContext; onChange: (value: PinRef | null) => void }) {
   const [picked, setPicked] = useState<number | undefined>()
   const device = value?.device ?? picked
-  const candidates = context.devices.filter((d) => d.type?.pins && d.id !== context.own?.id && (!requires || d.type.pins.modes.includes(requires)))
+  const candidates = context.devices.filter((d) => d.type?.pins && d.id !== context.own?.id && (!requires || d.type.pins.modes.includes(requires))
+    && (!context.pinSources || context.pinSources.has(d.id)))
+  // One device to take pins from: only its pins are offered, no choice of device.
+  const only = candidates.length === 1 ? candidates[0]! : undefined
+  if (only) {
+    return (
+      <ChoiceField<number> aria-label={label} value={value?.device === only.id ? value.pin : undefined} choices={freePins(context, only, value)} disabled={disabled} error={error}
+        placeholder="Choose a pin" onChange={(pin) => pin !== undefined && onChange({ device: only.id, pin })} />
+    )
+  }
   const devices = candidates.filter((d) => d.id === device || freePins(context, d, value).length > 0).map((d): Choice<number> => ({ value: d.id, label: d.name }))
   const target = candidates.find((d) => d.id === device)
   return (

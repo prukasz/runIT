@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { ArrowLeftRight, Cable, LifeBuoy, Plug, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, RunitLink } from '@backend'
-import { Button, Card, CardStack, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch, TextField } from '@ui/components'
+import { Button, Card, CardStack, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import { FieldsForm } from '../devices/FieldsForm'
 import { I2cScanResult } from '../devices/I2cScanResult'
 import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
-import { isBusField } from '../devices/devices'
+import { isBusField, SINGLE_TYPES } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { ProjectState } from '../project/useProject'
 import type { RemoteState } from '../remote/useRemote'
@@ -49,25 +49,30 @@ interface Props {
 /** Who edits a controller's device: the project, or for the board's own the board profile (written to the board from Board profile). */
 const ownerOf = (device: DeviceInfo, props: Props): DevicesState => (device.system ? props.profile : props.devices)
 
-/** A device's name and settings, edited where it is kept (`ownerOf`); the port field is the card's. */
-function DeviceForm({ device, props, kind, named = true }: { device: DeviceInfo; props: Props; kind: ControllerKind; named?: boolean }) {
+/** The device as it is kept (`ownerOf`): the profile's own copy for the board's. */
+const keptOf = (device: DeviceInfo, props: Props): DeviceInfo => ownerOf(device, props).devices.find((d) => d.id === device.id) ?? device
+
+/** A controller's name, edited on its card where it is kept (`ownerOf`). */
+function DeviceName({ device, props }: { device: DeviceInfo; props: Props }) {
   const owner = ownerOf(device, props)
-  const kept = owner.devices.find((d) => d.id === device.id) ?? device
-  const context = { devices: owner.devices, board: owner.board }
-  const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || isBusField(f as never)
+  const kept = keptOf(device, props)
   return (
-    <>
-      {named && (
-        <FormRow label="Name" {...(device.system ? { note: "The board's own: kept in its profile, written to it from Board profile." } : {})}>
-          <TextField aria-label="Name" value={kept.name} onChange={(e) => owner.updateDevice(kept.id, (d) => ({ ...d, name: e.target.value }), `name:${kept.id}`)} />
-        </FormRow>
-      )}
-      {kept.type?.config && (
-        <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={named}
-          onChange={(config) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)} />
-      )}
-    </>
+    <EditableField value={kept.name} maxLength={32} aria-label={`Name of ${kept.name}`} title={device.system ? "Kept in the board's profile (written to it from Board profile)" : 'Kept in the project'}
+      onChange={(name) => owner.updateDevice(kept.id, (d) => ({ ...d, name }), `name:${kept.id}`)} />
   )
+}
+
+/** A controller's settings, edited where it is kept (`ownerOf`); the port is the card's, its pins are the chip's own (sys_io_claim_peripheral). */
+function DeviceForm({ device, props, kind, grid = true }: { device: DeviceInfo; props: Props; kind: ControllerKind; grid?: boolean }) {
+  const owner = ownerOf(device, props)
+  const kept = keptOf(device, props)
+  const chip = new Set(owner.devices.filter((d) => d.board === undefined && SINGLE_TYPES.has(d.type?.id ?? '')).map((d) => d.id))
+  const context = { devices: owner.devices, board: owner.board, own: kept, pinSources: chip }
+  const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || isBusField(f as never)
+  return kept.type?.config
+    ? <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={grid}
+        onChange={(config) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)} />
+    : null
 }
 
 /** Turn off (the device leaves the project), or for the board's own Remove from profile (the board's profile). `busy`: something is on it. */
@@ -113,9 +118,9 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
     const d = held.device
     const raw = FRAMED !== undefined && Number(d.config.mode ?? FRAMED) !== FRAMED
     return (
-      <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={d.system ? `${d.name}: the board's own` : d.name}
+      <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}
         actions={<OwnerActions device={d} props={props} />}>
-        <FormGrid><DeviceForm device={d} props={props} kind="uart" /></FormGrid>
+        <DeviceForm device={d} props={props} kind="uart" />
         {raw
           ? <SerialTerminal link={link} connected={connected} port={d.id} />
           : <p className="project-note">Framed: a session or a client uses it (Connections). Raw mode gives it a terminal here.</p>}
@@ -162,9 +167,9 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Prop
   const d = held.device
   const busy = devicesOnBus(devices.devices, d.id).length > 0
   return (
-    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={d.system ? `${d.name}: the board's own` : d.name}
+    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}
       actions={<OwnerActions device={d} props={props} busy={busy} />}>
-      <DeviceForm device={d} props={props} kind="i2c" named={false} />
+      <DeviceForm device={d} props={props} kind="i2c" grid={false} />
     </Card>
   )
 }
