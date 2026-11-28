@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeftRight, Cable, LifeBuoy, Plug, Power, Radar, Unplug } from 'lucide-react'
+import { ArrowLeftRight, Cable, ChevronDown, ChevronRight, LifeBuoy, Plug, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { Button, Card, CardStack, EditableField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, SegmentedSwitch } from '@ui/components'
@@ -19,8 +19,8 @@ import { I2cTransfer } from './I2cTransfer'
 
 /*
  * The Project view's Interfaces tabs, one per kind: every UART or I2C controller of the chip (interfaces.ts), how many are free,
- * each a narrow card that is off until activated with its parameters, and under them one window to test them. A UART is a port
- * (its settings, the baud rate from the usual ones; the terminal under the cards talks to a port in a raw mode) or, on the
+ * each a card that is off until activated with its parameters (side by side; a UART's seldom changed ones under Advanced), and
+ * under them one window to test them. A UART is a port (the terminal under the cards talks to a port in a raw mode) or, on the
  * main board, the link to the wired board (its pins and rate: Connect finds the board, Boards shows it). The I2C buses are narrow
  * cards (their pins and pull-ups), under them one tester: which bus, Scan (an address it found goes into the form), Recover, and
  * the transfer form (I2cTransfer.tsx). The board's own
@@ -67,25 +67,45 @@ function DeviceName({ device, props }: { device: DeviceInfo; props: Props }) {
   )
 }
 
-/** A controller's settings, edited where it is kept (`ownerOf`); the port is the card's, its pins are the chip's own (sys_io_claim_peripheral). */
-function DeviceForm({ device, props, kind, grid = true }: { device: DeviceInfo; props: Props; kind: ControllerKind; grid?: boolean }) {
+/** The settings of a UART folded under Advanced: what a module seldom needs other than the defaults (8N1, no flow control). */
+const ADVANCED: ReadonlySet<string> = new Set(['parity', 'stop_bits', 'rts_pin', 'cts_pin'])
+
+/**
+ * A controller's settings side by side, edited where it is kept (`ownerOf`); the port is the card's, its pins are the chip's own
+ * (sys_io_claim_peripheral). A UART's baud rate is one of the usual ones; its seldom changed settings are folded under Advanced.
+ */
+function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: Props; kind: ControllerKind }) {
+  const [advanced, setAdvanced] = useState(false)
   const owner = ownerOf(device, props)
   const kept = keptOf(device, props)
   const chip = new Set(owner.devices.filter((d) => d.board === undefined && SINGLE_TYPES.has(d.type?.id ?? '')).map((d) => d.id))
   const context = { devices: owner.devices, board: owner.board, own: kept, pinSources: chip }
   const baud = kind === 'uart' ? kept.type?.config?.fields.find((f) => f.id === 'baud') : undefined
-  const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || f.id === baud?.id || isBusField(f as never)
+  const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || f.id === baud?.id || ADVANCED.has(f.id) || isBusField(f as never)
+  const hasAdvanced = kind === 'uart' && (kept.type?.config?.fields.some((f) => ADVANCED.has(f.id)) ?? false)
   const change = (config: FieldValues) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)
   if (!kept.type?.config) return null
   return (
     <>
-      {baud && (
-        <FormRow label={baud.label}>
-          <BaudField value={typeof kept.config.baud === 'number' ? kept.config.baud : Number(baud.default)} {...(baud.min !== undefined ? { min: baud.min } : {})} {...(baud.max !== undefined ? { max: baud.max } : {})}
-            onChange={(b) => change({ ...kept.config, baud: b })} />
-        </FormRow>
+      <div className="interfaces-fields">
+        {baud && (
+          <FormRow label={baud.label}>
+            <BaudField value={typeof kept.config.baud === 'number' ? kept.config.baud : Number(baud.default)} {...(baud.min !== undefined ? { min: baud.min } : {})} {...(baud.max !== undefined ? { max: baud.max } : {})}
+              onChange={(b) => change({ ...kept.config, baud: b })} />
+          </FormRow>
+        )}
+        <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={false} onChange={change} />
+      </div>
+      {hasAdvanced && (
+        <>
+          <Button size="sm" onClick={() => setAdvanced(!advanced)}>{advanced ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}Advanced</Button>
+          {advanced && (
+            <div className="interfaces-fields">
+              <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={(f) => !ADVANCED.has(f.id)} grid={false} onChange={change} />
+            </div>
+          )}
+        </>
       )}
-      <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={grid} onChange={change} />
     </>
   )
 }
@@ -134,7 +154,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
     return (
       <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}
         actions={<OwnerActions device={d} props={props} />}>
-        <DeviceForm device={d} props={props} kind="uart" grid={false} />
+        <DeviceForm device={d} props={props} kind="uart" />
         {!isRaw(d) && <p className="project-note">Framed: a session or a client uses it (Connections). In a raw mode the terminal below talks to it.</p>}
       </Card>
     )
@@ -196,7 +216,7 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Prop
   return (
     <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} />}
       actions={<OwnerActions device={d} props={props} busy={busy} />}>
-      <DeviceForm device={d} props={props} kind="i2c" grid={false} />
+      <DeviceForm device={d} props={props} kind="i2c" />
     </Card>
   )
 }
@@ -259,8 +279,10 @@ export function InterfacesScreen(props: Props) {
     return (
       <div className="project-screen">
         <Heading title="UART" list={list} props={props} />
-        <div className="interfaces-buses">{list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}</div>
-        <CardStack><UartTester ports={ports} props={props} /></CardStack>
+        <CardStack>
+          {list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}
+          <UartTester ports={ports} props={props} />
+        </CardStack>
       </div>
     )
   }
