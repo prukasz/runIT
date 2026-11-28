@@ -14,12 +14,13 @@ import type { RemoteState } from '../remote/useRemote'
 import { activate, busAddress, controllers, devicesOnBus, holder, PORT_FIELD } from './interfaces'
 import type { Controller, ControllerKind } from './interfaces'
 import { SerialTerminal } from './SerialTerminal'
+import { I2cTransfer } from './I2cTransfer'
 
 /*
  * The Project view's Interfaces tabs, one per kind: every UART or I2C controller of the chip (interfaces.ts), how many are free,
  * each a card that is off until activated with its parameters. A UART is a port (its settings; in raw mode its terminal right under them) or, on the
  * main board, the link to the wired board (its pins and rate: Connect finds the board, Boards shows it). An I2C bus has its pins,
- * the devices on it and a scan that names what answered.
+ * the devices on it, a scan that names what answered (an address picked from it) and a transfer window (I2cTransfer.tsx).
  */
 
 const uartMode = (name: string): number | undefined => bundledEnums().sys_uart_mode_e?.members.find((m) => m.name === name)?.value
@@ -134,6 +135,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
 function I2cCard({ controller, props }: { controller: Controller; props: Props }) {
   const { project, devices } = props
   const [scan, setScan] = useState<readonly number[]>()
+  const [picked, setPicked] = useState<number>()
   const [error, setError] = useState<string>()
   const held = holder(devices.devices, project.project, controller)
   if (held.kind !== 'device') {
@@ -172,8 +174,9 @@ function I2cCard({ controller, props }: { controller: Controller; props: Props }
       <div className="project-actions">
         <Button size="sm" disabled={!props.connected} title={props.connected ? 'Asks every address of the bus' : 'Connect the board first'} onClick={() => void runScan()}><Radar aria-hidden="true" />Scan</Button>
       </div>
-      {scan && <I2cScanResult addresses={scan} nameAt={(address) => on.find((o) => busAddress(o) === address)?.name} />}
+      {scan && <I2cScanResult addresses={scan} nameAt={(address) => on.find((o) => busAddress(o) === address)?.name} onPick={setPicked} />}
       <FieldError>{error}</FieldError>
+      <I2cTransfer services={devices.services} bus={d.id} connected={props.connected} {...(picked !== undefined ? { address: picked } : {})} />
     </Card>
   )
 }

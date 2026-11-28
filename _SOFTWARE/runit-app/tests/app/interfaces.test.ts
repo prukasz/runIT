@@ -29,3 +29,15 @@ describe('the interface controllers', () => {
     expect(held.kind === 'device' && held.device.id).toBe(id)
   })
 })
+
+describe('the I2C transfer window', () => {
+  it('reads an address or a register as typed in hex, with or without 0x', async () => {
+    const { parseByte } = await import('../../src/app/interfaces/I2cTransfer')
+    expect(parseByte('0x40', 0x7f)).toBe(0x40)
+    expect(parseByte('7f', 0x7f)).toBe(0x7f)
+    expect(parseByte('0x80', 0x7f)).toBeUndefined()
+    expect(parseByte('ff')).toBe(0xff)
+    expect(parseByte('g1')).toBeUndefined()
+    expect(parseByte('')).toBeUndefined()
+  })
+})
