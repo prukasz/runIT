@@ -83,10 +83,7 @@ function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: Props;
   const baud = kind === 'uart' ? kept.type?.config?.fields.find((f) => f.id === 'baud') : undefined
   const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || f.id === baud?.id || f.id === 'mode' || ADVANCED.has(f.id) || isBusField(f as never)
   const hasAdvanced = kind === 'uart' && (kept.type?.config?.fields.some((f) => ADVANCED.has(f.id)) ?? false)
-  // What the chosen line mode does, as its enum member says it (a user does not know what Framed or Raw means).
   const modeField = kind === 'uart' ? kept.type?.config?.fields.find((f) => f.id === 'mode') : undefined
-  const modeChoice = modeField?.choices?.find((c) => String(c.value) === String(fieldValue(modeField, kept.config)))
-  const mode = modeChoice?.description && `${modeChoice.label}: ${modeChoice.description}.`
   // A port's modes are the raw ones: framed is the link's (the app makes it), a session's line, not a port to talk to.
   const modes = (modeField?.choices ?? []).filter((c) => Number(c.value) !== FRAMED)
   const change = (config: FieldValues) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)
@@ -102,14 +99,13 @@ function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: Props;
         )}
         {modeField && (
           <FormRow label={modeField.label}>
-            <ChoiceField<number> aria-label={modeField.label} value={isRaw(kept) ? Number(fieldValue(modeField, kept.config)) : undefined} placeholder="Framed: choose a raw mode"
+            <ChoiceField<number> aria-label={modeField.label} value={isRaw(kept) ? Number(fieldValue(modeField, kept.config)) : undefined} placeholder="Choose where a message ends"
               choices={modes.map((c) => ({ value: Number(c.value), label: c.label, ...(c.description ? { description: c.description } : {}) }))}
               onChange={(m) => m !== undefined && change({ ...kept.config, mode: m })} />
           </FormRow>
         )}
         <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={false} onChange={change} />
       </div>
-      {mode && isRaw(kept) && <p className="project-note">{mode}</p>}
       {hasAdvanced && (
         <>
           <Button size="sm" onClick={() => setAdvanced(!advanced)}>{advanced ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}Advanced</Button>

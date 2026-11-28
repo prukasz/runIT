@@ -21,7 +21,7 @@
           "fields": [
             {
               "id": "mode",
-              "label": "Line mode",
+              "label": "Message ends",
               "type": "enum",
               "enum": "sys_uart_mode_e",
               "raw_type": "u8",

@@ -42,14 +42,14 @@
       },
       {
         "id": "mode",
-        "label": "Line mode",
+        "label": "Message ends",
         "type": "enum",
         "enum": "sys_uart_mode_e",
         "raw_type": "u8",
         "size": 1,
         "offset": 1,
         "default": "SYS_UART_MODE_FRAMED",
-        "description": "Framing mode on the serial line (framed packets, raw bytes, or line-delimited)"
+        "description": "Where a message on the line ends: after a pause, at a line feed, or a runIT frame (the link to another board)"
       },
       {
         "id": "baud",

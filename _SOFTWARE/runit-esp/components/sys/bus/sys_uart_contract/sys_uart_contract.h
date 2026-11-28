@@ -35,9 +35,9 @@ extern "C" {
 /** @brief What the port carries. */
 //#ref-enum @alias UART mode
 typedef enum {
-  SYS_UART_MODE_FRAMED = 0,    //@alias Framed @description COBS and CRC16 frames: a session can attach it (a way to another board)
-  SYS_UART_MODE_RAW = 1,       //@alias Raw @description The bytes as they are; a message is what arrives before a pause in the line
-  SYS_UART_MODE_RAW_LINE = 2,  //@alias Raw lines @description The bytes as they are; a message ends at a line feed (a GPS's sentences)
+  SYS_UART_MODE_FRAMED = 0,    //@alias runIT frames @description COBS and CRC16 frames: a session can attach it (a way to another board)
+  SYS_UART_MODE_RAW = 1,       //@alias After a pause @description The bytes as they are; a message is what arrives before a pause in the line
+  SYS_UART_MODE_RAW_LINE = 2,  //@alias At a line feed @description The bytes as they are; a message ends at a line feed (a GPS's sentences)
 } sys_uart_mode_e;
 
 /** @brief The parity bit. */
