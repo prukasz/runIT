@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
+import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import type { FieldValues, Services } from '@backend'
-import { Button, Card, CardStack, ChoiceField, FormRow, NumberField, Switch, TextField } from '@ui/components'
+import { Button, Card, CardStack, ChoiceField, FormRow, NumberField, PanelHeader, Switch, TextField } from '@ui/components'
 import type { Choice } from '@ui/components'
 import { deviceChannels } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
@@ -18,8 +19,10 @@ import type { BoardDescriptor } from '../devices/boardDescriptor'
  * whether the short view shows it; its value now. Unset, the project shows the board's default (board.json's input and rails).
  */
 
-export function PowerDisplayScreen({ project, services, board, devices, connected }: {
+export function PowerDisplayScreen({ project, services, board, devices, connected, settings }: {
   project: ReturnType<typeof useProject>
+  /** The power manager's settings, shown first (the Project view's Power tab). */
+  settings?: ReactNode
   services: Services
   board: BoardDescriptor
   devices: readonly DeviceInfo[]
@@ -43,6 +46,8 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
 
   return (
     <div className="project-screen power-display-screen">
+      {settings}
+      <PanelHeader title="Live power display" />
       <div className="power-display-actions">
         <Button onClick={() => set([...readings, { name: 'Reading', read: { kind: 'service', service: 'POWER_MANAGER', command: 'STATUS' }, field: 'input_mV', main: true }])}><Plus aria-hidden="true" />Add a reading</Button>
         <Button disabled={own === undefined} title="Back to the board's own: the input, the source and every regulator rail" onClick={() => project.edit((p) => {

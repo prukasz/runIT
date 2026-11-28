@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Bluetooth, Cable, Link2, RefreshCw, Terminal, Trash2, Wifi } from 'lucide-react'
 import type { SessionPeer } from '@backend'
 import { Button, Card, CardStack, EditableField, FieldError, PanelHeader, SegmentedSwitch, Switch, ToggleChip } from '@ui/components'
@@ -238,12 +239,14 @@ export interface WiredConnections {
   readonly onName: (id: number, name: string) => void
 }
 
-export function ConnectionsScreen({ routing, registry, onName, wired }: {
+export function ConnectionsScreen({ routing, registry, onName, wired, settings }: {
   registry: ProviderRegistry
   routing: RoutingState
   onName: (id: number, name: string) => void
   /** Present while the wired board is linked. */
   wired?: WiredConnections
+  /** This board's settings of its sessions and Bluetooth ways, under its providers (the Project view's Connections tab). */
+  settings?: ReactNode
 }) {
   const busy = !routing.connected || !!routing.busy || !!wired?.routing.busy
   return (
@@ -255,6 +258,7 @@ export function ConnectionsScreen({ routing, registry, onName, wired }: {
       </div>
       {!routing.connected && <p className="project-note">Not connected: these are the board&apos;s providers as it starts. Connect the board to change them.</p>}
       <BoardProviders routing={routing} registry={registry} onName={onName} />
+      {settings}
       {wired && (
         <>
           <PanelHeader title={wired.name} />

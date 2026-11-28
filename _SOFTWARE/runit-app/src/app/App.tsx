@@ -26,9 +26,8 @@ import { BoardProfileScreen } from './devices/BoardProfileScreen'
 import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
 import { useAppZoom } from './appSettings/useAppZoom'
-import { SettingsScreen } from './settings/SettingsScreen'
-import { APP_TAB, POWER_TAB, SettingsTabs, settingsTabOf, tabSections } from './settings/SettingsTabs'
-import { BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, PROJECT_TAB, ProjectTabs, SETTINGS_TAB } from './project/ProjectTabs'
+import { SettingsScreen, SettingsSection } from './settings/SettingsScreen'
+import { APP_TAB, BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, POWER_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
 import { useRemote } from './remote/useRemote'
 import type { RemoteState } from './remote/useRemote'
 import type { Perspective } from './remote/remote'
@@ -293,12 +292,9 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const wiredNames = useMemo(() => ({ ...uartProviderNames(wiredDevices ?? []), ...wiredProject?.project.providerNames }), [wiredDevices, wiredProject?.project.providerNames])
   const wiredRouting = useRouting(remote.link, !!wiredProject && remote.state === 'connected', wiredNames)
   const wiredProviders = useMemo(() => wiredProject && buildProviderRegistry({ live: wiredRouting.snapshot.providers, project: wiredProject.project, devices: wiredDevices ?? [] }), [wiredRouting.snapshot.providers, wiredProject, wiredDevices])
-  const settingTabs = tabSections(boardSettings.sections, link.defs.keys.project)
+  const settingTabs = projectSections(boardSettings.sections, link.defs.keys.project)
   // The Project view opens on its landing page (the project); a board tab is a page reached from it, not remembered.
   const [projectTab, setProjectTab] = useState<string>(PROJECT_TAB)
-  // The settings tab shown (Project view): remembered for the session; one gone (its service not described) falls back to the first.
-  const [pickedSettingsTab, setSettingsTab] = useState<string>('')
-  const settingsTab = settingsTabOf(pickedSettingsTab, settingTabs)
   // The board editor (Project > Board profile) is the Devices view over the board's profile: the toolbar, the panels and the centre act on it.
   const boardEdit = view === 'Project' && projectTab === BOARD_TAB
   const profileEdit = boardEdit
@@ -308,7 +304,8 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
     setView(next)
   }
   const appZoom = useAppZoom()
-  const tabSection = settingTabs.find((s) => s.service.id === settingsTab)
+  // The settings the open Project tab shows: a section's own tab, or those shown on Connections or Power, each under its name.
+  const tabSettings = sectionsOn(settingTabs, projectTab)
   // What the Live power display reads: the project's, else the board's default.
   const powerReadings = useMemo(() => project.project.powerDisplay ?? defaultReadings(devices.board), [project.project.powerDisplay, devices.board])
   // The board's logs and errors (Console view); the errors are also shown on what they are about (devices, pins, settings tabs).
@@ -344,13 +341,14 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
       if (ref.kind === 'router_key') {
         if (ref.id === link.defs.keys.project) return { kind: 'settings', name: 'Project', open: () => { setView('Project'); setProjectTab(PROJECT_TAB) } }
         const s = settingTabs.find((t) => t.service.key === ref.id)
-        return s && { kind: 'settings', name: s.title, open: () => { setView('Project'); setProjectTab(SETTINGS_TAB); setSettingsTab(s.service.id) } }
+        return s && { kind: 'settings', name: s.title, open: () => { setView('Project'); setProjectTab(sectionTab(s)) } }
       }
       return undefined
     },
   }
   const pinContext = { devices: devices.devices, board: devices.board }
   const nameOf = (id: number) => devices.devices.find((d) => d.id === id)?.name ?? 'Board'
+  const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} title section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />)
   // The Devices view's test panel: the selected device's operations, in the details panel while the connection is not open there.
   // On its canvas the panel shows what is selected there instead (a part, a pin, a wire, the board's power).
   const onDevicesCanvas = view === 'Devices' && devicesMode === 'canvas'
@@ -502,8 +500,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                 ? (
                   <>
                     <ProjectSummary name={project.project.name} selected={projectTab === PROJECT_TAB} onOpen={() => setProjectTab(PROJECT_TAB)} />
-                    <ProjectTabs tab={projectTab} onTab={(tab) => { if (tab === BOARD_TAB) boardEditor.select(undefined); setProjectTab(tab) }} />
-                    <SettingsTabs sections={settingTabs} state={boardSettings} tab={projectTab === SETTINGS_TAB ? settingsTab : ''} onTab={(tab) => { setSettingsTab(tab); setProjectTab(SETTINGS_TAB) }} />
+                    <ProjectTabs sections={settingTabs} state={boardSettings} tab={projectTab} onTab={(tab) => { if (tab === BOARD_TAB) boardEditor.select(undefined); setProjectTab(tab) }} />
                   </>
                 )
                 : view === 'Code'
@@ -637,19 +634,19 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
             ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
             : screens
             ? <div className={`view-placeholder ${mode === 'canvas' ? 'canvas-empty' : ''}`}><h2>{current.title} · {mode === 'canvas' ? 'Canvas' : 'Details'}</h2><p>{screens[mode]}</p></div>
-            : view === 'Project' && projectTab === SETTINGS_TAB
-              ? (settingsTab === POWER_TAB
-                ? <PowerDisplayScreen project={project} services={devices.services} board={devices.board} devices={devices.devices} connected={state === 'connected'} />
-                : settingsTab === APP_TAB || !tabSection
-                ? <AppSettingsScreen zoom={appZoom} />
-                : <SettingsScreen section={tabSection} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />)
+            : view === 'Project' && projectTab === APP_TAB
+              ? <AppSettingsScreen zoom={appZoom} />
+            : view === 'Project' && projectTab === POWER_TAB
+              ? <PowerDisplayScreen project={project} services={devices.services} board={devices.board} devices={devices.devices} connected={state === 'connected'} settings={settingsCards} />
+            : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
+              ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
             : view === 'Project'
               ? (projectTab === BOARD_TAB
                 ? (boardEditor.selection
                   ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
                   : <BoardProfileScreen profile={boardProfile} editor={boardEditor} />)
                 : projectTab === CONNECTIONS_TAB
-                ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)}
+                ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)} settings={settingsCards}
                     {...(wiredProject && wiredProviders && wiredRouting.connected
                       ? { wired: { name: wiredName ?? 'Wired board', routing: wiredRouting, registry: wiredProviders, onName: (id: number, name: string) => setProviderName(wiredProject, id, name) } }
                       : {})} />

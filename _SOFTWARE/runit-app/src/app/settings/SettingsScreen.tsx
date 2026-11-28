@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Download, Plus, RefreshCw, Send, Trash2 } from 'lucide-react'
 import { bundledEnums } from '@backend'
 import type { FieldValues, WireField } from '@backend'
-import { Badge, Button, Card, CardStack, ChoiceField, FieldError, FormGrid, FormRow, Switch, TextField } from '@ui/components'
+import { Badge, Button, Card, CardStack, ChoiceField, FieldError, FormGrid, FormRow, PanelHeader, Switch, TextField } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import type { Choice } from '@ui/components'
 import type { GattCharacteristic, GattService } from '../project/projectFile'
@@ -179,8 +179,10 @@ function GattEditor({ section, state, registry }: { section: SettingSection; sta
   )
 }
 
-/** The forms of a section's settings (a tab's cards, or the Project tab's board settings). */
-export function SettingsCards({ section, state, context, nameOf, registry }: { section: SettingSection; state: BoardSettingsState; context: PinContext; nameOf: (device: number) => string; registry: ProviderRegistry }): ReactNode {
+type SectionProps = { section: SettingSection; state: BoardSettingsState; context: PinContext; nameOf: (device: number) => string; registry: ProviderRegistry }
+
+/** The forms of a section's settings. */
+function SettingsCards({ section, state, context, nameOf, registry }: SectionProps): ReactNode {
   return (
     <>
       {section.groups.map((g) => <FormCard key={g.key} group={g} state={state} context={context} />)}
@@ -190,10 +192,12 @@ export function SettingsCards({ section, state, context, nameOf, registry }: { s
   )
 }
 
-/** A settings tab: Read while connected, and its cards (its name is the tab's, in the left panel). */
-export function SettingsScreen({ section, state, context, nameOf, registry }: { section: SettingSection; state: BoardSettingsState; context: PinContext; nameOf: (device: number) => string; registry: ProviderRegistry }) {
+/** A section's settings: Read while connected, the board's errors about its commands and its cards. `title`: its name above them (on a screen of other things). */
+export function SettingsSection({ title, ...props }: SectionProps & { title?: boolean }) {
+  const { section, state } = props
   return (
-    <div className="project-screen">
+    <>
+      {title && <PanelHeader title={section.title} />}
       {state.connected && (
         <div className="project-actions">
           <Button size="sm" title="Read these settings from the board: the forms show what it has (Undo brings the project's back)" onClick={() => state.read(section)}><RefreshCw aria-hidden="true" />Read</Button>
@@ -201,8 +205,13 @@ export function SettingsScreen({ section, state, context, nameOf, registry }: { 
       )}
       <CardStack>
         {section.service.key !== undefined && <ErrorsCard about={`router_key:${section.service.key}`} />}
-        <SettingsCards section={section} state={state} context={context} nameOf={nameOf} registry={registry} />
+        <SettingsCards {...props} />
       </CardStack>
-    </div>
+    </>
   )
+}
+
+/** A settings tab: one section (its name is the tab's, in the left panel). */
+export function SettingsScreen(props: SectionProps) {
+  return <div className="project-screen"><SettingsSection {...props} /></div>
 }
