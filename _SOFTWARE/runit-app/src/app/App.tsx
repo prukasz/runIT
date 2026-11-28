@@ -27,7 +27,7 @@ import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
 import { useAppZoom } from './appSettings/useAppZoom'
 import { SettingsScreen, SettingsSection } from './settings/SettingsScreen'
-import { APP_TAB, BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, POWER_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
+import { APP_TAB, BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, INTERFACES_TAB, POWER_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
 import { useRemote } from './remote/useRemote'
 import type { RemoteState } from './remote/useRemote'
 import type { Perspective } from './remote/remote'
@@ -36,6 +36,7 @@ import { buildProviderRegistry } from './routing/providerRegistry'
 import { ConnectionsScreen } from './routing/ConnectionsScreen'
 import { uartProviderNames } from './routing/routing'
 import { BoardsScreen } from './boards/BoardsScreen'
+import { InterfacesScreen } from './interfaces/InterfacesScreen'
 import { useBoards } from './boards/useBoards'
 import type { WiredProfile } from './boards/useBoards'
 import { CONSOLE_SHOWS, ConsoleExplorer, ConsoleScreen } from './console/ConsoleScreen'
@@ -269,8 +270,6 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
     onOpenRemoteDevice(remoteDeviceId)
     return true
   }
-  // The UART ports of the board and the project: devices of the UART contract, what the Console's terminal talks to.
-  const uartPorts = useMemo(() => devices.devices.filter((d) => d.type?.id === 'esp32s3_uart').map((d) => ({ id: d.id, name: d.name })), [devices.devices])
   // The Project view's board editor: the same Devices state over the board's profile alone.
   const boardEditor = useDevices(link, state, boardProfile, false, boardProfile, 'board')
   const blocks = useBlocks(project, code.engine, devices)
@@ -623,7 +622,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
           }
         >
           {view === 'Console'
-            ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} onShow={setConsoleShow} subject={consoleSubject} onSubject={setConsoleSubject} link={link} connected={state === 'connected'} ports={uartPorts} />
+            ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} onShow={setConsoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
             : view === 'Devices' && mode === 'details'
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { setView('Project'); setProjectTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && mode === 'details'
@@ -636,6 +635,10 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
             ? <div className={`view-placeholder ${mode === 'canvas' ? 'canvas-empty' : ''}`}><h2>{current.title} · {mode === 'canvas' ? 'Canvas' : 'Details'}</h2><p>{screens[mode]}</p></div>
             : view === 'Project' && projectTab === APP_TAB
               ? <AppSettingsScreen zoom={appZoom} />
+            : view === 'Project' && projectTab === INTERFACES_TAB
+              ? <InterfacesScreen project={project} devices={devices} link={link} connected={state === 'connected'}
+                  onOpenDevice={(id) => { setView('Devices'); devices.select({ kind: 'device', id }) }}
+                  {...(!behind ? { remote, mainConnected: main.state === 'connected', ...(wiredName ? { wiredName } : {}), ...(switchable ? { onOpenRemote: () => onPerspective('remote') } : {}) } : {})} />
             : view === 'Project' && projectTab === POWER_TAB
               ? <PowerDisplayScreen project={project} services={devices.services} board={devices.board} devices={devices.devices} connected={state === 'connected'} settings={settingsCards} />
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]

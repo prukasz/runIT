@@ -2,21 +2,18 @@ import { useLayoutEffect, useRef } from 'react'
 import { CircuitBoard, Cpu, ScrollText, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { refKey } from '@backend'
 import type { ErrorEntry } from '@backend'
-import type { RunitLink } from '@backend'
 import { Badge, Button, DeviceTile, LogLine, PanelHeader, SegmentedSwitch, TreeSlab } from '@ui/components'
-import { SerialTerminal } from './SerialTerminal'
-import type { SerialPort } from './SerialTerminal'
 import { clock, ErrorView } from './ErrorView'
 import type { ConsoleJumps, ConsoleLine, ConsoleState } from './useConsole'
 
 /*
  * The Console view: the board's logs and errors as they come. The left panel files the errors under what they are about (a device,
- * a settings tab, the board); a choice there shows only those. The screen is the feed, newest at the bottom, or the serial terminal.
+ * a settings tab, the board); a choice there shows only those. The screen is the feed, newest at the bottom (a UART's terminal is on the Interfaces tab).
  */
 
 /** What the feed shows. */
-export type ConsoleShow = 'all' | 'errors' | 'logs' | 'serial'
-export const CONSOLE_SHOWS = ['all', 'errors', 'logs', 'serial'] as const
+export type ConsoleShow = 'all' | 'errors' | 'logs'
+export const CONSOLE_SHOWS = ['all', 'errors', 'logs'] as const
 
 /** The key of what an error is about, its name and kind: its first device, else a settings tab, else the board. */
 export interface Subject { readonly key: string; readonly name: string; readonly kind: 'device' | 'settings' | 'board' }
@@ -66,8 +63,7 @@ const ERROR_TRACE = 'err_log.c'
 type FeedItem = { kind: 'line'; at: number; line: ConsoleLine } | { kind: 'error'; at: number; entry: ErrorEntry }
 
 /** The feed: the lines and the errors in the order they came (an error that came again moves down with its count). */
-export function ConsoleScreen({ state, jumps, show, onShow, subject, onSubject, link, connected, ports }: {
-  link: RunitLink; connected: boolean; ports: readonly SerialPort[]
+export function ConsoleScreen({ state, jumps, show, onShow, subject, onSubject }: {
   state: ConsoleState; jumps: ConsoleJumps; show: ConsoleShow; onShow: (show: ConsoleShow) => void; subject: string | undefined; onSubject: (key: string | undefined) => void
 }) {
   const entries = state.entries.filter((e) => subject === undefined || subjectOf(e, jumps).key === subject)
@@ -88,17 +84,17 @@ export function ConsoleScreen({ state, jumps, show, onShow, subject, onSubject, 
   return (
     <div className="console-screen">
       <div className="console-bar">
-        <SegmentedSwitch label="What the console shows" value={show} options={[['all', 'All'], ['errors', 'Errors'], ['logs', 'Logs'], ['serial', 'Serial']]} onChange={onShow} />
+        <SegmentedSwitch label="What the console shows" value={show} options={[['all', 'All'], ['errors', 'Errors'], ['logs', 'Logs']]} onChange={onShow} />
         {subjectName && <Button size="sm" title="Show everything again" onClick={() => onSubject(undefined)}>Errors of {subjectName} ✕</Button>}
         <span className="console-bar-spacer" />
-        {show !== 'serial' && <Button size="sm" title="Remove what is shown" onClick={() => { if (show !== 'logs') state.clear({ ids: entries.map((e) => e.id) }); if (show !== 'errors' && subject === undefined) state.clearLines() }}><Trash2 aria-hidden="true" />Clear</Button>}
+        <Button size="sm" title="Remove what is shown" onClick={() => { if (show !== 'logs') state.clear({ ids: entries.map((e) => e.id) }); if (show !== 'errors' && subject === undefined) state.clearLines() }}><Trash2 aria-hidden="true" />Clear</Button>
       </div>
-      {show === 'serial' ? <SerialTerminal link={link} connected={connected} ports={ports} /> : <div className="console-feed" ref={feed} onScroll={(event) => { const el = event.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24 }}>
+      <div className="console-feed" ref={feed} onScroll={(event) => { const el = event.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24 }}>
         {items.length === 0 && <p className="devices-hint">{show === 'logs' ? 'No log lines yet. The board sends them while it is connected and Logging sends them (Project, Logs and errors).' : 'Nothing yet: what the board reports appears here.'}</p>}
         {items.map((item) => item.kind === 'line'
           ? <LogLine key={`l${item.line.id}`} time={clock(item.line.at)} level={item.line.level} source={item.line.source} text={item.line.text} />
           : <div key={`e${item.entry.id}`} className="console-error"><ErrorView entry={item.entry} state={state} jumps={jumps} /></div>)}
-      </div>}
+      </div>
     </div>
   )
 }

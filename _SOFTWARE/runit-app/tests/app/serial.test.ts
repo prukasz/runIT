@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog, deviceCall, requestFrame } from '../../src/backend'
-import { encodeInput, parseHex, showBytes } from '../../src/app/console/serial'
+import { encodeInput, parseHex, showBytes } from '../../src/app/interfaces/serial'
 
 describe('the serial terminal', () => {
   it('turns what is typed into bytes: a text line with its ending, hex as it is', () => {

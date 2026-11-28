@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cable, Cpu, Monitor, Network, ScrollText, SlidersHorizontal, Zap } from 'lucide-react'
+import { Cable, Cpu, Monitor, Network, Plug, ScrollText, SlidersHorizontal, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Badge, DeviceTile, PaletteSectionHeader, TreeSlab } from '@ui/components'
 import type { SettingSection } from '../settings/settings'
@@ -27,6 +27,9 @@ export const BOARDS_TAB = 'boards'
 
 /** The tab of the board's connections: its providers, what they carry, their sessions (routing/ConnectionsScreen.tsx) and the Bluetooth ways. */
 export const CONNECTIONS_TAB = 'connections'
+
+/** The tab of the chip's interface controllers, UART and I2C (interfaces/InterfacesScreen.tsx). */
+export const INTERFACES_TAB = 'interfaces'
 
 /** The tab of the board's power: the Live power display (power/PowerDisplayScreen.tsx) and the power manager's settings. */
 export const POWER_TAB = 'power'
@@ -76,12 +79,13 @@ export function ProjectTabs({ tab, onTab, sections, state }: { tab: string; onTa
   }
   return (
     <div className="settings-tabs">
-      <PaletteSectionHeader label="Board" count={4 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
+      <PaletteSectionHeader label="Board" count={5 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
       {boardOpen && (
         <>
           {slab(BOARD_TAB, Cpu, 'Board profile', "The board's profile: its devices, their settings and what they do at every start; open, save, read and write it")}
           {slab(BOARDS_TAB, Network, 'Boards', "This board's id and the board wired to it: its UART, its id and devices")}
           {slab(CONNECTIONS_TAB, Cable, 'Connections', 'Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways')}
+          {slab(INTERFACES_TAB, Plug, 'Interfaces', "The UART and I2C controllers: turn one on with its settings, a port's terminal, the link to another board, a bus scan")}
           {slab(POWER_TAB, Zap, 'Power', "The power manager's settings and what the right panel shows of the board's power")}
           {own.map((s) => slab(sectionTab(s), s.service.id === 'LOG' ? ScrollText : SlidersHorizontal, s.title, s.service.description))}
         </>

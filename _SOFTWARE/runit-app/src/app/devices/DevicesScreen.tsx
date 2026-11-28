@@ -16,6 +16,7 @@ import { isCanvasStep } from '../hardware/apply'
 import { boardNameOf } from '../boards/boards'
 import { PinLiveCell } from './PinLive'
 import { admittedSeverities, baseConfig, DEVICE_COMMANDS, devicePins, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, SINGLE_TYPES, startSettings, stepCall, usedBy } from './devices'
+import { INTERFACE_TYPES } from '../interfaces/interfaces'
 import type { DeviceInfo } from './devices'
 import type { DevicesState } from './useDevices'
 import './Devices.css'
@@ -363,10 +364,10 @@ function ActionScreen({ action, state }: { action: ProjectAction; state: Devices
   )
 }
 
-/** Every type that can be installed, as a tile, by category; a tile adds the device and opens it. */
+/** Every type that can be installed, as a tile, by category; a tile adds the device and opens it. The controllers are turned on in Interfaces. */
 function AddScreen({ state, onBoard }: { state: DevicesState; onBoard?: number }) {
   const groups = new Map<string, CatalogEntry[]>()
-  for (const t of [...state.catalog.devices.values()].filter((t) => !SINGLE_TYPES.has(t.id)).sort((a, b) => a.label.localeCompare(b.label))) {
+  for (const t of [...state.catalog.devices.values()].filter((t) => !SINGLE_TYPES.has(t.id) && !INTERFACE_TYPES.has(t.id)).sort((a, b) => a.label.localeCompare(b.label))) {
     const group = t.category ?? (t.tags[0] ?? 'Other')
     groups.set(group, [...(groups.get(group) ?? []), t])
   }

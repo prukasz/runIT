@@ -2,16 +2,16 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { Download, Send } from 'lucide-react'
 import { Services } from '@backend'
 import type { RunitLink } from '@backend'
-import { Button, Card, ChoiceField, FieldError, FormGrid, FormRow, LogLine, NumberField, SegmentedSwitch, TextField } from '@ui/components'
+import { Button, ChoiceField, FieldError, FormGrid, FormRow, LogLine, NumberField, SegmentedSwitch, TextField } from '@ui/components'
 import type { LogLevel } from '@ui/components'
 import { encodeInput, LINE_ENDINGS, showBytes } from './serial'
 import type { LineEnding, SerialFormat } from './serial'
-import { clock } from './ErrorView'
+import { clock } from '../console/ErrorView'
 
 /*
- * The serial terminal: a command typed to what hangs on a UART port of the board (a GPS, a LoRa module). A port is a device of the UART
- * contract (SYS_UART_CONTRACT.MD): Send is TRANSACT (the RX flushed, the command sent, its answer waited for, one request), Send only
- * is SEND, and Receive is RECEIVE: what the device says by itself, read when asked. The port is made in Devices, like any device.
+ * The serial terminal of a UART port (the Interfaces tab, under a port in raw mode): a command typed to what hangs on it (a GPS, a
+ * LoRa module). A port is a device of the UART contract (SYS_UART_CONTRACT.MD): Send is TRANSACT (the RX flushed, the command sent,
+ * its answer waited for, one request), Send only is SEND, and Receive is RECEIVE: what the device says by itself, read when asked.
  */
 
 const CONTRACT = 'UART'
@@ -22,13 +22,9 @@ interface TerminalLine { readonly id: number; readonly at: number; readonly leve
 
 const message = (failure: unknown): string => (failure instanceof Error ? failure.message : String(failure))
 
-/** A UART port the terminal can talk to: a device of the board or the project. */
-export interface SerialPort { readonly id: number; readonly name: string }
-
-export function SerialTerminal({ link, connected, ports }: { link: RunitLink; connected: boolean; ports: readonly SerialPort[] }) {
+/** `port`: the UART device it talks to. */
+export function SerialTerminal({ link, connected, port }: { link: RunitLink; connected: boolean; port: number }) {
   const services = useMemo(() => new Services(link), [link])
-  const [chosen, setChosen] = useState<number | undefined>()
-  const port = ports.some((p) => p.id === chosen) ? chosen : ports[0]?.id
   const [text, setText] = useState('')
   const [format, setFormat] = useState<SerialFormat>('text')
   const [ending, setEnding] = useState<LineEnding>('crlf')
@@ -43,7 +39,6 @@ export function SerialTerminal({ link, connected, ports }: { link: RunitLink; co
   }, [])
 
   const run = async (work: (port: number) => Promise<void>) => {
-    if (port === undefined) return
     try {
       await work(port)
       setError(undefined)
@@ -73,14 +68,9 @@ export function SerialTerminal({ link, connected, ports }: { link: RunitLink; co
     answer((await services.device(id, CONTRACT, 'RECEIVE', { wait_ms: waitMs }, { side: 'read', timeoutMs: waitMs + 2000 })).data)
   })
 
-  const choices = ports.map((p) => ({ value: p.id, label: p.name }))
   return (
-    <div className="console-serial">
-      <Card title="Talk to a port" help="Send waits for one answer. Send only sends, Receive reads what the device said. A port is a UART device: add one in Devices.">
+    <div className="serial-terminal">
         <FormGrid>
-          <FormRow label="Port">
-            <ChoiceField<number> aria-label="Port" value={port} choices={choices} placeholder="No UART device yet" onChange={(p) => p !== undefined && setChosen(p)} />
-          </FormRow>
           <FormRow label="Format">
             <SegmentedSwitch label="Format" value={format} options={[['text', 'Text'], ['hex', 'Hex']]} onChange={setFormat} />
           </FormRow>
@@ -98,14 +88,13 @@ export function SerialTerminal({ link, connected, ports }: { link: RunitLink; co
           </FormRow>
         </FormGrid>
         <div className="project-actions">
-          <Button disabled={!connected || port === undefined} onClick={() => void send()}><Send aria-hidden="true" />Send</Button>
-          <Button disabled={!connected || port === undefined} onClick={() => void sendOnly()}>Send only</Button>
-          <Button disabled={!connected || port === undefined} onClick={() => void receive()}><Download aria-hidden="true" />Receive</Button>
+          <Button disabled={!connected} title="Waits for one answer" onClick={() => void send()}><Send aria-hidden="true" />Send</Button>
+          <Button disabled={!connected} onClick={() => void sendOnly()}>Send only</Button>
+          <Button disabled={!connected} title="Reads what the device said by itself" onClick={() => void receive()}><Download aria-hidden="true" />Receive</Button>
           <Button disabled={lines.length === 0} onClick={() => setLines([])}>Clear</Button>
         </div>
         <FieldError>{error}</FieldError>
-      </Card>
-      <div className="console-serial-lines">
+      <div className="serial-terminal-lines">
         {lines.map((l) => <LogLine key={l.id} time={clock(l.at)} level={l.level} source={l.source} text={l.text} />)}
       </div>
     </div>
