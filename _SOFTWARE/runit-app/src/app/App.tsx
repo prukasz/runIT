@@ -299,6 +299,8 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const boardEdit = view === 'Project' && projectTab === BOARD_TAB
   const profileEdit = boardEdit
   const ed = profileEdit ? boardEditor : devices
+  // A controller listed in Devices or Board profile is set on its Interfaces tab.
+  const openInterface = (kind: 'uart' | 'i2c') => { setView('Project'); setProjectTab(kind === 'uart' ? UART_TAB : I2C_TAB) }
   const showView = (next: ViewName) => {
     if (next === 'Project' && view !== 'Project') setProjectTab(PROJECT_TAB)
     setView(next)
@@ -493,7 +495,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               {boardEdit
                 ? (
                   <>
-                    <DevicesExplorer key="board-editor" state={boardEditor} onBack={() => setProjectTab(PROJECT_TAB)} />
+                    <DevicesExplorer key="board-editor" state={boardEditor} onBack={() => setProjectTab(PROJECT_TAB)} onOpenInterface={openInterface} />
                   </>
                 )
                 : view === 'Project'
@@ -511,7 +513,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                   </>
                 )
                 : view === 'Devices'
-                ? (devicesMode === 'canvas' ? <HardwarePalette state={hardware} /> : <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} />)
+                ? (devicesMode === 'canvas' ? <HardwarePalette state={hardware} /> : <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} />)
                 : view === 'Console'
                 ? <ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject} />
                 : <div className="view-placeholder"><h2>{current.title}</h2><p>{current.note}</p></div>}
@@ -637,7 +639,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
             : view === 'Project' && projectTab === APP_TAB
               ? <AppSettingsScreen zoom={appZoom} />
             : view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB)
-              ? <InterfacesScreen key={projectTab} kind={projectTab === UART_TAB ? 'uart' : 'i2c'} project={project} devices={devices} link={link} connected={state === 'connected'}
+              ? <InterfacesScreen key={projectTab} kind={projectTab === UART_TAB ? 'uart' : 'i2c'} project={project} profile={boardEditor} devices={devices} link={link} connected={state === 'connected'}
                   onOpenDevice={(id) => { setView('Devices'); devices.select({ kind: 'device', id }) }}
                   {...(!behind ? { remote, mainConnected: main.state === 'connected', ...(wiredName ? { wiredName } : {}), ...(switchable ? { onOpenRemote: () => onPerspective('remote') } : {}) } : {})} />
             : view === 'Project' && projectTab === POWER_TAB

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, FileCog, ListChecks } from 'lucide-react'
+import { ArrowLeft, FileCog, ListChecks, Plug } from 'lucide-react'
 import { Badge, Button, DeviceTile, PaletteSectionHeader, SegmentedSwitch, TreeAction, TreeSlab } from '@ui/components'
 import { usePersistedChoice } from '@ui/hooks/useStorage'
 import { boardDeviceId } from './devices'
@@ -7,6 +7,8 @@ import type { DeviceInfo } from './devices'
 import type { DevicesState, LiveDevice } from './useDevices'
 import { boardNameOf } from '../boards/boards'
 import { useErrors } from '../console/useConsole'
+import { I2C_TYPE, INTERFACE_TYPES } from '../interfaces/interfaces'
+import type { ControllerKind } from '../interfaces/interfaces'
 
 /** What the board answered about a device, as a badge: on the board, suspended, of another type, not there. */
 export function LiveBadge({ device, live, connected }: { device: DeviceInfo; live: LiveDevice | undefined; connected: boolean }) {
@@ -50,15 +52,39 @@ function DeviceRow({ device, state, onOpenRemoteDevice }: { device: DeviceInfo; 
   )
 }
 
+/** A UART or I2C controller in a device list: only shown, it is set on its Interfaces tab (a click opens it). */
+function InterfaceRow({ device, onOpen }: { device: DeviceInfo; onOpen?: (kind: ControllerKind) => void }) {
+  return (
+    <TreeSlab icon={<DeviceTile size="small" icon={Plug} />} label={device.name} title={`${device.name}: set it in Project, Interfaces`}
+      badges={<Badge tone="neutral" size="compact">Interfaces</Badge>}
+      onClick={() => onOpen?.(device.type?.id === I2C_TYPE ? 'i2c' : 'uart')} />
+  )
+}
+
 /**
  * The left panel of the Devices view: the devices (the board's own and the project's, with what the board answers about each)
- * and Add; or the actions and Add.
+ * and Add, the UART and I2C controllers apart (set on the Interfaces tab); or the actions and Add.
  */
-export function DevicesExplorer({ state, onBack, onOpenRemoteDevice }: { state: DevicesState; onBack?: () => void; onOpenRemoteDevice?: (boardId: number, remoteDeviceId: number) => boolean }) {
+export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInterface }: {
+  state: DevicesState
+  onBack?: () => void
+  onOpenRemoteDevice?: (boardId: number, remoteDeviceId: number) => boolean
+  /** Opens the Interfaces tab of a controller's kind. */
+  onOpenInterface?: (kind: ControllerKind) => void
+}) {
   const [tab, setTab] = usePersistedChoice('runit.devices.tab', ['devices', 'actions'] as const, 'devices')
-  const [open, setOpen] = useState({ board: state.scope === 'board', project: true })
-  const system = state.devices.filter((d) => d.system)
-  const own = state.devices.filter((d) => !d.system)
+  const [open, setOpen] = useState({ board: state.scope === 'board', project: true, interfaces: true })
+  const isInterface = (d: DeviceInfo) => INTERFACE_TYPES.has(d.type?.id ?? '')
+  const interfaces = state.devices.filter(isInterface)
+  const listed = state.devices.filter((d) => !isInterface(d))
+  const system = listed.filter((d) => d.system)
+  const own = listed.filter((d) => !d.system)
+  const interfaceList = interfaces.length > 0 && (
+    <>
+      <PaletteSectionHeader label="Interfaces" count={interfaces.length} open={open.interfaces} onToggle={() => setOpen((o) => ({ ...o, interfaces: !o.interfaces }))} />
+      {open.interfaces && interfaces.map((d) => <InterfaceRow key={d.id} device={d} {...(onOpenInterface ? { onOpen: onOpenInterface } : {})} />)}
+    </>
+  )
   const actions = state.selection?.kind === 'action' ? state.selection.id : undefined
   // What is selected is shown in its list: an action chosen elsewhere (Add to action, a pill) switches to the actions.
   const kind = state.selection?.kind
@@ -74,8 +100,9 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice }: { state: 
         <Button block title="Back to the project" onClick={onBack}><ArrowLeft aria-hidden="true" />Project</Button>
         <TreeSlab icon={<DeviceTile size="small" icon={FileCog} />} label="Profile" title="The profile as a file: presets, Open, Save, Read and Write"
           selected={state.selection === undefined} onClick={() => state.select(undefined)} />
-        <PaletteSectionHeader label="Devices" count={state.devices.length} open={open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
-        {open.board && state.devices.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
+        <PaletteSectionHeader label="Devices" count={listed.length} open={open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
+        {open.board && listed.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
+        {interfaceList}
         <Button variant="dashed" block onClick={() => state.select({ kind: 'add' })}>Add device</Button>
       </div>
     )
@@ -91,6 +118,7 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice }: { state: 
             {open.board && system.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
             <PaletteSectionHeader label="Project" count={own.length} open={open.project} onToggle={() => setOpen((o) => ({ ...o, project: !o.project }))} />
             {open.project && own.map((d) => <DeviceRow key={d.id} device={d} state={state} onOpenRemoteDevice={onOpenRemoteDevice} />)}
+            {interfaceList}
             <Button variant="dashed" block onClick={() => state.select({ kind: 'add' })}>Add device</Button>
           </>
         )

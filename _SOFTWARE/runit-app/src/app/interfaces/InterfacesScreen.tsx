@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { ArrowLeftRight, Cable, Plug, Power, Radar, Unplug } from 'lucide-react'
+import { ArrowLeftRight, Cable, Cpu, LifeBuoy, Plug, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, RunitLink } from '@backend'
-import { Button, Card, CardStack, FieldError, FormGrid, FormRow, NumberField, PanelHeader, TextField } from '@ui/components'
+import { Badge, Button, Card, CardStack, FieldError, FormGrid, FormRow, NumberField, PanelHeader, TextField, TreeSlab } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import { FieldsForm } from '../devices/FieldsForm'
-import { I2cScanResult } from '../devices/I2cScanResult'
-import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
+import { addressText, I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
+import { parseByte } from './i2c'
 import { isBusField } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { ProjectState } from '../project/useProject'
@@ -19,8 +19,9 @@ import { I2cTransfer } from './I2cTransfer'
 /*
  * The Project view's Interfaces tabs, one per kind: every UART or I2C controller of the chip (interfaces.ts), how many are free,
  * each a card that is off until activated with its parameters. A UART is a port (its settings; in raw mode its terminal right under them) or, on the
- * main board, the link to the wired board (its pins and rate: Connect finds the board, Boards shows it). An I2C bus has its pins,
- * the devices on it, a scan that names what answered (an address picked from it) and a transfer window (I2cTransfer.tsx).
+ * main board, the link to the wired board (its pins and rate: Connect finds the board, Boards shows it). An I2C bus has its pins and
+ * the addresses on it (the devices the board knows there and what a scan found), one picked to talk to (I2cTransfer.tsx). The
+ * board's own controllers are edited here too, in its profile; Devices and Board profile only list them.
  */
 
 const uartMode = (name: string): number | undefined => bundledEnums().sys_uart_mode_e?.members.find((m) => m.name === name)?.value
@@ -32,6 +33,8 @@ interface Props {
   kind: ControllerKind
   project: ProjectState
   devices: DevicesState
+  /** The board's profile as the board editor has it: the board's own controllers are edited there. */
+  profile: DevicesState
   link: RunitLink
   connected: boolean
   /** Present on the main board: the link to the wired board. */
@@ -42,22 +45,33 @@ interface Props {
   onOpenDevice: (id: number) => void
 }
 
-/** A device's settings: the board's own read only (its profile sets them), the project's edited; the port field is the card's. */
-function DeviceForm({ device, devices, kind }: { device: DeviceInfo; devices: DevicesState; kind: ControllerKind }) {
-  const context = { devices: devices.devices, board: devices.board }
+/** Who edits a controller's device: the project, or for the board's own the board profile (written to the board from Board profile). */
+const ownerOf = (device: DeviceInfo, props: Props): DevicesState => (device.system ? props.profile : props.devices)
+
+/** A device's name and settings, edited where it is kept (`ownerOf`); the port field is the card's. */
+function DeviceForm({ device, props, kind }: { device: DeviceInfo; props: Props; kind: ControllerKind }) {
+  const owner = ownerOf(device, props)
+  const kept = owner.devices.find((d) => d.id === device.id) ?? device
+  const context = { devices: owner.devices, board: owner.board }
   const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || isBusField(f as never)
   return (
     <>
-      {!device.system && (
-        <FormRow label="Name">
-          <TextField aria-label="Name" value={device.name} onChange={(e) => devices.updateDevice(device.id, (d) => ({ ...d, name: e.target.value }), `name:${device.id}`)} />
-        </FormRow>
-      )}
-      {device.type?.config && (
-        <FieldsForm layout={device.type.config} values={device.config} context={context} disabled={device.system} hide={hide}
-          onChange={(config) => devices.updateDevice(device.id, (d) => ({ ...d, config }), `config:${device.id}`)} />
+      <FormRow label="Name" {...(device.system ? { note: "The board's own: kept in its profile, written to it from Board profile." } : {})}>
+        <TextField aria-label="Name" value={kept.name} onChange={(e) => owner.updateDevice(kept.id, (d) => ({ ...d, name: e.target.value }), `name:${kept.id}`)} />
+      </FormRow>
+      {kept.type?.config && (
+        <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide}
+          onChange={(config) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)} />
       )}
     </>
+  )
+}
+
+/** Turn off: the device leaves the project, or the board's profile for the board's own. `busy`: something is on it. */
+function OwnerActions({ device, props, busy = false }: { device: DeviceInfo; props: Props; busy?: boolean }) {
+  return (
+    <Button size="sm" variant="danger" disabled={busy} title={busy ? 'Devices are on it' : device.system ? "Out of the board's profile" : undefined}
+      onClick={() => ownerOf(device, props).removeDevice(device.id)}><Power aria-hidden="true" />Turn off</Button>
   )
 }
 
@@ -96,9 +110,9 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
     const d = held.device
     const raw = FRAMED !== undefined && Number(d.config.mode ?? FRAMED) !== FRAMED
     return (
-      <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={d.system ? `${d.name}: the board's own (Board profile)` : d.name}
-        actions={!d.system ? <Button size="sm" variant="danger" onClick={() => devices.removeDevice(d.id)}><Power aria-hidden="true" />Turn off</Button> : undefined}>
-        <FormGrid><DeviceForm device={d} devices={devices} kind="uart" /></FormGrid>
+      <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={d.system ? `${d.name}: the board's own` : d.name}
+        actions={<OwnerActions device={d} props={props} />}>
+        <FormGrid><DeviceForm device={d} props={props} kind="uart" /></FormGrid>
         {raw
           ? <SerialTerminal link={link} connected={connected} port={d.id} />
           : <p className="project-note">Framed: a session or a client uses it (Connections). Raw mode gives it a terminal here.</p>}
@@ -136,6 +150,7 @@ function I2cCard({ controller, props }: { controller: Controller; props: Props }
   const { project, devices } = props
   const [scan, setScan] = useState<readonly number[]>()
   const [picked, setPicked] = useState<number>()
+  const [other, setOther] = useState('')
   const [error, setError] = useState<string>()
   const held = holder(devices.devices, project.project, controller)
   if (held.kind !== 'device') {
@@ -149,34 +164,60 @@ function I2cCard({ controller, props }: { controller: Controller; props: Props }
   }
   const d = held.device
   const on = devicesOnBus(devices.devices, d.id)
-  const runScan = async () => {
+  const nameAt = (address: number) => on.find((o) => busAddress(o) === address)?.name
+  // The addresses to talk to: the devices the board knows on the bus and whatever the last scan found.
+  const addresses = [...new Set([...on.flatMap((o) => (busAddress(o) === undefined ? [] : [busAddress(o)!])), ...(scan ?? [])])].sort((x, y) => x - y)
+  const call = async (work: () => Promise<void>) => {
     setError(undefined)
-    setScan(undefined)
-    try {
-      const { value } = await devices.services.device(d.id, I2C_SCAN.contract, I2C_SCAN.command, undefined, { side: 'read' })
-      const bitmap = scanBitmap(value)
-      setScan(bitmap ? scanAddresses(bitmap) : [])
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
-    }
+    try { await work() } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
   }
+  const runScan = () => call(async () => {
+    const { value } = await devices.services.device(d.id, I2C_SCAN.contract, I2C_SCAN.command, undefined, { side: 'read' })
+    const bitmap = scanBitmap(value)
+    setScan(bitmap ? scanAddresses(bitmap) : [])
+  })
+  const recover = () => call(async () => {
+    await devices.services.device(d.id, 'I2C', 'RECOVER', undefined, { side: 'write' })
+  })
+  const useOther = () => {
+    const a = parseByte(other, 0x7f)
+    if (a === undefined) return setError('An address is a 7-bit hex number: 0x00 to 0x7F.')
+    setPicked(a)
+    setOther('')
+  }
+  const off = !props.connected
   return (
-    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={d.system ? `${d.name}: the board's own (Board profile)` : d.name}
-      actions={!d.system ? <Button size="sm" variant="danger" disabled={on.length > 0} title={on.length > 0 ? 'Devices are on it' : undefined} onClick={() => devices.removeDevice(d.id)}><Power aria-hidden="true" />Turn off</Button> : undefined}>
-      <FormGrid>
-        <DeviceForm device={d} devices={devices} kind="i2c" />
-        <FormRow label="On it" note="The devices of this board on this bus.">
-          <span className="boards-row">
-            {on.length === 0 ? <span>None</span> : on.map((o) => <Button key={o.id} size="sm" onClick={() => props.onOpenDevice(o.id)}>{o.name}{busAddress(o) !== undefined ? ` · 0x${busAddress(o)!.toString(16).toUpperCase()}` : ''}</Button>)}
-          </span>
-        </FormRow>
-      </FormGrid>
+    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={d.system ? `${d.name}: the board's own` : d.name}
+      actions={<OwnerActions device={d} props={props} busy={on.length > 0} />}>
+      <FormGrid><DeviceForm device={d} props={props} kind="i2c" /></FormGrid>
+      <div className="connections-label">On the bus</div>
       <div className="project-actions">
-        <Button size="sm" disabled={!props.connected} title={props.connected ? 'Asks every address of the bus' : 'Connect the board first'} onClick={() => void runScan()}><Radar aria-hidden="true" />Scan</Button>
+        <Button size="sm" disabled={off} title={off ? 'Connect the board first' : 'Asks every address of the bus'} onClick={() => void runScan()}><Radar aria-hidden="true" />Scan</Button>
+        <Button size="sm" disabled={off} title="Pulses SCL: frees the bus when a chip holds SDA low" onClick={() => void recover()}><LifeBuoy aria-hidden="true" />Recover the bus</Button>
       </div>
-      {scan && <I2cScanResult addresses={scan} nameAt={(address) => on.find((o) => busAddress(o) === address)?.name} onPick={setPicked} />}
+      {scan && <p className="project-note">{scan.length === 0 ? 'Nothing answered.' : `${scan.length} answered.`}</p>}
+      <div className="project-list">
+        {addresses.map((address) => {
+          const name = nameAt(address)
+          const answered = scan?.includes(address)
+          return (
+            <TreeSlab key={address} icon={<Cpu aria-hidden="true" />} label={`${addressText(address)} · ${name ?? 'unknown'}`} selected={picked === address}
+              title={`Talk to ${addressText(address)}`}
+              badges={scan ? <Badge tone={answered ? 'success' : 'warning'} size="compact">{answered ? 'answers' : 'no answer'}</Badge> : undefined}
+              onClick={() => setPicked(address)} />
+          )
+        })}
+      </div>
+      <FormRow label="Other address" note="7-bit, hex: a module the scan does not show yet.">
+        <span className="boards-row">
+          <TextField aria-label="Other address" value={other} placeholder="0x40" onChange={(e) => setOther(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') useOther() }} />
+          <Button size="sm" onClick={useOther}>Talk to it</Button>
+        </span>
+      </FormRow>
       <FieldError>{error}</FieldError>
-      <I2cTransfer services={devices.services} bus={d.id} connected={props.connected} {...(picked !== undefined ? { address: picked } : {})} />
+      {picked !== undefined
+        ? <I2cTransfer key={picked} services={devices.services} bus={d.id} connected={props.connected} address={picked} {...(nameAt(picked) ? { name: nameAt(picked)! } : {})} />
+        : <p className="project-note">Pick an address to read or write its registers.</p>}
     </Card>
   )
 }

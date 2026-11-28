@@ -1,11 +1,8 @@
-import { Badge, Button } from '@ui/components'
+import { Badge } from '@ui/components'
 import { addressText } from './i2cScan'
 
-/**
- * What a bus scan found: how many, and each address with the name of the device the board keeps there, when it knows one.
- * `onPick`: an address is a button that picks it (the I2C tab's transfer window).
- */
-export function I2cScanResult({ addresses, nameAt, onPick }: { addresses: readonly number[]; nameAt: (address: number) => string | undefined; onPick?: (address: number) => void }) {
+/** What a bus scan found: how many, and each address with the name of the device the board keeps there, when it knows one. */
+export function I2cScanResult({ addresses, nameAt }: { addresses: readonly number[]; nameAt: (address: number) => string | undefined }) {
   if (addresses.length === 0) return <p className="devices-answer">Nothing answered on this bus.</p>
   return (
     <div className="devices-answer" role="status">
@@ -15,9 +12,7 @@ export function I2cScanResult({ addresses, nameAt, onPick }: { addresses: readon
           const name = nameAt(address)
           return (
             <li key={address}>
-              {onPick
-                ? <Button size="sm" title="Use this address below" onClick={() => onPick(address)}>{addressText(address)}</Button>
-                : <Badge tone={name ? 'success' : 'neutral'} size="compact">{addressText(address)}</Badge>}
+              <Badge tone={name ? 'success' : 'neutral'} size="compact">{addressText(address)}</Badge>
               <span className={name ? undefined : 'devices-scan-unknown'}>{name ?? 'unknown'}</span>
             </li>
           )

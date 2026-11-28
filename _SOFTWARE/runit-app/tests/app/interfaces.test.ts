@@ -5,6 +5,7 @@ import type { ProjectFile } from '../../src/app/project/projectFile'
 import { deviceList } from '../../src/app/devices/devices'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import { activate, CONSOLE_UART, controllers, holder, UART_TYPE } from '../../src/app/interfaces/interfaces'
+import { describeBytes, DUMP_CHUNK, dumpReads, parseByte } from '../../src/app/interfaces/i2c'
 
 const catalog = bundledServiceCatalog()
 const board = bundledBoard('devkit')
@@ -30,14 +31,25 @@ describe('the interface controllers', () => {
   })
 })
 
-describe('the I2C transfer window', () => {
-  it('reads an address or a register as typed in hex, with or without 0x', async () => {
-    const { parseByte } = await import('../../src/app/interfaces/I2cTransfer')
+describe('the I2C tab', () => {
+  it('reads an address or a register as typed in hex, with or without 0x', () => {
     expect(parseByte('0x40', 0x7f)).toBe(0x40)
     expect(parseByte('7f', 0x7f)).toBe(0x7f)
     expect(parseByte('0x80', 0x7f)).toBeUndefined()
     expect(parseByte('ff')).toBe(0xff)
     expect(parseByte('g1')).toBeUndefined()
     expect(parseByte('')).toBeUndefined()
+  })
+
+  it('shows a read in hex, a byte also in decimal and binary, two bytes also as a number', () => {
+    expect(describeBytes([0x2a])).toEqual(['2A', '42', '0b00101010'])
+    expect(describeBytes([0x01, 0x02])).toEqual(['01 02', '258 (high byte first)', '513 (low byte first)'])
+    expect(describeBytes([1, 2, 3])).toEqual(['01 02 03'])
+  })
+
+  it('dumps every register in reads that cover 0x00 to 0xFF once', () => {
+    const reads = dumpReads()
+    expect(reads[0]).toEqual({ reg: 0, len: DUMP_CHUNK })
+    expect(reads.reduce((n, r) => n + r.len, 0)).toBe(256)
   })
 })
