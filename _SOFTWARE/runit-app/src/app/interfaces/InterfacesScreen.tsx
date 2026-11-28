@@ -162,15 +162,22 @@ function useInstall(props: CardProps) {
 /**
  * A controller's buttons. A project's: Install (again) and Turn off (uninstalled, then out of the project). The board's own
  * is made by the firmware at its start from the profile and is not removed live (SYS_DEVICE_CREATE_SYSTEM): its settings and
- * Remove from profile reach the board when the profile is written (Board profile). `held`: devices are on it.
+ * Remove from profile reach the board when the profile is written (Board profile). `on`: the devices on it: while there are
+ * some it is not turned off or removed, and the bar says why.
  */
-function ControllerActions({ device, props, install, held = false, lock }: {
-  device: DeviceInfo; props: CardProps; install: ReturnType<typeof useInstall>; held?: boolean
+function ControllerActions({ device, props, install, on = [], lock }: {
+  device: DeviceInfo; props: CardProps; install: ReturnType<typeof useInstall>; on?: readonly DeviceInfo[]
   /** The board's own: locked until Unlock (whoever makes the board's profile changes it). */
   lock: { readonly locked: boolean; readonly set: (locked: boolean) => void }
 }) {
   const kept = keptOf(device, props)
   const present = onBoard(device, props)
+  /** False, with the reason in the bar, while devices are on it. */
+  const free = (): boolean => {
+    if (on.length === 0) return true
+    props.report(`${kept.name} has ${on.map((d) => d.name).join(', ')} on it: remove them first.`)
+    return false
+  }
   if (device.system) {
     return (
       <div className="project-actions">
@@ -179,8 +186,8 @@ function ControllerActions({ device, props, install, held = false, lock }: {
           : (
             <>
               <Button size="sm" onClick={() => lock.set(true)}><Lock aria-hidden="true" />Lock</Button>
-              <Button size="sm" variant="danger" disabled={held} title={held ? 'Devices are on it' : 'Out of the profile: the board does not make it once the profile is written'}
-                onClick={() => ownerOf(device, props).removeDevice(device.id)}><Power aria-hidden="true" />Remove from profile</Button>
+              <Button size="sm" variant="danger" title="Out of the profile: the board does not make it once the profile is written"
+                onClick={() => { if (free()) ownerOf(device, props).removeDevice(device.id) }}><Power aria-hidden="true" />Remove from profile</Button>
             </>
           )}
       </div>
@@ -196,8 +203,8 @@ function ControllerActions({ device, props, install, held = false, lock }: {
       <Button size="sm" variant={present ? 'default' : 'primary'} disabled={!props.connected || install.busy}
         title={!props.connected ? 'Connect the board first' : present ? 'Put it on the board again with these settings' : 'Put it on the board with these settings'}
         onClick={() => void install.install(device.id, kept.type?.id ?? '', kept.config, present)}><PlugZap aria-hidden="true" />{present ? 'Install again' : 'Install'}</Button>
-      <Button size="sm" variant="danger" disabled={held || install.busy} title={held ? 'Devices are on it' : 'Off the board, and out of the project'}
-        onClick={() => void off()}><Power aria-hidden="true" />Turn off</Button>
+      <Button size="sm" variant="danger" disabled={install.busy} title="Off the board, and out of the project"
+        onClick={() => { if (free()) void off() }}><Power aria-hidden="true" />Turn off</Button>
     </div>
   )
 }
@@ -345,12 +352,12 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Card
     )
   }
   const d = held.device
-  const busy = devicesOnBus(devices.devices, d.id).length > 0
+  const onBus = devicesOnBus(devices.devices, d.id)
   return (
     <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={d.system && locked} />}>
       <DeviceForm device={d} props={props} kind="i2c" locked={d.system && locked} />
       <InstallNote device={d} props={props} install={install} />
-      <ControllerActions device={d} props={props} install={install} held={busy} lock={{ locked, set: setLocked }} />
+      <ControllerActions device={d} props={props} install={install} on={onBus} lock={{ locked, set: setLocked }} />
     </Card>
   )
 }
