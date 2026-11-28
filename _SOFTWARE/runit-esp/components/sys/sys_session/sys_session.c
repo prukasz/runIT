@@ -385,7 +385,9 @@ static void on_tick(void* arg) {
     bool end = false;
     bool ping = false;
     bool hello = false;
+    bool board = false;
     portENTER_CRITICAL(&s_lock);
+    board = s->role != 0u;
     if (s->used && s->open) {
       s->silent_ms = (uint16_t)(s->silent_ms + BOARD_TIMER_STEP_MS);
       s->ping_ms = (uint16_t)(s->ping_ms + BOARD_TIMER_STEP_MS);
@@ -403,6 +405,10 @@ static void on_tick(void* arg) {
       end_session(s, true);
     } else if (ping) {
       send_control(s, SYS_SESSION_PING, NULL, 0);
+    } else if (hello && board) {
+      // A board answers only the first hello of a session, so one that still holds its side open (this side ended by the
+      // dead-man, attached again, or the cable was out) would never answer this one: NO_SESSION ends its side first.
+      start_over(s);
     } else if (hello) {
       send_hello(s);
     }
