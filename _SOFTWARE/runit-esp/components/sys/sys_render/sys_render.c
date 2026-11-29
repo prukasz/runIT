@@ -17,6 +17,19 @@
 #include "sys_render/sys_render_buff_interface.h"
 #include "sys_render/sys_render_interface.h"
 #include "utils.h"
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+
+/* Targets with PSRAM (e.g. ESP32-S3 N16R8) put LVGL heap & DMA buffers in PSRAM; targets without PSRAM (ESP32 WROOM)
+ * allocate from internal DRAM/DMA RAM instead. Host TDD builds (no ESP_PLATFORM) keep BOARD_MEM_SPIRAM. */
+#if defined(ESP_PLATFORM) && !defined(CONFIG_SPIRAM)
+#define RENDER_POOL_CAPS BOARD_MEM_INTERNAL
+#define RENDER_BUF_CAPS  (BOARD_MEM_INTERNAL | BOARD_MEM_DMA)
+#else
+#define RENDER_POOL_CAPS BOARD_MEM_SPIRAM
+#define RENDER_BUF_CAPS  (BOARD_MEM_SPIRAM | BOARD_MEM_DMA)
+#endif
 
 ERR_MODULE_DEFINE(MODULE_ID_RENDER, ERR_SYS_RENDER_MAP)
 
@@ -241,20 +254,20 @@ static void on_flush_wait(void *ctx)
 /** @brief Takes the pool and the draw buffers, starts the engine and makes its display */
 static err_h acquire(const sys_render_install_t *in, const panel_t *panel)
 {
-    s.pool = board_mem_alloc(in->heap_bytes, BOARD_MEM_SPIRAM);
+    s.pool = board_mem_alloc(in->heap_bytes, RENDER_POOL_CAPS);
     if (s.pool == NULL) {
-        return alloc_failed(in->heap_bytes, BOARD_MEM_SPIRAM);
+        return alloc_failed(in->heap_bytes, RENDER_POOL_CAPS);
     }
     sys_render_driver.set_pool(s.pool, in->heap_bytes);
     if (!sys_render_driver.init(tick_ms)) {
-        return alloc_failed(in->heap_bytes, BOARD_MEM_SPIRAM);
+        return alloc_failed(in->heap_bytes, RENDER_POOL_CAPS);
     }
     s.engine_up = true;
 
     for (uint32_t i = 0; i < SYS_RENDER_BUF_COUNT; i++) {
-        s.buf[i] = board_mem_alloc(panel->buf_bytes, BOARD_MEM_SPIRAM | BOARD_MEM_DMA);
+        s.buf[i] = board_mem_alloc(panel->buf_bytes, RENDER_BUF_CAPS);
         if (s.buf[i] == NULL) {
-            return alloc_failed(panel->buf_bytes, BOARD_MEM_SPIRAM | BOARD_MEM_DMA);
+            return alloc_failed(panel->buf_bytes, RENDER_BUF_CAPS);
         }
     }
 

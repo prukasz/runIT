@@ -3,10 +3,10 @@
   "schemaVersion": 3,
   "kind": "device-definition",
   "id": "esp32_spi",
-  "alias": "ESP32-S3 SPI Bus",
-  "description": "Hardware SPI master controller on the ESP32-S3 SoC (SPI2 or SPI3). Chips on it (displays) name it as their bus and each takes its own chip select.",
+  "alias": "ESP32 SPI Bus",
+  "description": "Hardware SPI master controller on the ESP32 WROOM SoC (SPI2/HSPI native GPIO 12..15, SPI3/VSPI native GPIO 18/19/23/5; uses internal DMA RAM).",
   "category": "bus",
-  "platform": "esp32s3",
+  "platform": "esp32",
   "controller": {
     "kind": "spi",
     "port_field": "host"
@@ -22,11 +22,11 @@
   ],
   "type_id": 79,
   "type": {
-    "symbol": "ESP32_SPI_TYPE",
+    "symbol": "ESP_SPI_TYPE",
     "id": 79
   },
   "config": {
-    "struct": "device_esp32_spi_cfg_t",
+    "struct": "esp_spi_cfg_t",
     "size": 11,
     "fields": [
       {
@@ -38,16 +38,16 @@
         "offset": 0,
         "options": [
           {
-            "label": "SPI2",
+            "label": "SPI2 (HSPI)",
             "value": 2
           },
           {
-            "label": "SPI3",
+            "label": "SPI3 (VSPI)",
             "value": 3
           }
         ],
-        "default": 2,
-        "description": "ESP32-S3 hardware SPI controller; SPI2 is the fastest on its own pins (GPIO 10 to 13)"
+        "default": 3,
+        "description": "ESP32 hardware SPI controller (SPI2 = HSPI on GPIO 12..15, SPI3 = VSPI on GPIO 18/19/23/5)"
       },
       {
         "id": "sclk",
@@ -58,7 +58,7 @@
         "offset": 1,
         "pin_ref": true,
         "requires": "output",
-        "description": "ESP32-S3 GPIO pin for the clock"
+        "description": "ESP32 output-capable GPIO pin for the clock (e.g. GPIO 18 on VSPI)"
       },
       {
         "id": "mosi",
@@ -70,7 +70,7 @@
         "pin_ref": true,
         "requires": "output",
         "optional": true,
-        "description": "ESP32-S3 GPIO pin for data to the chips (optional if they only send)"
+        "description": "ESP32 output-capable GPIO pin for data to the chips (e.g. GPIO 23 on VSPI)"
       },
       {
         "id": "miso",
@@ -82,7 +82,7 @@
         "pin_ref": true,
         "requires": "input",
         "optional": true,
-        "description": "ESP32-S3 GPIO pin for data from the chips (optional if they only listen)"
+        "description": "ESP32 GPIO pin for data from the chips (e.g. GPIO 19 on VSPI)"
       },
       {
         "id": "max_transfer",
@@ -92,10 +92,10 @@
         "size": 4,
         "offset": 7,
         "min": 1,
-        "max": 65536,
-        "default": 16384,
+        "max": 32768,
+        "default": 4096,
         "unit": "B",
-        "description": "The most bytes in one transfer; at least a display's largest transfer (12800 by default)"
+        "description": "The most bytes in one internal-RAM DMA transfer"
       }
     ]
   },

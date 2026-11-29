@@ -10,11 +10,16 @@
 #include <stdbool.h>
 
 #include "esp_heap_caps.h"
+#include "sdkconfig.h"
 
 #include "sys_render/sys_render_buff_interface.h"
 
-/** @brief Alignment of a block for DMA: the PSRAM cache line (covers internal RAM's 4) */
+/** @brief Alignment of a block for DMA: PSRAM cache line when PSRAM is enabled, else 4 bytes for internal RAM */
+#ifdef CONFIG_SPIRAM
 #define DMA_ALIGN 64u
+#else
+#define DMA_ALIGN 4u
+#endif
 /** @brief Alignment of any other block */
 #define ANY_ALIGN 8u
 
@@ -27,6 +32,12 @@ static uint32_t to_heap_caps(uint32_t caps)
     if (internal && spiram) {
         return 0;
     }
+#if CONFIG_IDF_TARGET_ESP32
+    /* Classic ESP32 SPI/peripheral DMA cannot read external PSRAM directly. */
+    if (dma && spiram) {
+        return 0;
+    }
+#endif
     uint32_t heap = MALLOC_CAP_8BIT;
     if (spiram) {
         heap |= MALLOC_CAP_SPIRAM; /* DMA on PSRAM: the alignment, see @file */

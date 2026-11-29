@@ -37,7 +37,7 @@ describe('the board\'s profile', () => {
     const read = frames.map((f) => readDeviceFrame(catalog, f))
     expect(frames[0]![0]).toBe(catalog.service('POWER_MANAGER').key)
     const tca = read.findIndex((r) => r?.create && r.device === 1)
-    const buses = read.flatMap((r, i) => (r?.create?.type.id === 'esp32s3_i2c' ? [i] : []))
+    const buses = read.flatMap((r, i) => (r?.create?.type.controller?.kind === 'i2c' ? [i] : []))
     expect(read.some((r) => r?.create && r.device === 0)).toBe(false)
     expect(buses).toHaveLength(2)
     expect(buses.every((i) => i > 0 && i < tca)).toBe(true)
@@ -45,7 +45,7 @@ describe('the board\'s profile', () => {
   })
 
   it('a bus takes the pins of the ESP as device pins', () => {
-    const bus = creates.find((c) => c!.create!.type.id === 'esp32s3_i2c')!
+    const bus = creates.find((c) => c!.create!.type.controller?.kind === 'i2c')!
     expect(bus.create!.config).toMatchObject({ port: 0, sda: { device: 0, pin: 15 }, scl: { device: 0, pin: 16 }, pullup: 1 })
   })
 

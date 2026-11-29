@@ -1,0 +1,10 @@
+# ESP32-S3 (runIT PCB / ESP32-S3 N16R8): 16 MB flash, 8 MB Octal PSRAM, USB-Serial-JTAG console.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+# 8 MB Octal PSRAM (ESP32-S3 N16R8): heap_caps only so regular malloc() stays in internal RAM
+# while sys_render takes its LVGL pool and DMA draw buffers from PSRAM (board_mem_esp.c).
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_CAPS_ALLOC=y
+CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y

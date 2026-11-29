@@ -24,7 +24,8 @@ IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
 
 ERRORS = COMPONENTS_DIR / "core" / "errors" / "errors.json"
 BOARD = BOARDS_DIR / "board.json"
-BOARD_DEVKIT = BOARDS_DIR / "board_devkit.json"  # a devkit's profile
+BOARD_DEVKIT = BOARDS_DIR / "board_devkit.json"  # ESP32-S3 devkit profile
+BOARD_ESP32_DEVKIT = BOARDS_DIR / "board_esp32_devkit.json"  # classic ESP32 WROOM devkit profile
 MANAGED = ("devices", "contracts", "services", "providers", "blocks")  # folders whose every .json is owned by this script
 
 
@@ -51,6 +52,8 @@ def plan():
         files["common/board.json"] = (BOARD, "board.schema.json")
     if BOARD_DEVKIT.exists():
         files["common/board_devkit.json"] = (BOARD_DEVKIT, "board.schema.json")
+    if BOARD_ESP32_DEVKIT.exists():
+        files["common/board_esp32_devkit.json"] = (BOARD_ESP32_DEVKIT, "board.schema.json")
     return files
 
 

@@ -98,7 +98,7 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const loadPreset = useCallback((kind: BoardKind) => {
     const preset = profileFromBoard(bundledBoard(kind), catalog)
     setTracked((t) => editTracked(t, () => preset))
-    const label = kind === 'pcb' ? 'runIT PCB (r1)' : 'ESP32-S3 DevKit'
+    const label = kind === 'pcb' ? 'runIT PCB (r1)' : kind === 'esp32_devkit' ? 'ESP32 WROOM DevKit' : 'ESP32-S3 DevKit'
     setNote({ tone: 'info', text: `Loaded ${label} profile (${preset.devices.length} devices): Write puts it on the board.` })
   }, [catalog])
 

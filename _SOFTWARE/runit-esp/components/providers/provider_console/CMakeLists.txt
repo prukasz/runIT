@@ -1,6 +1,10 @@
 include("${CMAKE_CURRENT_LIST_DIR}/../provider.cmake")
+set(_console_requires cmd errors sys_data_provider sys_uart_contract utils esp_driver_uart)
+if(NOT IDF_TARGET STREQUAL "esp32")
+    list(APPEND _console_requires esp_driver_usb_serial_jtag)
+endif()
 runit_provider(
     SRCS "provider_console.c"
     INCLUDE_DIRS "."
-    PRIV_REQUIRES cmd errors sys_data_provider sys_uart_contract utils esp_driver_uart esp_driver_usb_serial_jtag
+    PRIV_REQUIRES ${_console_requires}
 )

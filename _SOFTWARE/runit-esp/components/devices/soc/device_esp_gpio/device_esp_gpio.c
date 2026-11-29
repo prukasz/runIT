@@ -1,31 +1,34 @@
 /*
- * ESP32-S3 GPIO: the chip's own pins as one device, type 0x0040, on the IO contract: digital inputs and outputs, PWM
- * (LEDC, esp32s3_gpio_pwm.c), ADC (ADC1 and its task, esp32s3_gpio_adc.c), edge and threshold events. A pin's index is
- * its GPIO. One device per board: a second CREATE is refused. Nothing includes it: the rest of the firmware reaches it
- * by its ID and the IO contract's ops; esp32s3_gpio.h is private to this folder.
+ * ESP GPIO: the chip's own pins as one device, type 0x0040, on the IO contract: digital inputs and outputs, PWM
+ * (LEDC, esp_gpio_pwm.c), ADC (ADC1 and its task, esp_gpio_adc.c), edge and threshold events. Portable across ESP32
+ * and ESP32-S3 via ESP-IDF SOC_* capabilities and calibration scheme guards. A pin's index is its GPIO. One device per
+ * board: a second CREATE is refused. Nothing includes it: the rest of the firmware reaches it by its ID and the IO
+ * contract's ops; esp_gpio.h is private to this folder.
  */
 #include <string.h>
 
 #include "board_time.h"
 #include "driver/gpio.h"
-#include "esp32s3_gpio.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_continuous.h"
+#include "esp_gpio.h"
 #include "esp_private/esp_gpio_reserve.h"
 #include "sdkconfig.h"
 #include "soc/soc_caps.h"
+#if defined(CONFIG_USJ_ENABLE_USB_SERIAL_JTAG) && CONFIG_USJ_ENABLE_USB_SERIAL_JTAG
 #include "soc/usb_pins.h"
+#endif
 #include "sys_device_driver.h"
 #include "sys_event.h"
 #include "sys_io_driver.h"
 #include "utils.h"
 
-SYS_DEVICE_TYPE_DECLARE(ESP32S3_GPIO, 0x0040)
+SYS_DEVICE_TYPE_DECLARE(ESP_GPIO, 0x0040)
 
 /** @brief CREATE's struct (wire format): none, the device takes no configuration. */
-typedef cmd_none_t esp32s3_gpio_cfg_t;
+typedef cmd_none_t esp_gpio_cfg_t;
 
-#define DEBOUNCE_US ((uint64_t)CONFIG_ESP32S3_GPIO_DEBOUNCE_MS * 1000u)
+#define DEBOUNCE_US ((uint64_t)CONFIG_ESP_GPIO_DEBOUNCE_MS * 1000u)
 
 typedef struct {
   uint8_t id;
@@ -37,7 +40,7 @@ typedef struct {
 
 /* The pins' real state: shared with the ISR and the ADC task, so it is not in the device's struct. */
 static struct {
-  esp32s3_gpio_pin_t pin[GPIO_NUM_MAX];
+  esp_gpio_pin_t pin[GPIO_NUM_MAX];
   uint64_t configured;  // bit per pin: its slot is live
   gpio_t* dev;          // the instance, NULL while there is none
   uint8_t device_id;    // its ID: the source of the pin events
@@ -46,23 +49,23 @@ static struct {
 /* Guards s_gpio against the ADC task. The device's ops are serialized by the registry already. */
 U_MUTEX_DEFINE(gpio_mutex);
 
-esp32s3_gpio_pin_t* esp32s3_gpio_pin(uint8_t pin) {
+esp_gpio_pin_t* esp_gpio_pin(uint8_t pin) {
   return pin < GPIO_NUM_MAX && (s_gpio.configured & (1ULL << pin)) ? &s_gpio.pin[pin] : NULL;
 }
 
-void esp32s3_gpio_lock(void) {
+void esp_gpio_lock(void) {
   (void)xSemaphoreTake(gpio_mutex, portMAX_DELAY);
 }
 
-bool esp32s3_gpio_try_lock(TickType_t ticks) {
+bool esp_gpio_try_lock(TickType_t ticks) {
   return xSemaphoreTake(gpio_mutex, ticks) == pdTRUE;
 }
 
-void esp32s3_gpio_unlock(void) {
+void esp_gpio_unlock(void) {
   (void)xSemaphoreGive(gpio_mutex);
 }
 
-uint8_t esp32s3_gpio_device_id(void) {
+uint8_t esp_gpio_device_id(void) {
   return s_gpio.device_id;
 }
 
@@ -108,14 +111,14 @@ static bool is_adc(sys_io_mode_e mode) {
 }
 
 // The pin's state (the lock of the pins held), or ERR_IO_PIN_UNCONFIGURED.
-static err_h pin_configured(const gpio_t* c, uint8_t pin, esp32s3_gpio_pin_t** p) {
-  *p = esp32s3_gpio_pin(pin);
+static err_h pin_configured(const gpio_t* c, uint8_t pin, esp_gpio_pin_t** p) {
+  *p = esp_gpio_pin(pin);
   ERR_CHECK(*p != NULL, ERR_IO_PIN_UNCONFIGURED, .id = c->id, .pin = pin);
   return NULL;
 }
 
 // Like pin_configured, and the pin's mode must be one `mode_ok` takes, else ERR_IO_WRONG_MODE (the lock held).
-static err_h pin_in_mode(const gpio_t* c, uint8_t pin, bool (*mode_ok)(sys_io_mode_e), esp32s3_gpio_pin_t** p) {
+static err_h pin_in_mode(const gpio_t* c, uint8_t pin, bool (*mode_ok)(sys_io_mode_e), esp_gpio_pin_t** p) {
   ERR_TRY(pin_configured(c, pin, p));
   ERR_CHECK(mode_ok((*p)->pin_mode), ERR_IO_WRONG_MODE, .id = c->id, .pin = pin, .mode = (*p)->pin_mode);
   return NULL;
@@ -123,11 +126,12 @@ static err_h pin_in_mode(const gpio_t* c, uint8_t pin, bool (*mode_ok)(sys_io_mo
 
 /* ---- A pin's setup and release ---- */
 
-// ADC1 at 12 dB with curve-fitting calibration; the ADC task samples it once the channels are rebuilt.
-static err_h configure_adc(const gpio_t* c, esp32s3_gpio_pin_t* p) {
+// ADC1 at 12 dB with the chip's calibration scheme (curve fitting on S3, line fitting on ESP32).
+static err_h configure_adc(const gpio_t* c, esp_gpio_pin_t* p) {
   adc_unit_t unit = 0;
   ERR_CHECK(adc_continuous_io_to_channel(p->io_num, &unit, &p->hw.adc.channel) == ESP_OK && unit == ADC_UNIT_1,
             ERR_IO_FEATURE_UNSUPPORTED, .id = c->id, .pin = p->io_num);
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
   const adc_cali_curve_fitting_config_t cali = {
       .unit_id = ADC_UNIT_1,
       .chan = p->hw.adc.channel,
@@ -135,15 +139,41 @@ static err_h configure_adc(const gpio_t* c, esp32s3_gpio_pin_t* p) {
       .bitwidth = SOC_ADC_DIGI_MAX_BITWIDTH,
   };
   return ERR_ESP(adc_cali_create_scheme_curve_fitting(&cali, &p->hw.adc.cali_handle));
+#elif ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+  const adc_cali_line_fitting_config_t cali = {
+      .unit_id = ADC_UNIT_1,
+      .atten = ADC_ATTEN_DB_12,
+      .bitwidth = SOC_ADC_DIGI_MAX_BITWIDTH,
+#if CONFIG_IDF_TARGET_ESP32
+      .default_vref = 1100,
+#endif
+  };
+  return ERR_ESP(adc_cali_create_scheme_line_fitting(&cali, &p->hw.adc.cali_handle));
+#else
+#error "Unsupported target: no ADC calibration scheme available"
+#endif
+}
+
+static err_h delete_adc_cali(adc_cali_handle_t cali) {
+  if (cali == NULL) {
+    return NULL;
+  }
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+  return ERR_ESP(adc_cali_delete_scheme_curve_fitting(cali));
+#elif ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+  return ERR_ESP(adc_cali_delete_scheme_line_fitting(cali));
+#else
+  return NULL;
+#endif
 }
 
 /* A channel reserved, the pin held low until the first frequency or duty write binds a timer. Not gpio_config(): it
  * reserves an output pin, and LEDC then warns that the pin is taken. */
-static err_h configure_pwm(const gpio_t* c, esp32s3_gpio_pin_t* p) {
+static err_h configure_pwm(const gpio_t* c, esp_gpio_pin_t* p) {
   const gpio_num_t pin = (gpio_num_t)p->io_num;
   ERR_CHECK((SOC_GPIO_VALID_OUTPUT_GPIO_MASK & (1ULL << pin)) != 0, ERR_IO_MODE_UNSUPPORTED, .id = c->id,
             .pin = p->io_num, .mode = SYS_IO_MODE_PWM);
-  ERR_TRY(esp32s3_gpio_pwm_claim(p));
+  ERR_TRY(esp_gpio_pwm_claim(p));
   err_h err = ERR_ESP(gpio_set_level(pin, 0));
   if (err == NULL) {
     err = ERR_ESP(gpio_set_pull_mode(pin, GPIO_FLOATING));
@@ -152,15 +182,24 @@ static err_h configure_pwm(const gpio_t* c, esp32s3_gpio_pin_t* p) {
     err = ERR_ESP(gpio_set_direction(pin, GPIO_MODE_OUTPUT));
   }
   if (err != NULL) {
-    ERR_KEEP_FIRST(err, esp32s3_gpio_pwm_release(p));  // only frees the channel: no timer is bound yet
+    ERR_KEEP_FIRST(err, esp_gpio_pwm_release(p));  // only frees the channel: no timer is bound yet
   }
   return err;
 }
 
-static err_h configure_digital(const gpio_t* c, const esp32s3_gpio_pin_t* p) {
+static err_h configure_digital(const gpio_t* c, const esp_gpio_pin_t* p) {
   const uint8_t mode = p->pin_mode;
   ERR_CHECK(mode < ARRAY_LEN(k_gpio_mode_map) && k_gpio_mode_map[mode].mode != GPIO_MODE_DISABLE,
             ERR_IO_MODE_UNSUPPORTED, .id = c->id, .pin = p->io_num, .mode = mode);
+  const bool can_output = (SOC_GPIO_VALID_OUTPUT_GPIO_MASK & (1ULL << p->io_num)) != 0;
+  ERR_CHECK(!is_digital_output((sys_io_mode_e)mode) || can_output, ERR_IO_MODE_UNSUPPORTED, .id = c->id,
+            .pin = p->io_num, .mode = mode);
+#if CONFIG_IDF_TARGET_ESP32
+  // Classic ESP32 input-only pins (GPIO 34..39) have no internal pull-up or pull-down resistors.
+  const bool wants_pull =
+      k_gpio_mode_map[mode].pull_up == GPIO_PULLUP_ENABLE || k_gpio_mode_map[mode].pull_down == GPIO_PULLDOWN_ENABLE;
+  ERR_CHECK(can_output || !wants_pull, ERR_IO_MODE_UNSUPPORTED, .id = c->id, .pin = p->io_num, .mode = mode);
+#endif
   const gpio_config_t cfg = {
       .pin_bit_mask = (1ULL << p->io_num),
       .mode = k_gpio_mode_map[mode].mode,
@@ -175,12 +214,12 @@ static err_h configure_digital(const gpio_t* c, const esp32s3_gpio_pin_t* p) {
  * native peripheral holds (reserved in ESP-IDF since CREATE: flash, PSRAM, a bus started later) is no device's:
  * ERR_DEV_PIN_LOCKED with owner SYS_DEVICE_ID_NONE. */
 static err_h configure_pin(const gpio_t* c, uint8_t pin, uint8_t mode) {
-  const esp32s3_gpio_pin_t* existing = esp32s3_gpio_pin(pin);
+  const esp_gpio_pin_t* existing = esp_gpio_pin(pin);
   ERR_CHECK(existing == NULL, ERR_IO_PIN_IN_USE, .id = c->id, .pin = pin, .mode = existing->pin_mode);
   ERR_CHECK(!esp_gpio_is_reserved(BIT64(pin)), ERR_DEV_PIN_LOCKED, .id = c->id, .pin = pin,
             .owner = SYS_DEVICE_ID_NONE);
-  esp32s3_gpio_pin_t* p = &s_gpio.pin[pin];
-  *p = (esp32s3_gpio_pin_t){.io_num = pin, .pin_mode = (sys_io_mode_e)mode};
+  esp_gpio_pin_t* p = &s_gpio.pin[pin];
+  *p = (esp_gpio_pin_t){.io_num = pin, .pin_mode = (sys_io_mode_e)mode};
   ERR_TRY(mode == SYS_IO_MODE_ADC   ? configure_adc(c, p)
           : mode == SYS_IO_MODE_PWM ? configure_pwm(c, p)
                                     : configure_digital(c, p));
@@ -190,10 +229,10 @@ static err_h configure_pin(const gpio_t* c, uint8_t pin, uint8_t mode) {
 
 // The pin back to unconfigured. Every step runs; the first failure is returned.
 static err_h release_pin(uint8_t pin) {
-  esp32s3_gpio_lock();
-  esp32s3_gpio_pin_t* p = esp32s3_gpio_pin(pin);
+  esp_gpio_lock();
+  esp_gpio_pin_t* p = esp_gpio_pin(pin);
   if (p == NULL) {
-    esp32s3_gpio_unlock();
+    esp_gpio_unlock();
     return NULL;
   }
   const bool was_adc = p->pin_mode == SYS_IO_MODE_ADC;
@@ -201,28 +240,28 @@ static err_h release_pin(uint8_t pin) {
   err_h err = NULL;
   // Under the lock: the PWM pools are shared by every PWM pin, and the ISR reads the slot until it is cleared.
   if (p->pin_mode == SYS_IO_MODE_PWM) {
-    ERR_KEEP_FIRST(err, esp32s3_gpio_pwm_release(p));
+    ERR_KEEP_FIRST(err, esp_gpio_pwm_release(p));
   }
   if (is_digital(p->pin_mode) && p->intr.mode != SYS_IO_INTR_DISABLE) {
     ERR_KEEP_FIRST(err, ERR_ESP(gpio_isr_handler_remove((gpio_num_t)pin)));
   }
   s_gpio.configured &= ~(1ULL << pin);
   memset(p, 0, sizeof(*p));
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
 
   ERR_KEEP_FIRST(err, ERR_ESP(gpio_reset_pin((gpio_num_t)pin)));
   if (was_adc) {
-    ERR_KEEP_FIRST(err, ERR_ESP(adc_cali_delete_scheme_curve_fitting(cali)));
-    ERR_KEEP_FIRST(err, esp32s3_gpio_adc_update_channels());
+    ERR_KEEP_FIRST(err, delete_adc_cali(cali));
+    ERR_KEEP_FIRST(err, esp_gpio_adc_update_channels());
   }
   return err;
 }
 
 // Every configured pin released, the locked ones too when `all`. Every pin is tried.
 static err_h release_pins(const gpio_t* c, bool all) {
-  esp32s3_gpio_lock();
+  esp_gpio_lock();
   const uint64_t mask = s_gpio.configured & (all ? ~0ULL : ~c->pins.locked);
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   err_h err = NULL;
   for (uint8_t pin = 0; pin < GPIO_NUM_MAX; pin++) {
     if (mask & (1ULL << pin)) {
@@ -240,11 +279,11 @@ static err_h release_pins(const gpio_t* c, bool all) {
  ******************************************************************************/
 OP_DECLARE_WRITE(CONTRACT_IO, OP_MODE) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
-  esp32s3_gpio_lock();
+  esp_gpio_lock();
   err_h err = configure_pin(c, args->pin, args->mode);
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   if (err == NULL && args->mode == SYS_IO_MODE_ADC) {
-    err = esp32s3_gpio_adc_update_channels();  // without the lock: it takes it itself
+    err = esp_gpio_adc_update_channels();  // without the lock: it takes it itself
   }
   return err;
 }
@@ -262,14 +301,14 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_RESET) {
 
 // A push-pull / open-drain pin driven to `level` (0, 1 or LEVEL_TOGGLE). The caller has checked who may write it.
 static err_h drive(const gpio_t* c, uint8_t pin, int level) {
-  esp32s3_gpio_pin_t* p;
-  esp32s3_gpio_lock();
+  esp_gpio_pin_t* p;
+  esp_gpio_lock();
   err_h err = pin_in_mode(c, pin, is_digital_output, &p);
   if (err == NULL) {
     const int to = level == LEVEL_TOGGLE ? gpio_get_level((gpio_num_t)pin) == 0 : level;
     err = ERR_ESP(gpio_set_level((gpio_num_t)pin, (uint32_t)to));
   }
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   return err;
 }
 
@@ -289,11 +328,11 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_LEVEL) {
  ******************************************************************************/
 OP_DECLARE_READ(CONTRACT_IO, OP_LEVEL) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
-  esp32s3_gpio_pin_t* p;
-  esp32s3_gpio_lock();
+  esp_gpio_pin_t* p;
+  esp_gpio_lock();
   err_h err = pin_in_mode(c, args->pin, is_digital, &p);
   const bool level = err == NULL && gpio_get_level((gpio_num_t)args->pin) != 0;
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   ERR_TRY(err);
   return CMD_REPLY(CONTRACT_IO, OP_LEVEL, .pin = args->pin, .level = level);
 }
@@ -313,11 +352,11 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_TOGGLE) {
  ******************************************************************************/
 OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGE) {
   ERR_TRY(sys_io_pins_check(&c->pins, c->id, args->pin));
-  esp32s3_gpio_pin_t* p;
-  esp32s3_gpio_lock();
+  esp_gpio_pin_t* p;
+  esp_gpio_lock();
   err_h err = pin_in_mode(c, args->pin, is_adc, &p);
   const int32_t mV = err == NULL ? p->hw.adc.last_mV : 0;
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   ERR_TRY(err);
   return CMD_REPLY(CONTRACT_IO, OP_VOLTAGE, .pin = args->pin, .voltage_mV = mV);
 }
@@ -328,7 +367,7 @@ OP_DECLARE_READ(CONTRACT_IO, OP_VOLTAGE) {
  * cache on and may call flash code. A publish from an ISR is always deferred to the event task, and a drop there is
  * counted and reported by it: the publish returns NULL. */
 static void pin_isr(void* arg) {
-  esp32s3_gpio_pin_t* pin = arg;
+  esp_gpio_pin_t* pin = arg;
   const uint8_t mode = pin->intr.mode;
   if (mode == SYS_IO_INTR_DISABLE) {
     return;
@@ -351,7 +390,7 @@ static void pin_isr(void* arg) {
 }
 
 // A digital pin's edge interrupt armed or disarmed (the lock of the pins held).
-static err_h arm_digital(const gpio_t* c, esp32s3_gpio_pin_t* p, const sys_io_intr_cfg_t* cfg) {
+static err_h arm_digital(const gpio_t* c, esp_gpio_pin_t* p, const sys_io_intr_cfg_t* cfg) {
   const gpio_num_t pin = (gpio_num_t)p->io_num;
   if (cfg->mode == SYS_IO_INTR_DISABLE) {
     p->intr = *cfg;
@@ -375,7 +414,7 @@ static err_h arm_digital(const gpio_t* c, esp32s3_gpio_pin_t* p, const sys_io_in
 }
 
 // An ADC pin's thresholds armed or disarmed (the lock of the pins held); the ADC task checks them on every reading.
-static err_h arm_adc(const gpio_t* c, esp32s3_gpio_pin_t* p, const sys_io_intr_cfg_t* cfg) {
+static err_h arm_adc(const gpio_t* c, esp_gpio_pin_t* p, const sys_io_intr_cfg_t* cfg) {
   ERR_CHECK(cfg->mode != SYS_IO_INTR_MODE_BOTH_EDGES, ERR_IO_FEATURE_UNSUPPORTED, .id = c->id, .pin = p->io_num);
   if (cfg->mode == SYS_IO_INTR_ADC_WINDOW_OUTSIDE || cfg->mode == SYS_IO_INTR_ADC_WINDOW_INSIDE) {
     ERR_CHECK_RANGE(cfg->adc.threshold_down_mV, 0, cfg->adc.threshold_up_mV);
@@ -394,8 +433,8 @@ static err_h arm_adc(const gpio_t* c, esp32s3_gpio_pin_t* p, const sys_io_intr_c
 OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
   ERR_CHECK(args->cfg.mode <= SYS_IO_INTR_ADC_WINDOW_INSIDE && args->cfg.debounce <= 1, ERR_BAD_ARG);
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
-  esp32s3_gpio_pin_t* p;
-  esp32s3_gpio_lock();
+  esp_gpio_pin_t* p;
+  esp_gpio_lock();
   err_h err = pin_configured(c, args->pin, &p);
   if (err == NULL) {
     if (p->pin_mode == SYS_IO_MODE_ADC) {
@@ -406,7 +445,7 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
       err = ERR_NEW(ERR_IO_WRONG_MODE, .id = c->id, .pin = args->pin, .mode = p->pin_mode);
     }
   }
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   return err;
 }
 
@@ -416,14 +455,14 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
  ******************************************************************************/
 OP_DECLARE_WRITE(CONTRACT_IO, OP_PWM_FREQ) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
-  ERR_CHECK_RANGE(args->frequency_Hz, ESP32S3_GPIO_PWM_FREQ_MIN_HZ, ESP32S3_GPIO_PWM_FREQ_MAX_HZ);
-  esp32s3_gpio_pin_t* p;
-  esp32s3_gpio_lock();
+  ERR_CHECK_RANGE(args->frequency_Hz, ESP_GPIO_PWM_FREQ_MIN_HZ, ESP_GPIO_PWM_FREQ_MAX_HZ);
+  esp_gpio_pin_t* p;
+  esp_gpio_lock();
   err_h err = pin_in_mode(c, args->pin, is_pwm, &p);
   if (err == NULL) {
-    err = esp32s3_gpio_pwm_set_frequency(p, args->frequency_Hz);
+    err = esp_gpio_pwm_set_frequency(p, args->frequency_Hz);
   }
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   return err;
 }
 
@@ -434,13 +473,13 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_PWM_FREQ) {
 OP_DECLARE_WRITE(CONTRACT_IO, OP_PWM_DUTY) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
   ERR_CHECK_RANGE(args->duty, 0, IO_PWM_DUTY_MAX);
-  esp32s3_gpio_pin_t* p;
-  esp32s3_gpio_lock();
+  esp_gpio_pin_t* p;
+  esp_gpio_lock();
   err_h err = pin_in_mode(c, args->pin, is_pwm, &p);
   if (err == NULL) {
-    err = esp32s3_gpio_pwm_set_duty(p, (uint16_t)args->duty);
+    err = esp_gpio_pwm_set_duty(p, (uint16_t)args->duty);
   }
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   return err;
 }
 
@@ -469,7 +508,7 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET) {
 }
 
 /*******************************************************************************
- * ESP32S3_GPIO : suspend (lifecycle)
+ * ESP_GPIO : suspend (lifecycle)
  * Puts every PWM (duty 0) and the unlocked digital outputs (push-pull low,
  * open-drain released) into safe state while saving values for resume. A PWM
  * goes off also when another device holds its pin: this chip generates it, and
@@ -478,9 +517,9 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET) {
  ******************************************************************************/
 static err_h suspend(gpio_t* c) {
   err_h err = NULL;
-  esp32s3_gpio_lock();
+  esp_gpio_lock();
   for (uint8_t pin = 0; pin < GPIO_NUM_MAX; pin++) {
-    esp32s3_gpio_pin_t* p = esp32s3_gpio_pin(pin);
+    esp_gpio_pin_t* p = esp_gpio_pin(pin);
     if (p == NULL || p->suspended) {
       continue;
     }
@@ -490,7 +529,7 @@ static err_h suspend(gpio_t* c) {
       }
       p->hw.pwm.saved_duty = p->hw.pwm.duty;
       p->suspended = true;
-      ERR_KEEP_FIRST(err, esp32s3_gpio_pwm_set_duty(p, 0));
+      ERR_KEEP_FIRST(err, esp_gpio_pwm_set_duty(p, 0));
     } else if (is_digital_output(p->pin_mode) && (c->pins.locked & (1ULL << pin)) == 0) {
       p->saved_level = gpio_get_level((gpio_num_t)pin) != 0;
       p->suspended = true;
@@ -498,31 +537,31 @@ static err_h suspend(gpio_t* c) {
       ERR_KEEP_FIRST(err, ERR_ESP(gpio_set_level((gpio_num_t)pin, p->pin_mode != SYS_IO_MODE_OUTPUT_PUSH_PULL)));
     }
   }
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   return err;
 }
 
 /*******************************************************************************
- * ESP32S3_GPIO : resume (lifecycle)
+ * ESP_GPIO : resume (lifecycle)
  * Restores PWM duties and output levels saved by suspend; failing pins remain
  * marked suspended so resume can be retried.
  ******************************************************************************/
 static err_h resume(gpio_t* c) {
   err_h err = NULL;
-  esp32s3_gpio_lock();
+  esp_gpio_lock();
   for (uint8_t pin = 0; pin < GPIO_NUM_MAX; pin++) {
-    esp32s3_gpio_pin_t* p = esp32s3_gpio_pin(pin);
+    esp_gpio_pin_t* p = esp_gpio_pin(pin);
     if (p == NULL || !p->suspended) {
       continue;
     }
-    err_h step = p->pin_mode == SYS_IO_MODE_PWM ? esp32s3_gpio_pwm_set_duty(p, p->hw.pwm.saved_duty)
+    err_h step = p->pin_mode == SYS_IO_MODE_PWM ? esp_gpio_pwm_set_duty(p, p->hw.pwm.saved_duty)
                                                 : ERR_ESP(gpio_set_level((gpio_num_t)pin, p->saved_level));
     if (step == NULL) {
       p->suspended = false;
     }
     ERR_KEEP_FIRST(err, step);
   }
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   return err;
 }
 
@@ -543,17 +582,17 @@ static err_h instance_release(void* arg) {
 }
 
 /*******************************************************************************
- * ESP32S3_GPIO : create (init)
- * Registers singleton instance resource, builds valid S3 pin mask, locks
+ * ESP_GPIO : create (init)
+ * Registers singleton instance resource, builds valid SoC pin mask, locks
  * reserved native/USB-JTAG pins, installs ISR service and starts ADC task.
  ******************************************************************************/
-static err_h create(uint8_t id, gpio_t* c, const esp32s3_gpio_cfg_t* cfg) {
+static err_h create(uint8_t id, gpio_t* c, const esp_gpio_cfg_t* cfg) {
   ERR_CHECK(s_gpio.dev == NULL, ERR_DEV_ID_TAKEN, .id = s_gpio.device_id);
   c->id = id;
   ERR_TRY(sys_device_res_add(id, &c->res, instance_release, c));
   sys_io_pins_init(&c->pins, 0);
-  c->pins.available = SOC_GPIO_VALID_GPIO_MASK;  // not contiguous: GPIO 22-25 don't exist on the S3
-#if CONFIG_USJ_ENABLE_USB_SERIAL_JTAG
+  c->pins.available = SOC_GPIO_VALID_GPIO_MASK;
+#if defined(CONFIG_USJ_ENABLE_USB_SERIAL_JTAG) && CONFIG_USJ_ENABLE_USB_SERIAL_JTAG
   // The USB-Serial-JTAG holds D- / D+ without reserving them in ESP-IDF: reserved here for it.
   (void)esp_gpio_reserve(BIT64(USBPHY_DM_NUM) | BIT64(USBPHY_DP_NUM));
 #endif
@@ -568,14 +607,14 @@ static err_h create(uint8_t id, gpio_t* c, const esp32s3_gpio_cfg_t* cfg) {
   // Once per boot: REMOVE leaves the service installed (a second install answers ESP_ERR_INVALID_STATE).
   const esp_err_t rc = gpio_install_isr_service(0);
   ERR_TRY_ESP(rc == ESP_ERR_INVALID_STATE ? ESP_OK : rc);
-  ERR_TRY(esp32s3_gpio_adc_start());
+  ERR_TRY(esp_gpio_adc_start());
   s_gpio.device_id = id;
   s_gpio.dev = c;
   return NULL;
 }
 
 /*******************************************************************************
- * ESP32S3_GPIO : type registration (k_ops & SYS_DEVICE_TYPE_DEFINE)
+ * ESP_GPIO : type registration (k_ops & SYS_DEVICE_TYPE_DEFINE)
  * Exposes lifecycle reset and IO contract + shared pin handlers (no VOLTAGE
  * write and no own ops).
  ******************************************************************************/
@@ -589,4 +628,4 @@ static const sys_device_op_t k_ops[] = {
     SYS_IO_PINS_ENTRIES,
 };
 
-SYS_DEVICE_TYPE_DEFINE(ESP32S3_GPIO, esp32s3_gpio_cfg_t, create, suspend, resume, k_ops)
+SYS_DEVICE_TYPE_DEFINE(ESP_GPIO, esp_gpio_cfg_t, create, suspend, resume, k_ops)

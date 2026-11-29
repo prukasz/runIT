@@ -34,7 +34,9 @@ export const BRIDGE_UART_PROVIDER = UART_PROVIDER_BASE + BRIDGE_DEVICE
 /** The master's provider of the bridge characteristic (`RUNIT_PROVIDER_BLE_BRIDGE`, runit_ids.h). */
 export const BRIDGE_PROVIDER = 0x06
 
-const UART_TYPE = 'esp32s3_uart'
+/** Resolves the UART controller device entry in `catalog` (all ESP models share wire type_id 0x004D and 16 B config). */
+const uartDeviceType = (catalog: ServiceCatalog) =>
+  [...catalog.devices.values()].find((d) => d.controller?.kind === 'uart') ?? catalog.device('esp32s3_uart')
 
 /** The master's UART to the other board: its controller, rate, and the master's own GPIO pins. */
 export interface BridgeWire {
@@ -110,7 +112,8 @@ export class BridgePlatform implements BlePlatform {
   /** Creates the master's framed UART device for the wire. */
   private async createUart(): Promise<void> {
     const wire = this.wire()
-    const create = createDeviceCall(this.catalog, BRIDGE_DEVICE, UART_TYPE, {
+    const uart = uartDeviceType(this.catalog)
+    const create = createDeviceCall(this.catalog, BRIDGE_DEVICE, uart.id, {
       uart_num: wire.uart,
       mode: enumValue('sys_uart_mode_e', 'SYS_UART_MODE_FRAMED'),
       baud: wire.baud,
@@ -162,7 +165,7 @@ export class BridgePlatform implements BlePlatform {
     const { value } = await this.services.device(this.catalog.allDevices!, lifecycle.id, 'LIST', undefined, { side: 'read', label: 'devices LIST (bridge)' })
     const there = (value as readonly Record<string, unknown>[]).find((row) => Number(row.id) === BRIDGE_DEVICE)
     if (!there) return
-    if (Number(there.type_id) !== this.catalog.device(UART_TYPE).typeId) throw new Error(`The main board's device ${BRIDGE_DEVICE} is not a UART: the bridge needs that ID.`)
+    if (Number(there.type_id) !== uartDeviceType(this.catalog).typeId) throw new Error(`The main board's device ${BRIDGE_DEVICE} is not a UART: the bridge needs that ID.`)
     await this.services.device(BRIDGE_DEVICE, lifecycle.id, 'REMOVE', undefined, { side: 'write', label: 'bridge UART REMOVE' })
   }
 }

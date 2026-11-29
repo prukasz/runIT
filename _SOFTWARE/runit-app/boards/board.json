@@ -183,7 +183,7 @@
       "id": 16,
       "name": "SPI",
       "description": "SPI bus of the SPI header (SPI2): CS0 (ESP 10) and CS1 (ESP 14) are the chips' chip selects",
-      "descriptor": "device_esp32_spi",
+      "descriptor": "device_esp32s3_spi",
       "pins": [
         {
           "use": "sclk",

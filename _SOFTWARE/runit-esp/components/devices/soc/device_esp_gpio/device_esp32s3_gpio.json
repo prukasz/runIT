@@ -4,13 +4,13 @@
   "kind": "device-definition",
   "id": "esp32s3_gpio",
   "alias": "ESP32-S3 GPIO",
-  "description": "ESP32-S3 GPIO. Some pins are reserved for internal use, the rest are free for yours.",
+  "description": "ESP32-S3 GPIO (GPIO 0..48 without 22..25; 10 ADC1 channels on GPIO 1..10 with curve-fitting calibration; 4×14-bit LEDC timers, 8 channels; USB-Serial-JTAG on GPIO 19..20).",
   "category": "io",
   "platform": "esp32s3",
   "builtin": true,
   "type_id": 64,
   "type": {
-    "symbol": "ESP32S3_GPIO_TYPE",
+    "symbol": "ESP_GPIO_TYPE",
     "id": 64
   },
   "protocols": [
@@ -25,7 +25,7 @@
   ],
   "datasheet": "https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf",
   "config": {
-    "struct": "esp32s3_gpio_cfg_t",
+    "struct": "esp_gpio_cfg_t",
     "size": 0,
     "fields": []
   },

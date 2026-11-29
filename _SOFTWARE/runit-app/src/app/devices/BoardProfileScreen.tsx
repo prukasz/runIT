@@ -40,7 +40,10 @@ export function BoardProfileScreen({ profile, editor }: { profile: BoardProfileS
                 <Cpu aria-hidden="true" />runIT PCB (r1)
               </Button>
               <Button size="sm" title="Load bundled ESP32-S3 DevKit profile" onClick={() => profile.loadPreset('devkit')}>
-                DevKit
+                ESP32-S3 DevKit
+              </Button>
+              <Button size="sm" title="Load bundled ESP32 WROOM DevKit profile" onClick={() => profile.loadPreset('esp32_devkit')}>
+                ESP32 WROOM
               </Button>
               <Button size="sm" title="Open a board profile file" onClick={profile.open}>
                 <FolderOpen aria-hidden="true" />Open…

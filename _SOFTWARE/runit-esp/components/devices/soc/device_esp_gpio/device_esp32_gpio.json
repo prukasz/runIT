@@ -1,0 +1,64 @@
+{
+  "$schema": "../../../../../templates/device.schema.json",
+  "schemaVersion": 3,
+  "kind": "device-definition",
+  "id": "esp32_gpio",
+  "alias": "ESP32 GPIO",
+  "description": "ESP32 WROOM GPIO (GPIO 0..39 without 24 and 28..31; GPIO 6..11 reserved for SPI flash; GPIO 34..39 input-only with no internal pull-up/down; 8 ADC1 channels on GPIO 32..39 with line-fitting calibration; 4×20-bit LEDC timers, 8 channels).",
+  "category": "io",
+  "platform": "esp32",
+  "builtin": true,
+  "type_id": 64,
+  "type": {
+    "symbol": "ESP_GPIO_TYPE",
+    "id": 64
+  },
+  "protocols": [
+    "native"
+  ],
+  "tags": [
+    "gpio",
+    "io",
+    "adc",
+    "voltage",
+    "pwm"
+  ],
+  "datasheet": "https://www.espressif.com/sites/default/files/documentation/esp32-wroom-32_datasheet_en.pdf",
+  "config": {
+    "struct": "esp_gpio_cfg_t",
+    "size": 0,
+    "fields": []
+  },
+  "contracts": [
+    "DEVICE",
+    "IO"
+  ],
+  "provides": {
+    "pins": {
+      "count": 40,
+      "modes": [
+        "input",
+        "input_pullup",
+        "input_pulldown",
+        "output",
+        "output_od",
+        "pwm",
+        "adc",
+        "interrupt"
+      ],
+      "electrical": {
+        "voltage_mV_min": 0,
+        "voltage_mV_max": 3300,
+        "max_current_mA": 40
+      }
+    }
+  },
+  "electrical": {
+    "supply_voltage_mV": {
+      "min": 3000,
+      "max": 3600,
+      "nominal": 3300
+    },
+    "logic_voltage_mV": 3300
+  }
+}

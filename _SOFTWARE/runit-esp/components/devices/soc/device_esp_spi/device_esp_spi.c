@@ -15,20 +15,20 @@
 #include "sys_io_driver.h"
 #include "sys_spi_contract/sys_spi_contract.h"
 
-SYS_DEVICE_TYPE_DECLARE(DEVICE_ESP32_SPI, 0x004F)
+SYS_DEVICE_TYPE_DECLARE(ESP_SPI, 0x004F)
 
-#define SLOTS CONFIG_DEVICE_ESP32_SPI_SLOTS
-#define QUEUE_MAX CONFIG_DEVICE_ESP32_SPI_QUEUE_MAX
-#define BOUNCE CONFIG_DEVICE_ESP32_SPI_BOUNCE_BYTES
+#define SLOTS CONFIG_ESP_SPI_SLOTS
+#define QUEUE_MAX CONFIG_ESP_SPI_QUEUE_MAX
+#define BOUNCE CONFIG_ESP_SPI_BOUNCE_BYTES
 
 /** @brief Struktura CREATE (format na drucie) */
 typedef struct __attribute__((packed)) {
     uint8_t host;          /**< 2: SPI2, 3: SPI3 */
-    sys_io_pin_t sclk;     /**< Pin ESP32 */
+    sys_io_pin_t sclk;     /**< Pin ESP */
     sys_io_pin_t mosi;     /**< SYS_IO_PIN_NONE: brak */
     sys_io_pin_t miso;     /**< SYS_IO_PIN_NONE: brak */
     uint32_t max_transfer; /**< Największy transfer w bajtach */
-} device_esp32_spi_cfg_t;
+} esp_spi_cfg_t;
 
 /* Transakcja ESP-IDF i callbacki układu; `t.user` wskazuje na nią (trampoliny ISR). */
 typedef struct {
@@ -240,7 +240,9 @@ static void fill_trans(esp_spi_t *c, trans_t *t, const spi_xfer_t *x)
 {
     *t = (trans_t){.pre = x->pre, .done = x->done, .ctx = x->ctx};
     t->t.user = t;
+#if defined(CONFIG_SPIRAM) && defined(SPI_TRANS_DMA_USE_PSRAM) && !CONFIG_IDF_TARGET_ESP32
     t->t.flags = SPI_TRANS_DMA_USE_PSRAM; /* aligned PSRAM buffers (LVGL draw bufs) go zero-copy */
+#endif
     if ((x->flags & SYS_SPI_XFER_DUPLEX) != 0) {
         t->t.length = x->tx_len * 8u;
         t->t.rxlength = x->rx_len * 8u;
@@ -334,7 +336,7 @@ static err_h resume(esp_spi_t *c)
     return NULL;
 }
 
-static err_h create(uint8_t id, esp_spi_t *c, const device_esp32_spi_cfg_t *cfg)
+static err_h create(uint8_t id, esp_spi_t *c, const esp_spi_cfg_t *cfg)
 {
     ERR_CHECK(cfg->host >= 2 && cfg->host <= SOC_SPI_PERIPH_NUM && cfg->max_transfer > 0,
               ERR_SPI_BAD_DEV_CFG, .bus = id, .cs = SYS_SPI_CS_NONE);
@@ -370,4 +372,4 @@ static const sys_device_op_t k_ops[] = {
     OP_ENTRY_W(CONTRACT_SPI, OP_QUEUE),
 };
 
-SYS_DEVICE_TYPE_DEFINE(DEVICE_ESP32_SPI, device_esp32_spi_cfg_t, create, suspend, resume, k_ops)
+SYS_DEVICE_TYPE_DEFINE(ESP_SPI, esp_spi_cfg_t, create, suspend, resume, k_ops)

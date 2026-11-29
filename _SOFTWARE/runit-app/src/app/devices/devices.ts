@@ -205,8 +205,9 @@ const listDevices = (project: ProjectFile, catalog: ServiceCatalog, board: Board
   })),
 ]
 
-/** The descriptor of the device that is an I2C bus of the ESP32-S3: a bus is a device, the chips on it name it by its id. */
+/** Legacy descriptor name of the ESP32-S3 I2C bus; `i2cBuses` matches every SoC I2C controller descriptor. */
 export const I2C_BUS_DESCRIPTOR = 'device_esp32s3_i2c'
+const I2C_BUS_DESCRIPTORS: ReadonlySet<string> = new Set(['device_esp32s3_i2c', 'device_esp32_i2c'])
 
 /**
  * The controller port of the bus of the user's devices: port 0 belongs to the board's own chips, so a project device gets the user
@@ -218,7 +219,7 @@ export const USER_I2C_PORT = 1
 export const isBusField = (field: WireField): boolean => field.type === 'device' && field.requiresContract === 'I2C'
 
 /** The I2C bus devices of a board, with the controller port each is. */
-export const i2cBuses = (board: BoardDescriptor): readonly BoardDevice[] => board.devices.filter((d) => d.descriptor === I2C_BUS_DESCRIPTOR)
+export const i2cBuses = (board: BoardDescriptor): readonly BoardDevice[] => board.devices.filter((d) => I2C_BUS_DESCRIPTORS.has(d.descriptor) || d.descriptor.endsWith('_i2c'))
 
 /** The device of the I2C bus on controller port `port`. */
 export const busDeviceOf = (board: BoardDescriptor, port: number): number | undefined => i2cBuses(board).find((d) => d.config.port === port)?.id
@@ -828,7 +829,7 @@ export const showAnswer = (command: CommandDef, side: Side, value: unknown, name
 }
 
 /** Legacy set of builtin types; runtime code prefers `isBuiltinType(type)` from descriptor `builtin: true`. */
-export const SINGLE_TYPES: ReadonlySet<string> = new Set(['esp32s3_gpio'])
+export const SINGLE_TYPES: ReadonlySet<string> = new Set(['esp32s3_gpio', 'esp32_gpio'])
 
 /** Whether a device type is created automatically by firmware at boot (e.g. SoC GPIO: no CREATE frame, cannot be added). */
 export const isBuiltinType = (type: CatalogEntry | undefined): boolean =>

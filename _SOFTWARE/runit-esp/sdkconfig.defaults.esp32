@@ -1,0 +1,7 @@
+# Classic ESP32 WROOM (ESP32-WROOM-32): 4 MB flash, no PSRAM, no USB-Serial-JTAG, BLE-only BT controller.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHFREQ_40M=y
+# Release Classic BT controller memory so NimBLE only uses BLE DRAM on ESP32.
+CONFIG_BTDM_CTRL_MODE_BLE_ONLY=y
+# Optimize for size on 4 MB flash + tighter IRAM/DRAM budget.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y

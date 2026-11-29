@@ -147,7 +147,7 @@ OP_DECLARE_WRITE(OWN_SERVO, OP_TRIM) {
 }
 
 OP_DECLARE_WRITE(OWN_SERVO, OP_TARGET) {
-  int32_t pos_x10;
+  int32_t pos_x10 = 0;
   ERR_TRY(servo_decode(c, args->value_x10, &pos_x10));
   return servo_move(c, pos_x10);
 }

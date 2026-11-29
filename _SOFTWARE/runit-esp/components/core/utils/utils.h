@@ -20,6 +20,9 @@
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 #include "freertos/timers.h"
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -221,8 +224,32 @@ static inline void u__rmutex_release(SemaphoreHandle_t* mtx) {
   }
 
 /**
- * @brief Static task storage. The task is not started - use U_TASK_START.
+ * @brief Task storage. The task is not started - use U_TASK_START.
+ * On classic ESP32, static .dram0.bss is limited (~115 KB with BLE) while runtime DRAM heap has much more room
+ * (including reclaimed boot/BT-classic memory), so stacks are allocated dynamically via xTaskCreate on ESP32;
+ * ESP32-S3 and host builds keep static stacks.
  */
+#if defined(CONFIG_IDF_TARGET_ESP32)
+#define U_TASK_DEFINE(name, stack_words)                     \
+  static const uint32_t _##name##_stack_len = (stack_words); \
+  TaskHandle_t name = NULL
+
+/**
+ * @brief Starts a task defined with U_TASK_DEFINE.
+ */
+#define U_TASK_START(name, task_func, param, priority)                                        \
+  do {                                                                                        \
+    (void)xTaskCreate((task_func), #name, _##name##_stack_len, (param), (priority), &(name)); \
+  } while (0)
+
+/**
+ * @brief Starts a task defined with U_TASK_DEFINE, pinned to `core_id`.
+ */
+#define U_TASK_START_ON_CORE(name, task_func, param, priority, core_id)                                              \
+  do {                                                                                                               \
+    (void)xTaskCreatePinnedToCore((task_func), #name, _##name##_stack_len, (param), (priority), &(name), (core_id)); \
+  } while (0)
+#else
 #define U_TASK_DEFINE(name, stack_words)             \
   static StackType_t _##name##_stack[(stack_words)]; \
   static StaticTask_t _##name##_tcb;                 \
@@ -243,6 +270,7 @@ static inline void u__rmutex_release(SemaphoreHandle_t* mtx) {
   do {                                                                                                                                                                          \
     name = xTaskCreateStaticPinnedToCore((task_func), #name, (sizeof(_##name##_stack) / sizeof(StackType_t)), (param), (priority), _##name##_stack, &_##name##_tcb, (core_id)); \
   } while (0)
+#endif
 
 /* ----------------------------------------------------------------------------
  * Singly linked list

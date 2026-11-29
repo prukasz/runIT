@@ -12,13 +12,16 @@ const board = bundledBoard('devkit')
 
 describe('the interface controllers', () => {
   it('are every port the descriptors offer: three UARTs, two I2C buses, two SPI controllers', () => {
-    expect(controllers(catalog, 'uart').map((c) => c.port)).toEqual([0, 1, 2])
-    expect(controllers(catalog, 'i2c').map((c) => c.port)).toEqual([0, 1])
-    expect(controllers(catalog, 'spi').map((c) => c.port)).toEqual([2, 3])
+    expect(controllers(catalog, 'uart', board.platform).map((c) => c.port)).toEqual([0, 1, 2])
+    expect(controllers(catalog, 'i2c', board.platform).map((c) => c.port)).toEqual([0, 1])
+    expect(controllers(catalog, 'spi', board.platform).map((c) => c.port)).toEqual([2, 3])
+    expect(controllers(catalog, 'spi', 'esp32')[0]?.typeId).toBe('esp32_spi')
+    expect(controllers(catalog, 'uart', 'esp32')[0]?.typeId).toBe('esp32_uart')
+    expect(controllers(catalog, 'i2c', 'esp32')[0]?.typeId).toBe('esp32_i2c')
   })
 
   it('activates an SPI controller, tracks devices on the bus, and orders the bus before its dependents', () => {
-    const [spi2] = controllers(catalog, 'spi')
+    const [spi2] = controllers(catalog, 'spi', board.platform)
     const empty = emptyProject()
     const { project: withSpi, id: spiId } = activate(empty, board, catalog, spi2!, undefined)
     expect(withSpi.devices.find((d) => d.id === spiId)).toMatchObject({ type: SPI_TYPE, name: 'SPI2', config: { host: 2 } })
@@ -35,7 +38,7 @@ describe('the interface controllers', () => {
   })
 
   it('a UART is the console, the link, a device, or off', () => {
-    const [uart0, uart1, uart2] = controllers(catalog, 'uart')
+    const [uart0, uart1, uart2] = controllers(catalog, 'uart', board.platform)
     const empty = emptyProject()
     const devices = (p: ProjectFile) => deviceList(p, catalog, board)
     expect(holder(devices(empty), empty, uart0!).kind).toBe(uart0!.port === CONSOLE_UART ? 'console' : 'off')

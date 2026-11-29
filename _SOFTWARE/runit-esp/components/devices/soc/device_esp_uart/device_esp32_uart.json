@@ -2,11 +2,11 @@
   "$schema": "../../../../../templates/device.schema.json",
   "schemaVersion": 3,
   "kind": "device-definition",
-  "id": "esp32s3_uart",
-  "alias": "ESP32-S3 UART Port",
-  "description": "Hardware UART serial port controller on the ESP32-S3 SoC (ports 0, 1, and 2), supporting framed binary messages or raw byte streams.",
+  "id": "esp32_uart",
+  "alias": "ESP32 UART Port",
+  "description": "Hardware UART serial port controller on the ESP32 WROOM SoC (ports 0..2; UART0 is the console on GPIO 1/3; UART1 and UART2 route to any valid GPIOs, e.g. TX 17 / RX 16; TX/RTS cannot use input-only GPIO 34..39).",
   "category": "bus",
-  "platform": "esp32s3",
+  "platform": "esp32",
   "controller": {
     "kind": "uart",
     "port_field": "uart_num"
@@ -22,11 +22,11 @@
   ],
   "type_id": 77,
   "type": {
-    "symbol": "ESP32S3_UART_TYPE",
+    "symbol": "ESP_UART_TYPE",
     "id": 77
   },
   "config": {
-    "struct": "esp32s3_uart_cfg_t",
+    "struct": "esp_uart_cfg_t",
     "size": 16,
     "fields": [
       {
@@ -50,8 +50,8 @@
             "value": 2
           }
         ],
-        "default": 1,
-        "description": "ESP32-S3 hardware UART peripheral number (0..2)"
+        "default": 2,
+        "description": "ESP32 hardware UART peripheral number (0..2; UART0 is the console)"
       },
       {
         "id": "mode",
@@ -116,7 +116,7 @@
         "pin_ref": true,
         "requires": "output",
         "optional": true,
-        "description": "ESP32-S3 GPIO pin for UART TX (optional if RX only)"
+        "description": "ESP32 output-capable GPIO pin for UART TX (optional if RX only)"
       },
       {
         "id": "rx_pin",
@@ -128,7 +128,7 @@
         "pin_ref": true,
         "requires": "input",
         "optional": true,
-        "description": "ESP32-S3 GPIO pin for UART RX (optional if TX only)"
+        "description": "ESP32 GPIO pin for UART RX (optional if TX only; GPIO 34..39 allowed)"
       },
       {
         "id": "rts_pin",
@@ -140,7 +140,7 @@
         "pin_ref": true,
         "requires": "output",
         "optional": true,
-        "description": "Optional GPIO pin for hardware RTS flow control"
+        "description": "Optional output-capable GPIO pin for hardware RTS flow control"
       },
       {
         "id": "cts_pin",

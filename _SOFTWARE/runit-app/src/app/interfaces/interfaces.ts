@@ -15,8 +15,8 @@ export type ControllerKind = ControllerKindId
 /** Legacy type constants kept for tests/diagnostics; runtime lookup resolves by descriptor `controller` + `board.platform`. */
 export const UART_TYPE = 'esp32s3_uart'
 export const I2C_TYPE = 'esp32s3_i2c'
-export const SPI_TYPE = 'esp32_spi'
-export const INTERFACE_TYPES: ReadonlySet<string> = new Set([UART_TYPE, I2C_TYPE, SPI_TYPE])
+export const SPI_TYPE = 'esp32s3_spi'
+export const INTERFACE_TYPES: ReadonlySet<string> = new Set([UART_TYPE, I2C_TYPE, SPI_TYPE, 'esp32_uart', 'esp32_i2c', 'esp32_spi'])
 
 /** Whether a device type is an SoC interface controller (managed on the Interfaces tabs, not in Add device). */
 export const isInterfaceType = (type: CatalogEntry | undefined): boolean =>

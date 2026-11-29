@@ -103,7 +103,7 @@ export const uartProviderNames = (devices: readonly DeviceInfo[]): Record<string
   const framed = bundledEnums().sys_uart_mode_e?.members.find((m) => m.name === 'SYS_UART_MODE_FRAMED')
   const isFramed = (mode: unknown): boolean => mode === undefined || mode === framed?.value || mode === framed?.name || mode === framed?.alias
   return Object.fromEntries(devices
-    .filter((d) => d.type?.id === 'esp32s3_uart' && d.id < UART_PROVIDER_MAX && isFramed(d.config.mode))
+    .filter((d) => (d.type?.controller?.kind === 'uart' || d.type?.id === 'esp32s3_uart' || d.type?.id === 'esp32_uart') && d.id < UART_PROVIDER_MAX && isFramed(d.config.mode))
     .map((d) => [String(UART_PROVIDER_BASE + d.id), d.name]))
 }
 

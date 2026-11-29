@@ -1,0 +1,120 @@
+{
+  "format": "runit-project",
+  "version": 1,
+  "name": "ESP32 WROOM DevKit",
+  "program": {
+    "variables": [],
+    "blocks": []
+  },
+  "devices": [
+    {
+      "id": 0,
+      "type": "esp32_gpio",
+      "name": "ESP32 GPIO",
+      "config": {},
+      "defaults": []
+    },
+    {
+      "id": 2,
+      "type": "esp32_i2c",
+      "name": "User I2C",
+      "config": {
+        "port": 0,
+        "pullup": 1,
+        "sda": {
+          "device": 0,
+          "pin": 21
+        },
+        "scl": {
+          "device": 0,
+          "pin": 22
+        }
+      },
+      "defaults": []
+    }
+  ],
+  "boardDefaults": [],
+  "actions": [],
+  "pinAliases": [],
+  "settings": {
+    "values": {},
+    "tables": {}
+  },
+  "canvas": {
+    "blocks": {},
+    "chips": []
+  },
+  "reservedPins": [
+    {
+      "device": 0,
+      "pin": 0,
+      "label": "BOOT Strapping",
+      "reason": "ESP32 boot mode strapping pin"
+    },
+    {
+      "device": 0,
+      "pin": 1,
+      "label": "UART0 TX",
+      "reason": "ESP32 console UART0 TX"
+    },
+    {
+      "device": 0,
+      "pin": 3,
+      "label": "UART0 RX",
+      "reason": "ESP32 console UART0 RX"
+    },
+    {
+      "device": 0,
+      "pin": 6,
+      "label": "SPI Flash CLK",
+      "reason": "ESP32-WROOM integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 7,
+      "label": "SPI Flash D0",
+      "reason": "ESP32-WROOM integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 8,
+      "label": "SPI Flash D1",
+      "reason": "ESP32-WROOM integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 9,
+      "label": "SPI Flash D2",
+      "reason": "ESP32-WROOM integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 10,
+      "label": "SPI Flash D3",
+      "reason": "ESP32-WROOM integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 11,
+      "label": "SPI Flash CMD",
+      "reason": "ESP32-WROOM integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 12,
+      "label": "MTDI Strapping",
+      "reason": "ESP32 flash voltage strapping pin (must be LOW at boot for 3.3V flash)"
+    }
+  ],
+  "power": {
+    "limits": {
+      "max_mV": 5000,
+      "max_mA": 1000,
+      "reserve_mW": 1000,
+      "unknown_source_mA": 1000,
+      "vreg_efficiency_pct": 90
+    },
+    "rails": []
+  },
+  "platform": "esp32"
+}

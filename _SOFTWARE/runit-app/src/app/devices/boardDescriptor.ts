@@ -1,5 +1,6 @@
 import boardJson from '@generated/common/board.json'
 import devkitBoardJson from '@generated/common/board_devkit.json'
+import esp32DevkitBoardJson from '@generated/common/board_esp32_devkit.json'
 import { parseRanges } from '@backend'
 import type { FieldRanges } from '@backend'
 
@@ -68,11 +69,11 @@ export interface BoardPower {
  * The boards the app knows: the runIT PCB, or a plain ESP32-S3 devkit with only the ESP pins (no chips, no rails). The firmware
  * is the same for both; the app writes the board's profile from its descriptor (`app/devices/boardProfile.ts`).
  */
-export type BoardKind = 'pcb' | 'devkit'
+export type BoardKind = 'pcb' | 'devkit' | 'esp32_devkit'
 
-/** A bundled board (generated/common/board.json, board_devkit.json); by default the runIT PCB; the devkit's is what a profile file opens. */
+/** A bundled board (`board.json`, `board_devkit.json`, `board_esp32_devkit.json`); by default the runIT PCB. */
 export const bundledBoard = (kind: BoardKind = 'pcb'): BoardDescriptor => {
-  const json = (kind === 'devkit' ? devkitBoardJson : boardJson) as unknown as {
+  const json = (kind === 'esp32_devkit' ? esp32DevkitBoardJson : kind === 'devkit' ? devkitBoardJson : boardJson) as unknown as {
     name: string
     platform?: string
     revision: number

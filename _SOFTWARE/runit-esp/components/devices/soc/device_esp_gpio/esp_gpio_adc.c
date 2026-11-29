@@ -1,21 +1,22 @@
-/* The ADC of the ESP32-S3's pins in ADC mode: one continuous conversion and the task that filters it and raises the
- * armed thresholds (esp32s3_gpio.h, "ADC"). */
-#include "esp32s3_gpio.h"
+/* The ADC of the ESP's pins in ADC mode: one continuous conversion and the task that filters it and raises the
+ * armed thresholds (esp_gpio.h, "ADC"). Portable across ESP32 (TYPE1, 8 ADC1 channels) and ESP32-S3 (TYPE2, 10 ADC1 channels). */
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_continuous.h"
+#include "esp_gpio.h"
 #include "sdkconfig.h"
+#include "soc/soc_caps.h"
 #include "sys_event.h"
 #include "utils.h"
 
 #define ADC_FRAME_SIZE_BYTES 256
 #define ADC_SAMPLE_RATE_HZ   20000
 #define ADC_IIR_ALPHA        0.1f
-#define ADC_CHANNELS         10  // ADC1 of the ESP32-S3
+#define ADC_CHANNELS         SOC_ADC_CHANNEL_NUM(0)  // ADC1: 8 on ESP32, 10 on ESP32-S3
 
 /* Guards the conversion: a rebuild (a device op) and a read (the task) never overlap. Never taken with the lock of the
  * pins held, nor the other way round. */
 U_MUTEX_DEFINE(adc_mutex);
-U_TASK_DEFINE(adc_processing_task, CONFIG_ESP32S3_GPIO_ADC_TASK_STACK);
+U_TASK_DEFINE(adc_processing_task, CONFIG_ESP_GPIO_ADC_TASK_STACK);
 
 static adc_continuous_handle_t s_handle;  // NULL while no pin is in ADC mode
 
@@ -29,14 +30,14 @@ typedef struct {
 // The ADC1 channels of the pins in ADC mode.
 static uint16_t active_channels(void) {
   uint16_t mask = 0;
-  esp32s3_gpio_lock();
+  esp_gpio_lock();
   for (uint8_t pin = 0; pin < GPIO_NUM_MAX; pin++) {
-    const esp32s3_gpio_pin_t* p = esp32s3_gpio_pin(pin);
+    const esp_gpio_pin_t* p = esp_gpio_pin(pin);
     if (p != NULL && p->pin_mode == SYS_IO_MODE_ADC) {
       mask |= (uint16_t)(1u << p->hw.adc.channel);
     }
   }
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   return mask;
 }
 
@@ -65,7 +66,7 @@ static err_h rebuild(uint16_t mask) {
       .pattern_num = count,
       .adc_pattern = pattern,
       .sample_freq_hz = ADC_SAMPLE_RATE_HZ,
-      .conv_mode = ADC_CONV_SINGLE_UNIT_1,  // the driver picks the output format: TYPE2 on the ESP32-S3
+      .conv_mode = ADC_CONV_SINGLE_UNIT_1,  // the driver picks TYPE1 (ESP32) or TYPE2 (ESP32-S3)
   };
   err_h err = ERR_ESP(adc_continuous_config(s_handle, &cfg));
   if (err == NULL) {
@@ -78,14 +79,14 @@ static err_h rebuild(uint16_t mask) {
   return err;
 }
 
-err_h esp32s3_gpio_adc_update_channels(void) {
+err_h esp_gpio_adc_update_channels(void) {
   const uint16_t mask = active_channels();
   U_MUTEX_GUARD(adc_mutex);
   return rebuild(mask);
 }
 
 // The new samples of one pin filtered and turned into mV (the lock of the pins held).
-static void filter(esp32s3_gpio_adc_t* adc, uint32_t sum, uint16_t count) {
+static void filter(esp_gpio_adc_t* adc, uint32_t sum, uint16_t count) {
   const float average = (float)sum / count;
   if (!adc->primed) {
     // Seeded with the first average: from 0 the filter takes ~30 readings to settle, and a FALLING or window alert
@@ -104,8 +105,8 @@ static void filter(esp32s3_gpio_adc_t* adc, uint32_t sum, uint16_t count) {
 /* The thresholds of an armed ADC pin on its latest reading (the lock of the pins held). An event fires once the
  * condition has held for event_counter_threshold readings in a row (0 counts as 1), then nothing until the reading is
  * back past the hysteresis. True and *due filled when an event is due: it is published after the lock is let go. */
-static bool check_thresholds(esp32s3_gpio_pin_t* p, due_t* due) {
-  esp32s3_gpio_adc_t* adc = &p->hw.adc;
+static bool check_thresholds(esp_gpio_pin_t* p, due_t* due) {
+  esp_gpio_adc_t* adc = &p->hw.adc;
   const sys_io_intr_cfg_t* intr = &p->intr;
   const int32_t mV = adc->last_mV;
   const int32_t up = intr->adc.threshold_up_mV;
@@ -180,19 +181,26 @@ static void process(const uint8_t* frame, uint32_t len) {
   uint16_t counts[ADC_CHANNELS] = {0};
   for (uint32_t i = 0; i < len; i += SOC_ADC_DIGI_RESULT_BYTES) {
     const adc_digi_output_data_t* d = (const adc_digi_output_data_t*)&frame[i];
-    if (d->type2.channel < ADC_CHANNELS) {
-      sums[d->type2.channel] += d->type2.data;
-      counts[d->type2.channel]++;
+#if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S2
+    const uint8_t ch = d->type1.channel;
+    const uint32_t sample = d->type1.data;
+#else
+    const uint8_t ch = d->type2.channel;
+    const uint32_t sample = d->type2.data;
+#endif
+    if (ch < ADC_CHANNELS) {
+      sums[ch] += sample;
+      counts[ch]++;
     }
   }
   due_t due[ADC_CHANNELS];  // one ADC1 channel per pin, so at most one event each
   uint8_t due_count = 0;
-  if (!esp32s3_gpio_try_lock(MSEC(5))) {
+  if (!esp_gpio_try_lock(MSEC(5))) {
     return;
   }
-  const uint8_t source = esp32s3_gpio_device_id();
+  const uint8_t source = esp_gpio_device_id();
   for (uint8_t pin = 0; pin < GPIO_NUM_MAX; pin++) {
-    esp32s3_gpio_pin_t* p = esp32s3_gpio_pin(pin);
+    esp_gpio_pin_t* p = esp_gpio_pin(pin);
     if (p == NULL || p->pin_mode != SYS_IO_MODE_ADC || counts[p->hw.adc.channel] == 0) {
       continue;
     }
@@ -201,7 +209,7 @@ static void process(const uint8_t* frame, uint32_t len) {
       due_count++;
     }
   }
-  esp32s3_gpio_unlock();
+  esp_gpio_unlock();
   // Nobody to return to: a failed publish (the queue full) is reported.
   for (uint8_t i = 0; i < due_count; i++) {
     err_report(publish(source, &due[i]));
@@ -228,9 +236,9 @@ static void adc_task(void* arg) {
   }
 }
 
-err_h esp32s3_gpio_adc_start(void) {
+err_h esp_gpio_adc_start(void) {
   if (adc_processing_task == NULL) {
-    U_TASK_START_ON_CORE(adc_processing_task, adc_task, NULL, CONFIG_ESP32S3_GPIO_ADC_TASK_PRIO, 0);
+    U_TASK_START_ON_CORE(adc_processing_task, adc_task, NULL, CONFIG_ESP_GPIO_ADC_TASK_PRIO, 0);
   }
   return NULL;
 }

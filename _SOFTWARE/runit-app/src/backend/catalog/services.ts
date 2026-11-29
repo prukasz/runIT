@@ -195,9 +195,10 @@ export class ServiceCatalog {
   /** Device contracts by id, and by contract id. */
   readonly contracts = new Map<string, CatalogEntry>()
   readonly byContractId = new Map<number, CatalogEntry>()
-  /** Device types by id, and by type id. */
+  /** Device types by id, by type id (first/default), and all variants sharing a wire type id (multi-platform SoC drivers). */
   readonly devices = new Map<string, CatalogEntry>()
   readonly byTypeId = new Map<number, CatalogEntry>()
+  readonly byTypeIdAll = new Map<number, CatalogEntry[]>()
   /** Provider types by id, and by type number. */
   readonly providers = new Map<string, CatalogEntry>()
   readonly byProviderType = new Map<number, CatalogEntry>()
@@ -274,8 +275,14 @@ export class ServiceCatalog {
     return entry
   }
 
-  device(id: string | number): CatalogEntry {
-    const entry = typeof id === 'number' ? this.byTypeId.get(id) : this.devices.get(id)
+  device(id: string | number, platform?: string): CatalogEntry {
+    if (typeof id === 'number') {
+      const variants = this.byTypeIdAll.get(id)
+      const entry = (platform && variants?.find((v) => v.platform === platform)) ?? this.byTypeId.get(id)
+      if (!entry) throw new Error(`No device type ${id} (${[...this.devices.keys()].join(', ')}).`)
+      return entry
+    }
+    const entry = this.devices.get(id)
     if (!entry) throw new Error(`No device type ${id} (${[...this.devices.keys()].join(', ')}).`)
     return entry
   }
@@ -386,10 +393,22 @@ export class ServiceCatalog {
 
     const [map, index, number] =
       kind === 'service' ? [this.services, this.byKey, key!] : kind === 'contract' ? [this.contracts, this.byContractId, contractId!] : [this.devices, this.byTypeId, typeId!]
-    const taken = map.get(id) ?? index.get(number)
-    if (taken) return problem(`${kind} ${id} (${number}) is already ${taken.source}.`)
+    if (map.has(id)) return problem(`${kind} ${id} (${number}) is already ${map.get(id)!.source}.`)
+    const existingByNumber = index.get(number)
+    // Multiple SoC model descriptors (e.g. esp32_gpio and esp32s3_gpio) may share one firmware wire type_id when each declares a distinct `platform`.
+    if (existingByNumber) {
+      const multiPlatformDevice = kind === 'device'
+        && entry.platform !== undefined
+        && (this.byTypeIdAll.get(number) ?? [existingByNumber]).every((e) => e.platform !== undefined && e.platform !== entry.platform)
+      if (!multiPlatformDevice) return problem(`${kind} ${id} (${number}) is already ${existingByNumber.source}.`)
+    }
     map.set(id, entry)
-    index.set(number, entry)
+    if (!existingByNumber) index.set(number, entry)
+    if (kind === 'device') {
+      const list = this.byTypeIdAll.get(number) ?? []
+      list.push(entry)
+      this.byTypeIdAll.set(number, list)
+    }
   }
 
   /** A provider type: its type number by the member its descriptor names, and its config. */

@@ -1,8 +1,9 @@
 /*
- * The ESP32-S3's UART controller as a device, type 0x004D: implements the UART contract (sys_uart_contract.h) on
- * esp_driver_uart. A port is made by CREATE with any controller, mode, rate and pins (a way to another board, a port
- * for a device, a raw port the app reads); its struct (the registry's, on the heap), its rings and its two tasks live
- * as long as it does. Its reader is one at a time (sys_uart_contract.h); its TX queue is the line's (sys_uart_codec.h).
+ * The ESP's UART controller as a device, type 0x004D: implements the UART contract (sys_uart_contract.h) on
+ * esp_driver_uart. Portable across ESP32 and ESP32-S3 via SOC_UART_NUM. A port is made by CREATE with any controller,
+ * mode, rate and pins (a way to another board, a port for a device, a raw port the app reads); its struct (the
+ * registry's, on the heap), its rings and its two tasks live as long as it does. Its reader is one at a time
+ * (sys_uart_contract.h); its TX queue is the line's (sys_uart_codec.h).
  */
 
 #include <string.h>
@@ -15,7 +16,7 @@
 #include "sys_uart_contract.h"
 #include "utils.h"
 
-SYS_DEVICE_TYPE_DECLARE(ESP32S3_UART, 0x004D)
+SYS_DEVICE_TYPE_DECLARE(ESP_UART, 0x004D)
 
 #define RX_TIMEOUT_SYMS  2u    // TOUT after ~2 idle symbols: a RAW message ends at a pause
 #define RX_FLOW_THRESH   100u  // RTS asserted at this fill of the 128 B FIFO
@@ -32,9 +33,9 @@ typedef struct __attribute__((packed)) {
   uint8_t parity;                /**< sys_uart_parity_e */
   uint8_t stop_bits;             /**< 1 or 2 */
   sys_io_pin_t pins[PIN_COUNT];  /**< tx, rx, rts, cts; SYS_IO_PIN_NONE for none (tx or rx at least) */
-} esp32s3_uart_cfg_t;
+} esp_uart_cfg_t;
 
-_Static_assert(sizeof(esp32s3_uart_cfg_t) == 16, "esp32s3_uart_cfg_t size");
+_Static_assert(sizeof(esp_uart_cfg_t) == 16, "esp_uart_cfg_t size");
 
 typedef struct {
   uint8_t id;
@@ -395,7 +396,7 @@ static err_h port_release(void* arg) {
   return NULL;
 }
 
-static err_h validate_cfg(uint8_t id, const esp32s3_uart_cfg_t* cfg) {
+static err_h validate_cfg(uint8_t id, const esp_uart_cfg_t* cfg) {
   ERR_CHECK_RANGE(cfg->uart_num, 0, SOC_UART_NUM - 1);
   ERR_CHECK(cfg->mode <= SYS_UART_MODE_RAW_LINE && cfg->parity <= SYS_UART_PARITY_ODD &&
                 (cfg->stop_bits == 1u || cfg->stop_bits == 2u) &&
@@ -416,7 +417,7 @@ static int gpio_of(sys_io_pin_t p) {
   return sys_io_pin_valid(p) ? (int)p.pin : UART_PIN_NO_CHANGE;
 }
 
-static err_h create(uint8_t id, port_t* c, const esp32s3_uart_cfg_t* cfg) {
+static err_h create(uint8_t id, port_t* c, const esp_uart_cfg_t* cfg) {
   ERR_TRY(validate_cfg(id, cfg));
   for (uint32_t i = 0; i < PIN_COUNT; i++) {
     ERR_TRY(sys_io_claim_peripheral(id, &c->pins[i], cfg->pins[i]));  // the registry's resources: c stays where it is
@@ -432,17 +433,17 @@ static err_h create(uint8_t id, port_t* c, const esp32s3_uart_cfg_t* cfg) {
   ERR_TRY(sys_device_res_add(id, &c->res, port_release, c));  // from here on, a failure releases what was made
   c->lock = xSemaphoreCreateMutex();
   c->exited = xSemaphoreCreateCounting(2, 0);
-  c->rx_rb = xRingbufferCreate(CONFIG_ESP32S3_UART_RX_QUEUE, RINGBUF_TYPE_NOSPLIT);
-  const bool made = sys_uart_txq_init(&c->txq, CONFIG_ESP32S3_UART_TX_QUEUE, cfg->mode == SYS_UART_MODE_FRAMED);
+  c->rx_rb = xRingbufferCreate(CONFIG_ESP_UART_RX_QUEUE, RINGBUF_TYPE_NOSPLIT);
+  const bool made = sys_uart_txq_init(&c->txq, CONFIG_ESP_UART_TX_QUEUE, cfg->mode == SYS_UART_MODE_FRAMED);
   ERR_CHECK(made && c->lock != NULL && c->exited != NULL && c->rx_rb != NULL, ERR_NO_MEM,
-            .size = CONFIG_ESP32S3_UART_TX_QUEUE + CONFIG_ESP32S3_UART_RX_QUEUE);
+            .size = CONFIG_ESP_UART_TX_QUEUE + CONFIG_ESP_UART_RX_QUEUE);
 
 #if CONFIG_UART_ISR_IN_IRAM
   const int intr = ESP_INTR_FLAG_IRAM;
 #else
   const int intr = 0;
 #endif
-  esp_err_t rc = uart_driver_install(c->uart, CONFIG_ESP32S3_UART_ISR_RX_BUF, 0, CONFIG_ESP32S3_UART_EVT_QUEUE_LEN,
+  esp_err_t rc = uart_driver_install(c->uart, CONFIG_ESP_UART_ISR_RX_BUF, 0, CONFIG_ESP_UART_EVT_QUEUE_LEN,
                                      &c->events, intr);
   c->installed = rc == ESP_OK;
   const uart_config_t ucfg = {
@@ -465,13 +466,13 @@ static err_h create(uint8_t id, port_t* c, const esp32s3_uart_cfg_t* cfg) {
   ERR_CHECK(rc == ESP_OK, ERR_UART_INIT, .port = id);
   (void)uart_set_always_rx_timeout(c->uart, true);
 
-  (void)xTaskCreate(rx_task, "uart_rx", CONFIG_ESP32S3_UART_RX_TASK_STACK, c, CONFIG_ESP32S3_UART_RX_TASK_PRIO,
+  (void)xTaskCreate(rx_task, "uart_rx", CONFIG_ESP_UART_RX_TASK_STACK, c, CONFIG_ESP_UART_RX_TASK_PRIO,
                     &c->rx_task);
-  (void)xTaskCreate(tx_task, "uart_tx", CONFIG_ESP32S3_UART_TX_TASK_STACK, c, CONFIG_ESP32S3_UART_TX_TASK_PRIO,
+  (void)xTaskCreate(tx_task, "uart_tx", CONFIG_ESP_UART_TX_TASK_STACK, c, CONFIG_ESP_UART_TX_TASK_PRIO,
                     &c->tx_task);
   c->txq.task = c->tx_task;
   ERR_CHECK(c->rx_task != NULL && c->tx_task != NULL, ERR_NO_MEM,
-            .size = CONFIG_ESP32S3_UART_RX_TASK_STACK + CONFIG_ESP32S3_UART_TX_TASK_STACK);
+            .size = CONFIG_ESP_UART_RX_TASK_STACK + CONFIG_ESP_UART_TX_TASK_STACK);
   return NULL;
 }
 
@@ -487,4 +488,4 @@ static const sys_device_op_t k_ops[] = {
     OP_ENTRY_W(CONTRACT_UART, OP_SEND_FRAME),   OP_ENTRY_W(CONTRACT_UART, OP_RX_HOOK),
 };
 
-SYS_DEVICE_TYPE_DEFINE(ESP32S3_UART, esp32s3_uart_cfg_t, create, suspend, resume, k_ops)
+SYS_DEVICE_TYPE_DEFINE(ESP_UART, esp_uart_cfg_t, create, suspend, resume, k_ops)

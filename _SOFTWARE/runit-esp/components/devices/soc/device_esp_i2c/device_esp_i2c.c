@@ -1,9 +1,8 @@
 /*
- * ESP32-S3 I2C controller as a bus device, type 0x004C: the I2C contract on the ESP-IDF i2c_master driver. One device
- * per controller (port 0 or 1), on two pins of the ESP32-S3 itself: the controller reaches its pads through the GPIO
- * matrix, and a pin's index is its GPIO (pin 46 is GPIO 46). That the two pins are the ESP32-S3's, not an expander's,
- * is the board's configuration: the driver knows no other device's type. The whole device is this file: nothing
- * includes it, the chips reach it by its ID and the I2C contract's ops (sys_i2c_contract.h).
+ * ESP I2C controller as a bus device, type 0x004C: the I2C contract on the ESP-IDF i2c_master driver. One device
+ * per controller (port 0 or 1), on two pins of the ESP itself: the controller reaches its pads through the GPIO
+ * matrix, and a pin's index is its GPIO. Portable across ESP32 and ESP32-S3 via SOC_I2C_NUM. The whole device is
+ * this file: nothing includes it, the chips reach it by its ID and the I2C contract's ops (sys_i2c_contract.h).
  */
 #include <string.h>
 
@@ -14,15 +13,15 @@
 #include "sys_i2c_contract.h"
 #include "sys_io_driver.h"
 
-SYS_DEVICE_TYPE_DECLARE(ESP32S3_I2C, 0x004C)
+SYS_DEVICE_TYPE_DECLARE(ESP_I2C, 0x004C)
 
 /** @brief CREATE's struct (wire format). */
 typedef struct __attribute__((packed)) {
-  uint8_t port;      /**< I2C controller, 0 or 1 */
-  sys_io_pin_t sda;  /**< A pin of the ESP32-S3 itself: its index is the GPIO */
-  sys_io_pin_t scl;  /**< A pin of the ESP32-S3 itself: its index is the GPIO */
-  uint8_t pullup;    /**< 1: the ESP32-S3's internal pull-ups on */
-} esp32s3_i2c_cfg_t;
+  uint8_t port;      /**< I2C controller, 0..SOC_I2C_NUM-1 */
+  sys_io_pin_t sda;  /**< A pin of the ESP itself: its index is the GPIO */
+  sys_io_pin_t scl;  /**< A pin of the ESP itself: its index is the GPIO */
+  uint8_t pullup;    /**< 1: internal pull-ups on */
+} esp_i2c_cfg_t;
 
 typedef struct {
   uint8_t id;
@@ -53,7 +52,7 @@ static err_h xfer_error(const esp_i2c_t* c, uint8_t addr, esp_err_t rc) {
 
 // ERR_I2C_DEV_NOT_FOUND when nothing acks, ERR_I2C_BUS_STUCK when the bus timed out.
 static err_h probe(const esp_i2c_t* c, uint8_t addr) {
-  esp_err_t rc = i2c_master_probe(c->bus, addr, CONFIG_ESP32S3_I2C_PROBE_TIMEOUT_MS);
+  esp_err_t rc = i2c_master_probe(c->bus, addr, CONFIG_ESP_I2C_PROBE_TIMEOUT_MS);
   switch (rc) {
     case ESP_OK:
       return NULL;
@@ -108,7 +107,7 @@ static err_h xfer(const esp_i2c_t* c, const i2c_xfer_t* x) {
   ERR_CHECK(x->addr <= SYS_I2C_ADDR_MAX && c->dev[x->addr] != NULL, ERR_I2C_DEV_NOT_ADDED, .bus = c->id,
             .addr = x->addr);
   i2c_master_dev_handle_t h = c->dev[x->addr];
-  const int ms = CONFIG_ESP32S3_I2C_XFER_TIMEOUT_MS;
+  const int ms = CONFIG_ESP_I2C_XFER_TIMEOUT_MS;
   esp_err_t rc;
   if (x->n1 > 0 && x->n2 > 0 && x->rn == 0) {
     // Two buffers go out as one transfer - no copy.
@@ -253,7 +252,7 @@ static err_h bus_release(void* arg) {
 }
 
 /*******************************************************************************
- * ESP32S3_I2C : suspend (lifecycle)
+ * ESP_I2C : suspend (lifecycle)
  * No-op: bus has no outputs to make safe and transfers stay open (ALWAYS) for
  * slave devices' suspend hooks.
  ******************************************************************************/
@@ -262,7 +261,7 @@ static err_h suspend(esp_i2c_t* c) {
 }
 
 /*******************************************************************************
- * ESP32S3_I2C : resume (lifecycle)
+ * ESP_I2C : resume (lifecycle)
  * No-op: bus stays active across suspend/resume.
  ******************************************************************************/
 static err_h resume(esp_i2c_t* c) {
@@ -272,11 +271,11 @@ static err_h resume(esp_i2c_t* c) {
 /* ---- Create ---- */
 
 /*******************************************************************************
- * ESP32S3_I2C : create (init)
+ * ESP_I2C : create (init)
  * Validates I2C port, locks SDA/SCL as peripheral pins, registers bus_release
  * resource and creates the ESP-IDF I2C master bus.
  ******************************************************************************/
-static err_h create(uint8_t id, esp_i2c_t* c, const esp32s3_i2c_cfg_t* cfg) {
+static err_h create(uint8_t id, esp_i2c_t* c, const esp_i2c_cfg_t* cfg) {
   ERR_CHECK_RANGE(cfg->port, 0, SOC_I2C_NUM - 1);
   c->id = id;
   // Locked on the GPIO device: its IO writes are refused while the bus has them.
@@ -288,7 +287,7 @@ static err_h create(uint8_t id, esp_i2c_t* c, const esp32s3_i2c_cfg_t* cfg) {
       .sda_io_num = cfg->sda.pin,
       .scl_io_num = cfg->scl.pin,
       .clk_source = I2C_CLK_SRC_DEFAULT,
-      .glitch_ignore_cnt = CONFIG_ESP32S3_I2C_GLITCH_IGNORE_CNT,
+      .glitch_ignore_cnt = CONFIG_ESP_I2C_GLITCH_IGNORE_CNT,
       .flags.enable_internal_pullup = cfg->pullup != 0,
   };
   esp_err_t rc = i2c_new_master_bus(&bus_cfg, &c->bus);
@@ -300,7 +299,7 @@ static err_h create(uint8_t id, esp_i2c_t* c, const esp32s3_i2c_cfg_t* cfg) {
 }
 
 /*******************************************************************************
- * ESP32S3_I2C : type registration (k_ops & SYS_DEVICE_TYPE_DEFINE)
+ * ESP_I2C : type registration (k_ops & SYS_DEVICE_TYPE_DEFINE)
  * Exposes I2C contract operations (attach/detach/xfer, probe/scan/recover,
  * raw R/W).
  ******************************************************************************/
@@ -311,4 +310,4 @@ static const sys_device_op_t k_ops[] = {
     OP_ENTRY(CONTRACT_I2C, OP_RAW),
 };
 
-SYS_DEVICE_TYPE_DEFINE(ESP32S3_I2C, esp32s3_i2c_cfg_t, create, suspend, resume, k_ops)
+SYS_DEVICE_TYPE_DEFINE(ESP_I2C, esp_i2c_cfg_t, create, suspend, resume, k_ops)
