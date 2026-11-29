@@ -550,6 +550,20 @@
         "requires_contract": {
           "type": "string",
           "description": "Wymagany kontrakt implementowany przez urządzenie, gdy pole jest typu 'device' (np. 'POWER_VREG')."
+        },
+        "enabled_when": {
+          "type": "object",
+          "description": "Warunek aktywności pola w formularzu UI: mapa field_id -> oczekiwana wartość (lub lista wartości). Gdy niespełniony, pole jest zablokowane (disabled).",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": ["integer", "number", "string", "boolean"] },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": ["integer", "number", "string", "boolean"] }
+              }
+            ]
+          }
         }
       },
       "additionalProperties": false

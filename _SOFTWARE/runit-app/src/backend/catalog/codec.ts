@@ -33,6 +33,9 @@ export interface PinRef {
 /** `sizeof(sys_io_pin_t)`: u16 device, u8 pin (packed). */
 export const PIN_REF_SIZE = 2
 
+/** Condition for enabling a form field based on sibling field values (`enabled_when` in descriptors). */
+export type EnabledWhen = Readonly<Record<string, number | string | boolean | readonly (number | string | boolean)[]>>
+
 export interface WireField {
   readonly id: string
   readonly label: string
@@ -69,6 +72,8 @@ export interface WireField {
   readonly pinRef: boolean
   /** The values of an unused pin, for a `pinRef` field. */
   readonly pinNone?: PinRef
+  /** When present, the UI disables this field unless every referenced sibling field matches its expected value(s). */
+  readonly enabledWhen?: EnabledWhen
 }
 
 /** One entry of a range that follows the device's config: when every field of `when` holds, min / max (a number, or a config field's id, times `scale`). */

@@ -79,3 +79,58 @@ describe('a devkit board (board_devkit.json)', () => {
     expect(bundledBoard('devkit').name).toBe('runIT devkit')
   })
 })
+
+describe('USB-PD negotiation encoding and ranges', () => {
+  it('encodes POWER_MANAGER PD 12 V / 12.5 V and POWER_USB_PD SETTINGS into millivolts/milliamps on the wire', async () => {
+    const { bundledLinkDefinitions, bundledServiceCatalog, deviceCall, serviceCall } = await import('@backend')
+    const { boardProfileFrames } = await import('../../src/app/devices/boardProfile')
+    const catalog = bundledServiceCatalog()
+    const defs = bundledLinkDefinitions()
+    const board = bundledBoard('pcb')
+
+    const pd12 = serviceCall(catalog, 'POWER_MANAGER', 'PD', { mode: 2, voltage_mV: 12 }, 'write')
+    const pd125 = serviceCall(catalog, 'POWER_MANAGER', 'PD', { mode: 2, voltage_mV: 12.5 }, 'write')
+    const view12 = new DataView(pd12.request.body.buffer, pd12.request.body.byteOffset)
+    const view125 = new DataView(pd125.request.body.buffer, pd125.request.body.byteOffset)
+    // body = [dir, op, mode u8, voltage_mV u32 LE]
+    expect(view12.getUint8(2)).toBe(2)
+    expect(view12.getUint32(3, true)).toBe(12000)
+    expect(view125.getUint8(2)).toBe(2)
+    expect(view125.getUint32(3, true)).toBe(12500)
+
+    const usb = deviceCall(catalog, 13, 'POWER_USB_PD', 'SETTINGS', { voltage_mV: 12.5, current_mA: 3 }, 'write')
+    // body = [dir, dev u8, op u16 LE, voltage_mV u32 LE, current_mA u32 LE]
+    const usbView = new DataView(usb.request.body.buffer, usb.request.body.byteOffset)
+    expect(usbView.getUint32(4, true)).toBe(12500)
+    expect(usbView.getUint32(8, true)).toBe(3000)
+
+    // Board profile LAYOUT writes max_mV = 20000 mV on wire
+    const frames = boardProfileFrames(defs, catalog, board)
+    // requestFrame = [key u8, dir u8, op u8, max_mV u32 LE, ...]
+    const layoutView = new DataView(frames[0]!.buffer, frames[0]!.byteOffset)
+    expect(layoutView.getUint32(3, true)).toBe(20000)
+    expect(layoutView.getUint32(7, true)).toBe(5500)
+  })
+
+  it('publishes explicit voltage/current ranges on AP33772S so VREG sliders are bounded', async () => {
+    const { bundledServiceCatalog } = await import('@backend')
+    const catalog = bundledServiceCatalog()
+    const ap = catalog.device('ap33772s')
+    expect(ap.ranges?.['VOLTAGE.voltage_mV']).toEqual({ min: 3.3, max: 22, step: 0.1 })
+    expect(ap.ranges?.['CURRENT.current_mA']).toEqual({ min: 0.5, max: 5, step: 0.25 })
+    const boardAp = bundledBoard('pcb').devices.find((d) => d.descriptor === 'device_ap33772s')
+    expect(boardAp?.ranges?.['VOLTAGE.voltage_mV']).toEqual({ min: 3.3, max: 20, step: 0.1 })
+  })
+
+  it('disables POWER_MANAGER PD voltage_mV unless mode is Set voltage (enabled_when)', async () => {
+    const { bundledServiceCatalog } = await import('@backend')
+    const { isFieldEnabled } = await import('../../src/app/devices/FieldsForm')
+    const catalog = bundledServiceCatalog()
+    const pdLayout = catalog.service('POWER_MANAGER').commands.get('PD')!.write!.args!
+    const voltage = pdLayout.fields.find((f) => f.id === 'voltage_mV')!
+    expect(voltage.enabledWhen).toEqual({ mode: 2 })
+    expect(isFieldEnabled(voltage, { mode: 0, voltage_mV: 9 }, pdLayout)).toBe(false)
+    expect(isFieldEnabled(voltage, { mode: 1, voltage_mV: 9 }, pdLayout)).toBe(false)
+    expect(isFieldEnabled(voltage, { mode: 2, voltage_mV: 9 }, pdLayout)).toBe(true)
+  })
+})

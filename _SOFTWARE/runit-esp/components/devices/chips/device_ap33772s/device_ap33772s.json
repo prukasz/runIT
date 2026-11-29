@@ -74,6 +74,28 @@
     "POWER_USB_PD",
     "POWER_MONITOR"
   ],
+  "ranges": {
+    "VOLTAGE.voltage_mV": {
+      "min": 3.3,
+      "max": 22,
+      "step": 0.1
+    },
+    "CURRENT.current_mA": {
+      "min": 0.5,
+      "max": 5,
+      "step": 0.25
+    },
+    "SETTINGS.voltage_mV": {
+      "min": 3.3,
+      "max": 22,
+      "step": 0.1
+    },
+    "SETTINGS.current_mA": {
+      "min": 0.5,
+      "max": 5,
+      "step": 0.25
+    }
+  },
   "bus": {
     "type": "i2c",
     "i2c": {

@@ -1,6 +1,6 @@
 import type { EnumTables } from '@engine/generated/wire'
 import { PIN_REF_SIZE, RAW_TYPES, parseRanges, rawWidth } from './codec'
-import type { Choice, FieldRanges, Layout, PinRef, RawType, WireField } from './codec'
+import type { Choice, EnabledWhen, FieldRanges, Layout, PinRef, RawType, WireField } from './codec'
 
 /*
  * Every command the board takes, read from the descriptors the firmware publishes (`templates/contract.schema.json`,
@@ -546,6 +546,13 @@ export class ServiceCatalog {
         const json = obj(b)
         return json && num(json.bit) !== undefined && str(json.label) ? [{ bit: num(json.bit)!, label: str(json.label)! }] : []
       })
+      const enabledWhenJson = obj(f.enabled_when)
+      const enabledWhen: EnabledWhen | undefined = enabledWhenJson
+        ? Object.fromEntries(Object.entries(enabledWhenJson).filter(([, v]) =>
+            ['number', 'string', 'boolean'].includes(typeof v)
+            || (Array.isArray(v) && v.length > 0 && v.every((x) => ['number', 'string', 'boolean'].includes(typeof x))),
+          )) as EnabledWhen
+        : undefined
       fields.push({
         id,
         label: str(f.label) ?? str(f.alias) ?? id,
@@ -572,6 +579,7 @@ export class ServiceCatalog {
         ...(Array.isArray(f.pin_state) ? { pinState: f.pin_state.filter((x): x is string => typeof x === 'string') } : {}),
         pinRef: f.pin_ref === true,
         ...(f.pin_ref === true && this.pinNone ? { pinNone: this.pinNone } : {}),
+        ...(enabledWhen && Object.keys(enabledWhen).length > 0 ? { enabledWhen } : {}),
       })
       if (f.pin_ref === true && (rawType !== 'bytes' || size === undefined || size % PIN_REF_SIZE !== 0)) problem(`${where}: field ${id} is a pin reference but not bytes of a multiple of ${PIN_REF_SIZE} (sys_io_pin_t).`)
       if (size === undefined) variable = true

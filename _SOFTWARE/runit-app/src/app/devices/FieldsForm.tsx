@@ -54,6 +54,17 @@ export const fieldValue = (field: WireField, values: FieldValues): FieldInput | 
   return typeof value === 'string' ? ((field.choices?.find((c) => c.name === value)?.value as FieldInput | undefined) ?? value) : value
 }
 
+/** Whether a field is active given sibling values and its descriptor `enabled_when` guard. */
+export const isFieldEnabled = (field: WireField, values: FieldValues, layout: Layout): boolean => {
+  if (!field.enabledWhen) return true
+  return Object.entries(field.enabledWhen).every(([key, expected]) => {
+    const other = layout.fields.find((f) => f.id === key)
+    const current = other ? fieldValue(other, values) : values[key]
+    const allowed = Array.isArray(expected) ? expected : [expected]
+    return allowed.some((want) => current === want || (other?.choices?.find((c) => c.name === want || c.label === want)?.value === current))
+  })
+}
+
 /** The pins of device `d` a reference may take: free ones only (not used by another device, not reserved), and the one it holds now. */
 const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): Choice<number>[] => {
   const pins = devicePins(d)
@@ -219,21 +230,24 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
   }
   // Unset: the descriptor's default, else empty (a 0 shown would not be sent: the command would say the field is missing).
   const shown = value !== undefined && value !== null ? Number(value) : typeof field.default === 'number' ? field.default : undefined
-  // A number with a range the descriptor marks as a slider (`control: slider`), when the user wants sliders.
-  if (field.control === 'slider' && prefs.sliders && min !== undefined && max !== undefined) {
-    const step = field.step ?? (integer ? 1 : scale !== 1 ? 1 / scale : (max - min) / 100)
-    return <Slider label={label} disabled={disabled} error={missing} value={shown} min={min} max={max} step={step} format={(n) => `${n}${field.unit ? ` ${field.unit}` : ''}`} onChange={onChange} />
+  // A number with an explicit descriptor/device range marked as a slider (`control: slider`), when the user wants sliders.
+  if (field.control === 'slider' && prefs.sliders && field.min !== undefined && field.max !== undefined) {
+    const step = field.step ?? (integer ? 1 : scale !== 1 ? 1 / scale : (field.max - field.min) / 100)
+    return <Slider label={label} disabled={disabled} error={missing} value={shown} min={field.min} max={field.max} step={step} format={(n) => `${n}${field.unit ? ` ${field.unit}` : ''}`} onChange={onChange} />
   }
   if (field.display === 'hex' && integer) return <HexField aria-label={label} disabled={disabled} error={missing} value={shown} min={min ?? 0} max={max ?? 255} onCommit={onChange} />
-  return <NumberField aria-label={label} disabled={disabled} value={shown} min={min} max={max} integer={integer} onCommit={onChange} />
+  return <NumberField aria-label={label} disabled={disabled} value={shown} min={min} max={max} step={field.step ?? (scale !== 1 ? 0.1 : undefined)} integer={integer} onCommit={onChange} />
 }
 
 /** A form of a layout's fields; `onChange` gets every value set so far with the changed one. `disabled` shows them locked (a board device's own settings). */
 export function FieldsForm({ layout, values, onChange, context, hide, disabled = false, grid = true }: { layout: Layout; values: FieldValues; onChange: (values: FieldValues) => void; context: PinContext; hide?: (field: WireField) => boolean; disabled?: boolean; grid?: boolean }) {
-  const rows = layout.fields.filter((field) => !hide?.(field)).map((field) => (
-    <FormRow key={field.id} className={field.pinRef ? 'is-wide' : ''} label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`} note={field.description}>
-      <FieldControl field={field} value={fieldValue(field, values)} context={context} missing={isMissing(field, values)} disabled={disabled} layout={layout} values={values} onChange={(value) => onChange({ ...values, [field.id]: value })} />
-    </FormRow>
-  ))
+  const rows = layout.fields.filter((field) => !hide?.(field)).map((field) => {
+    const fieldDisabled = disabled || !isFieldEnabled(field, values, layout)
+    return (
+      <FormRow key={field.id} className={field.pinRef ? 'is-wide' : ''} label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`} note={field.description}>
+        <FieldControl field={field} value={fieldValue(field, values)} context={context} missing={!fieldDisabled && isMissing(field, values)} disabled={fieldDisabled} layout={layout} values={values} onChange={(value) => onChange({ ...values, [field.id]: value })} />
+      </FormRow>
+    )
+  })
   return grid ? <FormGrid>{rows}</FormGrid> : <>{rows}</>
 }

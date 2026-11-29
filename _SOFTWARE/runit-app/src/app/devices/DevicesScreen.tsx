@@ -15,7 +15,7 @@ import { StepList } from './StepList'
 import { isCanvasStep } from '../hardware/apply'
 import { boardNameOf } from '../boards/boards'
 import { PinLiveCell } from './PinLive'
-import { admittedSeverities, baseConfig, DEVICE_COMMANDS, devicePins, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, startSettings, stepCall, usedBy } from './devices'
+import { admittedSeverities, baseConfig, DEVICE_COMMANDS, devicePins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, startSettings, stepCall, usedBy } from './devices'
 import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo } from './devices'
 import type { DevicesState } from './useDevices'
@@ -64,15 +64,24 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
       const value = fromI2c ?? device.config[f.id] ?? (f.pinRef ? ((f.size ?? PIN_REF_SIZE) / PIN_REF_SIZE === 1 ? pins[0] : pins) : undefined)
       return value === undefined || value === null || (Array.isArray(value) && value.length === 0) ? [] : [[f.id, value as FieldInput]]
     }))
-    const values: FieldValues = { ...boardValues, ...(live ? startSettings(device, live) : {}), ...read }
+    const savedStart = live ? startSettings(device, live) : undefined
+    const values: FieldValues = { ...boardValues, ...read, ...savedStart }
     const change = (next: FieldValues) => {
       if (!live) return
       const args = liveSettingsArgs(live, { ...values, ...next })
       state.setDefaults(device, (steps) => [...steps.filter((s) => !isLiveSettingsStep(s, device, live)), { kind: 'device', device: device.id, contract: type.id, command: live.id, args }])
       void sendLive(args)
     }
+    const pinAtStart = () => {
+      if (!live) return
+      const args = liveSettingsArgs(live, values)
+      state.setDefaults(device, (steps) => [...steps.filter((s) => !isLiveSettingsStep(s, device, live)), { kind: 'device', device: device.id, contract: type.id, command: live.id, args }])
+    }
     return (
-      <Card title="Settings">
+      <Card
+        title="Settings"
+        actions={live && !savedStart ? <Button size="sm" title={`Save current settings to ${state.scope === 'board' ? 'Board boot' : 'At start'}`} onClick={pinAtStart}>Save {state.scope === 'board' ? 'at boot' : 'at start'}</Button> : undefined}
+      >
         {live && <FieldsForm layout={type.config} values={values} context={context} hide={(f) => !liveIds.has(f.id)} onChange={change} />}
         {liveNote}
         {/* The rest only as board.json gives it, locked: the type's default need not be what the board's firmware sets. */}
@@ -94,6 +103,48 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
         if (live && [...liveIds].some((id) => config[id] !== device.config[id])) void sendLive(liveSettingsArgs(live, config))
       }} />
       {liveNote}
+    </Card>
+  )
+}
+
+/** A device-own mirror settings command not in `type.config` (e.g. TPS55289 Protection): live-edited and stored in At start. */
+function OwnSettingCard({ device, command, state }: { device: DeviceInfo; command: NonNullable<DeviceInfo['type']>['commands'] extends ReadonlyMap<string, infer C> ? C : never; state: DevicesState }) {
+  const { showError } = useErrorToast()
+  const type = device.type!
+  const layout = command.write!.args!
+  const context = { devices: state.devices, own: device, board: state.board }
+  const present = state.connected && state.live.get(device.id)?.state === 'present'
+  const [read, setRead] = useState<FieldValues | undefined>()
+  useEffect(() => {
+    setRead(undefined)
+    if (!present) return
+    let stopped = false
+    state.services.device(device.id, type.id, command.id, undefined, { side: 'read' })
+      .then(({ value }) => { if (!stopped && value !== null && typeof value === 'object' && !Array.isArray(value)) setRead(value as FieldValues) })
+      .catch(() => undefined)
+    return () => { stopped = true }
+  }, [command.id, type.id, present, device.id, state.services])
+  const saved = startSettings(device, command)
+  const values: FieldValues = { ...read, ...saved }
+  const saveStep = (next: FieldValues, send: boolean) => {
+    const args = liveSettingsArgs(command, { ...values, ...next })
+    state.setDefaults(device, (steps) => [...steps.filter((s) => !isLiveSettingsStep(s, device, command)), { kind: 'device', device: device.id, contract: type.id, command: command.id, args }])
+    if (!send || !present) return
+    state.services.device(device.id, type.id, command.id, args, { side: 'write' })
+      .then(() => setRead(args))
+      .catch((failure) => showError(state.explain(failure)))
+  }
+  const removeStep = () => state.setDefaults(device, (steps) => steps.filter((s) => !isLiveSettingsStep(s, device, command)))
+  return (
+    <Card
+      title={command.label}
+      help={command.write?.description ?? command.description}
+      actions={saved
+        ? <Button size="sm" title={`Remove from ${state.scope === 'board' ? 'Board boot' : 'At start'}`} onClick={removeStep}><RotateCcw aria-hidden="true" />Default</Button>
+        : <Button size="sm" title={`Save current values to ${state.scope === 'board' ? 'Board boot' : 'At start'}`} onClick={() => saveStep(values, false)}>Save {state.scope === 'board' ? 'at boot' : 'at start'}</Button>}
+    >
+      <FieldsForm layout={layout} values={values} context={context} onChange={(next) => saveStep(next, true)} />
+      <ScreenNote>{present ? 'Changes apply immediately on the board.' : 'Changes apply immediately when connected.'} {saved ? `Stored in ${state.scope === 'board' ? 'Board boot' : 'At start'}.` : 'Using board defaults until changed or saved.'}</ScreenNote>
     </Card>
   )
 }
@@ -317,6 +368,7 @@ function DeviceScreen({ device, state, onPage }: { device: DeviceInfo; state: De
         <ErrorsCard about={`device:${device.id}`} />
         <BoardCard device={device} state={state} />
         <SettingsCard device={device} state={state} />
+        {extraSettingCommands(device.type).map((cmd) => <OwnSettingCard key={cmd.id} device={device} command={cmd} state={state} />)}
         <PolicyCard device={device} state={state} />
         <PinsCard device={device} state={state} />
         <StartCard device={device} state={state} />

@@ -345,13 +345,18 @@ class Checker:
             commands = {}
             for name in document.get("contracts", []):
                 for c in self.contracts.get(name, (None, {}))[1].get("commands", []):
-                    commands[c["id"]] = c
+                    commands.setdefault(c["id"], []).append(c)
             for c in document.get("commands", []):
-                commands[c["id"]] = c
+                commands.setdefault(c["id"], []).append(c)
             for key, r in document.get("ranges", {}).items():
                 command, field = key.split(".", 1)
-                sides = [s for s in ("read", "write") if s in commands.get(command, {})]
-                fields = [f for s in sides for part in ("args", "returns") for f in (commands[command][s].get(part) or {}).get("fields", [])]
+                fields = [
+                    f
+                    for cmd in commands.get(command, [])
+                    for s in ("read", "write") if s in cmd
+                    for part in ("args", "returns")
+                    for f in (cmd[s].get(part) or {}).get("fields", [])
+                ]
                 if not any(f["id"] == field for f in fields):
                     self.error(path, f"ranges/{key}", "names no field of a command of the device's contracts or of its own commands")
                 config_ids = {f["id"] for f in (document.get("config") or {}).get("fields", [])}

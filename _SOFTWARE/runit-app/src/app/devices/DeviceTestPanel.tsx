@@ -5,7 +5,7 @@ import { ActionRow, Button, Card, CardStack, ChoiceField, DisclosureSection, For
 import { ErrorsCard } from '../console/ErrorView'
 import type { Choice } from '@ui/components'
 import type { ProjectDevice, Step } from '../project/projectFile'
-import { FieldsForm } from './FieldsForm'
+import { FieldsForm, fieldValue, isFieldEnabled, isMissing } from './FieldsForm'
 import { I2cScanResult } from './I2cScanResult'
 import { I2C_SCAN, scanAddresses, scanBitmap } from './i2cScan'
 import { LiveBadge } from './DevicesExplorer'
@@ -30,7 +30,16 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
   const [scan, setScan] = useState<readonly number[] | undefined>()
   const layout = withRanges(command[side]?.args, command.id, device.ranges)
   const write = side === 'write'
-  const step: Step = { kind: 'device', device: device.id, contract: entry.id, command: command.id, ...(layout ? { args } : {}) }
+  // Resolve descriptor defaults so Send / At start / Add to action always carry every shown field value.
+  const resolvedArgs: FieldValues = layout
+    ? Object.fromEntries(layout.fields.flatMap((f) => {
+        const v = fieldValue(f, args)
+        return v !== undefined ? [[f.id, v]] : []
+      }))
+    : {}
+  const missingFields = layout ? layout.fields.filter((f) => isFieldEnabled(f, resolvedArgs, layout) && isMissing(f, resolvedArgs)) : []
+  const missingNote = missingFields.length > 0 ? `Fill in ${missingFields.map((f) => f.label).join(', ')} first.` : undefined
+  const step: Step = { kind: 'device', device: device.id, contract: entry.id, command: command.id, ...(layout ? { args: resolvedArgs } : {}) }
   const io = state.catalog.contracts.get('IO')
   const modeDef = io?.commands.get(PIN_START_COMMANDS.mode)
   const hasSetMode = !device.type?.pins?.fixedModes && (!modeDef || answers(state.catalog, state.ops, io!, modeDef, 'write'))
@@ -46,11 +55,11 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
     setAnswer(undefined)
     setScan(undefined)
     try {
-      const { value } = await state.services.device(device.id, entry.id, command.id, layout ? args : undefined, { side })
+      const { value } = await state.services.device(device.id, entry.id, command.id, layout ? resolvedArgs : undefined, { side })
       const bitmap = entry.id === I2C_SCAN.contract && command.id === I2C_SCAN.command ? scanBitmap(value) : undefined
-      if (entry.id === 'IO' && write && typeof args.pin === 'number') {
-        if (command.id === PIN_START_COMMANDS.mode) state.setPinKind(device.id, args.pin, kindOfModeValue(args.mode) ?? null)
-        else if (command.id === 'RESET') state.setPinKind(device.id, args.pin, null)
+      if (entry.id === 'IO' && write && typeof resolvedArgs.pin === 'number') {
+        if (command.id === PIN_START_COMMANDS.mode) state.setPinKind(device.id, resolvedArgs.pin, kindOfModeValue(resolvedArgs.mode) ?? null)
+        else if (command.id === 'RESET') state.setPinKind(device.id, resolvedArgs.pin, null)
       }
       if (bitmap) setScan(scanAddresses(bitmap))
       else setAnswer(showAnswer(command, side, value, state.nameOf, state.pinName, device.id))
@@ -78,15 +87,15 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
           {(command[side]?.description ?? command.description) && <ScreenNote>{command[side]?.description ?? command.description}</ScreenNote>}
           {layout && <FieldsForm grid={false} layout={layout} values={args} onChange={fixedPin ? (next) => setArgs({ ...next, [fixedPin.field]: fixedPin.value }) : setArgs} {...(fixedPin ? { hide: (f: { readonly id: string }) => f.id === fixedPin.field } : {})} context={{ devices: state.devices, own: device, board: state.board, changesPin: changesPin(side), pinStates: stateNow }} />}
           <ActionRow>
-            <Button size="sm" variant="primary" disabled={!state.connected || sending || !readyNow} title={!state.connected ? 'Connect the board first' : !readyNow ? 'The pin is not in a state this command needs: choose another pin' : 'Send it to the board now'} onClick={() => void send()}>
+            <Button size="sm" variant="primary" disabled={!state.connected || sending || !readyNow || missingFields.length > 0} title={!state.connected ? 'Connect the board first' : !readyNow ? 'The pin is not in a state this command needs: choose another pin' : missingNote ?? 'Send it to the board now'} onClick={() => void send()}>
               <Send aria-hidden="true" />Send
             </Button>
             {write && (
               <>
-                <Button size="sm" disabled={!readyAtStart} title={readyAtStart ? (state.scope === 'board' ? 'Send it every time the board loads, whatever the project' : 'Send it every time the stored project starts') : notAtStart} onClick={() => { state.setDefaults(device, (steps) => [...steps, step]); setAnswer('Added to start commands.') }}>
+                <Button size="sm" disabled={!readyAtStart || missingFields.length > 0} title={!readyAtStart ? notAtStart : missingNote ?? (state.scope === 'board' ? 'Send it every time the board loads, whatever the project' : 'Send it every time the stored project starts')} onClick={() => { state.setDefaults(device, (steps) => [...steps, step]); setAnswer(`Added to ${state.scope === 'board' ? 'Board boot' : 'At start'} commands.`) }}>
                   <ListPlus aria-hidden="true" />{state.scope === 'board' ? 'Board boot' : 'At start'}
                 </Button>
-                {state.scope !== 'board' && <ChoiceField<number> aria-label="Add to action" disabled={!readyAtStart} title={readyAtStart ? undefined : notAtStart} value={undefined} choices={actions} placeholder="Add to action…" onChange={addToAction} />}
+                {state.scope !== 'board' && <ChoiceField<number> aria-label="Add to action" disabled={!readyAtStart || missingFields.length > 0} title={!readyAtStart ? notAtStart : missingNote} value={undefined} choices={actions} placeholder="Add to action…" onChange={addToAction} />}
               </>
             )}
           </ActionRow>

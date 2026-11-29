@@ -13,7 +13,7 @@
 export { bundledBlockTypes, bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, errorCatalog, errorIdKinds, errorSeverities, linkDefinitions, onboardActionIds, onboardActions, STREAM_MODULES, STREAM_NAMES } from './definitions'
 export type { ErrorField, ErrorInfo, IdKindInfo, LinkDefinitions, OnboardAction, StreamName } from './definitions'
 export { decodeFields, encodeFields, parseRanges, PayloadError, PIN_REF_SIZE, RAW_TYPES, rangesForConfig, rawWidth, readValue, withRanges } from './catalog/codec'
-export type { Choice, FieldInput, FieldRanges, FieldRecord, FieldValue, FieldValues, Layout, PinRef, RawType, WireField } from './catalog/codec'
+export type { Choice, EnabledWhen, FieldInput, FieldRanges, FieldRecord, FieldValue, FieldValues, Layout, PinRef, RawType, WireField } from './catalog/codec'
 export { isMirror, ServiceCatalog, SIDES, sideOf, sidesOf } from './catalog/services'
 export type { CatalogEntry, CommandDef, CommandSide, ControllerKindId, DeviceChannels, DeviceControllerSpec, DevicePins, DevicePreset, DescriptorFile, EntryKind, EventDef, Returns, ReturnsLead, Side } from './catalog/services'
 export { decodeFrame, decodeHello, encodeControl, encodeFrame, encodeHello, encodeRequest, frameRequest, HELLO_BYTES, requestFrame } from './protocol/frame'
