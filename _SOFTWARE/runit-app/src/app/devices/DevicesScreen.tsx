@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeftRight, BookOpen, ListChecks, Lock, Play, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { bundledEnums, deviceCall, frameRequest, onboardActions, PIN_REF_SIZE } from '@backend'
 import type { Request } from '@backend'
-import { Badge, Button, Card, CardStack, ChoiceField, DeviceTile, EditableField, FieldError, FormGrid, FormRow, PanelHeader, RefPill, TreeSlab, deviceIcon } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DeviceTile, EditableField, FormGrid, FormRow, PageShell, PanelHeader, RefPill, ScreenNote, TreeSlab, deviceIcon, useErrorToast } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import { useErrors } from '../console/useConsole'
 import type { Choice } from '@ui/components'
@@ -29,16 +29,15 @@ import './Devices.css'
  * while connected.
  */
 function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesState }) {
+  const { showError } = useErrorToast()
   const type = device.type
   const context = { devices: state.devices, own: device, board: state.board }
   const live = liveSettingsOf(type)
   const liveIds = new Set((live?.write?.args?.fields ?? []).map((f) => f.id))
   const present = state.connected && state.live.get(device.id)?.state === 'present'
   const [read, setRead] = useState<FieldValues | undefined>()
-  const [error, setError] = useState<string | undefined>()
   useEffect(() => {
     setRead(undefined)
-    setError(undefined)
     if (!live || !type || !present) return
     let stopped = false
     state.services.device(device.id, type.id, live.id, undefined, { side: 'read' })
@@ -48,16 +47,15 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
   }, [live, type, present, device.id, state.services])
   const sendLive = async (args: FieldValues) => {
     if (!live || !type || !present) return
-    setError(undefined)
     try {
       await state.services.device(device.id, type.id, live.id, args, { side: 'write' })
       setRead(args)
     } catch (failure) {
-      setError(state.explain(failure))
+      showError(state.explain(failure))
     }
   }
-  if (!type?.config || type.config.fields.length === 0) return <Card title="Settings" subhead="This type has nothing to set when it is created." />
-  const liveNote = live && <p className="devices-hint">{present ? 'Changed on the board at once.' : 'Sent to the board at once while it is connected.'}{device.system ? ' Kept in the start commands.' : ''}</p>
+  if (!type?.config || type.config.fields.length === 0) return <Card title="Settings" subhead="No configuration fields." />
+  const liveNote = live && <ScreenNote>{present ? 'Changes apply immediately on the board.' : 'Changes apply immediately when connected.'}{device.system ? ' Stored in start commands.' : ''}</ScreenNote>
   if (device.system) {
     // The bus and the address the board's profile gives the device (its `i2c`) are its values, as the fields show them.
     const boardValues: FieldValues = Object.fromEntries(type.config.fields.flatMap((f): [string, FieldInput][] => {
@@ -79,7 +77,6 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
         {liveNote}
         {/* The rest only as board.json gives it, locked: the type's default need not be what the board's firmware sets. */}
         <FieldsForm layout={type.config} values={boardValues} context={context} disabled hide={(f) => liveIds.has(f.id) || boardValues[f.id] === undefined} onChange={() => undefined} />
-        {error && <FieldError>{error}</FieldError>}
       </Card>
     )
   }
@@ -87,17 +84,16 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
   return (
     <Card title="Settings" actions={<Button size="sm" onClick={() => state.updateDevice(device.id, (d) => ({ ...d, config: baseConfig(type, state.board, state.scope) }))}><RotateCcw aria-hidden="true" />Defaults</Button>}>
       {presets.length > 0 && (
-        <div className="devices-actions">
+        <ActionRow>
           <ChoiceField<string> aria-label="Preset" value={undefined} choices={presets} placeholder="Apply a preset…"
             onChange={(id) => { const preset = type.presets?.find((p) => p.id === id); if (preset) state.updateDevice(device.id, (d) => ({ ...d, config: { ...d.config, ...preset.values } })) }} />
-        </div>
+        </ActionRow>
       )}
       <FieldsForm layout={type.config} values={device.config} context={context} hide={state.scope === 'board' ? undefined : isBusField} onChange={(config) => {
         state.updateDevice(device.id, (d) => ({ ...d, config }), `device-config:${device.id}`)
         if (live && [...liveIds].some((id) => config[id] !== device.config[id])) void sendLive(liveSettingsArgs(live, config))
       }} />
       {liveNote}
-      {error && <FieldError>{error}</FieldError>}
     </Card>
   )
 }
@@ -172,7 +168,7 @@ function StartCard({ device, state }: { device: DeviceInfo; state: DevicesState 
       })}
       <StepList steps={device.defaults.filter(kept)} state={state} showDevice={false}
         locked={(s) => (isCanvasStep(state.project, device.id, s) ? 'Set by the Devices canvas for what is wired to it: change it there' : undefined)}
-        onChange={(steps) => state.setDefaults(device, (all) => [...all.filter((s) => !kept(s)), ...steps])} empty="Add in side panel." />
+        onChange={(steps) => state.setDefaults(device, (all) => [...all.filter((s) => !kept(s)), ...steps])} empty="None" />
     </Card>
   )
 }
@@ -286,7 +282,7 @@ function RemoteGhostScreen({ device, state, onOpenRemoteDevice, onOpenBoards }: 
       <CardStack>
         <ErrorsCard about={`device:${device.id}`} />
         <Card title="Remote alias" subhead={`Lives on ${boardName} (device ${remoteId}). Its settings, pin modes and start commands are edited on that board.`}>
-          <div className="devices-actions">
+          <ActionRow inline>
             {onOpenRemoteDevice && (
               <Button size="sm" onClick={() => { if (!onOpenRemoteDevice(boardId, remoteId)) onOpenBoards?.() }}>
                 <ArrowLeftRight aria-hidden="true" />Edit on {boardName}
@@ -296,7 +292,7 @@ function RemoteGhostScreen({ device, state, onOpenRemoteDevice, onOpenBoards }: 
             <Button size="sm" variant="danger" onClick={() => state.removeDevice(device.id)}>
               <Trash2 aria-hidden="true" />Remove alias
             </Button>
-          </div>
+          </ActionRow>
         </Card>
         <PolicyCard device={device} state={state} />
         <LinksCard device={device} state={state} />
@@ -314,9 +310,9 @@ function DeviceScreen({ device, state, onPage }: { device: DeviceInfo; state: De
           : <EditableField className="devices-title" value={device.name} maxLength={48} aria-label="Device name" onChange={(name) => state.updateDevice(device.id, (d) => ({ ...d, name }), `device-name:${device.id}`)} />}>
         <Badge tone="system" title={device.type?.label}>{device.type?.label ?? 'No descriptor'}</Badge>
         <LiveBadge device={device} live={state.live.get(device.id)} connected={state.connected} />
+        <Button size="sm" onClick={onPage}><BookOpen aria-hidden="true" />Manual</Button>
       </PanelHeader>
-      {device.description && <p className="devices-hint">{device.description}</p>}
-      <div className="devices-actions"><Button size="sm" onClick={onPage}><BookOpen aria-hidden="true" />Device page</Button></div>
+      {device.description && <ScreenNote>{device.description}</ScreenNote>}
       <CardStack>
         <ErrorsCard about={`device:${device.id}`} />
         <BoardCard device={device} state={state} />
@@ -335,29 +331,29 @@ const stepRequest = (state: DevicesState, step: Step): Request =>
   step.kind === 'frame' ? frameRequest(Uint8Array.from(step.bytes)) : stepCall(state.services.link.defs, state.catalog, step).request
 
 function ActionScreen({ action, state }: { action: ProjectAction; state: DevicesState }) {
-  const [result, setResult] = useState<{ tone: 'info' | 'error'; text: string } | undefined>()
+  const { showError } = useErrorToast()
+  const [busy, setBusy] = useState(false)
   const runNow = async () => {
-    setResult(undefined)
+    setBusy(true)
     try {
       for (const step of action.steps) await state.services.link.request(stepRequest(state, step), { label: `action ${action.name}` })
-      setResult({ tone: 'info', text: `Sent ${action.steps.length} command(s).` })
     } catch (failure) {
-      setResult({ tone: 'error', text: state.explain(failure) })
+      showError(state.explain(failure))
+    } finally {
+      setBusy(false)
     }
   }
   return (
     <>
       <PanelHeader
-        title={<EditableField className="devices-title" value={action.name} maxLength={48} aria-label="Action name" onChange={(name) => state.updateAction(action.id, (a) => ({ ...a, name }), `action-name:${action.id}`)} />} />
+        title={<EditableField className="devices-title" value={action.name} maxLength={48} aria-label="Action name" onChange={(name) => state.updateAction(action.id, (a) => ({ ...a, name }), `action-name:${action.id}`)} />}>
+        <Button size="sm" variant="primary" disabled={!state.connected || busy || action.steps.length === 0} title={state.connected ? 'Send these commands to the board now, in order' : 'Connect the board first'} onClick={() => void runNow()}>
+          <Play aria-hidden="true" />Run now
+        </Button>
+      </PanelHeader>
       <CardStack>
         <Card title="Commands">
           <StepList steps={action.steps} state={state} onChange={(steps) => state.updateAction(action.id, (a) => ({ ...a, steps }))} empty="None" />
-          <div className="devices-actions">
-            <Button variant="primary" disabled={!state.connected || action.steps.length === 0} title={state.connected ? 'Send these commands to the board now, in order' : 'Connect the board first'} onClick={() => void runNow()}>
-              <Play aria-hidden="true" />Run now
-            </Button>
-          </div>
-          {result && (result.tone === 'error' ? <FieldError>{result.text}</FieldError> : <p className="devices-hint">{result.text}</p>)}
         </Card>
       </CardStack>
     </>
@@ -407,7 +403,7 @@ export function DevicesScreen({ state, onOpenRemoteDevice, onOpenBoards }: {
   const action = selection?.kind === 'action' ? state.project.actions.find((a) => a.id === selection.id) : undefined
   return (
     // A click in the centre outside a pin (its row, or its At start line) leaves the pin: the right panel is the device's again.
-    <div className="devices-screen" onClick={(event) => { if (state.pinSelection && !(event.target as HTMLElement).closest('.devices-pin, .devices-pin-start')) state.clearPin() }}>
+    <PageShell className="devices-screen" onClick={(event) => { if (state.pinSelection && !(event.target as HTMLElement).closest('.devices-pin, .devices-pin-start')) state.clearPin() }}>
       {selection?.kind === 'add'
         ? <AddScreen state={state} onBoard={selection.board} />
         : device && device.board !== undefined
@@ -421,9 +417,9 @@ export function DevicesScreen({ state, onOpenRemoteDevice, onOpenBoards }: {
           : (
             <div className="view-placeholder">
               <h2>Devices</h2>
-              <p>Choose a device or an action on the left, or add one. The toolbar writes the devices, their start commands and the actions to the board, and reads them back.</p>
+              <p>Select a device or action on the left, or add a new one.</p>
             </div>
           )}
-    </div>
+    </PageShell>
   )
 }

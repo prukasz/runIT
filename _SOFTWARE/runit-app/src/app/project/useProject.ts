@@ -60,11 +60,15 @@ export const download = (name: string, text: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function useProject() {
+export function useProject(onError?: (text: string) => void) {
   const [start] = useState(startIndex)
   const [index, setIndex] = useState<ProjectIndex>(start.index)
   const [history, setHistory] = useState<History<ProjectFile>>(() => startHistory(start.project))
   const [note, setNote] = useState<FileNote | undefined>()
+  const reportError = useCallback((text: string, problems?: readonly string[]) => {
+    setNote({ tone: 'error', text, ...(problems ? { problems } : {}) })
+    onError?.(problems && problems.length > 0 ? `${text} ${problems[0]}` : text)
+  }, [onError])
   const project = history.present
   const text = serializeProject(project)
 
@@ -120,7 +124,7 @@ export function useProject() {
   const switchTo = (id: string) => {
     if (id === index.current) return
     const contents = readProjectText(id)
-    if (!contents) return setNote({ tone: 'error', text: 'That project is not readable any more.' })
+    if (!contents) return reportError('That project is no longer readable.')
     show(index, id, contents)
     setNote(undefined)
   }
@@ -149,11 +153,13 @@ export function useProject() {
     const file = await chooseFile()
     if (!file) return
     const read = parseProject(file.text)
-    if (!read.ok) return setNote({ tone: 'error', text: `${file.name}: ${read.error}` })
+    if (!read.ok) return reportError(`${file.name}: ${read.error}`)
     add(read.project)
-    setNote(read.problems.length
-      ? { tone: 'error', text: `${file.name} imported, with ${read.problems.length} mistake(s) to fix:`, problems: read.problems }
-      : { tone: 'info', text: `${file.name} imported.` })
+    if (read.problems.length) {
+      reportError(`${file.name} imported with ${read.problems.length} issue(s):`, read.problems)
+    } else {
+      setNote({ tone: 'info', text: `${file.name} imported.` })
+    }
   }
 
   const exportFile = () => {

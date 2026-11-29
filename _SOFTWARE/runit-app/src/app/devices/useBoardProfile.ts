@@ -50,7 +50,7 @@ const isLegacyIncompletePcb = (stored: ProjectFile, base: ReturnType<typeof bund
   && base.devices.length > stored.devices.length
 
 /** `of`: whose profile: the main board's starts as the runIT PCB, the remote board's (a devkit wired to it) as the devkit. */
-export function useBoardProfile(of: Perspective = 'main') {
+export function useBoardProfile(of: Perspective = 'main', onError?: (text: string) => void) {
   const kind: BoardKind = of === 'remote' ? 'devkit' : 'pcb'
   const base = useMemo(() => bundledBoard(kind), [kind])
   const catalog = useMemo(bundledServiceCatalog, [])
@@ -84,11 +84,16 @@ export function useBoardProfile(of: Perspective = 'main') {
     const file = await chooseFile(`${PROFILE_EXTENSION},.json,application/json`)
     if (!file) return
     const read = parseProject(file.text)
-    if (!read.ok) return setNote({ tone: 'error', text: `${file.name}: ${read.error}` })
+    if (!read.ok) {
+      const msg = `${file.name}: ${read.error}`
+      setNote({ tone: 'error', text: msg })
+      onError?.(msg)
+      return
+    }
     last.key = undefined
     setHistory((h) => record(h, withBoard(read.project, base)))
-    setNote({ tone: 'info', text: `${file.name} opened: Write puts it on the board.` })
-  }, [last, base])
+    setNote({ tone: 'info', text: `${file.name} opened.` })
+  }, [last, base, onError])
   /** Saves the profile as a file. */
   const save = useCallback(() => {
     const name = `${project.name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'board'}${PROFILE_EXTENSION}`

@@ -1,7 +1,7 @@
 import { ArrowLeftRight, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, PenTool, Play, Redo2, RotateCcw, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow } from 'lucide-react'
 import { bundledServiceCatalog } from '@backend'
 import type { BridgeWire, LinkState } from '@backend'
-import { Badge, HelpOverlay, PanelHeader, SegmentedSwitch } from '@ui/components'
+import { Badge, ErrorToastProvider, HelpOverlay, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { DetailsPanel, ExplorerPanel, MainScreen, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
 import { usePanels } from '@ui/layout/usePanels'
@@ -139,11 +139,20 @@ const LINK_VIEW: Record<LinkState, { tone: string; Icon: typeof Bluetooth; title
  * device selection and scroll/tabs across perspective switches.
  */
 export function App() {
+  return (
+    <ErrorToastProvider>
+      <AppContent />
+    </ErrorToastProvider>
+  )
+}
+
+function AppContent() {
+  const { showError } = useErrorToast()
   const [auto, setAuto] = usePersistedFlag('runit.autoReconnect', true)
   const [theme, setTheme] = usePersistedChoice('runit.theme', ['dark', 'light'] as const, 'dark')
   const main = useLink(auto)
   // One project holds every board: the wired board's view edits its part of it (useProject.ts `useBoardView`).
-  const project = useProject()
+  const project = useProject(showError)
   const { edit } = project
   const setUart = useCallback((uart: BridgeWire | undefined) => edit((p) => {
     const { uart: _old, ...rest } = p
@@ -224,13 +233,14 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   auto: boolean
   onAuto: (on: boolean) => void
 }) {
+  const { showError } = useErrorToast()
   const behind = perspective === 'remote'
   const link = behind ? remote.link : main.link
   const state = behind ? remote.state : main.state
   const { reason, board: myBoard, searching, available, scan, choose, cancelScan, connect, disconnect, forget } = main
   const panels = usePanels()
   const runSettings = useRunSettings()
-  const vm = useVm(link, state, project.project.program, runSettings.holdMs)
+  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError)
   const code = useCode(project)
   const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Code', 'Devices', 'Console'], 'Project')
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
@@ -243,7 +253,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   // Help mode for this session: numbered notes over the fields and buttons of the screen (HelpOverlay).
   const [help, setHelp] = useState(false)
   const [autoSync, setAutoSync] = usePersistedFlag('runit.autoSync', true)
-  const boardProfile = useBoardProfile(perspective)
+  const boardProfile = useBoardProfile(perspective, showError)
   // On the main board, hydrate wired remote aliases with the remote board's stored profile & pin setup so Code filters pins accurately.
   const remoteContext = useMemo(() => {
     if (behind) return undefined
@@ -253,7 +263,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
     const remoteProject = wiredBoard ? boardProject(project.project, wiredBoard.id) : emptyProject()
     return { board: remoteBoard, devices: deviceList(remoteProject, catalog, remoteBoard) }
   }, [behind, active, remote.state, project.project.boards])
-  const devices = useDevices(link, state, project, autoSync, boardProfile, 'app', remoteContext, !behind ? remote.beginMasterWrite : undefined, !behind ? remote.reattachSlave : undefined)
+  const devices = useDevices(link, state, project, autoSync, boardProfile, 'app', remoteContext, !behind ? remote.beginMasterWrite : undefined, !behind ? remote.reattachSlave : undefined, showError)
   // When switching to the remote board by clicking a ghost device on the master, open that device right away.
   useEffect(() => {
     if (initialDevice === undefined) return
@@ -272,7 +282,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
     return true
   }
   // The Project view's board editor: the same Devices state over the board's profile alone.
-  const boardEditor = useDevices(link, state, boardProfile, false, boardProfile, 'board')
+  const boardEditor = useDevices(link, state, boardProfile, false, boardProfile, 'board', undefined, undefined, undefined, showError)
   const blocks = useBlocks(project, code.engine, devices)
   const hardware = useHardware(project, devices)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
@@ -282,15 +292,15 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const pickedDraft = code.selected ? draftForVariable(code.tree, code.selected.variable.id) : undefined
   const pickedPath = pickedDraft && toPath(pickedDraft)
   // The board's settings, read as soon as the link is up (the Project view's settings tabs show them).
-  const boardSettings = useBoardSettings(link, state === 'connected', project)
+  const boardSettings = useBoardSettings(link, state === 'connected', project, showError)
   // A provider is called by the user's name, else (a framed UART's) by its device's.
   const providerNames = useMemo(() => ({ ...uartProviderNames(devices.devices), ...project.project.providerNames }), [devices.devices, project.project.providerNames])
-  const routing = useRouting(link, state === 'connected', providerNames)
+  const routing = useRouting(link, state === 'connected', providerNames, showError)
   const providers = useMemo(() => buildProviderRegistry({ live: routing.snapshot.providers, project: project.project, devices: devices.devices }), [routing.snapshot.providers, project.project, devices.devices])
   // On the main board, the wired board's providers and sessions too, over its link (Connections).
   const wiredDevices = remoteContext?.devices
   const wiredNames = useMemo(() => ({ ...uartProviderNames(wiredDevices ?? []), ...wiredProject?.project.providerNames }), [wiredDevices, wiredProject?.project.providerNames])
-  const wiredRouting = useRouting(remote.link, !!wiredProject && remote.state === 'connected', wiredNames)
+  const wiredRouting = useRouting(remote.link, !!wiredProject && remote.state === 'connected', wiredNames, showError)
   const wiredProviders = useMemo(() => wiredProject && buildProviderRegistry({ live: wiredRouting.snapshot.providers, project: wiredProject.project, devices: wiredDevices ?? [] }), [wiredRouting.snapshot.providers, wiredProject, wiredDevices])
   const settingTabs = projectSections(boardSettings.sections, link.defs.keys.project)
   // The Project view opens on its landing page (the project); a board tab is a page reached from it, not remembered.
@@ -350,7 +360,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   }
   const pinContext = { devices: devices.devices, board: devices.board }
   const nameOf = (id: number) => devices.devices.find((d) => d.id === id)?.name ?? 'Board'
-  const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} title section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />)
+  const settingsCards = tabSettings.map((s, idx) => <SettingsSection key={s.service.id} title first={projectTab === POWER_TAB && idx === 0} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />)
   // The Devices view's test panel: the selected device's operations, in the details panel while the connection is not open there.
   // On its canvas the panel shows what is selected there instead (a part, a pin, a wire, the board's power).
   const onDevicesCanvas = view === 'Devices' && devicesMode === 'canvas'
@@ -612,9 +622,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               {behind && <span className="remote-mark" title="Everything here is the board wired to the main one, reached through it">Remote board</span>}
               <span className="toolbar-spacer" />
               {ed.busy && <span className="bar-note" role="status">{ed.busy.step}… {ed.busy.done}/{ed.busy.total}</span>}
-              {!ed.busy && ed.note && <span className={`bar-note ${ed.note.tone === 'error' ? 'is-error' : ''}`} role="status" title={ed.note.text} onClick={ed.clearNote}>{ed.note.text}</span>}
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
-              {vm.error && <span className="bar-note is-error" role="status" title={vm.error}>{vm.error}</span>}
               <button className={`help-toggle ${help ? 'selected' : ''}`.trim()} aria-label="Help" aria-pressed={help} title={help ? 'Hide the help' : 'Help: outlines on the fields and buttons of this screen, a click shows what each does'} onClick={() => setHelp(!help)}>
                 <CircleHelp aria-hidden="true" />
               </button>
@@ -684,7 +692,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                 <button className="panel-toggle" aria-label="Collapse right panel" onClick={closeDetails}>
                   <PanelRight aria-hidden="true" />
                 </button>
-                <div className="header-icons">{runButtons}{consoleButton}{perspectiveButton}{linkButton}{vm.running && safeStopButton}</div>
+                <div className="header-icons">{vm.running && safeStopButton}{runButtons}{consoleButton}{perspectiveButton}{linkButton}</div>
               </>
             )
             : linkButton}

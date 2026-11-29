@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { bleTableCall, decodeBleTable, PROVIDER_COMMANDS, serviceCall, Services } from '@backend'
 import type { FieldValues, LiveGattService, RunitLink, ServiceCall } from '@backend'
+import { errorText } from '@ui/components'
 import type { GattService, ProjectSettings, SettingsRow } from '../project/projectFile'
 import type { useProject } from '../project/useProject'
 import { bleProviders, gattApply, gattProblems, sameGatt } from './gatt'
@@ -12,13 +13,11 @@ import type { SettingGroup, SettingSection, SettingTable } from './settings'
  *
  *   a setting with a record   the project's: a change goes into the project (undo, saved with it, written as its record at the
  *                             toolbar's Write, so it is applied at every start). Until the project changes it, the form shows
- *                             the board's. Apply now sends it to the board at once; Use the board's drops it from the project.
- *   a setting without         the board's own (it keeps it itself): changed in the form, then written at once (Write).
+ *                             the board's. Apply sends it to the board at once; Revert drops it from the project.
+ *   a setting without         the board's own (it keeps it itself): changed in the form, then written at once (Apply).
  */
 
 type ProjectState = ReturnType<typeof useProject>
-
-const message = (failure: unknown): string => (failure instanceof Error ? failure.message : String(failure))
 
 /** What the board has now. */
 export interface LiveSettings {
@@ -32,7 +31,7 @@ export interface LiveSettings {
 /** Where a setting's values come from: the project, the board (the project keeps none), or nowhere yet. */
 export type SettingSource = 'project' | 'board' | 'none'
 
-export function useBoardSettings(link: RunitLink, connected: boolean, project: ProjectState) {
+export function useBoardSettings(link: RunitLink, connected: boolean, project: ProjectState, onError?: (text: string) => void) {
   const services = useMemo(() => new Services(link), [link])
   const sections: readonly SettingSection[] = useMemo(() => settingSections(services.catalog), [services])
   const [live, setLive] = useState<LiveSettings>({ values: {}, tables: {} })
@@ -44,21 +43,32 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
   const setError = (key: string, text: string | undefined) => setErrors(({ [key]: _, ...rest }) => (text ? { ...rest, [key]: text } : rest))
 
   /** Reads one section from the board: its forms, its tables, and its record's table (GATT LIST). */
-  const readSection = useCallback(async (section: SettingSection): Promise<boolean> => {
+  const readSection = useCallback(async (section: SettingSection, userAction = false): Promise<boolean> => {
     let ok = true
+    let firstError: string | undefined
     for (const g of section.groups) {
       try {
         const { value } = await services.call(g.service, g.command.id, undefined, { side: 'read' })
         setLive((l) => ({ ...l, values: { ...l.values, [g.key]: groupValues(g, value) } }))
         setError(g.key, undefined)
-      } catch (failure) { ok = false; setError(g.key, `Reading: ${message(failure)}`) }
+      } catch (failure) {
+        ok = false
+        const msg = `Reading: ${errorText(failure)}`
+        setError(g.key, msg)
+        firstError ??= msg
+      }
     }
     for (const t of section.tables) {
       try {
         const { value } = await services.call(t.service, t.command.id, undefined, { side: 'read' })
         setLive((l) => ({ ...l, tables: { ...l.tables, [t.key]: tableRows(t, value) } }))
         setError(t.key, undefined)
-      } catch (failure) { ok = false; setError(t.key, `Reading: ${message(failure)}`) }
+      } catch (failure) {
+        ok = false
+        const msg = `Reading: ${errorText(failure)}`
+        setError(t.key, msg)
+        firstError ??= msg
+      }
     }
     if (section.record) {
       const key = section.service.id
@@ -67,14 +77,20 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
         const providers = await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
         setLive((l) => ({ ...l, gatt: decodeBleTable(link.defs, table.data), bleProviders: bleProviders(services.catalog, providers.data) }))
         setError(key, undefined)
-      } catch (failure) { ok = false; setError(key, `Reading: ${message(failure)}`) }
+      } catch (failure) {
+        ok = false
+        const msg = `Reading: ${errorText(failure)}`
+        setError(key, msg)
+        firstError ??= msg
+      }
     }
+    if (userAction && firstError) onError?.(firstError)
     return ok
-  }, [services])
+  }, [services, link.defs, onError])
 
-  const read = useCallback(async (section?: SettingSection) => {
+  const read = useCallback(async (section?: SettingSection, userAction = false) => {
     let ok = true
-    for (const s of section ? [section] : sections) ok = (await readSection(s)) && ok
+    for (const s of section ? [section] : sections) ok = (await readSection(s, userAction)) && ok
     return ok
   }, [sections, readSection])
 
@@ -92,7 +108,7 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
         if (attempt > 0) await new Promise((r) => setTimeout(r, 1500))
         if (!alive) return
         const failed: SettingSection[] = []
-        for (const s of pending) if (!(await readSection(s))) failed.push(s)
+        for (const s of pending) if (!(await readSection(s, false))) failed.push(s)
         pending = failed
       }
     })()
@@ -109,12 +125,14 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
       for (const c of calls) await services.send(c)
       setError(key, undefined)
     } catch (failure) {
-      setError(key, `Writing: ${message(failure)}`)
+      const msg = `Writing: ${errorText(failure)}`
+      setError(key, msg)
+      onError?.(msg)
     } finally {
       setBusy(undefined)
     }
-    await readSection(section)
-  }, [services, readSection])
+    await readSection(section, false)
+  }, [services, readSection, onError])
 
   const sectionOf = (key: string) => sections.find((s) => s.groups.some((g) => g.key === key) || s.tables.some((t) => t.key === key) || s.service.id === key)!
 
@@ -178,7 +196,11 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
     applyGatt: (section: SettingSection) => {
       if (!settings.gatt || !live.bleProviders) return
       const problems = gattProblems(settings.gatt)
-      if (problems.length > 0) { setError(section.service.id, problems[0]); return }
+      if (problems.length > 0) {
+        setError(section.service.id, problems[0])
+        onError?.(problems[0]!)
+        return
+      }
       void send(section.service.id, gattApply(link.defs, services.catalog, live.bleProviders, settings.gatt), section)
     },
     dropGatt: () => editSettings(({ gatt: _, ...s }) => s),
@@ -188,7 +210,8 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
      * so the forms are the board's. (The first read, when the link comes up, leaves the project's alone.)
      */
     read: (section?: SettingSection) => {
-      void read(section).then(() => {
+      void read(section, true).then((ok) => {
+        if (!ok) return
         const mine = (s: SettingSection) => ({
           keys: [...s.groups, ...s.tables].map((x) => x.key), gatt: s.record?.editor === 'ble',
         })

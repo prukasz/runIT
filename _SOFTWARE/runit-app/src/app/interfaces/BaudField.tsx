@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChoiceField, NumberField } from '@ui/components'
+import { ActionRow, ChoiceField, NumberField } from '@ui/components'
 
 /*
  * A UART's baud rate: the usual rates as a list, Other for any rate the board takes (SYS_UART_BAUD_MIN..MAX in the descriptor's
@@ -16,12 +16,12 @@ export function BaudField({ value, min = 1200, max = 5000000, disabled = false, 
   const shown = other || (value !== undefined && !preset) ? OTHER : value
   const choices = [...BAUD_PRESETS.filter((b) => b >= min && b <= max).map((b) => ({ value: b, label: b.toLocaleString('en-US') })), { value: OTHER, label: 'Other…' }]
   return (
-    <span className="boards-row">
-      <ChoiceField<number> aria-label="Baud rate" value={shown} choices={choices} disabled={disabled} placeholder="Choose a rate"
+    <ActionRow inline>
+      <ChoiceField<number> aria-label="Baud rate" value={shown} choices={choices} disabled={disabled} placeholder="Choose rate"
         onChange={(b) => { if (b === undefined) return; if (b === OTHER) setOther(true); else { setOther(false); onChange(b) } }} />
       {shown === OTHER && (
-        <NumberField aria-label="Other baud rate" integer min={min} max={max} value={value} disabled={disabled} onCommit={(b) => b !== undefined && onChange(b)} />
+        <NumberField aria-label="Custom baud rate" integer min={min} max={max} value={value} disabled={disabled} onCommit={(b) => b !== undefined && onChange(b)} />
       )}
-    </span>
+    </ActionRow>
   )
 }

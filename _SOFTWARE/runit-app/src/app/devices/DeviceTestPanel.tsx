@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, ListPlus, Pause, Play, PlugZap, RotateCcw, Send, Unplug } from 'lucide-react'
+import { ListPlus, Pause, Play, PlugZap, RotateCcw, Send, Unplug } from 'lucide-react'
 import type { CatalogEntry, CommandDef, FieldValues, Side } from '@backend'
-import { Button, Card, CardStack, ChoiceField, FieldError, FormGrid, FormRow, NumberField, PanelHeader, Switch, TreeChildren, TreeDisclosure, TreeSlab } from '@ui/components'
+import { ActionRow, Button, Card, CardStack, ChoiceField, DisclosureSection, FormGrid, FormRow, NumberField, PanelHeader, ScreenNote, Switch, TreeChildren, TreeDisclosure, TreeSlab, useErrorToast } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import type { Choice } from '@ui/components'
 import type { ProjectDevice, Step } from '../project/projectFile'
@@ -15,25 +15,22 @@ import { answers, boardDeviceId, changesPin, commandGroups, DEVICE_COMMANDS, dev
 import type { DeviceInfo, PinInterrupt, PinStart } from './devices'
 import type { DevicesState } from './useDevices'
 
-type Result = { readonly tone: 'info' | 'error'; readonly text: string }
-
 /**
  * One side of a command: its arguments, Send (live), and for a write Add to start and Add to action (a record holds writes only);
  * what the board answered.
  */
 function CommandTester({ device, entry, command, side, state, fixedPin }: { device: DeviceInfo; entry: CatalogEntry; command: CommandDef; side: Side; state: DevicesState; fixedPin?: { readonly field: string; readonly value: number } }) {
+  const { showError } = useErrorToast()
   const [open, setOpen] = useState(false)
   // Under a pin (its panel) the command is for that pin: the pin field is set and not shown.
   const [args, setArgs] = useState<FieldValues>(fixedPin ? { [fixedPin.field]: fixedPin.value } : {})
-  const [result, setResult] = useState<Result | undefined>()
+  const [answer, setAnswer] = useState<string | undefined>()
   const [sending, setSending] = useState(false)
   // A bus scan is shown as a list of addresses, each with the device the board keeps there.
   const [scan, setScan] = useState<readonly number[] | undefined>()
   const layout = withRanges(command[side]?.args, command.id, device.ranges)
   const write = side === 'write'
   const step: Step = { kind: 'device', device: device.id, contract: entry.id, command: command.id, ...(layout ? { args } : {}) }
-  // The pin states: now (what this session did live) and at start (what the project and the boot do): a command takes only a pin in the
-  // state its descriptor wants (`pin_state`), so none is refused. A device without the MODE write has its pins fixed.
   const io = state.catalog.contracts.get('IO')
   const modeDef = io?.commands.get(PIN_START_COMMANDS.mode)
   const hasSetMode = !device.type?.pins?.fixedModes && (!modeDef || answers(state.catalog, state.ops, io!, modeDef, 'write'))
@@ -46,21 +43,20 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
   const notAtStart = "The pin has no such mode when the project starts: add its Set mode to the start commands first (the pin's panel)."
   const send = async () => {
     setSending(true)
-    setResult(undefined)
+    setAnswer(undefined)
     setScan(undefined)
     try {
       const { value } = await state.services.device(device.id, entry.id, command.id, layout ? args : undefined, { side })
       const bitmap = entry.id === I2C_SCAN.contract && command.id === I2C_SCAN.command ? scanBitmap(value) : undefined
-      // What the board did to the pin is what the next command's pin list is made from.
       if (entry.id === 'IO' && write && typeof args.pin === 'number') {
         if (command.id === PIN_START_COMMANDS.mode) state.setPinKind(device.id, args.pin, kindOfModeValue(args.mode) ?? null)
         else if (command.id === 'RESET') state.setPinKind(device.id, args.pin, null)
       }
       if (bitmap) setScan(scanAddresses(bitmap))
-      else setResult({ tone: 'info', text: showAnswer(command, side, value, state.nameOf, state.pinName, device.id) })
+      else setAnswer(showAnswer(command, side, value, state.nameOf, state.pinName, device.id))
       if (entry === state.lifecycle) void state.probe()
     } catch (failure) {
-      setResult({ tone: 'error', text: state.explain(failure) })
+      showError(state.explain(failure))
     } finally {
       setSending(false)
     }
@@ -71,7 +67,7 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
     if (id < 0) state.select({ kind: 'action', id: state.addAction([step]) })
     else {
       state.updateAction(id, (a) => ({ ...a, steps: [...a.steps, step] }))
-      setResult({ tone: 'info', text: `Added to ${state.project.actions.find((a) => a.id === id)?.name}.` })
+      setAnswer(`Added to ${state.project.actions.find((a) => a.id === id)?.name}.`)
     }
   }
   return (
@@ -79,23 +75,23 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
       <TreeSlab label={sideLabel({ command, side })} title={command[side]?.description ?? command.description ?? command.label} disclosure={<TreeDisclosure open={open} onToggle={() => setOpen(!open)} />} onClick={() => setOpen(!open)} />
       <TreeChildren open={open}>
         <div className="devices-command">
-          {(command[side]?.description ?? command.description) && <p className="devices-hint">{command[side]?.description ?? command.description}</p>}
+          {(command[side]?.description ?? command.description) && <ScreenNote>{command[side]?.description ?? command.description}</ScreenNote>}
           {layout && <FieldsForm grid={false} layout={layout} values={args} onChange={fixedPin ? (next) => setArgs({ ...next, [fixedPin.field]: fixedPin.value }) : setArgs} {...(fixedPin ? { hide: (f: { readonly id: string }) => f.id === fixedPin.field } : {})} context={{ devices: state.devices, own: device, board: state.board, changesPin: changesPin(side), pinStates: stateNow }} />}
-          <div className="devices-actions">
+          <ActionRow>
             <Button size="sm" variant="primary" disabled={!state.connected || sending || !readyNow} title={!state.connected ? 'Connect the board first' : !readyNow ? 'The pin is not in a state this command needs: choose another pin' : 'Send it to the board now'} onClick={() => void send()}>
               <Send aria-hidden="true" />Send
             </Button>
             {write && (
               <>
-                <Button size="sm" disabled={!readyAtStart} title={readyAtStart ? (state.scope === 'board' ? 'Send it every time the board loads, whatever the project' : 'Send it every time the stored project starts') : notAtStart} onClick={() => { state.setDefaults(device, (steps) => [...steps, step]); setResult({ tone: 'info', text: 'Added to the start commands.' }) }}>
+                <Button size="sm" disabled={!readyAtStart} title={readyAtStart ? (state.scope === 'board' ? 'Send it every time the board loads, whatever the project' : 'Send it every time the stored project starts') : notAtStart} onClick={() => { state.setDefaults(device, (steps) => [...steps, step]); setAnswer('Added to start commands.') }}>
                   <ListPlus aria-hidden="true" />{state.scope === 'board' ? 'Board boot' : 'At start'}
                 </Button>
                 {state.scope !== 'board' && <ChoiceField<number> aria-label="Add to action" disabled={!readyAtStart} title={readyAtStart ? undefined : notAtStart} value={undefined} choices={actions} placeholder="Add to action…" onChange={addToAction} />}
               </>
             )}
-          </div>
+          </ActionRow>
           {scan && <I2cScanResult addresses={scan} nameAt={(address) => state.devices.find((d) => d.i2c?.bus === device.id && d.i2c.address === address)?.name} />}
-          {result && (result.tone === 'error' ? <FieldError>{result.text}</FieldError> : <p className="devices-answer">{result.text}</p>)}
+          {answer && <p className="devices-answer">{answer}</p>}
         </div>
       </TreeChildren>
     </>
@@ -104,21 +100,23 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
 
 /** Install and Remove (a project device) and Reset, Suspend, Resume (any device), as icons, live. */
 function LifecycleBar({ device, state }: { device: DeviceInfo; state: DevicesState }) {
-  const [result, setResult] = useState<Result | undefined>()
+  const { showError } = useErrorToast()
+  const [busy, setBusy] = useState(false)
   const own = state.project.devices.find((d) => d.id === device.id)
   const known = state.live.get(device.id)
   const present = known?.state === 'present'
   const suspended = present && known.suspended
   const send = (command: string) => state.services.device(device.id, state.lifecycle.id, command)
-  const go = async (work: () => Promise<unknown>, done: string) => {
-    setResult(undefined)
+  const go = async (work: () => Promise<unknown>) => {
+    setBusy(true)
     try {
       await work()
-      setResult({ tone: 'info', text: done })
     } catch (failure) {
-      setResult({ tone: 'error', text: state.explain(failure) })
+      showError(state.explain(failure))
+    } finally {
+      setBusy(false)
+      void state.probe()
     }
-    void state.probe()
   }
   const install = async (d: ProjectDevice) => {
     if (d.board === undefined) return state.services.create(d.id, d.type, d.config)
@@ -126,33 +124,32 @@ function LifecycleBar({ device, state }: { device: DeviceInfo; state: DevicesSta
   }
   return (
     <div className="devices-lifecycle">
-      <div className="devices-actions">
+      <ActionRow inline>
         {own && (
           <>
-            <Button size="icon-sm" variant="primary" aria-label="Install" disabled={!state.connected || present} title={present ? 'It is on the board: remove it first to install it again' : 'Install: create it on the board now, with its settings'}
-              onClick={() => void go(() => install(own), `${own.name} installed.`)}>
+            <Button size="icon-sm" variant="primary" aria-label="Install" disabled={!state.connected || busy || present} title={present ? 'Already on board: remove first to reinstall' : 'Install on board now'}
+              onClick={() => void go(() => install(own))}>
               <PlugZap aria-hidden="true" />
             </Button>
-            <Button size="icon-sm" variant="danger" aria-label="Remove" disabled={!state.connected || !present} title="Remove it from the board (refused while another device uses it)"
-              onClick={() => void go(() => send(DEVICE_COMMANDS.remove), `${own.name} removed.`)}>
+            <Button size="icon-sm" variant="danger" aria-label="Remove" disabled={!state.connected || busy || !present} title="Remove from board (refused while another device uses it)"
+              onClick={() => void go(() => send(DEVICE_COMMANDS.remove))}>
               <Unplug aria-hidden="true" />
             </Button>
           </>
         )}
-        <Button size="icon-sm" aria-label="Reset" disabled={!state.connected || !present} title="Reset: outputs off, settings back to defaults"
-          onClick={() => { state.resetPinKinds(device.id); void go(() => send(DEVICE_COMMANDS.reset), `${device.name} reset.`) }}>
+        <Button size="icon-sm" aria-label="Reset" disabled={!state.connected || busy || !present} title="Reset: outputs off, settings back to defaults"
+          onClick={() => { state.resetPinKinds(device.id); void go(() => send(DEVICE_COMMANDS.reset)) }}>
           <RotateCcw aria-hidden="true" />
         </Button>
-        <Button size="icon-sm" aria-label="Suspend" disabled={!state.connected || !present || suspended} title="Suspend: outputs safe, it refuses writes until resumed"
-          onClick={() => void go(() => send(DEVICE_COMMANDS.suspend), `${device.name} suspended.`)}>
+        <Button size="icon-sm" aria-label="Suspend" disabled={!state.connected || busy || !present || suspended} title="Suspend: outputs safe, refuses writes until resumed"
+          onClick={() => void go(() => send(DEVICE_COMMANDS.suspend))}>
           <Pause aria-hidden="true" />
         </Button>
-        <Button size="icon-sm" aria-label="Resume" disabled={!state.connected || !suspended} title="Resume: let it work again"
-          onClick={() => void go(() => send(DEVICE_COMMANDS.resume), `${device.name} resumed.`)}>
+        <Button size="icon-sm" aria-label="Resume" disabled={!state.connected || busy || !suspended} title="Resume device"
+          onClick={() => void go(() => send(DEVICE_COMMANDS.resume))}>
           <Play aria-hidden="true" />
         </Button>
-      </div>
-      {result && (result.tone === 'error' ? <FieldError>{result.text}</FieldError> : <p className="devices-answer">{result.text}</p>)}
+      </ActionRow>
     </div>
   )
 }
@@ -197,7 +194,6 @@ const WINDOW_MODES = new Set([4, 5])
 
 /** A pin's settings in the right panel: its mode (GPIO: a choice; analogue: fixed) and its interrupt (edges, or an ADC window). */
 export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: number; state: DevicesState }) {
-  const [advanced, setAdvanced] = useState(false)
   const modes = device.type?.pins?.modes ?? []
   const io = device.type?.contracts?.includes('IO') ? state.catalog.contracts.get('IO') : undefined
   // Offered where the device answers the command's write (before the board answers, its descriptor says so).
@@ -292,17 +288,12 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
                 )}
               </FormGrid>
               {windowMode && (
-                <>
-                  <Button size="sm" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
-                    {advanced ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}Advanced
-                  </Button>
-                  {advanced && (
-                    <FormGrid>
-                      <FormRow label="Hysteresis (mV)"><NumberField aria-label="Hysteresis" value={start.interrupt?.hysteresisMv ?? 0} min={0} max={65535} integer onCommit={(hysteresisMv) => setInterrupt({ hysteresisMv })} /></FormRow>
-                      <FormRow label="Samples past the threshold"><NumberField aria-label="Event counter threshold" value={start.interrupt?.count ?? 0} min={0} max={65535} integer onCommit={(count) => setInterrupt({ count })} /></FormRow>
-                    </FormGrid>
-                  )}
-                </>
+                <DisclosureSection label="Advanced">
+                  <FormGrid>
+                    <FormRow label="Hysteresis (mV)"><NumberField aria-label="Hysteresis" value={start.interrupt?.hysteresisMv ?? 0} min={0} max={65535} integer onCommit={(hysteresisMv) => setInterrupt({ hysteresisMv })} /></FormRow>
+                    <FormRow label="Samples past threshold"><NumberField aria-label="Event counter threshold" value={start.interrupt?.count ?? 0} min={0} max={65535} integer onCommit={(count) => setInterrupt({ count })} /></FormRow>
+                  </FormGrid>
+                </DisclosureSection>
               )}
               </>
               )}

@@ -43,6 +43,11 @@ const CLASSES = [
   [/^panel-header$/, 'PanelHeader'],
   [/^field-(label|note|error)/, 'FieldLabel or FieldError'],
   [/^number-field/, 'NumberField'],
+  [/^ui-error-toast/, 'ErrorToastProvider and useErrorToast'],
+  [/^ui-page-shell|^ui-page-inner/, 'PageShell'],
+  [/^ui-action-row/, 'ActionRow'],
+  [/^ui-screen-note/, 'ScreenNote'],
+  [/^ui-disclosure/, 'DisclosureSection'],
 ]
 
 const CLASS_ATTR = /className=(?:"([^"]*)"|'([^']*)'|\{`([^`]*)`\}|\{'([^']*)'\}|\{"([^"]*)"\})/g

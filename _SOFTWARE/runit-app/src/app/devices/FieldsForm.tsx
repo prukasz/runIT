@@ -28,6 +28,8 @@ export interface PinContext {
   readonly pinStates?: (pin: number) => readonly string[]
   /** The devices whose pins a pin reference may take (a controller's pins are the chip's own); absent: any with pins. */
   readonly pinSources?: ReadonlySet<number>
+  /** Values a choice field does not offer here, by field id (a UART port's line mode: runIT frames are the link's). */
+  readonly leftOut?: Readonly<Record<string, readonly number[]>>
 }
 
 /** "No pin" (`SYS_IO_PIN_NONE` in enums.json): its device and pin numbers, which a `device` / `pin` pair shows as None. */
@@ -122,7 +124,7 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
     return <Switch label={isOn ? on.label : isOff ? off.label : 'Not set'} checked={isOn} disabled={disabled} onChange={(checked) => onChange(pick(checked ? on : off))} />
   }
   if (field.choices) {
-    const choices = field.choices.filter((c) => offersMember(context.own, field.enum, Number(c.value))).map((c): Choice<string> => ({ value: String(c.value), label: c.label, ...(c.description ? { description: c.description } : {}) }))
+    const choices = field.choices.filter((c) => offersMember(context.own, field.enum, Number(c.value)) && !context.leftOut?.[field.id]?.includes(Number(c.value))).map((c): Choice<string> => ({ value: String(c.value), label: c.label, ...(c.description ? { description: c.description } : {}) }))
     return <ChoiceField<string> aria-label={label} error={missing} disabled={disabled} value={value === undefined ? undefined : String(value)} choices={choices}
       onChange={(next) => { const choice = field.choices!.find((c) => String(c.value) === next); if (choice) onChange(typeof choice.value === 'string' ? choice.label : Number(choice.value)) }} />
   }

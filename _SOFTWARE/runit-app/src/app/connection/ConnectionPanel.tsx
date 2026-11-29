@@ -44,7 +44,7 @@ export function ConnectionPanel({ state, board, searching, reason, available, sc
         {board?.address && <span className="connection-board-label" title="The board's Bluetooth address: the desktop app finds it by this">{board.address}</span>}
       </div>
       {!available && <p className="connection-error">This browser has no Web Bluetooth. Use Chrome or Edge.</p>}
-      {reason && state !== 'connected' && <p className={searching ? 'connection-board-label' : 'connection-error'}>{reason}</p>}
+      {reason && state !== 'connected' && <p className={searching ? undefined : 'connection-error'}>{reason}</p>}
       <div className="connection-actions">
         <Button block className={`connection-state ${view?.tone ?? ''}`} disabled={!available || state === 'connecting' || up || searching || scan !== undefined} onClick={onConnect}>
           {view && <view.Icon aria-hidden="true" className={view.Icon === Loader2 ? 'spinning' : ''} />}

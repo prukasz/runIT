@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowLeft, Languages } from 'lucide-react'
-import { Button, DeviceTile, PanelHeader, SegmentedSwitch } from '@ui/components'
+import { Button, DeviceTile, PanelHeader, ScreenNote, SegmentedSwitch } from '@ui/components'
 import { usePersistedChoice } from '@ui/hooks/useStorage'
 import { manualOf, picturesOf, sourcesOf } from './deviceDocs'
 import type { ManualLanguage } from './deviceDocs'
@@ -193,9 +193,9 @@ export function DevicePage({ device, onBack }: { device: DeviceInfo; onBack: () 
               <Manual text={manual.text} pictures={pictures} />
             </>
           )
-          : <p className="devices-hint">No manual yet: write manual.md in the device's manual folder.</p>)
+          : <ScreenNote>No manual available for this device.</ScreenNote>)
         : (code.length === 0
-          ? <p className="devices-hint">No code copied for this device.</p>
+          ? <ScreenNote>No source code available for this device.</ScreenNote>
           : code.map((file) => (
             <Fragment key={file.name}>
               <h4 className="devices-code-name">{file.name}</h4>

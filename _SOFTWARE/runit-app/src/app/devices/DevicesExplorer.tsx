@@ -36,7 +36,7 @@ function DeviceRow({ device, state, onOpenRemoteDevice }: { device: DeviceInfo; 
       isReference={isRemote}
       icon={<DeviceTile size="small" tags={device.type?.tags} />}
       label={device.name}
-      title={isRemote ? `${device.name} · remote ghost on ${boardName} (${installedOnMaster ? 'click to open on that board' : 'not installed on this board yet'})` : `${device.name} · ${device.type?.label ?? 'unknown type'}`}
+      title={isRemote ? `${device.name} · remote device on ${boardName} (${installedOnMaster ? 'click to open on that board' : 'not installed on this board yet'})` : `${device.name} · ${device.type?.label ?? 'unknown type'}`}
       selected={selected}
       refKey={`device:${device.id}`}
       isError={unread > 0}

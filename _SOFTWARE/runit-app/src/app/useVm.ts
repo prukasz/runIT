@@ -3,6 +3,7 @@ import { createEngine } from '@engine'
 import type { CompileResult, ExecCommand, LoadFrame, Project, TelemetryReader, WatchPlan } from '@engine'
 import { Services, Watches, bundledEnums, serviceCall } from '@backend'
 import type { LinkState, RunitLink } from '@backend'
+import { errorText } from '@ui/components'
 import { LiveValues, liveText } from './run/live'
 import type { LiveView, RunMode } from './run/live'
 
@@ -70,7 +71,7 @@ const safeReasons = () => bundledEnums().sys_safe_reason_e?.members ?? []
  * when. `leaveSafe` is the way out (`SYS SAFE_LEAVE`: the devices resumed, the program started again when one is ready), `ackFault`
  * clears a latched device fault (`EXEC ackFault`) that refuses every start.
  */
-export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number) {
+export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void) {
   const engine = useMemo(() => createEngine(), [])
   const services = useMemo(() => new Services(link), [link])
   const names = useMemo(runModeNames, [])
@@ -214,12 +215,14 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     try {
       await command()
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
+      const msg = errorText(failure)
+      setError(msg)
+      onError?.(msg)
     } finally {
       setBusy(false)
       await refresh()
     }
-  }, [refresh])
+  }, [refresh, onError])
 
   const exec = useCallback((command: ExecCommand) => send(engine.exec(command), `VM EXEC ${command}`), [engine, send])
 

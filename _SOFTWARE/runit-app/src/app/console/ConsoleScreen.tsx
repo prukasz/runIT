@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { CircuitBoard, Cpu, ScrollText, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { refKey } from '@backend'
 import type { ErrorEntry } from '@backend'
-import { Badge, Button, DeviceTile, LogLine, PanelHeader, SegmentedSwitch, TreeSlab } from '@ui/components'
+import { Badge, Button, DeviceTile, LogLine, PanelHeader, ScreenNote, SegmentedSwitch, TreeSlab } from '@ui/components'
 import { clock, ErrorView } from './ErrorView'
 import type { ConsoleJumps, ConsoleLine, ConsoleState } from './useConsole'
 
@@ -45,14 +45,14 @@ export function ConsoleExplorer({ state, jumps, subject, onSubject }: { state: C
   return (
     <div className="console-explorer">
       <PanelHeader title="Console" />
-      <p className="devices-hint">The board's logs and errors as they come. Serial: a command typed to what hangs on a UART port.</p>
+      <ScreenNote>Board logs and errors.</ScreenNote>
       <TreeSlab icon={<DeviceTile size="small" icon={ScrollText} />} label="Everything" selected={subject === undefined} onClick={() => onSubject(undefined)}
         badges={unread > 0 ? <Badge tone="danger" size="compact" title="Errors not read yet">{unread}</Badge> : undefined} />
       {[...subjects.values()].map(({ subject: s, total, unread: n }) => (
         <TreeSlab key={s.key} icon={<DeviceTile size="small" icon={SUBJECT_ICON[s.kind]} />} label={s.name} selected={subject === s.key} isError={n > 0} onClick={() => onSubject(s.key)}
           badges={<Badge tone={n > 0 ? 'danger' : 'neutral'} size="compact" title={n > 0 ? `${n} of ${total} not read yet` : `${total} read`}>{n > 0 ? n : total}</Badge>} />
       ))}
-      {subjects.size === 0 && <p className="devices-hint">No errors.</p>}
+      {subjects.size === 0 && <ScreenNote>No errors.</ScreenNote>}
     </div>
   )
 }
@@ -90,7 +90,7 @@ export function ConsoleScreen({ state, jumps, show, onShow, subject, onSubject }
         <Button size="sm" title="Remove what is shown" onClick={() => { if (show !== 'logs') state.clear({ ids: entries.map((e) => e.id) }); if (show !== 'errors' && subject === undefined) state.clearLines() }}><Trash2 aria-hidden="true" />Clear</Button>
       </div>
       <div className="console-feed" ref={feed} onScroll={(event) => { const el = event.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24 }}>
-        {items.length === 0 && <p className="devices-hint">{show === 'logs' ? 'No log lines yet. The board sends them while it is connected and Logging sends them (Project, Logs and errors).' : 'Nothing yet: what the board reports appears here.'}</p>}
+        {items.length === 0 && <ScreenNote>{show === 'logs' ? 'No log lines yet. Connect the board and enable logging in Project → Logs and errors.' : 'No logs or errors yet.'}</ScreenNote>}
         {items.map((item) => item.kind === 'line'
           ? <LogLine key={`l${item.line.id}`} time={clock(item.line.at)} level={item.line.level} source={item.line.source} text={item.line.text} />
           : <div key={`e${item.entry.id}`} className="console-error"><ErrorView entry={item.entry} state={state} jumps={jumps} /></div>)}

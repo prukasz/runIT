@@ -4,8 +4,7 @@ import type { RunitLink } from '@backend'
 import { subPortLinks } from './connections'
 import { decodeMatrixLinks, decodeProviderRows, offlinePreviewSnapshot, parsePort, SESSION_SAFETY_FLAG, withProviderNames } from './routing'
 import type { RoutingSnapshot } from './routing'
-
-const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+import { errorText } from '@ui/components'
 
 export interface RoutingState {
   readonly connected: boolean
@@ -28,7 +27,7 @@ export interface RoutingState {
   clearFeedback: () => void
 }
 
-export function useRouting(link: RunitLink, connected: boolean, names?: Readonly<Record<string, string>>): RoutingState {
+export function useRouting(link: RunitLink, connected: boolean, names?: Readonly<Record<string, string>>, onError?: (text: string) => void): RoutingState {
   const services = useMemo(() => new Services(link), [link])
   const preview = useMemo(() => offlinePreviewSnapshot(link.defs), [link.defs])
   const [liveSnapshot, setLiveSnapshot] = useState<RoutingSnapshot | undefined>()
@@ -36,7 +35,7 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
   const [error, setError] = useState<string | undefined>()
   const [note, setNote] = useState<string | undefined>()
 
-  const refresh = useCallback(async () => {
+  const load = useCallback(async (userAction: boolean) => {
     if (!connected) return
     setBusy('Reading board routing')
     setError(undefined)
@@ -54,11 +53,15 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
         gatt: bleRes ? decodeBleTable(link.defs, bleRes.data) : [],
       })
     } catch (e) {
-      setError(`Reading board: ${errorText(e)}`)
+      const msg = `Reading board: ${errorText(e)}`
+      setError(msg)
+      if (userAction) onError?.(msg)
     } finally {
       setBusy(undefined)
     }
-  }, [connected, services, link.defs])
+  }, [connected, services, link.defs, onError])
+
+  const refresh = useCallback(() => load(true), [load])
 
   useEffect(() => {
     if (!connected) {
@@ -67,12 +70,14 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
       setNote(undefined)
       return
     }
-    void refresh()
-  }, [connected, refresh])
+    void load(false)
+  }, [connected, load])
 
   const runAction = useCallback(async (label: string, fn: () => Promise<void>, successNote: string): Promise<boolean> => {
     if (!connected) {
-      setError('Connect the board first.')
+      const msg = 'Connect the board first.'
+      setError(msg)
+      onError?.(msg)
       return false
     }
     setBusy(label)
@@ -81,15 +86,17 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
     try {
       await fn()
       setNote(successNote)
-      await refresh()
+      await load(false)
       return true
     } catch (e) {
-      setError(`${label}: ${errorText(e)}`)
+      const msg = `${label}: ${errorText(e)}`
+      setError(msg)
+      onError?.(msg)
       return false
     } finally {
       setBusy(undefined)
     }
-  }, [connected, refresh])
+  }, [connected, load, onError])
 
   const removeProvider = useCallback(async (id: number): Promise<boolean> =>
     runAction(`Removing provider`, async () => {

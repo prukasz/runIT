@@ -45,7 +45,7 @@ export interface DevicesNote {
  * edited project IS the profile: its devices are added, changed and removed like a project's, and Write and Read are the profile's
  * to and from the board; it has no actions and no program. When the board connects, this instance loads the board's profile.
  */
-export function useDevices(link: RunitLink, linkState: LinkState, project: ProjectState, autoSync = false, profile?: BoardProfileState, scope: 'app' | 'board' = 'app', remoteContext?: RemoteBoardContext, onBeforeWrite?: () => void, onAfterWrite?: () => Promise<void>) {
+export function useDevices(link: RunitLink, linkState: LinkState, project: ProjectState, autoSync = false, profile?: BoardProfileState, scope: 'app' | 'board' = 'app', remoteContext?: RemoteBoardContext, onBeforeWrite?: () => void, onAfterWrite?: () => Promise<void>, onError?: (text: string) => void) {
   const catalog = useMemo(bundledServiceCatalog, [])
   const board = scope === 'board' ? profile!.bare : profile!.board
   const boot = useMemo(() => bootSteps(profile!.project), [profile!.project])
@@ -280,17 +280,19 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
 
   /* ---- the board ---- */
 
-  const run = useCallback(async (work: () => Promise<string>) => {
+  const run = useCallback(async (work: () => Promise<string>, userAction: boolean) => {
     setBusy({ step: 'Starting', done: 0, total: 1 })
     setNote(undefined)
     try {
       setNote({ tone: 'info', text: await work() })
     } catch (failure) {
-      setNote({ tone: 'error', text: explain(failure) })
+      const msg = explain(failure)
+      setNote({ tone: 'error', text: msg })
+      if (userAction) onError?.(msg)
     } finally {
       setBusy(undefined)
     }
-  }, [explain])
+  }, [explain, onError])
 
   const write = useCallback(() => run(async () => {
     if (scope === 'board') {
@@ -310,9 +312,9 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       await onAfterWrite?.()
       throw err
     }
-  }), [run, scope, link, catalog, board, project.project, snapshot, boot, profile, services, onBeforeWrite, onAfterWrite])
+  }, true), [run, scope, link, catalog, board, project.project, snapshot, boot, profile, services, onBeforeWrite, onAfterWrite])
 
-  const read = useCallback(() => run(async () => {
+  const read = useCallback((userAction = true) => run(async () => {
     if (scope === 'board') {
       const stored = await readBoardProfile(link, catalog)
       if (!stored) return 'The board keeps no profile: nothing read.'
@@ -328,7 +330,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       setSynced(serializeProject(read))
     }
     return result.notes.join(' ')
-  }), [run, scope, link, catalog, edit])
+  }, userAction), [run, scope, link, catalog, edit])
 
   // A board that connects gives the app its profile (SYS_BOARD.MD): what the board is comes from the board, so the editor and the
   // Devices view show it with no click. Not over edits of the profile that are not written yet (Read does it by hand, Undo goes
@@ -385,7 +387,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     // A moment for the link to settle after it comes up.
     const timer = window.setTimeout(() => {
       if (latest.current.pending) setNote({ tone: 'info', text: 'Not read from the board: the project has changes that are not written yet. Read does it by hand (Undo goes back).' })
-      else void latest.current.read()
+      else void latest.current.read(false)
     }, 600)
     return () => window.clearTimeout(timer)
   }, [connected])

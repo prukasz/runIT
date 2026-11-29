@@ -1,0 +1,56 @@
+.ui-page-shell {
+  height: 100%;
+  overflow: auto;
+  padding: 20px 24px 32px;
+}
+
+.ui-page-inner {
+  width: 100%;
+  max-width: 820px;
+}
+
+.ui-page-inner > .panel-header > .ui-action-row,
+.ui-page-inner > .panel-header > .ui-button:first-of-type {
+  margin-left: auto;
+}
+
+.ui-page-inner > .panel-header + .ui-card-stack,
+.ui-page-inner > .ui-card-stack:first-child {
+  margin-top: 0;
+}
+
+.ui-page-section-head {
+  margin-top: 24px;
+}
+
+.ui-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ui-action-row.is-inline {
+  margin-top: 0;
+}
+
+.ui-action-row > .listable-field-wrap {
+  min-width: 160px;
+  flex: 1 1 160px;
+}
+
+.ui-screen-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.ui-disclosure {
+  margin-top: 10px;
+}
+
+.ui-disclosure-body {
+  margin-top: 10px;
+}

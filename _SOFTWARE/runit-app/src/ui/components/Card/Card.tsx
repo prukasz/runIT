@@ -11,7 +11,7 @@ export function Card({ title, icon, subhead, actions, help, className = '', chil
   return (
     <div className={`ui-card ${className}`.trim()} data-help={help}>
       {actions ? <div className="ui-card-title">{heading}{actions}</div> : heading}
-      {subhead && <p className="ui-card-subhead">{subhead}</p>}
+      {subhead && <div className="ui-card-subhead">{subhead}</div>}
       {children}
     </div>
   )
