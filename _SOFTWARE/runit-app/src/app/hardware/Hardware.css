@@ -12,21 +12,21 @@
 .hw-part.is-selected .hw-part-outline { stroke: var(--accent); stroke-dasharray: 1.2 0.8; }
 .hw-part.has-problem .hw-part-outline { stroke: var(--color-red); }
 .hw-part-label { fill: var(--active); font-weight: 600; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--background); stroke-width: 0.5; }
-.hw-chip rect { fill: #2b2d31; stroke: #4a4d53; stroke-width: 0.2; }
-.hw-chip text { fill: #d6d9de; text-anchor: middle; dominant-baseline: middle; font-family: sans-serif; pointer-events: none; }
+.hw-chip rect { fill: var(--hw-chip-fill); stroke: var(--hw-chip-stroke); stroke-width: 0.2; }
+.hw-chip text { fill: var(--hw-chip-text); text-anchor: middle; dominant-baseline: middle; font-family: var(--font-sans); pointer-events: none; }
 
 /* The standard connectors, at their true size (mm). */
-.hw-goldpin-base { fill: #1d1f22; stroke: #34373b; stroke-width: 0.12; }
-.hw-goldpin-pin { fill: #e3b341; }
-.hw-goldpin-hole { fill: #000; }
-.hw-screw > rect { fill: #3f8fd2; stroke: #2a6aa3; stroke-width: 0.25; }
-.hw-screw-head { fill: #d5d9df; stroke: #8a909a; stroke-width: 0.2; }
-.hw-screw-slot { stroke: #6d737d; stroke-width: 0.3; stroke-linecap: round; }
-.hw-xt60 > path { fill: #ef7a00; stroke: #9a4f0d; stroke-width: 0.3; }
-.hw-xt60-pin { fill: #f1deb0; stroke: #a5885a; stroke-width: 0.25; }
-.hw-usbc > rect { fill: #eef0f3; stroke: #9aa0a8; stroke-width: 0.25; }
-.hw-pad rect { fill: #e3b341; }
-.hw-lead > rect { fill: #1d1f22; stroke: #3a3d42; stroke-width: 0.15; }
+.hw-goldpin-base { fill: var(--hw-pin-base); stroke: var(--hw-pin-base-stroke); stroke-width: 0.12; }
+.hw-goldpin-pin { fill: var(--hw-pin-gold); }
+.hw-goldpin-hole { fill: var(--hw-pin-hole); }
+.hw-screw > rect { fill: var(--hw-screw-fill); stroke: var(--hw-screw-stroke); stroke-width: 0.25; }
+.hw-screw-head { fill: var(--hw-screw-head); stroke: var(--hw-screw-head-stroke); stroke-width: 0.2; }
+.hw-screw-slot { stroke: var(--hw-screw-slot); stroke-width: 0.3; stroke-linecap: round; }
+.hw-xt60 > path { fill: var(--hw-xt60-fill); stroke: var(--hw-xt60-stroke); stroke-width: 0.3; }
+.hw-xt60-pin { fill: var(--hw-xt60-pin); stroke: var(--hw-xt60-pin-stroke); stroke-width: 0.25; }
+.hw-usbc > rect { fill: var(--hw-usbc-fill); stroke: var(--hw-usbc-stroke); stroke-width: 0.25; }
+.hw-pad rect { fill: var(--hw-pin-gold); }
+.hw-lead > rect { fill: var(--hw-pin-base); stroke: var(--hw-lead-stroke); stroke-width: 0.15; }
 .hw-lead-wire { fill: none; stroke-width: 0.7; stroke-linecap: round; }
 
 /* Pins: the hit targets, and what a picked pin says of each. */
@@ -43,11 +43,11 @@
 .hw-wire-hit { fill: none; stroke: transparent; }
 .hw-wire-outline { fill: none; stroke: var(--background); stroke-width: 1.05; stroke-linecap: round; opacity: 0.85; }
 .hw-wire-core { fill: none; stroke-width: 0.6; stroke-linecap: round; }
-.hw-wire.is-power .hw-wire-core { stroke: #e0453a; }
-.hw-wire.is-gnd .hw-wire-core { stroke: #6b7280; }
-.hw-wire.is-signal .hw-wire-core { stroke: #f4a020; }
-.hw-wire.is-bus .hw-wire-core { stroke: #9b59d0; }
-.hw-wire.is-motor .hw-wire-core { stroke: #c47a2c; }
+.hw-wire.is-power .hw-wire-core { stroke: var(--color-red); }
+.hw-wire.is-gnd .hw-wire-core { stroke: var(--muted); }
+.hw-wire.is-signal .hw-wire-core { stroke: var(--color-amber); }
+.hw-wire.is-bus .hw-wire-core { stroke: var(--color-purple); }
+.hw-wire.is-motor .hw-wire-core { stroke: var(--color-orange); }
 .hw-wire.is-selected .hw-wire-outline { stroke: var(--accent); stroke-width: 1.5; opacity: 1; }
 .hw-wire-draft { stroke: var(--accent); stroke-width: 0.5; stroke-dasharray: 1 0.8; pointer-events: none; }
 /* The part being placed, under the pointer: itself, faded, in a dashed outline. */
@@ -76,8 +76,8 @@
 
 /* The details */
 .hw-path { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; }
-.hw-path li { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 0 6px 14px; border-left: 2px solid color-mix(in srgb, #e0453a 60%, var(--divider)); font-size: var(--text-sm); }
-.hw-path li::before { content: ''; position: absolute; left: -5px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: #e0453a; }
+.hw-path li { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 6px 0 6px 14px; border-left: 2px solid color-mix(in srgb, var(--color-red) 60%, var(--divider)); font-size: var(--text-sm); }
+.hw-path li::before { content: ''; position: absolute; left: -5px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-red); }
 .hw-path-name { color: var(--active); font-weight: 600; }
 .hw-path-value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
 .hw-path-sub { grid-column: 1 / -1; color: var(--muted); font-size: var(--text-sm); }

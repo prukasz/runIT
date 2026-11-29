@@ -263,8 +263,9 @@ const rowsOf = (returns: Returns, data: Uint8Array, what: string): Decoded => {
     return chunks(data, returns.layout.fixed, what).map((c) => decodeFields(returns.layout, c))
   }
   const width = rawWidth(returns.rawType)
-  if (!returns.array || width === undefined) return readValue(data, 0, returns.rawType, width, returns.boolean)
-  return chunks(data, width, what).map((c) => readValue(c, 0, returns.rawType, width, returns.boolean))
+  const unscale = (v: FieldValue): FieldValue => (returns.scale && returns.scale !== 1 && typeof v === 'number' ? v / returns.scale : v)
+  if (!returns.array || width === undefined) return unscale(readValue(data, 0, returns.rawType, width, returns.boolean))
+  return chunks(data, width, what).map((c) => unscale(readValue(c, 0, returns.rawType, width, returns.boolean)))
 }
 
 /**

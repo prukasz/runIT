@@ -1,4 +1,4 @@
-.log-line { display: flex; gap: 8px; padding: 1px 4px; font-family: ui-monospace, Consolas, monospace; font-size: var(--text-sm); line-height: 1.45; color: var(--active); }
+.log-line { display: flex; gap: 8px; padding: 1px 4px; font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.45; color: var(--active); }
 .log-line .log-time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 .log-line .log-level { flex: none; width: 1ch; font-weight: 700; }
 .log-line .log-source { flex: none; color: var(--color-blue-bright); }

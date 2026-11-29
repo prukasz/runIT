@@ -49,8 +49,8 @@ extern "C" {
  */
 //#ref-enum @alias I2C Byte Order
 typedef enum {
-  SYS_I2C_BE = 0,  //@alias Be @description Big-endian: high byte first (INA3221)
-  SYS_I2C_LE = 1,  //@alias Le @description Little-endian: low byte first (TPS55289)
+  SYS_I2C_BE = 0,  //@alias Big-endian @description Big-endian: high byte first (INA3221)
+  SYS_I2C_LE = 1,  //@alias Little-endian @description Little-endian: low byte first (TPS55289)
 } sys_i2c_order_e;
 
 /** @brief DETACH args, the PROBE key: an address */

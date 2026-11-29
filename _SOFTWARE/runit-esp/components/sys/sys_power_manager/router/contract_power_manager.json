@@ -112,20 +112,22 @@
             {
               "id": "max_mV",
               "label": "Maximum voltage",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 0,
-              "unit": "mV"
+              "unit": "V",
+              "scale": 1000
             },
             {
               "id": "max_mA",
               "label": "Maximum current",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 4,
-              "unit": "mA"
+              "unit": "A",
+              "scale": 1000
             }
           ],
           "description": "External supply limits"
@@ -139,21 +141,23 @@
             {
               "id": "max_mV",
               "label": "Maximum voltage",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 0,
-              "unit": "mV",
+              "unit": "V",
+              "scale": 1000,
               "default": 0
             },
             {
               "id": "max_mA",
               "label": "Maximum current",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 4,
-              "unit": "mA",
+              "unit": "A",
+              "scale": 1000,
               "default": 0
             }
           ]
@@ -293,76 +297,84 @@
             {
               "id": "source",
               "label": "Active source",
-              "type": "choice",
+              "type": "enum",
+              "enum": "sys_power_source_e",
               "raw_type": "u8",
               "size": 1,
               "offset": 0,
-              "description": "0 unknown, 1 USB, 2 PSU, 3 battery"
+              "description": "Active power source"
             },
             {
               "id": "input_mV",
               "label": "Input voltage",
-              "type": "integer",
+              "type": "number",
               "raw_type": "i32",
               "size": 4,
               "offset": 1,
-              "unit": "mV"
+              "unit": "V",
+              "scale": 1000
             },
             {
               "id": "input_mA",
               "label": "Input current",
-              "type": "integer",
+              "type": "number",
               "raw_type": "i32",
               "size": 4,
               "offset": 5,
-              "unit": "mA"
+              "unit": "A",
+              "scale": 1000
             },
             {
               "id": "source_mV",
               "label": "Source voltage limit",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 9,
-              "unit": "mV"
+              "unit": "V",
+              "scale": 1000
             },
             {
               "id": "source_mA",
               "label": "Source current limit",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 13,
-              "unit": "mA"
+              "unit": "A",
+              "scale": 1000
             },
             {
               "id": "budget_mW",
               "label": "Budget",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 17,
-              "unit": "mW",
+              "unit": "W",
+              "scale": 1000,
               "description": "Without the soft margin"
             },
             {
               "id": "limit_mW",
               "label": "Limit",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 21,
-              "unit": "mW",
+              "unit": "W",
+              "scale": 1000,
               "description": "With the soft margin"
             },
             {
               "id": "allocated_mW",
               "label": "Allocated",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 25,
-              "unit": "mW"
+              "unit": "W",
+              "scale": 1000
             },
             {
               "id": "battery_pct",
@@ -386,31 +398,39 @@
             {
               "id": "pd_mV",
               "label": "USB-PD voltage",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 31,
-              "unit": "mV",
+              "unit": "V",
+              "scale": 1000,
               "description": "The voltage of the USB-PD profile in use (0 = none)"
             },
             {
               "id": "pd_mA",
               "label": "USB-PD current",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 35,
-              "unit": "mA",
+              "unit": "A",
+              "scale": 1000,
               "description": "The most current that profile offers"
             },
             {
               "id": "pd_type",
               "label": "USB-PD profile",
-              "type": "integer",
+              "type": "choice",
               "raw_type": "u8",
               "size": 1,
               "offset": 39,
-              "description": "0 fixed, 1 PPS, 2 AVS (USB-PD option type), 255 none"
+              "description": "USB-PD profile type in use",
+              "options": [
+                { "label": "Fixed", "value": 0 },
+                { "label": "PPS", "value": 1 },
+                { "label": "AVS", "value": 2 },
+                { "label": "None", "value": 255 }
+              ]
             }
           ]
         }
@@ -441,11 +461,12 @@
             {
               "id": "voltage_mV",
               "label": "Voltage",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 1,
-              "unit": "mV",
+              "unit": "V",
+              "scale": 1000,
               "description": "The voltage of the Set voltage request; the current is the most offered there"
             }
           ],
@@ -471,11 +492,12 @@
             {
               "id": "voltage_mV",
               "label": "Voltage",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 1,
-              "unit": "mV",
+              "unit": "V",
+              "scale": 1000,
               "description": "The voltage of the Set voltage request; the current is the most offered there",
               "default": 0
             }
@@ -563,38 +585,42 @@
             {
               "id": "max_mV",
               "label": "Input voltage limit",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 0,
-              "unit": "mV"
+              "unit": "V",
+              "scale": 1000
             },
             {
               "id": "max_mA",
               "label": "Input current limit",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 4,
-              "unit": "mA"
+              "unit": "A",
+              "scale": 1000
             },
             {
               "id": "reserve_mW",
               "label": "Fixed loads",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 8,
-              "unit": "mW"
+              "unit": "W",
+              "scale": 1000
             },
             {
               "id": "unknown_source_mA",
               "label": "Current of an unknown source",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 12,
-              "unit": "mA"
+              "unit": "A",
+              "scale": 1000
             },
             {
               "id": "vreg_efficiency_pct",
@@ -698,11 +724,12 @@
             {
               "id": "min_mA",
               "label": "Lowest current limit",
-              "type": "integer",
+              "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 3,
-              "unit": "mA"
+              "unit": "A",
+              "scale": 1000
             }
           ]
         }

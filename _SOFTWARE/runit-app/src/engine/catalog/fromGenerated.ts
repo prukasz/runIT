@@ -124,14 +124,19 @@ const options = (raw: Json, enums: EnumTables): readonly FieldOption[] | undefin
 const accepts = (v: unknown): readonly FieldType[] => list(v).map(fieldType)
 
 /** A field from a block descriptor, or from a contract command's argument (`label` for `alias`, `optional` for the input mode). */
-const field = (raw: Json, enums: EnumTables, override?: Json): Field => {
+const field = (raw: Json, enums: EnumTables, override?: Json, fromCommand = false): Field => {
   const id = str(raw.id) ?? ''
   const mode = inputMode(override?.input) ?? inputMode(raw.input) ?? 'none'
   const fixed = scalar(override?.fixed) ?? scalar(raw.fixed)
-  // A block's scale over a contract argument: the argument's range is in wire units, the block's value in its own.
-  const over = num(override?.scale)
-  const rescale = over !== undefined && over !== 0 && num(raw.scale) === undefined ? over : 1
-  const shown = (v: number | undefined) => (v === undefined || rescale === 1 ? v : Number((v / rescale).toPrecision(9)))
+  // For a command argument, the VM block's firmware table (vm_block_*.c) scales ONLY what the block descriptor declares in `override.scale`.
+  // The contract/device field may carry its own host-UI `raw.scale` (e.g. mA on wire shown as A in forms); convert ranges/defaults by rawScale / blockScale.
+  const rawScale = num(raw.scale)
+  const overScale = num(override?.scale)
+  const effectiveScale = fromCommand ? overScale : overScale ?? rawScale
+  const ratio = fromCommand ? (rawScale ?? 1) / (overScale ?? 1) : 1
+  const shown = (v: number | undefined) => (v === undefined || ratio === 1 ? v : Number((v * ratio).toPrecision(9)))
+  const rawDefault = scalar(raw.default)
+  const shownDefault = typeof rawDefault === 'number' ? shown(rawDefault) : rawDefault
   return defined({
     id,
     alias: str(override?.alias) ?? str(raw.alias) ?? str(raw.label) ?? id,
@@ -139,15 +144,15 @@ const field = (raw: Json, enums: EnumTables, override?: Json): Field => {
     type: fieldType(raw.type),
     enum: str(raw.enum),
     options: options(raw, enums),
-    default: scalar(raw.default),
+    default: shownDefault,
     min: shown(num(raw.min)),
     max: shown(num(raw.max)),
     step: shown(num(raw.step)),
-    unit: str(override?.unit) ?? str(raw.unit),
+    unit: str(override?.unit) ?? (ratio === 1 ? str(raw.unit) : undefined),
     rawType: rawType(raw.raw_type),
     size: num(raw.size),
     offset: num(raw.offset),
-    scale: num(override?.scale) ?? num(raw.scale),
+    scale: effectiveScale,
     any: num(raw.any),
     deviceField: str(raw.device_field),
     required: bool(override?.required) ?? bool(raw.required) ?? false,
@@ -316,7 +321,7 @@ const resolveOperation = (
   if (dir === undefined) return `enums.json has no cmd_dir_e member for a ${sideName}`
   const value = ((contractId << 8) | op) & 0xffff
   const fields = sideArgs(side).map((arg) => {
-    const base = field(arg, enums, obj(argOverrides?.[str(arg.id) ?? '']))
+    const base = field(arg, enums, obj(argOverrides?.[str(arg.id) ?? '']), true)
     // A command argument is an input by default (the descriptor schema: "an argument not listed behaves as the contract says,
     // with input 'optional'"), unless the variant fixes it or says otherwise.
     const mode = inputMode(obj(argOverrides?.[base.id])?.input) ?? (base.fixed !== undefined ? 'none' : 'optional')

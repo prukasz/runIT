@@ -65,7 +65,7 @@
 
 /* An expression block's formula in its body, under the pins: the output and the inputs as chips with a real 1 px border, so the
    outline is whole at any zoom. */
-.canvas-block-summary { display: flex; align-items: center; flex: none; min-width: 0; height: 30px; padding: 0 10px; border-top: 1px solid var(--divider); overflow: hidden; color: var(--muted); font: var(--text-sm)/16px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.canvas-block-summary { display: flex; align-items: center; flex: none; min-width: 0; height: 30px; padding: 0 10px; border-top: 1px solid var(--divider); overflow: hidden; color: var(--muted); font: var(--text-sm)/16px var(--font-mono); }
 .canvas-block-summary.is-formula { height: auto; min-height: 30px; padding-top: 5px; padding-bottom: 5px; box-sizing: border-box; color: var(--active); }
 .canvas-block-summary.is-device { gap: 6px; color: var(--muted); font-family: inherit; white-space: nowrap; }
 .canvas-block-device-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -107,7 +107,7 @@
 .canvas-block-pin.has-docked-chip .canvas-pin-slab { border-color: color-mix(in srgb, var(--chip) 45%, var(--divider)); }
 .canvas-block-pin.has-docked-chip .canvas-pin-slab.is-in { border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .canvas-block-pin.has-docked-chip .canvas-pin-slab.is-out { border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.canvas-chip { --chip: var(--color-blue-bright); display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--chip) 60%, var(--divider)); border-radius: 5px; background: color-mix(in srgb, var(--chip) 14%, var(--panel)); color: var(--active); font: var(--text-xs) ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap; cursor: grab; user-select: none; touch-action: none; }
+.canvas-chip { --chip: var(--color-blue-bright); display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--chip) 60%, var(--divider)); border-radius: 5px; background: color-mix(in srgb, var(--chip) 14%, var(--panel)); color: var(--active); font: var(--text-xs) var(--font-mono); white-space: nowrap; cursor: grab; user-select: none; touch-action: none; }
 .canvas-chip.is-docked { position: absolute; top: 50%; z-index: 3; max-width: 135px; height: 21px; line-height: 19px; font-size: var(--text-sm); padding: 0 8px; transform: translateY(-50%); border-color: color-mix(in srgb, var(--chip) 45%, var(--divider)); transition: background 120ms ease, border-color 120ms ease; }
 .canvas-chip.is-docked:hover { background: color-mix(in srgb, var(--chip) 24%, var(--panel)); }
 .canvas-chip-text { overflow: hidden; text-overflow: ellipsis; }
@@ -162,7 +162,7 @@
 .canvas-block.is-pulse .canvas-block-enable.is-eno { background: var(--status-ok); box-shadow: 0 0 8px var(--status-ok); }
 .canvas-wire.is-live .canvas-wire-line { stroke: var(--status-ok); stroke-opacity: 1; stroke-width: 4.5; filter: drop-shadow(0 0 3px var(--status-ok)); }
 .canvas-wire.is-live .canvas-ribbon { --ribbon: var(--status-ok); fill-opacity: 0.55; }
-.canvas-block-side.is-out .canvas-pin-live { position: absolute; z-index: 2; left: calc(100% + 12px); top: 50%; max-width: 120px; padding: 1px 6px; overflow: hidden; transform: translateY(-50%); border: 1px solid var(--divider); border-radius: 4px; background: var(--panel); box-shadow: 0 1px 3px var(--shadow); color: var(--active); font: var(--text-sm)/16px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; transition: background 250ms ease; }
+.canvas-block-side.is-out .canvas-pin-live { position: absolute; z-index: 2; left: calc(100% + 12px); top: 50%; max-width: 120px; padding: 1px 6px; overflow: hidden; transform: translateY(-50%); border: 1px solid var(--divider); border-radius: 4px; background: var(--panel); box-shadow: 0 1px 3px var(--shadow); color: var(--active); font: var(--text-sm)/16px var(--font-mono); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; transition: background 250ms ease; }
 .canvas-pin-live.is-changed { border-color: var(--status-ok); background: color-mix(in srgb, var(--status-ok) 30%, var(--panel)); }
 /* Stepping by block: the block the board is parked before, the one that runs on the next Next block. */
 .canvas-block.is-next { outline: 2px dashed var(--accent); outline-offset: 3px; }

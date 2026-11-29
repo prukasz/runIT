@@ -1,17 +1,30 @@
 /*
- * The type scale: the app's only text sizes. Every font size in the CSS is one of these (a badge or tiny meta xs, a note,
- * data or code sm, the body, fields and buttons md, a card's title or a name to stand out lg, a screen's title or a big
- * value xl); the shell's text is md.
+ * Single source of truth for typography, colors, and dark/light themes.
+ * Every CSS file outside theme.css must reference these tokens (enforced by tests/ui/theme-tokens.test.ts and type-scale.test.ts).
  */
-:root { --text-xs: 10px; --text-sm: 12px; --text-md: 13px; --text-lg: 15px; --text-xl: 18px; }
 
-/* Shared surfaces and semantic colors. Keep theme values here so every view
-   responds to the same light/dark switch. */
+/* Font families and type scale: the app's only font definitions and text sizes. */
+:root {
+  --font-sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  --text-xs: 10px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 18px;
+}
+
+/* Dark theme (default): applies to :root (html, body, overlays, portals) and .shell (including ui-kit stage). */
+:root,
 .shell {
   color-scheme: dark;
+
+  /* Surfaces & neutrals */
   --background: #272727;
   --frame: #1b1b1b;
   --panel: #303030;
+  --terminal-bg: #121212;
   --divider: #444444;
   --icon: #adadad;
   --active: #f2f2f2;
@@ -20,11 +33,13 @@
   --selected: #454545;
   --grip: #888888;
   --accent: #0e86d4;
+  --accent-hover: #0b6eb0;
   --on-accent: #ffffff;
   --shadow: #0006;
   --canvas-dot: #444444;
   --canvas-dot-major: #5c5c5c;
 
+  /* Core palette */
   --color-blue: #4aa8ff;
   --color-blue-bright: #4fc1ff;
   --color-amber: #e9ad50;
@@ -38,23 +53,40 @@
   --color-teal: #2dd4bf;
   --color-purple: #bf91f3;
 
+  /* Semantic status & error */
+  --status-ok: var(--color-green-strong);
+  --status-warn: var(--color-orange);
+  --status-lost: var(--color-red);
+  --status-on: var(--on-accent);
+  --error: var(--color-red);
+  --error-bg: color-mix(in srgb, var(--color-red) 14%, var(--panel));
+
+  /* Syntax highlighting (expressions & C source viewer) */
+  --syntax-keyword: #c586c0;
+  --syntax-type: #4ec9b0;
+  --syntax-string: #ce9178;
+  --syntax-comment: #6a9955;
   --syntax-number: #b5cea8;
+  --syntax-preprocessor: #9cdcfe;
   --syntax-function: #dcdcaa;
   --syntax-operator: #d4d4d4;
 
+  /* Variable value types */
   --type-number: var(--color-blue);
   --type-boolean: var(--color-teal);
   --type-text: var(--color-purple);
   --type-other: var(--color-amber);
 
+  /* Block categories */
   --category-flow: #c586c0;
   --category-data: var(--color-blue-bright);
   --category-logic: #dcdcaa;
   --category-time: #4ec9b0;
   --category-io: #ce9178;
   --category-system: #f48771;
-  --category-unknown: #888888;
+  --category-unknown: var(--grip);
 
+  /* Scope group tints */
   --group-tint-1: #b05fb0;
   --group-tint-2: #2f9e8f;
   --group-tint-3: #b8962a;
@@ -63,13 +95,38 @@
   --group-tint-6: #5a78d6;
   --group-tint-7: #6a9a3a;
   --group-tint-8: #d9534f;
+
+  /* Hardware schematic physical material colors (PCB / connectors SVG) */
+  --hw-chip-fill: #2b2d31;
+  --hw-chip-stroke: #4a4d53;
+  --hw-chip-text: #d6d9de;
+  --hw-pin-base: #1d1f22;
+  --hw-pin-base-stroke: #34373b;
+  --hw-pin-gold: #e3b341;
+  --hw-pin-hole: #000000;
+  --hw-screw-fill: #3f8fd2;
+  --hw-screw-stroke: #2a6aa3;
+  --hw-screw-head: #d5d9df;
+  --hw-screw-head-stroke: #8a909a;
+  --hw-screw-slot: #6d737d;
+  --hw-xt60-fill: #ef7a00;
+  --hw-xt60-stroke: #9a4f0d;
+  --hw-xt60-pin: #f1deb0;
+  --hw-xt60-pin-stroke: #a5885a;
+  --hw-usbc-fill: #eef0f3;
+  --hw-usbc-stroke: #9aa0a8;
+  --hw-lead-stroke: #3a3d42;
 }
 
+/* Light theme overrides */
+:root.theme-light,
 .shell.theme-light {
   color-scheme: light;
+
   --background: #f7f9fb;
   --frame: #e4e8ee;
   --panel: #ffffff;
+  --terminal-bg: #eef1f6;
   --divider: #d9dde4;
   --icon: #5e6573;
   --active: #1e2229;
@@ -78,6 +135,8 @@
   --selected: #e2e6ed;
   --grip: #888888;
   --accent: #0078d4;
+  --accent-hover: #0063b1;
+  --on-accent: #ffffff;
   --shadow: #0002;
   --canvas-dot: #e2e5eb;
   --canvas-dot-major: #c4c9d2;
@@ -95,7 +154,12 @@
   --color-teal: #087c71;
   --color-purple: #824cb1;
 
+  --syntax-keyword: #9b3d95;
+  --syntax-type: #1a8a78;
+  --syntax-string: #a31515;
+  --syntax-comment: #008000;
   --syntax-number: #098658;
+  --syntax-preprocessor: #0a6fb0;
   --syntax-function: #795e26;
   --syntax-operator: #444444;
 

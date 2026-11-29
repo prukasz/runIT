@@ -150,6 +150,9 @@ function AppContent() {
   const { showError } = useErrorToast()
   const [auto, setAuto] = usePersistedFlag('runit.autoReconnect', true)
   const [theme, setTheme] = usePersistedChoice('runit.theme', ['dark', 'light'] as const, 'dark')
+  useEffect(() => {
+    document.documentElement.classList.toggle('theme-light', theme === 'light')
+  }, [theme])
   const main = useLink(auto)
   // One project holds every board: the wired board's view edits its part of it (useProject.ts `useBoardView`).
   const project = useProject(showError)

@@ -282,15 +282,15 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
                 )}
                 {windowMode && (
                   <>
-                    <FormRow label="Upper threshold (mV)"><NumberField aria-label="Upper threshold" value={start.interrupt?.upMv ?? 0} min={0} max={65535} integer onCommit={(upMv) => setInterrupt({ upMv })} /></FormRow>
-                    <FormRow label="Lower threshold (mV)"><NumberField aria-label="Lower threshold" value={start.interrupt?.downMv ?? 0} min={0} max={65535} integer onCommit={(downMv) => setInterrupt({ downMv })} /></FormRow>
+                    <FormRow label="Upper threshold (V)"><NumberField aria-label="Upper threshold" value={start.interrupt?.upMv ?? 0} min={0} max={65.535} step={0.01} onCommit={(upMv) => setInterrupt({ upMv })} /></FormRow>
+                    <FormRow label="Lower threshold (V)"><NumberField aria-label="Lower threshold" value={start.interrupt?.downMv ?? 0} min={0} max={65.535} step={0.01} onCommit={(downMv) => setInterrupt({ downMv })} /></FormRow>
                   </>
                 )}
               </FormGrid>
               {windowMode && (
                 <DisclosureSection label="Advanced">
                   <FormGrid>
-                    <FormRow label="Hysteresis (mV)"><NumberField aria-label="Hysteresis" value={start.interrupt?.hysteresisMv ?? 0} min={0} max={65535} integer onCommit={(hysteresisMv) => setInterrupt({ hysteresisMv })} /></FormRow>
+                    <FormRow label="Hysteresis (V)"><NumberField aria-label="Hysteresis" value={start.interrupt?.hysteresisMv ?? 0} min={0} max={65.535} step={0.01} onCommit={(hysteresisMv) => setInterrupt({ hysteresisMv })} /></FormRow>
                     <FormRow label="Samples past threshold"><NumberField aria-label="Event counter threshold" value={start.interrupt?.count ?? 0} min={0} max={65535} integer onCommit={(count) => setInterrupt({ count })} /></FormRow>
                   </FormGrid>
                 </DisclosureSection>

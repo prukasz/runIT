@@ -55,7 +55,7 @@
       "args": {
         "channel": { "required": true },
         "alert": { "required": true },
-        "threshold_mA": { "required": true, "input": "optional", "accepts": ["number", "accessor"] }
+        "threshold_mA": { "unit": "mA", "required": true, "input": "optional", "accepts": ["number", "accessor"] }
       },
       "activation": { "kind": "enabled", "text": "Arms the alert when enabled and again whenever a setting changes." },
       "header": { "subtitle": "{alert} alert of {channel} at {threshold_mA}" }

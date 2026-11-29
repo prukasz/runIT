@@ -50,7 +50,11 @@ export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalo
   const { limits, input, usbPd, sourcePins, rails } = board.power
   const frames: Uint8Array[] = [
     frameOf(serviceCall(catalog, 'POWER_MANAGER', 'LAYOUT', {
-      ...limits,
+      max_mV: limits.max_mV / 1000,
+      max_mA: limits.max_mA / 1000,
+      reserve_mW: limits.reserve_mW / 1000,
+      unknown_source_mA: limits.unknown_source_mA / 1000,
+      vreg_efficiency_pct: limits.vreg_efficiency_pct,
       input_device: input?.device ?? none,
       input_channel: input?.channel ?? 0,
       usb_pd: usbPd ?? none,
@@ -61,7 +65,7 @@ export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalo
       vreg: r.regulator,
       monitor_device: r.monitor?.device ?? none,
       monitor_channel: r.monitor?.channel ?? 0,
-      min_mA: r.min_mA,
+      min_mA: r.min_mA / 1000,
     }))),
   ]
   for (const device of board.devices) {

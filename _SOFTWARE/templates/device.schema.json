@@ -684,7 +684,12 @@
                 },
                 "unit": {
                   "type": "string",
-                  "description": "Jednostka fizyczna wartości (np. 'us', 'mV', 'mA', 'deg')."
+                  "description": "Jednostka fizyczna wartości (np. 'us', 'V', 'A', 'deg')."
+                },
+                "scale": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Mnożnik z jednostki wyświetlanej (unit) na jednostkę binarną na drucie (np. 1000 dla V/A/W przy mV/mA/mW na drucie). Aplikacja dzieli surową wartość z płytki przez scale."
                 },
                 "label": {
                   "type": "string",

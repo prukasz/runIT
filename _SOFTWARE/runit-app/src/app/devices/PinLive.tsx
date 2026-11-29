@@ -15,7 +15,7 @@ import type { DevicesState } from './useDevices'
 /** The drawing moves on by itself this often: a value that does not change still holds until now. */
 const REDRAW_MS = 250
 /** The least span of a voltage drawing: noise of a few millivolts stays flat. */
-const MIN_SPAN_MV = 100
+const MIN_SPAN_V = 0.1
 
 const useLivePin = (device: DeviceInfo, pin: number, state: DevicesState): { readonly read?: LiveKind; readonly history: PinHistory; readonly now: number } => {
   const io = state.catalog.contracts.get('IO')
@@ -41,7 +41,7 @@ const useLivePin = (device: DeviceInfo, pin: number, state: DevicesState): { rea
   return { ...(read ? { read } : {}), history, now }
 }
 
-const volts = (mv: number): string => `${(mv / 1000).toFixed(3)} V`
+const volts = (v: number): string => `${v.toFixed(3)} V`
 
 /** The history as the drawing's points and range, and the least and the most of it. */
 const drawn = (read: LiveKind, history: PinHistory, now: number) => {
@@ -51,7 +51,7 @@ const drawn = (read: LiveKind, history: PinHistory, now: number) => {
   const low = values.length ? Math.min(...values) : 0
   const high = values.length ? Math.max(...values) : 0
   const bottom = Math.min(0, low)
-  const range = read === 'level' ? { min: 0, max: 1 } : { min: bottom, max: Math.max(high * 1.1, bottom + MIN_SPAN_MV) }
+  const range = read === 'level' ? { min: 0, max: 1 } : { min: bottom, max: Math.max(high * 1.1, bottom + MIN_SPAN_V) }
   return { points, range, low, high, any: values.length > 0, value: samples[samples.length - 1]?.value }
 }
 

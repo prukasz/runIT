@@ -106,6 +106,9 @@ export const valueSpec = (command: CommandDef | undefined, field: string | undef
 
 /** A reading in its unit, short: `12.0V`, `0.85A`, `10.2W`. */
 export const formatReading = (value: number, unit: string | undefined): string => {
+  if (unit === 'V') return `${value.toFixed(Math.abs(value) < 10 ? 2 : 1)}V`
+  if (unit === 'A') return `${value.toFixed(2)}A`
+  if (unit === 'W') return `${value.toFixed(1)}W`
   if (unit === 'mV') return `${(value / 1000).toFixed(Math.abs(value) < 10000 ? 2 : 1)}V`
   if (unit === 'mA') return `${(value / 1000).toFixed(2)}A`
   if (unit === 'mW') return `${(value / 1000).toFixed(1)}W`

@@ -24,7 +24,7 @@ extern "C" {
 //#ref-enum @alias Power Source
 typedef enum {
   SYS_POWER_SOURCE_UNKNOWN = 0,  //@alias Unknown @description Source unknown
-  SYS_POWER_SOURCE_USB = 1,      //@alias Usb @description USB source
+  SYS_POWER_SOURCE_USB = 1,      //@alias USB @description USB source
   SYS_POWER_SOURCE_PSU = 2,      //@alias Power Supply @description External power supply
   SYS_POWER_SOURCE_BATTERY = 3,  //@alias Battery @description Battery source
 } sys_power_source_e;

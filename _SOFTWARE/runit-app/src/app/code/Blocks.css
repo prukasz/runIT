@@ -66,7 +66,7 @@
 .block-pin-name { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--active); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
 .block-pin-name .object-type-icon { width: 26px; height: 18px; }
 .block-pin-name .object-type-icon svg { width: 13px; height: 13px; }
-.block-pin-source, .block-pin-target { display: flex; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 8px; overflow: hidden; border: 1px dashed var(--divider); border-radius: 4px; background: var(--background); color: var(--muted); font: var(--text-sm) ui-monospace, SFMono-Regular, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: border-color 120ms ease, color 120ms ease; }
+.block-pin-source, .block-pin-target { display: flex; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 8px; overflow: hidden; border: 1px dashed var(--divider); border-radius: 4px; background: var(--background); color: var(--muted); font: var(--text-sm) var(--font-mono); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: border-color 120ms ease, color 120ms ease; }
 .block-pin-source:hover, .block-pin-target:hover { border-color: var(--accent); border-style: solid; color: var(--active); }
 .block-pin-source.is-missing { border-color: var(--error); color: var(--error); background: var(--error-bg); }
 .block-pin-source.is-missing:hover { border-color: var(--error); color: var(--error); }
@@ -79,7 +79,7 @@
 .block-pin-clear { width: 24px; height: 24px; }
 .block-pin-clear svg { width: 13px; height: 13px; }
 .block-gates { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; font-size: var(--text-sm); }
-.block-gates li { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 2px 4px 2px 8px; border: 1px solid var(--divider); border-radius: 5px; color: var(--active); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.block-gates li { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 2px 4px 2px 8px; border: 1px solid var(--divider); border-radius: 5px; color: var(--active); font-family: var(--font-mono); }
 .block-gates li > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .block-gates button { width: 22px; height: 22px; }
 .block-gates svg { width: 13px; height: 13px; }

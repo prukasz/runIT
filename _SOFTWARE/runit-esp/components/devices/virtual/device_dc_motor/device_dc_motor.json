@@ -198,9 +198,11 @@
         "size": 2,
         "type": "number",
         "raw_type": "u16",
-        "unit": "mA",
+        "unit": "A",
+        "scale": 1000,
         "min": 0,
-        "max": 10000,
+        "max": 10,
+        "step": 0.1,
         "default": 0
       },
       {
@@ -261,7 +263,7 @@
         "ramp_up_ms": 500,
         "ramp_down_ms": 300,
         "reverse_pause_ms": 200,
-        "stall_mA": 2500,
+        "stall_mA": 2.5,
         "stall_ms": 500
       }
     }
@@ -502,9 +504,11 @@
               "size": 2,
               "type": "number",
               "raw_type": "u16",
-              "unit": "mA",
+              "unit": "A",
+              "scale": 1000,
               "min": 0,
-              "max": 10000
+              "max": 10,
+              "step": 0.1
             },
             {
               "id": "stall_ms",
@@ -652,9 +656,11 @@
               "size": 2,
               "type": "number",
               "raw_type": "u16",
-              "unit": "mA",
+              "unit": "A",
+              "scale": 1000,
               "min": 0,
-              "max": 10000
+              "max": 10,
+              "step": 0.1
             },
             {
               "id": "stall_ms",
@@ -681,7 +687,8 @@
       "read": {
         "returns": {
           "type": "i32",
-          "unit": "mA",
+          "unit": "A",
+          "scale": 1000,
           "label": "Current"
         }
       }

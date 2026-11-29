@@ -33,7 +33,8 @@
         "returns": {
           "type": "i32",
           "label": "Voltage",
-          "unit": "mV"
+          "unit": "V",
+          "scale": 1000
         }
       }
     },
@@ -62,7 +63,8 @@
         "returns": {
           "type": "i32",
           "label": "Current",
-          "unit": "mA"
+          "unit": "A",
+          "scale": 1000
         }
       }
     },
@@ -103,7 +105,8 @@
               "size": 4,
               "offset": 2,
               "description": "The event is published when the current crosses it",
-              "unit": "mA"
+              "unit": "A",
+              "scale": 1000
             }
           ],
           "struct": "pmon_alert_args_t"
@@ -135,7 +138,8 @@
         "returns": {
           "type": "i32",
           "label": "Power",
-          "unit": "mW"
+          "unit": "W",
+          "scale": 1000
         }
       }
     }

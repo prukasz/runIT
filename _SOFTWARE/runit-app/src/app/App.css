@@ -92,19 +92,19 @@
 .interfaces-row-item.is-warn { color: var(--status-warn, var(--muted)); }
 .serial-terminal, .i2c-transfer { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .serial-terminal-lines { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
-.terminal-screen { height: 280px; overflow-y: auto; padding: 10px 12px; border: 1px solid var(--divider); border-radius: 8px; background: color-mix(in srgb, var(--frame, #000) 70%, #000); font-family: var(--font-mono, monospace); font-size: var(--text-md); line-height: 1.45; white-space: pre-wrap; word-break: break-all; }
+.terminal-screen { height: 280px; overflow-y: auto; padding: 10px 12px; border: 1px solid var(--divider); border-radius: 8px; background: var(--terminal-bg); font-family: var(--font-mono); font-size: var(--text-md); line-height: 1.45; white-space: pre-wrap; word-break: break-all; }
 .terminal-line.is-out { color: var(--accent); }
 .terminal-line.is-note, .terminal-note { color: var(--muted); font-style: italic; }
 .terminal-input { display: flex; align-items: center; gap: 8px; }
-.terminal-prompt { font-family: var(--font-mono, monospace); font-weight: 700; color: var(--accent); }
-.terminal-field { flex: 1; font-family: var(--font-mono, monospace); }
+.terminal-prompt { font-family: var(--font-mono); font-weight: 700; color: var(--accent); }
+.terminal-field { flex: 1; font-family: var(--font-mono); }
 .terminal-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .terminal-wait { display: inline-flex; align-items: center; gap: 6px; width: 120px; color: var(--muted); }
 .i2c-transfer-actions { justify-content: flex-start; }
 .i2c-transfer-submit { min-width: 124px; }
 .i2c-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 10px 12px; border: 1px solid var(--divider); border-radius: 8px; }
-.i2c-value-hex { font-family: var(--font-mono, monospace); font-size: var(--text-xl); font-weight: 600; }
-.i2c-value-alt { font-family: var(--font-mono, monospace); color: var(--muted); }
+.i2c-value-hex { font-family: var(--font-mono); font-size: var(--text-xl); font-weight: 600; }
+.i2c-value-alt { font-family: var(--font-mono); color: var(--muted); }
 .console-errors { display: flex; flex-direction: column; gap: 8px; }
 
 /* The board's safe state (SafeState.tsx): the right panel's edge blinks red while it lasts; its notice at the top of the open panel. */
@@ -114,7 +114,7 @@
 .safe-state { display: flex; flex-direction: column; gap: 6px; margin: 8px 10px; padding: 10px 12px; border: 1px solid var(--color-red); border-radius: 8px; background: color-mix(in srgb, var(--color-red) 14%, var(--panel)); color: var(--active); font-size: var(--text-sm); }
 .safe-state-head { display: flex; align-items: center; gap: 8px; color: var(--color-red); font-size: var(--text-md); }
 .safe-state-head svg { width: 16px; height: 16px; }
-.safe-state-since { margin-left: auto; color: var(--muted); font: 500 var(--text-sm) ui-monospace, SFMono-Regular, Consolas, monospace; }
+.safe-state-since { margin-left: auto; color: var(--muted); font: 500 var(--text-sm) var(--font-mono); }
 .safe-state-reason, .safe-state-fault { margin: 0; line-height: 1.45; }
 .safe-state-fault { color: var(--color-amber); }
 .safe-state-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }

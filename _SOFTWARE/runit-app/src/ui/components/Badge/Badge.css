@@ -9,7 +9,7 @@
   border-radius: 4px;
   color: var(--badge-color);
   background: color-mix(in srgb, var(--badge-color) 10%, transparent);
-  font: 600 var(--text-xs)/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: 600 var(--text-xs)/1.2 var(--font-mono);
   white-space: nowrap;
   user-select: none;
 }
@@ -30,4 +30,4 @@
 .badge.is-danger { --badge-color: var(--color-red); }
 .badge.is-info { --badge-color: var(--color-blue); }
 .badge.is-accent { --badge-color: var(--accent); }
-.badge.is-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.badge.is-mono { font-family: var(--font-mono); }

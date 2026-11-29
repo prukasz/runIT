@@ -249,7 +249,12 @@
             },
             "unit": {
               "type": "string",
-              "description": "Jednostka fizyczna wartości (np. 'mV', 'mA', '%', 'us', 'deg', 'C')."
+              "description": "Jednostka fizyczna wartości (np. 'V', 'A', 'W', '%', 'us', 'deg', 'C')."
+            },
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Mnożnik z jednostki wyświetlanej (unit) na jednostkę binarną na drucie (np. 1000 dla V/A/W przy mV/mA/mW na drucie). Aplikacja dzieli surową wartość z płytki przez scale."
             },
             "display": {
               "type": "string",
@@ -487,7 +492,12 @@
         },
         "unit": {
           "type": "string",
-          "description": "Jednostka fizyczna (np. '%', 'mV', 'mA', 'Hz', 'us', 'deg')."
+          "description": "Jednostka fizyczna (np. '%', 'V', 'A', 'W', 'Hz', 'us', 'deg')."
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Mnożnik z jednostki wyświetlanej (unit) na jednostkę binarną na drucie (np. 1000 dla V/A/W przy mV/mA/mW na drucie). Wartości min, max, step i default są w jednostce wyświetlanej."
         },
         "default": {
           "description": "Domyślna wartość parametru."

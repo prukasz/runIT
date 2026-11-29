@@ -30,7 +30,20 @@ const SNAP = 0.635 // a quarter of the goldpin pitch
 const ROTATIONS = [['0', '0°'], ['90', '90°'], ['180', '180°'], ['270', '270°']] as const
 const CONNECTOR_TYPES: readonly ConnectorType[] = ['goldpin', 'goldpin_female', 'screw_terminal', 'wire', 'xt60', 'usb_c', 'pad']
 const ROLES: readonly NetRole[] = ['sink', 'source', 'through', 'internal']
+const ROLE_LABELS: Readonly<Record<NetRole, string>> = {
+  sink: 'Sink',
+  source: 'Source',
+  through: 'Pass-through',
+  internal: 'Internal',
+}
 const ELEMENT_KINDS: readonly ElementKind[] = ['source', 'fuse', 'regulator', 'mux', 'load']
+const ELEMENT_KIND_LABELS: Readonly<Record<ElementKind, string>> = {
+  source: 'Source',
+  fuse: 'eFuse',
+  regulator: 'Regulator',
+  mux: 'Switch (mux)',
+  load: 'Load',
+}
 
 interface Photo {
   readonly pixels: Pixels
@@ -181,7 +194,7 @@ export function PartCreator({ state, catalog, board }: { state: HardwareState; c
             <FormRow label="Name"><TextField value={part.name} onChange={(e) => { const name = e.target.value; setPart((p) => ({ ...p, name, ...(idTouched ? {} : { id: slug(name) }) })) }} /></FormRow>
             <FormRow label="Id" hint="The folder in the library: a-z, 0-9, _"><TextField value={part.id} onChange={(e) => { setIdTouched(true); setPart((p) => ({ ...p, id: e.target.value })) }} /></FormRow>
             <FormRow label="Kind">
-              <ChoiceField<PartCategory> value={part.category} choices={(Object.keys(CATEGORY_LABELS) as PartCategory[]).map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} onChange={(c) => c && setPart((p) => ({ ...p, category: c }))} />
+              <ChoiceField<PartCategory> aria-label="Part kind" value={part.category} choices={(Object.keys(CATEGORY_LABELS) as PartCategory[]).map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} onChange={(c) => c && setPart((p) => ({ ...p, category: c }))} />
             </FormRow>
             <FormRow label="Description"><TextField value={part.description ?? ''} onChange={(e) => setPart((p) => ({ ...p, description: e.target.value }))} /></FormRow>
             {isBoard && (
@@ -195,11 +208,11 @@ export function PartCreator({ state, catalog, board }: { state: HardwareState; c
           {!isBoard && (
             <Card title="Its device" help="The device the part is on the board: placing it adds this device to the project, with the preset's settings.">
               <FormRow label="Device type">
-                <ChoiceField<string> value={part.device?.type} emptyLabel="None (a passive part)" choices={deviceTypes} onChange={(t) => setPart((p) => { const { device: _d, ...rest } = p; return t ? { ...rest, device: { type: t } } : rest })} />
+                <ChoiceField<string> aria-label="Device type" value={part.device?.type} emptyLabel="None (a passive part)" choices={deviceTypes} onChange={(t) => setPart((p) => { const { device: _d, ...rest } = p; return t ? { ...rest, device: { type: t } } : rest })} />
               </FormRow>
               {type?.presets?.length ? (
                 <FormRow label="Preset">
-                  <ChoiceField<string> value={part.device?.preset} emptyLabel="None" choices={type.presets.map((pr) => ({ value: pr.id, label: pr.label, ...(pr.description ? { description: pr.description } : {}) }))}
+                  <ChoiceField<string> aria-label="Preset" value={part.device?.preset} emptyLabel="None" choices={type.presets.map((pr) => ({ value: pr.id, label: pr.label, ...(pr.description ? { description: pr.description } : {}) }))}
                     onChange={(pr) => setPart((p) => ({ ...p, device: { type: p.device!.type, ...(pr ? { preset: pr } : {}) } }))} />
                 </FormRow>
               ) : null}
@@ -242,7 +255,7 @@ export function PartCreator({ state, catalog, board }: { state: HardwareState; c
               <div key={i} className="hw-creator-net">
                 <FormGrid>
                   <FormRow label="Name"><TextField value={n.label} onChange={(e) => { const label = e.target.value; setNet(i, (x) => ({ ...x, label, id: slug(label) })) }} /></FormRow>
-                  <FormRow label="Role"><ChoiceField<NetRole> value={n.role} choices={ROLES.map((r) => ({ value: r, label: r }))} onChange={(role) => role && setNet(i, (x) => ({ ...x, role }))} /></FormRow>
+                  <FormRow label="Role"><ChoiceField<NetRole> aria-label={`Role of ${n.label}`} value={n.role} choices={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} onChange={(role) => role && setNet(i, (x) => ({ ...x, role }))} /></FormRow>
                   <FormRow label="Min mV"><NumberField value={n.voltage_mV?.min} integer onCommit={(min) => setNet(i, (x) => ({ ...x, voltage_mV: { ...x.voltage_mV, min } }))} /></FormRow>
                   <FormRow label="Max mV"><NumberField value={n.voltage_mV?.max} integer onCommit={(max) => setNet(i, (x) => ({ ...x, voltage_mV: { ...x.voltage_mV, max } }))} /></FormRow>
                   {n.role === 'sink' && <FormRow label="Best mV"><NumberField value={n.voltage_mV?.nominal} integer onCommit={(nominal) => setNet(i, (x) => ({ ...x, voltage_mV: { ...x.voltage_mV, nominal } }))} /></FormRow>}
@@ -261,7 +274,7 @@ export function PartCreator({ state, catalog, board }: { state: HardwareState; c
               {CONNECTOR_TYPES.map((t) => <Button key={t} size="sm" onClick={() => addConnector(t)}>{CONNECTOR_LABELS[t]}</Button>)}
             </div>
             {part.connectors.length > 0 && (
-              <ChoiceField<string> value={selected} emptyLabel="Pick a connector" choices={part.connectors.map((c) => ({ value: c.id, label: c.label ?? c.id }))} onChange={setSelected} />
+              <ChoiceField<string> aria-label="Connector" value={selected} emptyLabel="Pick a connector" choices={part.connectors.map((c) => ({ value: c.id, label: c.label ?? c.id }))} onChange={setSelected} />
             )}
             {connector && (
               <>
@@ -270,7 +283,7 @@ export function PartCreator({ state, catalog, board }: { state: HardwareState; c
                   <FormRow label="Pins"><NumberField value={connector.pins.length} integer min={1} max={80} onCommit={(n) => setConnector(connector.id, (c) => withPinCount(c, n))} /></FormRow>
                   {(connector.type === 'goldpin' || connector.type === 'goldpin_female') && <FormRow label="Rows"><NumberField value={connector.rows ?? 1} integer min={1} max={4} onCommit={(rows) => setConnector(connector.id, (c) => ({ ...c, rows }))} /></FormRow>}
                   {connector.type === 'screw_terminal' && (
-                    <FormRow label="Pitch"><ChoiceField<number> value={connector.pitch_mm ?? 5} choices={SCREW_PITCHES.map((p) => ({ value: p, label: `${p} mm` }))} onChange={(pitch_mm) => pitch_mm && setConnector(connector.id, (c) => ({ ...c, pitch_mm }))} /></FormRow>
+                    <FormRow label="Pitch"><ChoiceField<number> aria-label="Terminal pitch" value={connector.pitch_mm ?? 5} choices={SCREW_PITCHES.map((p) => ({ value: p, label: `${p} mm` }))} onChange={(pitch_mm) => pitch_mm && setConnector(connector.id, (c) => ({ ...c, pitch_mm }))} /></FormRow>
                   )}
                   <FormRow label="X (mm)"><NumberField value={connector.at.x} onCommit={(x) => setConnector(connector.id, (c) => ({ ...c, at: { ...c.at, x } }))} /></FormRow>
                   <FormRow label="Y (mm)"><NumberField value={connector.at.y} onCommit={(y) => setConnector(connector.id, (c) => ({ ...c, at: { ...c.at, y } }))} /></FormRow>
@@ -283,7 +296,7 @@ export function PartCreator({ state, catalog, board }: { state: HardwareState; c
                     <div key={i} className="hw-pin-row">
                       <span className="hw-pin-index">{i + 1}</span>
                       <TextField value={pin.label} aria-label={`Pin ${i + 1} label`} onChange={(e) => { const label = e.target.value; setConnector(connector.id, (c) => ({ ...c, pins: c.pins.map((p, j) => (j === i ? { ...p, label } : p)) })) }} />
-                      <ChoiceField<string> value={roleOf(pin)} choices={roles} onChange={(role) => setConnector(connector.id, (c) => ({ ...c, pins: c.pins.map((p, j) => (j === i ? withRole(p, role ?? 'nc') : p)) }))} />
+                      <ChoiceField<string> aria-label={`Pin ${i + 1} role`} value={roleOf(pin)} choices={roles} onChange={(role) => setConnector(connector.id, (c) => ({ ...c, pins: c.pins.map((p, j) => (j === i ? withRole(p, role ?? 'nc') : p)) }))} />
                     </div>
                   ))}
                 </div>
@@ -302,15 +315,15 @@ export function PartCreator({ state, catalog, board }: { state: HardwareState; c
                 return (
                   <div key={i} className="hw-creator-net">
                     <FormGrid>
-                      <FormRow label="Kind"><ChoiceField<ElementKind> value={el.kind} choices={ELEMENT_KINDS.map((k) => ({ value: k, label: k }))} onChange={(kind) => kind && set((x) => ({ ...x, kind, ...(kind === 'mux' ? { in: [ins[0] ?? '', ins[1] ?? ''] } : {}) }))} /></FormRow>
+                      <FormRow label="Kind"><ChoiceField<ElementKind> aria-label={`Kind of ${el.label}`} value={el.kind} choices={ELEMENT_KINDS.map((k) => ({ value: k, label: ELEMENT_KIND_LABELS[k] }))} onChange={(kind) => kind && set((x) => ({ ...x, kind, ...(kind === 'mux' ? { in: [ins[0] ?? '', ins[1] ?? ''] } : {}) }))} /></FormRow>
                       <FormRow label="Name"><TextField value={el.label} onChange={(e) => { const label = e.target.value; set((x) => ({ ...x, label })) }} /></FormRow>
                       {el.kind !== 'source' && (el.kind === 'mux' ? [0, 1] : [0]).map((k) => (
                         <FormRow key={k} label={el.kind === 'mux' ? `Input ${k === 0 ? 'A' : 'B'}` : 'From'}>
-                          <ChoiceField<string> value={ins[k]} choices={netChoices} onChange={(n) => set((x) => ({ ...x, in: el.kind === 'mux' ? [k === 0 ? n ?? '' : ins[0] ?? '', k === 1 ? n ?? '' : ins[1] ?? ''] : n ?? '' }))} />
+                          <ChoiceField<string> aria-label={el.kind === 'mux' ? `${el.label} input ${k === 0 ? 'A' : 'B'}` : `${el.label} from`} value={ins[k]} choices={netChoices} onChange={(n) => set((x) => ({ ...x, in: el.kind === 'mux' ? [k === 0 ? n ?? '' : ins[0] ?? '', k === 1 ? n ?? '' : ins[1] ?? ''] : n ?? '' }))} />
                         </FormRow>
                       ))}
-                      {el.kind !== 'load' && <FormRow label="To"><ChoiceField<string> value={el.out} choices={netChoices} onChange={(out) => set((x) => ({ ...x, ...(out ? { out } : {}) }))} /></FormRow>}
-                      <FormRow label="Board device"><ChoiceField<number> value={el.device} emptyLabel="None" choices={boardDevices.map((d) => ({ value: d.id, label: d.name }))} onChange={(device) => set((x) => { const { device: _d, ...rest } = x; return device === undefined ? rest : { ...rest, device } })} /></FormRow>
+                      {el.kind !== 'load' && <FormRow label="To"><ChoiceField<string> aria-label={`${el.label} to`} value={el.out} choices={netChoices} onChange={(out) => set((x) => ({ ...x, ...(out ? { out } : {}) }))} /></FormRow>}
+                      <FormRow label="Board device"><ChoiceField<number> aria-label={`${el.label} board device`} value={el.device} emptyLabel="None" choices={boardDevices.map((d) => ({ value: d.id, label: d.name }))} onChange={(device) => set((x) => { const { device: _d, ...rest } = x; return device === undefined ? rest : { ...rest, device } })} /></FormRow>
                       {(el.kind === 'source' || el.kind === 'regulator') && <FormRow label="Min mV"><NumberField value={el.voltage_mV?.min} integer onCommit={(min) => set((x) => ({ ...x, voltage_mV: { ...x.voltage_mV, min } }))} /></FormRow>}
                       {(el.kind === 'source' || el.kind === 'regulator') && <FormRow label="Max mV"><NumberField value={el.voltage_mV?.max} integer onCommit={(max) => set((x) => ({ ...x, voltage_mV: { ...x.voltage_mV, max } }))} /></FormRow>}
                       <FormRow label={el.kind === 'load' ? 'Draws mA' : 'Limit mA'}><NumberField value={el.kind === 'load' ? el.current_mA?.typical : el.max_mA} integer onCommit={(n) => set((x) => (x.kind === 'load' ? { ...x, current_mA: { typical: n } } : { ...x, max_mA: n }))} /></FormRow>
@@ -332,8 +345,8 @@ export function PartCreator({ state, catalog, board }: { state: HardwareState; c
                   <div key={chip.id} className="hw-creator-net">
                     <FormGrid>
                       <FormRow label="Label"><TextField value={chip.label} onChange={(e) => { const label = e.target.value; set((x) => ({ ...x, label })) }} /></FormRow>
-                      <FormRow label="Is"><ChoiceField<string> value={chip.type} emptyLabel="A generic chip" choices={chipTypes} onChange={(t) => set((x) => { const { type: _t, ...rest } = x; return t ? { ...rest, type: t } : rest })} /></FormRow>
-                      <FormRow label="Board device"><ChoiceField<number> value={chip.device} emptyLabel="None" choices={boardDevices.map((d) => ({ value: d.id, label: d.name }))} onChange={(device) => set((x) => { const { device: _d, ...rest } = x; return device === undefined ? rest : { ...rest, device } })} /></FormRow>
+                      <FormRow label="Is"><ChoiceField<string> aria-label={`${chip.label} type`} value={chip.type} emptyLabel="A generic chip" choices={chipTypes} onChange={(t) => set((x) => { const { type: _t, ...rest } = x; return t ? { ...rest, type: t } : rest })} /></FormRow>
+                      <FormRow label="Board device"><ChoiceField<number> aria-label={`${chip.label} board device`} value={chip.device} emptyLabel="None" choices={boardDevices.map((d) => ({ value: d.id, label: d.name }))} onChange={(device) => set((x) => { const { device: _d, ...rest } = x; return device === undefined ? rest : { ...rest, device } })} /></FormRow>
                       <FormRow label="X (mm)"><NumberField value={chip.at.x} onCommit={(x0) => set((x) => ({ ...x, at: { ...x.at, x: x0 } }))} /></FormRow>
                       <FormRow label="Y (mm)"><NumberField value={chip.at.y} onCommit={(y0) => set((x) => ({ ...x, at: { ...x.at, y: y0 } }))} /></FormRow>
                       <FormRow label="W × H (mm)"><NumberField value={chip.size_mm.w} min={1} onCommit={(w) => set((x) => ({ ...x, size_mm: { ...x.size_mm, w } }))} /></FormRow>

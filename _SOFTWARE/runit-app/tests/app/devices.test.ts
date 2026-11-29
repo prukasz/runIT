@@ -341,13 +341,13 @@ describe('IO commands a device\'s pins can never take', () => {
 })
 
 describe('the ranges a device gives its commands', () => {
-  it('a regulator rail of the runIT board takes 4 to 20 V in steps of 100 mV, and a layout carries it', () => {
+  it('a regulator rail of the runIT board takes 4 to 20 V in steps of 0.1 V, and a layout carries it', () => {
     const rail = deviceList(emptyProject('Rails'), catalog, board).find((d) => d.name === 'Rail A')!
-    expect(rail.ranges?.['VOLTAGE.voltage_mV']).toEqual({ min: 4000, max: 20000, step: 100 })
+    expect(rail.ranges?.['VOLTAGE.voltage_mV']).toEqual({ min: 4, max: 20, step: 0.1 })
     const voltage = catalog.contracts.get('POWER_VREG')!.commands.get('VOLTAGE')!.write!.args!
-    expect(voltage.fields[0]).toMatchObject({ control: 'slider' })
+    expect(voltage.fields[0]).toMatchObject({ control: 'slider', unit: 'V', scale: 1000 })
     expect(voltage.fields[0]!.max).toBeUndefined()
-    expect(withRanges(voltage, 'VOLTAGE', rail.ranges)!.fields[0]).toMatchObject({ min: 4000, max: 20000, step: 100, control: 'slider' })
+    expect(withRanges(voltage, 'VOLTAGE', rail.ranges)!.fields[0]).toMatchObject({ min: 4, max: 20, step: 0.1, control: 'slider', unit: 'V', scale: 1000 })
   })
   it("a servo's target follows its config, in degrees / percent: an angle servo its angles, a continuous one -100..100 %, byte steering 0..255", () => {
     const servo = (config: Record<string, number>) => deviceList({ ...emptyProject('Servo'), devices: [{ id: 30, type: 'servo', name: 'S', config }] }, catalog, board).find((d) => d.id === 30)!

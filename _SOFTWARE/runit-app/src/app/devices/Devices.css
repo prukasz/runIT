@@ -62,13 +62,13 @@
 .devices-manual-table { border-collapse: collapse; font-size: var(--text-sm); }
 .devices-manual-table th, .devices-manual-table td { padding: 4px 10px; border: 1px solid var(--divider); text-align: left; vertical-align: top; }
 .devices-manual-table th { color: var(--muted); font-weight: 600; background: var(--background); }
-/* Syntax colours of the Source tab: keywords, types, strings, comments, numbers, preprocessor lines. */
-.devices-code .tok-kw { color: #c586c0; }
-.devices-code .tok-type { color: #4ec9b0; }
-.devices-code .tok-str { color: #ce9178; }
-.devices-code .tok-com { color: #6a9955; font-style: italic; }
-.devices-code .tok-num { color: #b5cea8; }
-.devices-code .tok-pre { color: #9cdcfe; }
+/* Syntax colours of the Source tab (tokens live in theme.css). */
+.devices-code .tok-kw { color: var(--syntax-keyword); }
+.devices-code .tok-type { color: var(--syntax-type); }
+.devices-code .tok-str { color: var(--syntax-string); }
+.devices-code .tok-com { color: var(--syntax-comment); font-style: italic; }
+.devices-code .tok-num { color: var(--syntax-number); }
+.devices-code .tok-pre { color: var(--syntax-preprocessor); }
 
 /* A pin the board reported an error about (not read yet): the red edge of an error. */
 .devices-pin.has-error { box-shadow: inset 3px 0 var(--error); background: var(--error-bg); }

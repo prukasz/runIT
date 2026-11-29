@@ -25,7 +25,7 @@
       "description": "Sets the chopping current limit of the chip, every channel (one reference voltage). 0 means no limit.",
       "op": "current_limit",
       "args": {
-        "limit_mA": { "required": true, "input": "optional", "accepts": ["number", "accessor"] }
+        "limit_mA": { "unit": "mA", "required": true, "input": "optional", "accepts": ["number", "accessor"] }
       },
       "header": { "subtitle": "Limit {limit_mA}" }
     },

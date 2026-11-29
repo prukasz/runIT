@@ -5,9 +5,9 @@
 .path-editor-close { width: 24px; height: 24px; }
 .path-editor-close svg { width: 14px; height: 14px; }
 .path-editor-selected, .path-create { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px dashed var(--accent); border-radius: 6px; color: var(--muted); font-size: var(--text-sm); }
-.path-editor-selected strong, .path-create strong { color: var(--active); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.path-editor .path-editor-text { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-.path-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font: var(--text-sm) ui-monospace, SFMono-Regular, Consolas, monospace; }
+.path-editor-selected strong, .path-create strong { color: var(--active); font-family: var(--font-mono); }
+.path-editor .path-editor-text { font-family: var(--font-mono); }
+.path-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font: var(--text-sm) var(--font-mono); }
 .path-root { color: var(--active); }
 .path-step { position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 6px; border: 1px solid var(--divider); border-radius: 4px; background: var(--background); color: var(--active); }
 .path-step.is-slot { border-color: color-mix(in srgb, var(--accent) 50%, var(--divider)); }
@@ -17,7 +17,7 @@
 .path-step-remove { width: 20px; height: 20px; }
 .path-step-remove svg { width: 12px; height: 12px; }
 .path-suggestions { position: absolute; top: calc(100% + 2px); left: 0; z-index: 30; min-width: 180px; padding: 4px; }
-.path-facts { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-family: system-ui, sans-serif; }
+.path-facts { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-family: var(--font-sans); }
 .path-section { display: flex; flex-direction: column; gap: 6px; }
 .path-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: var(--text-sm); }
 .path-label strong { color: var(--active); }
@@ -28,4 +28,4 @@
 .path-more { color: var(--muted); font-size: var(--text-sm); font-style: italic; }
 .path-add { display: flex; gap: 6px; }
 .path-roots { padding: 4px; }
-.path-root-name { flex: 1; min-width: 0; overflow: hidden; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.path-root-name { flex: 1; min-width: 0; overflow: hidden; font-family: var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }

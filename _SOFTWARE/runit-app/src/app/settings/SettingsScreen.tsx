@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Download, Plus, RefreshCw, Send, Trash2 } from 'lucide-react'
 import { bundledEnums } from '@backend'
 import type { FieldValues, WireField } from '@backend'
-import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, FormGrid, FormRow, PageShell, PanelHeader, ScreenNote, Switch, TextField } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, FormGrid, FormRow, HexField, PageShell, PanelHeader, ScreenNote, Switch, TextField } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import type { Choice } from '@ui/components'
 import type { GattCharacteristic, GattService } from '../project/projectFile'
@@ -107,20 +107,6 @@ function TableCard({ table, state, nameOf }: { table: SettingTable; state: Board
 }
 
 const hex = (n: number): string => `0x${n.toString(16).toUpperCase().padStart(4, '0')}`
-const parseHex = (text: string): number | undefined => {
-  const n = Number(text.trim().startsWith('0x') ? text.trim() : `0x${text.trim()}`)
-  return Number.isInteger(n) && n > 0 && n <= 0xffff ? n : undefined
-}
-
-/** A 16-bit UUID as hex text. */
-function UuidField({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
-  return (
-    <TextField aria-label={label} defaultValue={hex(value)} key={value} onBlur={(event) => {
-      const n = parseHex(event.target.value)
-      if (n !== undefined) onChange(n)
-    }} />
-  )
-}
 
 function GattEditor({ section, state, registry }: { section: SettingSection; state: BoardSettingsState; registry: ProviderRegistry }) {
   const services = state.gattServices()
@@ -159,7 +145,7 @@ function GattEditor({ section, state, registry }: { section: SettingSection; sta
         <Card key={`${i}:${s.uuid}`} title={`Service ${hex(s.uuid)}`}
           actions={<Button size="sm" variant="danger" title="Remove this service and its characteristics" onClick={() => set(services.filter((_, j) => j !== i))}><Trash2 aria-hidden="true" />Remove</Button>}>
           <FormGrid>
-            <FormRow label="Service UUID" note="16-bit UUID shared by all characteristics in this service."><UuidField label="Service UUID" value={s.uuid} onChange={(uuid) => setService(i, { ...s, uuid })} /></FormRow>
+            <FormRow label="Service UUID" note="16-bit UUID shared by all characteristics in this service."><HexField aria-label="Service UUID" min={1} max={0xffff} digits={4} value={s.uuid} onCommit={(uuid) => setService(i, { ...s, uuid })} /></FormRow>
           </FormGrid>
           {s.characteristics.map((c, k) => (
             <div key={`${k}:${c.provider}`} className="settings-char">
@@ -170,7 +156,7 @@ function GattEditor({ section, state, registry }: { section: SettingSection; sta
                 <Button size="sm" variant="danger" title="Remove this characteristic" onClick={() => setService(i, { ...s, characteristics: s.characteristics.filter((_, j) => j !== k) })}><Trash2 aria-hidden="true" />Remove</Button>
               </div>
               <FormGrid>
-                <FormRow label="Characteristic UUID" note="16-bit UUID used for client writes and board notifications."><UuidField label="Characteristic UUID" value={c.chr} onChange={(chr) => setChar(i, k, (o) => ({ ...o, chr }))} /></FormRow>
+                <FormRow label="Characteristic UUID" note="16-bit UUID used for client writes and board notifications."><HexField aria-label="Characteristic UUID" min={1} max={0xffff} digits={4} value={c.chr} onCommit={(chr) => setChar(i, k, (o) => ({ ...o, chr }))} /></FormRow>
                 <FormRow label="Framing" note="Framed mode supports sessions; off transfers raw byte streams.">
                   <Switch label="Framed" checked={c.framed} onChange={(framed) => setChar(i, k, (o) => ({ ...o, framed }))} />
                 </FormRow>

@@ -58,7 +58,8 @@
               "size": 4,
               "offset": 0,
               "description": "The wanted output voltage",
-              "unit": "mV",
+              "unit": "V",
+              "scale": 1000,
               "control": "slider"
             }
           ],
@@ -83,7 +84,8 @@
               "size": 4,
               "offset": 0,
               "description": "The wanted output current limit",
-              "unit": "mA",
+              "unit": "A",
+              "scale": 1000,
               "control": "slider"
             }
           ],

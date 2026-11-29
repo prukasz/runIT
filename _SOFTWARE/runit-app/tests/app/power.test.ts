@@ -4,6 +4,10 @@ import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 
 describe('the power readings', () => {
   it('are short, in volts, amps and watts', () => {
+    expect(formatReading(5.012, 'V')).toBe('5.01V')
+    expect(formatReading(12.034, 'V')).toBe('12.0V')
+    expect(formatReading(0.85, 'A')).toBe('0.85A')
+    expect(formatReading(10.23, 'W')).toBe('10.2W')
     expect(formatReading(5012, 'mV')).toBe('5.01V')
     expect(formatReading(12034, 'mV')).toBe('12.0V')
     expect(formatReading(850, 'mA')).toBe('0.85A')

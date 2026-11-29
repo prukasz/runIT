@@ -49,7 +49,7 @@ export function ConnectorShape({ c, out }: { c: DrawnConnector; out?: Point | un
             const end = { x: p.x - way.x * 1.2, y: p.y - way.y * 1.2 }
             const length = Math.hypot(end.x - start.x, end.y - start.y)
             const [first, last] = [Math.max(3, length * 0.45), Math.max(1, length * 0.4)]
-            return <path key={i} className="hw-lead-wire" style={{ stroke: c.pins[i]?.color ?? '#888' }} d={`M ${start.x} ${start.y} C ${start.x + leave.x * first} ${start.y + leave.y * first}, ${end.x - way.x * last} ${end.y - way.y * last}, ${end.x} ${end.y}`} />
+            return <path key={i} className="hw-lead-wire" style={{ stroke: c.pins[i]?.color ?? 'var(--grip)' }} d={`M ${start.x} ${start.y} C ${start.x + leave.x * first} ${start.y + leave.y * first}, ${end.x - way.x * last} ${end.y - way.y * last}, ${end.x} ${end.y}`} />
           })}
           {rect}
         </g>

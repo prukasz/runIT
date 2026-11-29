@@ -26,7 +26,7 @@
       "op": "SETTINGS", "dir": "write",
       "args": {
         "voltage_mV": { "alias": "Voltage", "unit": "V", "scale": 1000, "required": true, "input": "optional", "accepts": ["number", "accessor"] },
-        "current_mA": { "required": true, "input": "optional", "accepts": ["number", "accessor"] }
+        "current_mA": { "unit": "mA", "required": true, "input": "optional", "accepts": ["number", "accessor"] }
       },
       "header": { "subtitle": "Request {voltage_mV} at {current_mA}" }
     },

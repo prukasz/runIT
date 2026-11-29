@@ -55,7 +55,7 @@ export const powerSteps = (power: PowerResult): Map<number, Step[]> => {
     if (element.device === undefined || !(state.lockedBy?.length || state.byUser)) continue
     if (element.kind === 'regulator' && element.adjustable && state.setpoint_mV !== undefined) {
       out.set(element.device, [
-        { kind: 'device', device: element.device, contract: 'POWER_VREG', command: 'VOLTAGE', args: { voltage_mV: state.setpoint_mV } },
+        { kind: 'device', device: element.device, contract: 'POWER_VREG', command: 'VOLTAGE', args: { voltage_mV: state.setpoint_mV / 1000 } },
         { kind: 'device', device: element.device, contract: 'POWER_VREG', command: 'ENABLE', args: { enable: 1 } },
       ])
     }

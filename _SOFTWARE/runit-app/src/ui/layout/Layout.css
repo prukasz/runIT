@@ -1,6 +1,5 @@
-:root { color-scheme: dark; }
-html, body { margin: 0; padding: 0; background: #1b1b1b; }
-html { font-family: system-ui, 'Segoe UI', Roboto, sans-serif; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; padding: 0; background: var(--frame); color: var(--active); }
+html { font-family: var(--font-sans); line-height: 1.5; -webkit-text-size-adjust: 100%; }
 #root { height: 100vh; }
 
 /* One size for every bar of the frame (the action bar, the panel headers, the collapsed icon columns): set here, nowhere else. */

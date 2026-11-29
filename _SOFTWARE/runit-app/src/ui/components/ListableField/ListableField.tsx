@@ -1,9 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Check, ChevronDown, Lock } from 'lucide-react'
 import { Badge } from '../Badge/Badge'
 import { MenuOption, OptionMenu } from '../OptionMenu/OptionMenu'
+import { PaletteSearch } from '../PaletteSearch/PaletteSearch'
+import { bestMatch, matchesSearch } from '../PaletteSearch/search'
 import './ListableField.css'
+
+/** Auto-enable filtering in dropdowns with at least this many options. */
+const AUTO_SEARCH_MIN = 8
 
 export interface ListableOptionObject {
   value: string
@@ -32,6 +37,15 @@ export interface ListableFieldProps {
   selected?: boolean
   /** The field's value is wrong (error.css). */
   error?: boolean
+  /**
+   * Filter input inside the dropdown menu:
+   * `'auto'` (default) enables it when there are 8+ options; `true`/`false` forces it on/off.
+   */
+  searchable?: boolean | 'auto'
+  /** Placeholder for the dropdown filter input. */
+  searchPlaceholder?: string
+  /** Optional custom predicate for filtering options when `searchable` is active. */
+  filter?: (option: ListableOptionObject, query: string) => boolean
   iconTitle?: string
   showIcon?: boolean
   id?: string
@@ -50,25 +64,39 @@ export interface ListableFieldProps {
 
 const asObject = (option: ListableOption): ListableOptionObject => (typeof option === 'string' ? { value: option, label: option } : option)
 
+const defaultMatch = (item: ListableOptionObject, query: string): boolean =>
+  [item.label, item.group, item.hint, item.title].some((text) => text !== undefined && matchesSearch(text, query))
+
 /**
- * The one dropdown of the app. The trigger has the field's look; the list is the app's OptionMenu, not the browser's popup (which
- * it draws itself, light and unstyleable). Groups get a heading, an option can carry a hint and a badge, the menu opens upwards when
- * there is no room below. Keyboard: Enter / Space opens, arrows move, Escape closes.
+ * The one dropdown of the app. The trigger has the field's look; the list is the app's OptionMenu, not the browser's popup.
+ * Groups get a heading, an option can carry a hint and a badge, long lists (8+ items, or `searchable`) include a built-in
+ * filter input, and the menu opens upwards when there is no room below. Keyboard: Enter / Space opens, arrows move, Escape closes.
  */
 export function ListableField({
-  value, onChange, options, placeholder = 'Choose…', disabled = false, selected = false, error = false, iconTitle, showIcon = true,
-  id, title, 'aria-label': ariaLabel, className = '', width, minWidth, height, fontSize, fontWeight, padding, radius,
+  value, onChange, options, placeholder = 'Choose…', disabled = false, selected = false, error = false,
+  searchable = 'auto', searchPlaceholder = 'Filter…', filter = defaultMatch,
+  iconTitle, showIcon = true, id, title, 'aria-label': ariaLabel, className = '',
+  width, minWidth, height, fontSize, fontWeight, padding, radius,
 }: ListableFieldProps) {
   const [open, setOpen] = useState(false)
   const [up, setUp] = useState(false)
+  const [query, setQuery] = useState('')
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const items = options.map(asObject)
+  const items = useMemo(() => options.map(asObject), [options])
   const current = items.find((item) => item.value === value)
+  const showSearch = searchable === true || (searchable === 'auto' && items.length >= AUTO_SEARCH_MIN)
+
+  const filtered = useMemo(() => {
+    const q = query.trim()
+    if (!showSearch || !q) return items
+    return items.filter((item) => filter(item, q))
+  }, [items, query, showSearch, filter])
 
   const close = (focus = true) => {
     setOpen(false)
+    setQuery('')
     if (focus) trigger.current?.focus()
   }
 
@@ -79,15 +107,26 @@ export function ListableField({
     return () => document.removeEventListener('mousedown', outside, true)
   }, [open])
 
-  // Opened: upwards when the list does not fit below, and the chosen option (or the first) focused.
+  // Opened: flip upwards when the list does not fit below, and focus either the search box or the chosen option.
   useLayoutEffect(() => {
     if (!open || !root.current || !menu.current) return
     const box = root.current.getBoundingClientRect()
     const height = menu.current.offsetHeight
     setUp(window.innerHeight - box.bottom < height + 12 && box.top > height)
-    const focus = menu.current.querySelector<HTMLButtonElement>('[aria-selected="true"]:not(:disabled)') ?? menu.current.querySelector<HTMLButtonElement>('button:not(:disabled)')
-    focus?.focus()
-  }, [open])
+    if (!showSearch) {
+      const focus = menu.current.querySelector<HTMLButtonElement>('[aria-selected="true"]:not(:disabled)') ?? menu.current.querySelector<HTMLButtonElement>('button:not(:disabled)')
+      focus?.focus()
+    }
+  }, [open, showSearch])
+
+  const pickBest = () => {
+    const enabled = filtered.filter((item) => !item.disabled)
+    const winner = bestMatch(enabled, (item) => [item.label, ...(item.group ? [item.group] : [])], query) ?? enabled[0]
+    if (winner) {
+      onChange(winner.value)
+      close()
+    }
+  }
 
   const length = (size: number | string | undefined) => (typeof size === 'number' ? `${size}px` : size)
   const style = {
@@ -115,20 +154,27 @@ export function ListableField({
       )}
       {open && (
         <OptionMenu ref={menu} className={`dd-menu${up ? ' is-up' : ''}`} onCancel={() => close()}>
-          {items.map((item) => {
-            const heading = item.group !== undefined && item.group !== group ? item.group : undefined
-            group = item.group
-            const chosen = item.value === value
-            return [
-              heading !== undefined && <div key={`group:${heading}`} className="dd-group">{heading}</div>,
-              <MenuOption key={item.value} className="dd-option" selected={chosen} disabled={item.disabled} title={item.title} onChoose={() => { onChange(item.value); close() }}>
-                <span className="dd-check">{chosen && <Check aria-hidden="true" />}</span>
-                <span className="dd-label">{item.label}</span>
-                {item.hint && <span className="dd-hint">{item.hint}</span>}
-                {item.badge && <Badge tone="warning">{item.badge}</Badge>}
-              </MenuOption>,
-            ]
-          })}
+          {showSearch && (
+            <div className="dd-search" onMouseDown={(e) => e.stopPropagation()}>
+              <PaletteSearch className="dd-search-input" value={query} onChange={setQuery} placeholder={searchPlaceholder} label={`Filter ${ariaLabel ?? 'options'}`} autoFocus onEnter={pickBest} />
+            </div>
+          )}
+          {filtered.length === 0
+            ? <div className="dd-empty">No matching options</div>
+            : filtered.map((item) => {
+              const heading = item.group !== undefined && item.group !== group ? item.group : undefined
+              group = item.group
+              const chosen = item.value === value
+              return [
+                heading !== undefined && <div key={`group:${heading}`} className="dd-group">{heading}</div>,
+                <MenuOption key={item.value} className="dd-option" selected={chosen} disabled={item.disabled} title={item.title} onChoose={() => { onChange(item.value); close() }}>
+                  <span className="dd-check">{chosen && <Check aria-hidden="true" />}</span>
+                  <span className="dd-label">{item.label}</span>
+                  {item.hint && <span className="dd-hint">{item.hint}</span>}
+                  {item.badge && <Badge tone="warning">{item.badge}</Badge>}
+                </MenuOption>,
+              ]
+            })}
         </OptionMenu>
       )}
     </div>

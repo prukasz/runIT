@@ -319,7 +319,8 @@
               "raw_type": "u16",
               "size": 2,
               "offset": 3,
-              "unit": "mV",
+              "unit": "V",
+              "scale": 1000,
               "description": "ADC window modes only: the upper edge of the window"
             },
             {
@@ -329,7 +330,8 @@
               "raw_type": "u16",
               "size": 2,
               "offset": 5,
-              "unit": "mV",
+              "unit": "V",
+              "scale": 1000,
               "description": "ADC window modes only: the lower edge of the window"
             },
             {
@@ -339,7 +341,8 @@
               "raw_type": "u16",
               "size": 2,
               "offset": 7,
-              "unit": "mV",
+              "unit": "V",
+              "scale": 1000,
               "description": "ADC window modes only"
             },
             {
@@ -401,7 +404,8 @@
               "raw_type": "i32",
               "size": 4,
               "offset": 1,
-              "unit": "mV"
+              "unit": "V",
+              "scale": 1000
             }
           ],
           "label": "Voltage"
@@ -430,7 +434,8 @@
               "raw_type": "i32",
               "size": 4,
               "offset": 1,
-              "unit": "mV",
+              "unit": "V",
+              "scale": 1000,
               "control": "slider"
             }
           ],
@@ -608,7 +613,8 @@
               "raw_type": "i32",
               "size": 4,
               "offset": 1,
-              "unit": "mV"
+              "unit": "V",
+              "scale": 1000
             }
           ]
         }

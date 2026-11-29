@@ -15,4 +15,4 @@
 .err-chain summary { cursor: pointer; }
 .err-chain div { padding: 1px 0 1px 10px; overflow-wrap: anywhere; }
 .err-chain .is-context { opacity: .65; }
-.err-step-name { font-family: ui-monospace, Consolas, monospace; }
+.err-step-name { font-family: var(--font-mono); }

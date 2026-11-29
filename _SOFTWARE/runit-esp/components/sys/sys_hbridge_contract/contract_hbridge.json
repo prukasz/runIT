@@ -113,7 +113,8 @@
         "returns": {
           "type": "i32",
           "label": "Current",
-          "unit": "mA"
+          "unit": "A",
+          "scale": 1000
         }
       }
     }

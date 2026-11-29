@@ -257,7 +257,7 @@
         }
       ],
       "config": {
-        "full_scale_mV": 20000
+        "full_scale_mV": 20
       }
     },
     {
@@ -409,7 +409,7 @@
           0,
           0
         ],
-        "current_limit_mA": 2000
+        "current_limit_mA": 2
       }
     },
     {
@@ -499,7 +499,7 @@
           0,
           0
         ],
-        "current_limit_mA": 2000,
+        "current_limit_mA": 2,
         "pwm_freq_Hz": 50
       }
     },
@@ -558,9 +558,9 @@
       "role": "voltage_regulator",
       "ranges": {
         "VOLTAGE.voltage_mV": {
-          "min": 4000,
-          "max": 20000,
-          "step": 100
+          "min": 4,
+          "max": 20,
+          "step": 0.1
         }
       },
       "i2c": {
@@ -592,9 +592,9 @@
       "role": "voltage_regulator",
       "ranges": {
         "VOLTAGE.voltage_mV": {
-          "min": 4000,
-          "max": 20000,
-          "step": 100
+          "min": 4,
+          "max": 20,
+          "step": 0.1
         }
       },
       "i2c": {

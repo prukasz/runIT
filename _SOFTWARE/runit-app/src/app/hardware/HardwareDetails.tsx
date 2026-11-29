@@ -119,7 +119,7 @@ function ElementRow({ state, id, e }: { state: HardwareState; id: string; e: Ele
     const choices = [{ value: -1, label: 'Auto (for what it feeds)' }, ...elementInputs(element).map((_, i) => ({ value: i, label: element.inputs?.[i] ?? `Input ${i + 1}` }))]
     return (
       <FormRow label={element.label} hint={<>{e.input !== undefined ? `Now: ${element.inputs?.[e.input] ?? e.input}` : 'Off: nothing on it'}{why && !e.byUser ? <> · <Lock size={11} /> {why}</> : null}</>}>
-        <ChoiceField value={e.byUser ? e.input : -1} choices={choices} onChange={(v) => state.setPower((p) => {
+        <ChoiceField aria-label={element.label} value={e.byUser ? e.input : -1} choices={choices} onChange={(v) => state.setPower((p) => {
           const muxes = { ...p.muxes }
           if (v === undefined || v < 0) delete muxes[element.id]
           else muxes[element.id] = v
@@ -149,12 +149,12 @@ function BoardCard({ state, part }: { state: HardwareState; part: LibraryPart })
       <CardStack>
         <Card title="Power in" help="Where the board's energy comes from: the canvas picks what is not set here for what is connected.">
           <FormRow label="Source">
-            <ChoiceField value={source?.element.id} choices={sources.map(([, e]) => ({ value: e.element.id, label: e.element.label, ...(e.element.description ? { description: e.element.description } : {}) }))}
+            <ChoiceField aria-label="Power source" value={source?.element.id} choices={sources.map(([, e]) => ({ value: e.element.id, label: e.element.label, ...(e.element.description ? { description: e.element.description } : {}) }))}
               onChange={(v) => state.setPower((p) => { const { input_mV: _drop, ...rest } = p; return { ...rest, ...(v ? { source: v } : {}) } })} />
           </FormRow>
           {source?.element.levels_mV ? (
             <FormRow label="USB PD voltage" hint={`Now: ${volts(state.power.source?.mV)}`}>
-              <ChoiceField value={choices.input_mV ?? -1} choices={[{ value: -1, label: 'Auto (the lowest that fits and carries the load)' }, ...source.element.levels_mV.map((l) => ({ value: l, label: volts(l) }))]}
+              <ChoiceField aria-label="USB PD voltage" value={choices.input_mV ?? -1} choices={[{ value: -1, label: 'Auto (the lowest that fits and carries the load)' }, ...source.element.levels_mV.map((l) => ({ value: l, label: volts(l) }))]}
                 onChange={(v) => state.setPower((p) => { const { input_mV: _drop, ...rest } = p; return v === undefined || v < 0 ? rest : { ...rest, input_mV: v } })} />
             </FormRow>
           ) : source && (

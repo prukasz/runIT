@@ -56,7 +56,7 @@
       "alias": "Current limit",
       "description": "Sets the wanted output current limit. The regulator keeps it while the output is off.",
       "op": "CURRENT",
-      "args": { "current_mA": { "required": true, "input": "optional", "accepts": ["number", "accessor"] } },
+      "args": { "current_mA": { "unit": "mA", "required": true, "input": "optional", "accepts": ["number", "accessor"] } },
       "header": { "subtitle": "Limit {current_mA}" }
     }
   ]

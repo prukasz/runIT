@@ -95,14 +95,16 @@
       {
         "id": "full_scale_mV",
         "label": "ADC reference voltage",
-        "description": "The input voltage that reads full scale: the chip's AVDD on a bare chip (2350 to 5500 mV), 20000 on the runIT board (its front end scales the inputs to 20 V)",
+        "description": "The input voltage that reads full scale: the chip's AVDD on a bare chip (2.35 to 5.5 V), 20 V on the runIT board (its front end scales the inputs to 20 V)",
         "offset": 4,
         "size": 2,
         "type": "number",
         "raw_type": "u16",
-        "default": 20000,
-        "unit": "mV",
-        "min": 1
+        "default": 20,
+        "unit": "V",
+        "scale": 1000,
+        "min": 0.001,
+        "step": 0.1
       }
     ]
   },

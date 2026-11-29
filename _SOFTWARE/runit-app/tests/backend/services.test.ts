@@ -117,6 +117,28 @@ describe('the catalog', () => {
     expect(checked).toBeGreaterThan(20)
   })
 
+  it('every choice/enum field and every published enum member has a human-readable alias (no empty options or raw C identifiers)', () => {
+    const rawIdent = (s: string) => /^[A-Z0-9_]{3,}$/.test(s) && s.includes('_')
+    const problems: string[] = []
+    for (const [group, table] of Object.entries(bundledEnums())) {
+      for (const m of table.members) {
+        if (!m.alias || rawIdent(m.alias)) problems.push(`enum ${group}.${m.name}: alias=${String(m.alias)}`)
+      }
+    }
+    for (const { where, layout } of layouts()) {
+      for (const f of layout.fields) {
+        if (!f.label || rawIdent(f.label)) problems.push(`${where}.${f.id}: label=${f.label}`)
+        if (f.type === 'choice' || f.type === 'enum') {
+          if (!f.choices || f.choices.length === 0) problems.push(`${where}.${f.id}: ${f.type} has no choices`)
+          for (const c of f.choices ?? []) {
+            if (!c.label || rawIdent(c.label)) problems.push(`${where}.${f.id}: choice ${String(c.value)} has raw/empty label ${c.label}`)
+          }
+        }
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
   it('reports a descriptor that does not hold together, and keeps the rest', () => {
     const bad = new ServiceCatalog(
       [
@@ -349,6 +371,33 @@ describe('answers', () => {
     const providers = decodeAnswer(serviceCall(catalog, 'PROVIDER', 'LIST'), Uint8Array.of(1, 3, catalog.provider('ble').providerType!, 4)) as LeadAnswer
     expect(providers).toEqual({ lead: 1, rows: [{ provider: 3, type: catalog.provider('ble').providerType, state: 4 }] })
     expect(decodeAnswer(serviceCall(catalog, 'BLE', 'LIST'), Uint8Array.of(1, 2))).toEqual(Uint8Array.of(1, 2))
+  })
+
+  it('scales human units (V, A, W) to wire integers (mV, mA, mW) and back on both struct fields and scalar returns', () => {
+    const ads = catalog.device('ads7128').config!
+    const bytes = encodeFields(ads, { ...zeros(ads), full_scale_mV: 20 })
+    const fsField = ads.fields.find((f) => f.id === 'full_scale_mV')!
+    expect(new DataView(bytes.buffer, bytes.byteOffset).getUint16(fsField.offset, true)).toBe(20000)
+    expect(decodeFields(ads, bytes).full_scale_mV).toBe(20)
+
+    const vreg = deviceCall(catalog, 10, 'POWER_VREG', 'VOLTAGE', { voltage_mV: 5.5 }, 'write')
+    const vregPayload = vreg.request.body.subarray(4)
+    expect(new DataView(vregPayload.buffer, vregPayload.byteOffset).getUint32(0, true)).toBe(5500)
+
+    const pmonV = deviceCall(catalog, 12, 'POWER_MONITOR', 'VOLTAGE', { channel: 0 }, 'read')
+    const raw12345 = new Uint8Array(4)
+    new DataView(raw12345.buffer).setInt32(0, 12345, true)
+    expect(decodeAnswer(pmonV, raw12345)).toBe(12.345)
+
+    const pmonI = deviceCall(catalog, 12, 'POWER_MONITOR', 'CURRENT', { channel: 0 }, 'read')
+    const rawNeg850 = new Uint8Array(4)
+    new DataView(rawNeg850.buffer).setInt32(0, -850, true)
+    expect(decodeAnswer(pmonI, rawNeg850)).toBe(-0.85)
+
+    const pmonP = deviceCall(catalog, 12, 'POWER_MONITOR', 'POWER', { channel: 0 }, 'read')
+    const raw10200 = new Uint8Array(4)
+    new DataView(raw10200.buffer).setInt32(0, 10200, true)
+    expect(decodeAnswer(pmonP, raw10200)).toBe(10.2)
   })
 })
 

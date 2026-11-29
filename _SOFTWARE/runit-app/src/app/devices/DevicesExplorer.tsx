@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, FileCog, ListChecks, Plug } from 'lucide-react'
-import { Badge, Button, DeviceTile, PaletteSectionHeader, SegmentedSwitch, TreeAction, TreeSlab } from '@ui/components'
+import { Badge, Button, DeviceTile, PaletteSearch, PaletteSectionHeader, SegmentedSwitch, TreeAction, TreeSlab, matchesSearch } from '@ui/components'
 import { usePersistedChoice } from '@ui/hooks/useStorage'
 import { boardDeviceId } from './devices'
 import type { DeviceInfo } from './devices'
@@ -74,15 +74,18 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
 }) {
   const [tab, setTab] = usePersistedChoice('runit.devices.tab', ['devices', 'actions'] as const, 'devices')
   const [open, setOpen] = useState({ board: state.scope === 'board', project: true, interfaces: true })
+  const [query, setQuery] = useState('')
+  const q = query.trim()
+  const matches = (d: DeviceInfo) => !q || matchesSearch(d.name, q) || (d.type?.label !== undefined && matchesSearch(d.type.label, q))
   const isInterface = (d: DeviceInfo) => INTERFACE_TYPES.has(d.type?.id ?? '')
-  const interfaces = state.devices.filter(isInterface)
-  const listed = state.devices.filter((d) => !isInterface(d))
+  const interfaces = state.devices.filter((d) => isInterface(d) && matches(d))
+  const listed = state.devices.filter((d) => !isInterface(d) && matches(d))
   const system = listed.filter((d) => d.system)
   const own = listed.filter((d) => !d.system)
   const interfaceList = interfaces.length > 0 && (
     <>
-      <PaletteSectionHeader label="Interfaces" count={interfaces.length} open={open.interfaces} onToggle={() => setOpen((o) => ({ ...o, interfaces: !o.interfaces }))} />
-      {open.interfaces && interfaces.map((d) => <InterfaceRow key={d.id} device={d} {...(onOpenInterface ? { onOpen: onOpenInterface } : {})} />)}
+      <PaletteSectionHeader label="Interfaces" count={interfaces.length} open={q ? true : open.interfaces} onToggle={() => setOpen((o) => ({ ...o, interfaces: !o.interfaces }))} />
+      {(q || open.interfaces) && interfaces.map((d) => <InterfaceRow key={d.id} device={d} {...(onOpenInterface ? { onOpen: onOpenInterface } : {})} />)}
     </>
   )
   const actions = state.selection?.kind === 'action' ? state.selection.id : undefined
@@ -98,10 +101,11 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
     return (
       <div className="devices-explorer">
         <Button block title="Back to the project" onClick={onBack}><ArrowLeft aria-hidden="true" />Project</Button>
+        <PaletteSearch value={query} onChange={setQuery} placeholder="Filter devices…" label="Filter onboard devices" />
         <TreeSlab icon={<DeviceTile size="small" icon={FileCog} />} label="Profile" title="The profile as a file: presets, Open, Save, Read and Write"
           selected={state.selection === undefined} onClick={() => state.select(undefined)} />
-        <PaletteSectionHeader label="Devices" count={listed.length} open={open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
-        {open.board && listed.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
+        <PaletteSectionHeader label="Devices" count={listed.length} open={q ? true : open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
+        {(q || open.board) && listed.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
         {interfaceList}
         <Button variant="dashed" block onClick={() => state.select({ kind: 'add' })}>Add device</Button>
       </div>
@@ -114,10 +118,11 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
       {tab === 'devices'
         ? (
           <>
-            <PaletteSectionHeader label="Board" count={system.length} open={open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
-            {open.board && system.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
-            <PaletteSectionHeader label="Project" count={own.length} open={open.project} onToggle={() => setOpen((o) => ({ ...o, project: !o.project }))} />
-            {open.project && own.map((d) => <DeviceRow key={d.id} device={d} state={state} onOpenRemoteDevice={onOpenRemoteDevice} />)}
+            <PaletteSearch value={query} onChange={setQuery} placeholder="Filter devices…" label="Filter devices" />
+            <PaletteSectionHeader label="Board" count={system.length} open={q ? true : open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
+            {(q || open.board) && system.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
+            <PaletteSectionHeader label="Project" count={own.length} open={q ? true : open.project} onToggle={() => setOpen((o) => ({ ...o, project: !o.project }))} />
+            {(q || open.project) && own.map((d) => <DeviceRow key={d.id} device={d} state={state} onOpenRemoteDevice={onOpenRemoteDevice} />)}
             {interfaceList}
             <Button variant="dashed" block onClick={() => state.select({ kind: 'add' })}>Add device</Button>
           </>

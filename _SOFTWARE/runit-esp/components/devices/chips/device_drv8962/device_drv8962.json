@@ -80,9 +80,11 @@
         "size": 4,
         "type": "number",
         "raw_type": "u32",
-        "unit": "mA",
+        "unit": "A",
+        "scale": 1000,
         "min": 0,
-        "max": 10000,
+        "max": 10,
+        "step": 0.1,
         "control": "slider",
         "default": 0
       },
@@ -129,14 +131,16 @@
             {
               "id": "limit_mA",
               "label": "Current limit",
-              "description": "Chopping current limit in mA, every channel (0 = no limit)",
+              "description": "Chopping current limit in A, every channel (0 = no limit)",
               "type": "number",
               "raw_type": "u32",
               "size": 4,
               "offset": 0,
-              "unit": "mA",
+              "unit": "A",
+              "scale": 1000,
               "min": 0,
-              "max": 10000,
+              "max": 10,
+              "step": 0.1,
               "control": "slider"
             }
           ]
@@ -273,9 +277,11 @@
               "size": 4,
               "type": "number",
               "raw_type": "u32",
-              "unit": "mA",
+              "unit": "A",
+              "scale": 1000,
               "min": 0,
-              "max": 10000,
+              "max": 10,
+              "step": 0.1,
               "control": "slider"
             },
             {
@@ -324,9 +330,11 @@
               "size": 4,
               "type": "number",
               "raw_type": "u32",
-              "unit": "mA",
+              "unit": "A",
+              "scale": 1000,
               "min": 0,
-              "max": 10000,
+              "max": 10,
+              "step": 0.1,
               "control": "slider"
             },
             {

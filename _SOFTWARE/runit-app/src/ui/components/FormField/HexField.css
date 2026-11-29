@@ -1,0 +1,4 @@
+.hex-field {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

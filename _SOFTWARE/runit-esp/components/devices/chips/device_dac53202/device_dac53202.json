@@ -67,8 +67,8 @@
   "ranges": {
     "VOLTAGE.voltage_mV": {
       "min": 0,
-      "max": 3300,
-      "step": 10
+      "max": 3.3,
+      "step": 0.01
     }
   },
   "contracts": [

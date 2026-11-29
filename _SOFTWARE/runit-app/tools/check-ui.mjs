@@ -19,7 +19,7 @@ const COMPONENTS = join(SRC, 'ui', 'components')
 
 /** Raw elements a component replaces. */
 const ELEMENTS = [
-  [/<input\b/, 'TextField, NumberField, EditableField, Switch, Slider or PaletteSearch'],
+  [/<input\b/, 'TextField, NumberField, HexField, EditableField, Switch, Slider or PaletteSearch'],
   [/<select\b/, 'ListableField or ChoiceField'],
 ]
 
@@ -43,6 +43,7 @@ const CLASSES = [
   [/^panel-header$/, 'PanelHeader'],
   [/^field-(label|note|error)/, 'FieldLabel or FieldError'],
   [/^number-field/, 'NumberField'],
+  [/^hex-field/, 'HexField'],
   [/^ui-error-toast/, 'ErrorToastProvider and useErrorToast'],
   [/^ui-page-shell|^ui-page-inner/, 'PageShell'],
   [/^ui-action-row/, 'ActionRow'],

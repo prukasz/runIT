@@ -1,5 +1,5 @@
 /* The Live power display (PowerLive.tsx): narrow at the foot of the collapsed right panel, a row at the top of the open one; the same look. */
-.power-live { display: flex; align-items: center; gap: 2px; color: var(--active); font: 600 var(--text-xs)/14px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.power-live { display: flex; align-items: center; gap: 2px; color: var(--active); font: 600 var(--text-xs)/14px var(--font-mono); font-variant-numeric: tabular-nums; }
 .power-live.is-column { flex-direction: column; width: 100%; margin-top: auto; padding: 8px 0 4px; border-top: 1px solid var(--divider); }
 .power-live.is-row { flex-wrap: wrap; gap: 4px 12px; padding: 6px 12px; border-bottom: 1px solid var(--divider); }
 .power-live-icon { flex: none; width: 14px; height: 14px; color: var(--color-amber); }
@@ -14,4 +14,4 @@
 
 /* The Live power display tab (PowerDisplayScreen.tsx). */
 .power-display-row-actions { display: inline-flex; align-items: center; gap: 4px; }
-.power-display-now { margin-right: 6px; color: var(--color-amber); font: 600 var(--text-sm) ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.power-display-now { margin-right: 6px; color: var(--color-amber); font: 600 var(--text-sm) var(--font-mono); font-variant-numeric: tabular-nums; }

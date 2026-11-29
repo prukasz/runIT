@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeftRight, BookOpen, ListChecks, Lock, Play, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { bundledEnums, deviceCall, frameRequest, onboardActions, PIN_REF_SIZE } from '@backend'
 import type { Request } from '@backend'
-import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DeviceTile, EditableField, FormGrid, FormRow, PageShell, PanelHeader, RefPill, ScreenNote, TreeSlab, deviceIcon, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DeviceTile, EditableField, FormGrid, FormRow, PageShell, PaletteSearch, PanelHeader, RefPill, ScreenNote, TreeSlab, bestMatch, deviceIcon, matchesSearch, useErrorToast } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import { useErrors } from '../console/useConsole'
 import type { Choice } from '@ui/components'
@@ -362,16 +362,25 @@ function ActionScreen({ action, state }: { action: ProjectAction; state: Devices
 
 /** Every type that can be installed, as a tile, by category; a tile adds the device and opens it. The controllers are turned on in Interfaces. */
 function AddScreen({ state, onBoard }: { state: DevicesState; onBoard?: number }) {
+  const [query, setQuery] = useState('')
+  const q = query.trim()
+  const all = [...state.catalog.devices.values()]
+    .filter((t) => !SINGLE_TYPES.has(t.id) && !INTERFACE_TYPES.has(t.id))
+    .filter((t) => !q || matchesSearch(t.label, q) || (t.category !== undefined && matchesSearch(t.category, q)) || (t.description !== undefined && matchesSearch(t.description, q)) || t.tags.some((tag) => matchesSearch(tag, q)))
+    .sort((a, b) => a.label.localeCompare(b.label))
   const groups = new Map<string, CatalogEntry[]>()
-  for (const t of [...state.catalog.devices.values()].filter((t) => !SINGLE_TYPES.has(t.id) && !INTERFACE_TYPES.has(t.id)).sort((a, b) => a.label.localeCompare(b.label))) {
+  for (const t of all) {
     const group = t.category ?? (t.tags[0] ?? 'Other')
     groups.set(group, [...(groups.get(group) ?? []), t])
   }
   const boardName = onBoard !== undefined ? boardNameOf(state.project, onBoard) ?? `Board ${onBoard}` : undefined
   return (
     <>
-      <PanelHeader icon={<DeviceTile icon={Plus} />} title={boardName ? `Add a device on ${boardName}` : 'Add a device'} />
+      <PanelHeader icon={<DeviceTile icon={Plus} />} title={boardName ? `Add device on ${boardName}` : 'Add device'} />
+      <PaletteSearch value={query} onChange={setQuery} placeholder="Filter device types…" label="Filter device types"
+        onEnter={() => { const hit = bestMatch(all, (t) => [t.label, ...(t.category ? [t.category] : [])], q); if (hit) state.addDevice(hit, onBoard) }} />
       <CardStack>
+        {groups.size === 0 && <ScreenNote>No matching device types.</ScreenNote>}
         {[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([group, types]) => (
           <Card key={group} title={group.toUpperCase()}>
             <div className="devices-types">

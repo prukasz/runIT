@@ -130,7 +130,7 @@ describe('the Devices canvas', () => {
     project = wire(project, { item, pin: 'lead.gnd' }, { item: BOARD_ITEM, pin: 'pwm0.gnd' })
     const railA = project.boardDefaults.find((d) => d.device === 10)!
     expect(railA.steps).toEqual([
-      { kind: 'device', device: 10, contract: 'POWER_VREG', command: 'VOLTAGE', args: { voltage_mV: 5000 } },
+      { kind: 'device', device: 10, contract: 'POWER_VREG', command: 'VOLTAGE', args: { voltage_mV: 5 } },
       { kind: 'device', device: 10, contract: 'POWER_VREG', command: 'ENABLE', args: { enable: 1 } },
     ])
     expect(isCanvasStep(project, 10, railA.steps[0]!)).toBe(true)
@@ -198,7 +198,7 @@ describe('the Devices canvas', () => {
     // V+ only passes power on: the servo's 6 V comes from what feeds it.
     project = wire(project, { item: servo, pin: 'lead.vcc' }, { item: pca, pin: 'ch5.vplus' })
     project = wire(project, { item: pca, pin: 'vplus_in.vplus' }, { item: BOARD_ITEM, pin: 'pwr_out.reg1' })
-    expect(project.boardDefaults.find((d) => d.device === 11)?.steps[0]).toMatchObject({ command: 'VOLTAGE', args: { voltage_mV: 5000 } })
+    expect(project.boardDefaults.find((d) => d.device === 11)?.steps[0]).toMatchObject({ command: 'VOLTAGE', args: { voltage_mV: 5 } })
   })
 
   it('sets a rail to what its sinks want when 5 V does not fit them all', () => {

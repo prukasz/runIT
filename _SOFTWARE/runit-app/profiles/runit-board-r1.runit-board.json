@@ -136,7 +136,7 @@
       "type": "ads7128",
       "name": "ADC",
       "config": {
-        "full_scale_mV": 20000,
+        "full_scale_mV": 20,
         "i2c_bus": 14,
         "i2c_addr": 16,
         "intr_pin": {
@@ -183,7 +183,7 @@
           0,
           0
         ],
-        "current_limit_mA": 2000,
+        "current_limit_mA": 2,
         "pin": [
           {
             "device": 0,
@@ -262,7 +262,7 @@
           0,
           0
         ],
-        "current_limit_mA": 2000,
+        "current_limit_mA": 2,
         "pwm_freq_Hz": 50,
         "pin": [
           {
