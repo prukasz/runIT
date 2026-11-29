@@ -251,12 +251,12 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
   }, [edit])
 
   /** The start commands of a device: a project device keeps them itself, a board device in `boardDefaults`. */
-  const setDefaults = useCallback((device: DeviceInfo, change: (steps: readonly Step[]) => readonly Step[]) => edit((p) => {
+  const setDefaults = useCallback((device: DeviceInfo, change: (steps: readonly Step[]) => readonly Step[], key?: string) => edit((p) => {
     if (!device.system) return { ...p, devices: p.devices.map((d) => (d.id === device.id ? { ...d, defaults: change(d.defaults ?? []) } : d)) }
     const steps = change(p.boardDefaults.find((b) => b.device === device.id)?.steps ?? [])
     const others = p.boardDefaults.filter((b) => b.device !== device.id)
     return { ...p, boardDefaults: steps.length > 0 ? [...others, { device: device.id, steps }].sort((a, b) => a.device - b.device) : others }
-  }), [edit])
+  }, key), [edit])
 
   const addAction = useCallback((steps: readonly Step[] = []): number => {
     const id = nextActionId(project.project)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { amend, record, redo as redoHistory, startHistory, undo as undoHistory } from './history'
-import type { History } from './history'
+import { editTracked, redoTracked, resetTracked, startTracked, undoTracked } from './history'
+import type { TrackedHistory } from './history'
 import { boardProject, emptyProject, parseProject, PROJECT_EXTENSION, projectFileName, serializeProject, withBoardProject } from './projectFile'
 import type { ProjectFile } from './projectFile'
 import { newProjectId, readIndex, readProjectText, removeProjectText, writeIndex, writeProjectText } from './projectStore'
@@ -11,9 +11,6 @@ import type { ProjectIndex } from './projectStore'
  * to another project of the list and deleting one. The open project is written to storage on every change; a switch starts a
  * new undo history. One project holds every board: the wired board's view edits its part (`boardView`), in the same history.
  */
-
-/** Edits of one field closer together than this are one undo step. */
-const COALESCE_MS = 1500
 
 /** The index the app starts with: the stored one when its open project reads, else a new empty project is made and opened. */
 const startIndex = (): { index: ProjectIndex; project: ProjectFile } => {
@@ -63,12 +60,13 @@ export const download = (name: string, text: string) => {
 export function useProject(onError?: (text: string) => void) {
   const [start] = useState(startIndex)
   const [index, setIndex] = useState<ProjectIndex>(start.index)
-  const [history, setHistory] = useState<History<ProjectFile>>(() => startHistory(start.project))
+  const [tracked, setTracked] = useState<TrackedHistory<ProjectFile>>(() => startTracked(start.project))
   const [note, setNote] = useState<FileNote | undefined>()
   const reportError = useCallback((text: string, problems?: readonly string[]) => {
     setNote({ tone: 'error', text, ...(problems ? { problems } : {}) })
     onError?.(problems && problems.length > 0 ? `${text} ${problems[0]}` : text)
   }, [onError])
+  const { history, recordSeq, resetSeq } = tracked
   const project = history.present
   const text = serializeProject(project)
 
@@ -85,28 +83,22 @@ export function useProject(onError?: (text: string) => void) {
     })
   }, [text, index.current, project.name])
 
-  /* The last edit's key and time: edits with the same `key` less than COALESCE_MS apart (typing in one field) are one undo step. */
-  const last = useRef<{ key: string; at: number } | undefined>(undefined)
-
   /** An edit of the project, undone with Undo. Edits with the same `key` in quick succession are undone together. */
   const edit = useCallback((change: (project: ProjectFile) => ProjectFile, key?: string) => {
     const now = Date.now()
-    const together = key !== undefined && last.current?.key === key && now - last.current.at < COALESCE_MS
-    last.current = key === undefined ? undefined : { key, at: now }
-    setHistory((h) => (together ? amend(h, change(h.present)) : record(h, change(h.present))))
+    setTracked((t) => editTracked(t, change, key, now))
   }, [])
   const rename = useCallback((name: string) => edit((p) => (p.name === name ? p : { ...p, name }), 'name'), [edit])
-  const undo = useCallback(() => { last.current = undefined; setHistory(undoHistory) }, [])
-  const redo = useCallback(() => { last.current = undefined; setHistory(redoHistory) }, [])
+  const undo = useCallback(() => setTracked(undoTracked), [])
+  const redo = useCallback(() => setTracked(redoTracked), [])
 
   /** Opens project `id` of `next` (the index with it in), `opened` its contents: a new undo history starts. */
   const show = (next: ProjectIndex, id: string, contents: ProjectFile) => {
     const shown = { ...next, current: id }
     opened.current = serializeProject(contents)
-    last.current = undefined
     writeIndex(shown)
     setIndex(shown)
-    setHistory(startHistory(contents))
+    setTracked((t) => resetTracked(t, contents))
   }
 
   /** Adds `contents` to the list as a new project and opens it. */
@@ -168,20 +160,6 @@ export function useProject(onError?: (text: string) => void) {
     setNote({ tone: 'info', text: `Exported as ${name}.` })
   }
 
-  // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo the project; in a text field they stay the field's own.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) return
-      const target = event.target as HTMLElement | null
-      if (target?.closest('input, textarea, [contenteditable="true"]')) return
-      const key = event.key.toLowerCase()
-      if (key === 'z' && !event.shiftKey) { event.preventDefault(); undo() }
-      else if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); redo() }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo])
-
   return {
     project,
     edit,
@@ -190,6 +168,8 @@ export function useProject(onError?: (text: string) => void) {
     redo,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
+    recordSeq,
+    resetSeq,
     /** The open project's text as it is stored (its size is shown). */
     text,
     /** The projects of the list and the open one's id. */

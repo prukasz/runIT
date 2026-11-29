@@ -15,6 +15,8 @@ import { ProjectScreen } from './project/ProjectScreen'
 import { boardProject, emptyProject } from './project/projectFile'
 import { useBoardView, useProject } from './project/useProject'
 import type { ProjectState } from './project/useProject'
+import { dropTarget, isTextInputTarget, popRedo, popUndo, pushTarget, startTimeline } from './project/undoTimeline'
+import type { UndoTimeline } from './project/undoTimeline'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DevicesExplorer } from './devices/DevicesExplorer'
 import { DevicesScreen } from './devices/DevicesScreen'
@@ -303,6 +305,51 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   // The board's settings, read as soon as the link is up (the Project view's settings tabs show them).
   const boardSettings = useBoardSettings(link, state === 'connected', project, showError)
   refreshSettingsRef.current = boardSettings.refresh
+
+  // Unified chronological undo/redo across project, board profile (Board profile + onboard Interfaces) and unwritten board settings.
+  type UndoTarget = 'project' | 'profile' | 'settings'
+  const [undoTimeline, setUndoTimeline] = useState<UndoTimeline<UndoTarget>>(startTimeline)
+  const undoTimelineRef = useRef(undoTimeline)
+  const undoSeenRef = useRef({
+    projectRecord: project.recordSeq,
+    projectReset: project.resetSeq,
+    profileRecord: boardProfile.recordSeq,
+    profileReset: boardProfile.resetSeq,
+    settingsRecord: boardSettings.editsRecordSeq,
+    settingsReset: boardSettings.editsResetSeq,
+  })
+  useEffect(() => {
+    const seen = undoSeenRef.current
+    let next = undoTimelineRef.current
+    if (project.resetSeq !== seen.projectReset) next = dropTarget(next, 'project')
+    if (project.recordSeq > seen.projectRecord) next = pushTarget(next, 'project', project.recordSeq - seen.projectRecord)
+    if (boardProfile.resetSeq !== seen.profileReset) next = dropTarget(next, 'profile')
+    if (boardProfile.recordSeq > seen.profileRecord) next = pushTarget(next, 'profile', boardProfile.recordSeq - seen.profileRecord)
+    if (boardSettings.editsResetSeq !== seen.settingsReset) next = dropTarget(next, 'settings')
+    if (boardSettings.editsRecordSeq > seen.settingsRecord) next = pushTarget(next, 'settings', boardSettings.editsRecordSeq - seen.settingsRecord)
+    undoSeenRef.current = {
+      projectRecord: project.recordSeq,
+      projectReset: project.resetSeq,
+      profileRecord: boardProfile.recordSeq,
+      profileReset: boardProfile.resetSeq,
+      settingsRecord: boardSettings.editsRecordSeq,
+      settingsReset: boardSettings.editsResetSeq,
+    }
+    if (next !== undoTimelineRef.current) {
+      undoTimelineRef.current = next
+      setUndoTimeline(next)
+    }
+  }, [project.recordSeq, project.resetSeq, boardProfile.recordSeq, boardProfile.resetSeq, boardSettings.editsRecordSeq, boardSettings.editsResetSeq])
+
+  const canUndoTarget = useCallback((t: UndoTarget): boolean =>
+    t === 'project' ? project.canUndo : t === 'profile' ? boardProfile.canUndo : boardSettings.canUndoEdits,
+  [project.canUndo, boardProfile.canUndo, boardSettings.canUndoEdits])
+  const canRedoTarget = useCallback((t: UndoTarget): boolean =>
+    t === 'project' ? project.canRedo : t === 'profile' ? boardProfile.canRedo : boardSettings.canRedoEdits,
+  [project.canRedo, boardProfile.canRedo, boardSettings.canRedoEdits])
+  const canUndo = popUndo(undoTimeline, canUndoTarget).target !== undefined || project.canUndo || boardProfile.canUndo || boardSettings.canUndoEdits
+  const canRedo = popRedo(undoTimeline, canRedoTarget).target !== undefined
+
   // A provider is called by the user's name, else (a framed UART's) by its device's.
   const providerNames = useMemo(() => ({ ...uartProviderNames(devices.devices), ...project.project.providerNames }), [devices.devices, project.project.providerNames])
   const routing = useRouting(link, state === 'connected', providerNames, showError)
@@ -319,6 +366,39 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const boardEdit = view === 'Project' && projectTab === BOARD_TAB
   const profileEdit = boardEdit
   const ed = profileEdit ? boardEditor : devices
+  const runUndo = useCallback(() => {
+    const { target, timeline } = popUndo(undoTimelineRef.current, canUndoTarget)
+    undoTimelineRef.current = timeline
+    setUndoTimeline(timeline)
+    const fallback: UndoTarget | undefined = profileEdit
+      ? (boardProfile.canUndo ? 'profile' : project.canUndo ? 'project' : boardSettings.canUndoEdits ? 'settings' : undefined)
+      : (project.canUndo ? 'project' : boardProfile.canUndo ? 'profile' : boardSettings.canUndoEdits ? 'settings' : undefined)
+    const chosen = target ?? fallback
+    if (chosen === 'project') project.undo()
+    else if (chosen === 'profile') boardProfile.undo()
+    else if (chosen === 'settings') boardSettings.undoEdits()
+  }, [canUndoTarget, profileEdit, project.canUndo, project.undo, boardProfile.canUndo, boardProfile.undo, boardSettings.canUndoEdits, boardSettings.undoEdits])
+  const runRedo = useCallback(() => {
+    const { target, timeline } = popRedo(undoTimelineRef.current, canRedoTarget)
+    undoTimelineRef.current = timeline
+    setUndoTimeline(timeline)
+    if (target === 'project') project.redo()
+    else if (target === 'profile') boardProfile.redo()
+    else if (target === 'settings') boardSettings.redoEdits()
+  }, [canRedoTarget, project.redo, boardProfile.redo, boardSettings.redoEdits])
+  // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo in the active workspace; native text fields keep their own undo.
+  useEffect(() => {
+    if (!active) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return
+      if (isTextInputTarget(event.target)) return
+      const key = event.key.toLowerCase()
+      if (key === 'z' && !event.shiftKey) { event.preventDefault(); runUndo() }
+      else if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); runRedo() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active, runUndo, runRedo])
   // A controller listed in Devices or Board profile is set on its Interfaces tab.
   const openInterface = (kind: ControllerKind) => { setView('Project'); setProjectTab(kind === 'uart' ? UART_TAB : kind === 'i2c' ? I2C_TAB : SPI_TAB) }
   const showView = (next: ViewName) => {
@@ -557,8 +637,8 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                   {mode === 'canvas' ? <SlidersHorizontal aria-hidden="true" /> : <Workflow aria-hidden="true" />}
                 </button>
               )}
-              <button aria-label="Undo" data-help="Undoes the last change (Ctrl+Z)." title="Undo (Ctrl+Z)" disabled={!(profileEdit ? boardProfile.canUndo : project.canUndo)} onClick={profileEdit ? boardProfile.undo : project.undo}><Undo2 aria-hidden="true" /></button>
-              <button aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!(profileEdit ? boardProfile.canRedo : project.canRedo)} onClick={profileEdit ? boardProfile.redo : project.redo}><Redo2 aria-hidden="true" /></button>
+              <button aria-label="Undo" data-help="Undoes the last change (Ctrl+Z)." title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={runUndo}><Undo2 aria-hidden="true" /></button>
+              <button aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={runRedo}><Redo2 aria-hidden="true" /></button>
               {(view === 'Devices' || view === 'Project') && (
                 <>
                   <button aria-label="Read from the board" data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back." title={state === 'connected' ? 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)' : 'Connect the board first'}

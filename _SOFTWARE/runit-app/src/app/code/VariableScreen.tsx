@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Boxes, Link2 } from 'lucide-react'
 import { NAME_MAX, VALUE_TYPES, findVariable, variableKey } from '@engine'
@@ -17,7 +17,15 @@ const TYPE_CHOICES = VALUE_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t], d
 /** The initial value: a true / false switch for a single boolean, else the elements as text (apart by commas). */
 function InitialField({ variable, code }: { variable: ValueVariable; code: CodeState }) {
   // The text typed is kept while it does not parse, so the field never fights the fingers; the error says why.
+  const committed = initialText(variable)
   const [draft, setDraft] = useState<{ text: string; error?: string }>()
+  const lastCommitted = useRef(committed)
+  useEffect(() => {
+    if (committed !== lastCommitted.current) {
+      lastCommitted.current = committed
+      setDraft(undefined)
+    }
+  }, [committed])
   if (variable.type === 'bool' && variable.count === 1) {
     const on = variable.initial === true || (Array.isArray(variable.initial) && variable.initial[0] === true)
     return (
@@ -28,12 +36,15 @@ function InitialField({ variable, code }: { variable: ValueVariable; code: CodeS
   }
   return (
     <div className="code-entry-initial">
-      <TextField aria-label={`Initial value of ${variable.name}`} title="Initial value" value={draft?.text ?? initialText(variable)}
+      <TextField aria-label={`Initial value of ${variable.name}`} title="Initial value" value={draft?.text ?? committed}
         placeholder={variable.type === 'str' ? 'Initial value: text' : variable.count > 1 ? 'Initial value: 0, 0, …' : 'Initial value: 0'}
         onChange={(event) => {
           const text = event.target.value
           const parsed = parseInitial(variable, text)
-          if (parsed.ok) code.update(variable.id, { initial: parsed.initial }, `variable-initial:${variable.id}`)
+          if (parsed.ok) {
+            lastCommitted.current = initialText({ ...variable, initial: parsed.initial })
+            code.update(variable.id, { initial: parsed.initial }, `variable-initial:${variable.id}`)
+          }
           setDraft({ text, ...(parsed.ok ? {} : { error: parsed.error }) })
         }}
         onBlur={() => { if (!draft?.error) setDraft(undefined) }} />

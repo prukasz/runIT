@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { bundledServiceCatalog } from '@backend'
 import type { ServiceCatalog } from '@backend'
 import { readStored, writeStored } from '@ui/hooks/useStorage'
-import { amend, record, redo as redoHistory, startHistory, undo as undoHistory } from '../project/history'
-import type { History } from '../project/history'
+import { editTracked, redoTracked, startTracked, undoTracked } from '../project/history'
+import type { TrackedHistory } from '../project/history'
 import { parseProject, serializeProject } from '../project/projectFile'
 import { chooseFile, download } from '../project/useProject'
 import type { ProjectFile } from '../project/projectFile'
@@ -17,8 +17,6 @@ import type { Perspective } from '../remote/remote'
  * and written to the board (SYS_BOARD.MD). It starts as the bundled board's devices; a board that connects gives its own (useDevices.ts). Edited like a project's devices, with its own
  * undo; `board` is the descriptor the rest of the app uses.
  */
-
-const COALESCE_MS = 1500
 
 /** A board profile's file: a project file whose devices are the board's (devices/boardEditor.ts). */
 export const PROFILE_EXTENSION = '.runit-board.json'
@@ -55,27 +53,24 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const base = useMemo(() => bundledBoard(kind), [kind])
   const catalog = useMemo(bundledServiceCatalog, [])
   const key = of === 'remote' ? REMOTE_PROFILE_KEY : profileKey(kind)
-  const [history, setHistory] = useState<History<ProjectFile>>(() => {
+  const [tracked, setTracked] = useState<TrackedHistory<ProjectFile>>(() => {
     const stored = readStored<ProjectFile | undefined>(key, (raw) => { const read = parseProject(raw); return read.ok ? read.project : undefined }, undefined)
     // Upgrade the legacy 7-device PCB profile automatically to the full rev 1 board profile (all 15 chips).
     const initial = !stored || isLegacyIncompletePcb(stored, base)
       ? profileFromBoard(base, catalog)
       : withBoard(stored, base)
-    return startHistory(initial)
+    return startTracked(initial)
   })
+  const { history, recordSeq, resetSeq } = tracked
   const project = history.present
   const text = useMemo(() => serializeProject(project), [project])
   useEffect(() => writeStored(key, text), [key, text])
 
-  const last = useMemo(() => ({ key: undefined as string | undefined, at: 0 }), [])
   const edit = useCallback((change: (project: ProjectFile) => ProjectFile, editKey?: string) => {
     const now = Date.now()
-    const together = editKey !== undefined && last.key === editKey && now - last.at < COALESCE_MS
-    last.key = editKey
-    last.at = now
-    setHistory((h) => (together ? amend(h, change(h.present)) : record(h, change(h.present))))
-  }, [last])
-  const undo = useCallback(() => { last.key = undefined; setHistory(undoHistory) }, [last])
+    setTracked((t) => editTracked(t, change, editKey, now))
+  }, [])
+  const undo = useCallback(() => setTracked(undoTracked), [])
 
   /** What the last Open or Save said. */
   const [note, setNote] = useState<{ readonly tone: 'info' | 'error'; readonly text: string } | undefined>()
@@ -90,10 +85,10 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
       onError?.(msg)
       return
     }
-    last.key = undefined
-    setHistory((h) => record(h, withBoard(read.project, base)))
+    const next = withBoard(read.project, base)
+    setTracked((t) => editTracked(t, () => next))
     setNote({ tone: 'info', text: `${file.name} opened.` })
-  }, [last, base, onError])
+  }, [base, onError])
   /** Saves the profile as a file. */
   const save = useCallback(() => {
     const name = `${project.name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'board'}${PROFILE_EXTENSION}`
@@ -102,25 +97,23 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   }, [project])
   const loadPreset = useCallback((kind: BoardKind) => {
     const preset = profileFromBoard(bundledBoard(kind), catalog)
-    last.key = undefined
-    setHistory((h) => record(h, preset))
+    setTracked((t) => editTracked(t, () => preset))
     const label = kind === 'pcb' ? 'runIT PCB (r1)' : 'ESP32-S3 DevKit'
     setNote({ tone: 'info', text: `Loaded ${label} profile (${preset.devices.length} devices): Write puts it on the board.` })
-  }, [catalog, last])
+  }, [catalog])
 
   const platforms = useMemo(() => platformsOf(catalog), [catalog])
   const setPlatform = useCallback((platform: string) => {
-    last.key = undefined
-    setHistory((h) => record(h, switchPlatform(h.present, platform, catalog)))
-  }, [catalog, last])
+    setTracked((t) => editTracked(t, (p) => switchPlatform(p, platform, catalog)))
+  }, [catalog])
 
-  const redo = useCallback(() => { last.key = undefined; setHistory(redoHistory) }, [last])
+  const redo = useCallback(() => setTracked(redoTracked), [])
 
   /** The descriptor the app works with: the bundled board's static parts and the profile's devices. */
   const board = useMemo(() => boardFromProfile(project, base, catalog), [project, base, catalog])
   /** The board without any device: the static parts alone (the editor's own view of the board). */
   const bare = useMemo(() => ({ ...board, devices: [] }), [board])
-  return { project, edit, open: () => void open(), save, loadPreset, platforms, setPlatform, note, clearNote: () => setNote(undefined), undo, redo, canUndo: history.past.length > 0, canRedo: history.future.length > 0, board, bare, base }
+  return { project, edit, open: () => void open(), save, loadPreset, platforms, setPlatform, note, clearNote: () => setNote(undefined), undo, redo, canUndo: history.past.length > 0, canRedo: history.future.length > 0, recordSeq, resetSeq, board, bare, base }
 }
 
 export type BoardProfileState = ReturnType<typeof useBoardProfile>

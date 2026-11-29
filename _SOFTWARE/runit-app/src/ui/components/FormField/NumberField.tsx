@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { InputHTMLAttributes } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { TextField } from './FormField'
@@ -23,9 +23,21 @@ export function NumberField({ value, onCommit, min, max, step: stepProp, integer
   const shown = value === undefined ? '' : String(value)
   const [text, setText] = useState(shown)
   const [editing, setEditing] = useState(false)
+  const lastCommitted = useRef<number | undefined>(value)
   useEffect(() => {
-    if (!editing) setText(shown)
-  }, [shown, editing])
+    // External value changes (e.g. Undo/Redo, Defaults or Preset) sync immediately even while focused.
+    if (value !== lastCommitted.current) {
+      lastCommitted.current = value
+      setText(shown)
+    } else if (!editing) {
+      setText(shown)
+    }
+  }, [value, shown, editing])
+
+  const commit = (n: number) => {
+    lastCommitted.current = n
+    onCommit(n)
+  }
 
   const stepSize = stepProp !== undefined && stepProp > 0 ? stepProp : 1
   const parse = (candidate: string): number => {
@@ -48,7 +60,7 @@ export function NumberField({ value, onCommit, min, max, step: stepProp, integer
     const base = valid(text) ? parse(text) : value ?? (min ?? 0) - direction * stepSize
     const next = roundStep(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, base + direction * stepSize)))
     setText(String(next))
-    onCommit(next)
+    commit(next)
   }
 
   return (
@@ -65,7 +77,7 @@ export function NumberField({ value, onCommit, min, max, step: stepProp, integer
         onChange={(event) => {
           const next = event.target.value
           setText(next)
-          if (valid(next)) onCommit(parse(next))
+          if (valid(next)) commit(parse(next))
         }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowUp' && !rest.disabled && !rest.readOnly) {

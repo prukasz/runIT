@@ -49,7 +49,6 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
     if (!live || !type || !present) return
     try {
       await state.services.device(device.id, type.id, live.id, args, { side: 'write' })
-      setRead(args)
     } catch (failure) {
       showError(state.explain(failure))
     }
@@ -69,7 +68,7 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
     const change = (next: FieldValues) => {
       if (!live) return
       const args = liveSettingsArgs(live, { ...values, ...next })
-      state.setDefaults(device, (steps) => [...steps.filter((s) => !isLiveSettingsStep(s, device, live)), { kind: 'device', device: device.id, contract: type.id, command: live.id, args }])
+      state.setDefaults(device, (steps) => [...steps.filter((s) => !isLiveSettingsStep(s, device, live)), { kind: 'device', device: device.id, contract: type.id, command: live.id, args }], `device-live-settings:${device.id}`)
       void sendLive(args)
     }
     const pinAtStart = () => {
@@ -128,10 +127,13 @@ function OwnSettingCard({ device, command, state }: { device: DeviceInfo; comman
   const values: FieldValues = { ...read, ...saved }
   const saveStep = (next: FieldValues, send: boolean) => {
     const args = liveSettingsArgs(command, { ...values, ...next })
-    state.setDefaults(device, (steps) => [...steps.filter((s) => !isLiveSettingsStep(s, device, command)), { kind: 'device', device: device.id, contract: type.id, command: command.id, args }])
+    state.setDefaults(
+      device,
+      (steps) => [...steps.filter((s) => !isLiveSettingsStep(s, device, command)), { kind: 'device', device: device.id, contract: type.id, command: command.id, args }],
+      send ? `device-own-setting:${device.id}:${command.id}` : undefined,
+    )
     if (!send || !present) return
     state.services.device(device.id, type.id, command.id, args, { side: 'write' })
-      .then(() => setRead(args))
       .catch((failure) => showError(state.explain(failure)))
   }
   const removeStep = () => state.setDefaults(device, (steps) => steps.filter((s) => !isLiveSettingsStep(s, device, command)))

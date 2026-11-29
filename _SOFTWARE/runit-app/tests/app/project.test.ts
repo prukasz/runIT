@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { emptyProject, parseProject, PROJECT_VERSION, projectCounts, projectFileName, serializeProject } from '../../src/app/project/projectFile'
 import type { ProjectFile } from '../../src/app/project/projectFile'
-import { amend, record, redo, startHistory, undo } from '../../src/app/project/history'
+import { amend, editTracked, record, redo, redoTracked, resetTracked, startHistory, startTracked, undo, undoTracked } from '../../src/app/project/history'
+import { dropTarget, isTextInputTarget, popRedo, popUndo, pushTarget, startTimeline } from '../../src/app/project/undoTimeline'
 
 const sample: ProjectFile = {
   name: 'Robot arm',
@@ -98,5 +99,104 @@ describe('undo and redo', () => {
     let long = startHistory(0)
     for (let i = 1; i <= 10; i++) long = record(long, i, 4)
     expect(long.past).toEqual([6, 7, 8, 9])
+  })
+
+  it('amend on an empty past still records the initial state so it can be undone', () => {
+    const h = amend(startHistory('initial'), 'changed')
+    expect(h).toEqual({ past: ['initial'], present: 'changed', future: [] })
+    expect(undo(h).present).toBe('initial')
+  })
+
+  it('tracked history coalesces keyed edits, ignores no-ops without poisoning lastKey, and tracks record/reset seqs', () => {
+    let t = startTracked('a')
+    t = editTracked(t, (s) => s, 'name', 1000)
+    expect(t.recordSeq).toBe(0)
+    expect(t.lastKey).toBeUndefined()
+    t = editTracked(t, () => 'ab', 'name', 1100)
+    expect(t.recordSeq).toBe(1)
+    expect(t.history.past).toEqual(['a'])
+    t = editTracked(t, () => 'abc', 'name', 1500)
+    expect(t.recordSeq).toBe(1)
+    expect(t.history).toEqual({ past: ['a'], present: 'abc', future: [] })
+    t = editTracked(t, () => 'abcd', 'name', 4000)
+    expect(t.recordSeq).toBe(2)
+    expect(t.history.past).toEqual(['a', 'abc'])
+    t = undoTracked(t)
+    expect(t.history.present).toBe('abc')
+    t = redoTracked(t)
+    expect(t.history.present).toBe('abcd')
+    t = resetTracked(t, 'fresh')
+    expect(t.resetSeq).toBe(1)
+    expect(t.history).toEqual({ past: [], present: 'fresh', future: [] })
+  })
+
+  it('unified undo timeline interleaves project, board profile, and board settings edits in order', () => {
+    type Target = 'project' | 'profile' | 'settings'
+    const stacks: Record<Target, { past: number; future: number }> = {
+      project: { past: 0, future: 0 },
+      profile: { past: 0, future: 0 },
+      settings: { past: 0, future: 0 },
+    }
+    let tl = startTimeline<Target>()
+    const rec = (k: Target) => {
+      stacks[k].past++
+      stacks[k].future = 0
+      tl = pushTarget(tl, k)
+    }
+    const doUndo = (): Target | undefined => {
+      const res = popUndo(tl, (k) => stacks[k].past > 0)
+      tl = res.timeline
+      if (res.target) { stacks[res.target].past--; stacks[res.target].future++ }
+      return res.target
+    }
+    const doRedo = (): Target | undefined => {
+      const res = popRedo(tl, (k) => stacks[k].future > 0)
+      tl = res.timeline
+      if (res.target) { stacks[res.target].past++; stacks[res.target].future-- }
+      return res.target
+    }
+
+    rec('project')
+    rec('profile')
+    rec('settings')
+    expect(doUndo()).toBe('settings')
+    expect(doUndo()).toBe('profile')
+    expect(doUndo()).toBe('project')
+    expect(doUndo()).toBeUndefined()
+    expect(doRedo()).toBe('project')
+    expect(doRedo()).toBe('profile')
+    rec('project')
+    expect(doRedo()).toBeUndefined()
+    tl = dropTarget(tl, 'project')
+    expect(doUndo()).toBe('profile')
+  })
+
+  it('shortcut target filter blocks text inputs but allows sliders, switches, radios, and buttons', () => {
+    const fakeEl = (tagName: string, type?: string, contentEditable = false) => {
+      const self = {
+        tagName,
+        isContentEditable: contentEditable,
+        getAttribute: (name: string) => (name === 'type' ? (type ?? null) : null),
+        closest: (selector: string) => {
+          const t = tagName.toLowerCase()
+          if (t === 'input' && selector.includes('input')) return self
+          if (t === 'textarea' && selector.includes('textarea')) return self
+          if (contentEditable && selector.includes('contenteditable')) return self
+          return null
+        },
+      }
+      return self as unknown as EventTarget
+    }
+    expect(isTextInputTarget(fakeEl('INPUT', 'range'))).toBe(false)
+    expect(isTextInputTarget(fakeEl('INPUT', 'checkbox'))).toBe(false)
+    expect(isTextInputTarget(fakeEl('INPUT', 'radio'))).toBe(false)
+    expect(isTextInputTarget(fakeEl('INPUT', 'button'))).toBe(false)
+    expect(isTextInputTarget(fakeEl('BUTTON'))).toBe(false)
+    expect(isTextInputTarget(fakeEl('DIV'))).toBe(false)
+    expect(isTextInputTarget(fakeEl('INPUT', 'text'))).toBe(true)
+    expect(isTextInputTarget(fakeEl('INPUT'))).toBe(true)
+    expect(isTextInputTarget(fakeEl('INPUT', 'number'))).toBe(true)
+    expect(isTextInputTarget(fakeEl('TEXTAREA'))).toBe(true)
+    expect(isTextInputTarget(fakeEl('DIV', undefined, true))).toBe(true)
   })
 })

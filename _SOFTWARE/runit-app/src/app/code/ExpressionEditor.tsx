@@ -81,7 +81,15 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
   /** Where the caret is in the shown text: the word before it is what the suggestions fit. */
   const [caret, setCaret] = useState(0)
   const field = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => { if (!editing) setDraft(stored) }, [stored, editing])
+  const lastStored = useRef(stored)
+  useEffect(() => {
+    if (stored !== lastStored.current) {
+      lastStored.current = stored
+      setDraft(stored)
+    } else if (!editing) {
+      setDraft(stored)
+    }
+  }, [stored, editing])
 
   // How the text names input `pin`: what it reads, when that is one word the formula cannot mistake for something else.
   const functionNames = useMemo(() => new Set(language.functions.map((f) => f.name.toLowerCase())), [language])
