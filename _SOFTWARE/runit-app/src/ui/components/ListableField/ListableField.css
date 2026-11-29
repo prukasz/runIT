@@ -4,7 +4,7 @@ select.listable-field-select.form-select-control { background-image: none !impor
 
 /* The themed dropdown: ListableField without the native popup. */
 /* The browser draws a <select> popup itself (light, unstyleable). The trigger keeps the field look; the list is the app's OptionMenu. */
-.dd { position: relative; }
+.dd { position: relative; min-width: 0; max-width: 100%; }
 .dd .dd-trigger { display: flex; align-items: center; justify-content: flex-start; text-align: left; cursor: pointer; font-size: var(--field-font-size, var(--text-md)); font-weight: var(--listable-font-weight, 600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 28px; appearance: none; }
 .dd .dd-trigger:disabled { cursor: not-allowed; }
 .dd-placeholder { color: var(--muted); font-weight: 500; }

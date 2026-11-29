@@ -1,4 +1,4 @@
-.slider { display: flex; align-items: center; gap: 12px; min-width: 220px; }
+.slider { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
 .slider.is-disabled { opacity: .5; }
 .slider input { flex: 1; min-width: 0; height: 22px; margin: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; }
 .slider input:disabled { cursor: default; }
