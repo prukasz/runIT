@@ -11,7 +11,7 @@ import { I2C_SCAN, scanAddresses, scanBitmap } from './i2cScan'
 import { LiveBadge } from './DevicesExplorer'
 import { PinLiveCard } from './PinLive'
 import { bundledEnums, withRanges } from '@backend'
-import { answers, boardDeviceId, changesPin, commandGroups, DEVICE_COMMANDS, devicePins, GPIO_MODE_MEMBER, hasGpioModes, isLiveRead, kindOfModeValue, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
+import { answers, boardDeviceId, changesPin, commandGroups, DEVICE_COMMANDS, devicePins, GPIO_MODE_MEMBER, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
 import type { DeviceInfo, PinInterrupt, PinStart } from './devices'
 import type { DevicesState } from './useDevices'
 
@@ -189,9 +189,6 @@ export function DeviceTestPanel({ device, state }: { device: DeviceInfo; state: 
   )
 }
 
-/** The sys_io_intr_mode_e values of an ADC window (outside, inside): an analogue pin's interrupt takes them, with its thresholds. */
-const WINDOW_MODES = new Set([4, 5])
-
 /** A pin's settings in the right panel: its mode (GPIO: a choice; analogue: fixed) and its interrupt (edges, or an ADC window). */
 export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: number; state: DevicesState }) {
   const modes = device.type?.pins?.modes ?? []
@@ -225,13 +222,19 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
     return member && m in GPIO_MODE_MEMBER ? [{ value: member.value, label: member.alias ?? member.name }] : []
   })
   const intrChoices: Choice<number>[] = (members.sys_io_intr_mode_e?.members ?? [])
-    .filter((m) => (gpio ? m.value <= 3 : m.value === 0 || WINDOW_MODES.has(m.value)))
+    .filter((m) => isDisabledIntrMode(m.value) || (gpio ? !isWindowIntrMode(m.value) : isWindowIntrMode(m.value)))
     .map((m) => ({ value: m.value, label: m.alias ?? m.name }))
   const canMode = gpio && offers(PIN_START_COMMANDS.mode)
   // An interrupt watches the pin's input: a push-pull output only sees its own drive, so it is not offered for one.
   const pushPull = members.sys_io_mode_e?.members.find((m) => m.name === 'SYS_IO_MODE_OUTPUT_PUSH_PULL')?.value
   const canInterrupt = offers(PIN_START_COMMANDS.interrupt) && !(gpio && start.mode !== undefined && start.mode === pushPull)
-  const windowMode = !gpio && WINDOW_MODES.has(start.interrupt?.mode ?? 0)
+  const windowMode = !gpio && isWindowIntrMode(start.interrupt?.mode ?? 0)
+  const intrFields = io?.commands.get(PIN_START_COMMANDS.interrupt)?.write?.args?.fields ?? []
+  const intrField = (id: string, fallback: string) => numericFieldSpec(intrFields.find((f) => f.id === id), fallback)
+  const upSpec = intrField('threshold_up_mV', 'Upper threshold')
+  const downSpec = intrField('threshold_down_mV', 'Lower threshold')
+  const hystSpec = intrField('hysteresis_mV', 'Hysteresis')
+  const countSpec = intrField('event_counter_threshold', 'Event counter threshold')
   const modeDef = io?.commands.get(PIN_START_COMMANDS.mode)
   const hasSetMode = !device.type?.pins?.fixedModes && (!modeDef || answers(state.catalog, state.ops, io!, modeDef, 'write'))
   // The operations of the device that take a pin (or a channel), for this one: what the pin can do, tried live. The mode and the interrupt are
@@ -282,16 +285,16 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
                 )}
                 {windowMode && (
                   <>
-                    <FormRow label="Upper threshold (V)"><NumberField aria-label="Upper threshold" value={start.interrupt?.upMv ?? 0} min={0} max={65.535} step={0.01} onCommit={(upMv) => setInterrupt({ upMv })} /></FormRow>
-                    <FormRow label="Lower threshold (V)"><NumberField aria-label="Lower threshold" value={start.interrupt?.downMv ?? 0} min={0} max={65.535} step={0.01} onCommit={(downMv) => setInterrupt({ downMv })} /></FormRow>
+                    <FormRow label={upSpec.label}><NumberField aria-label={upSpec.ariaLabel} value={start.interrupt?.upMv ?? 0} {...(upSpec.min !== undefined ? { min: upSpec.min } : {})} {...(upSpec.max !== undefined ? { max: upSpec.max } : {})} {...(upSpec.step !== undefined ? { step: upSpec.step } : {})} integer={upSpec.integer} onCommit={(upMv) => setInterrupt({ upMv })} /></FormRow>
+                    <FormRow label={downSpec.label}><NumberField aria-label={downSpec.ariaLabel} value={start.interrupt?.downMv ?? 0} {...(downSpec.min !== undefined ? { min: downSpec.min } : {})} {...(downSpec.max !== undefined ? { max: downSpec.max } : {})} {...(downSpec.step !== undefined ? { step: downSpec.step } : {})} integer={downSpec.integer} onCommit={(downMv) => setInterrupt({ downMv })} /></FormRow>
                   </>
                 )}
               </FormGrid>
               {windowMode && (
                 <DisclosureSection label="Advanced">
                   <FormGrid>
-                    <FormRow label="Hysteresis (V)"><NumberField aria-label="Hysteresis" value={start.interrupt?.hysteresisMv ?? 0} min={0} max={65.535} step={0.01} onCommit={(hysteresisMv) => setInterrupt({ hysteresisMv })} /></FormRow>
-                    <FormRow label="Samples past threshold"><NumberField aria-label="Event counter threshold" value={start.interrupt?.count ?? 0} min={0} max={65535} integer onCommit={(count) => setInterrupt({ count })} /></FormRow>
+                    <FormRow label={hystSpec.label}><NumberField aria-label={hystSpec.ariaLabel} value={start.interrupt?.hysteresisMv ?? 0} {...(hystSpec.min !== undefined ? { min: hystSpec.min } : {})} {...(hystSpec.max !== undefined ? { max: hystSpec.max } : {})} {...(hystSpec.step !== undefined ? { step: hystSpec.step } : {})} integer={hystSpec.integer} onCommit={(hysteresisMv) => setInterrupt({ hysteresisMv })} /></FormRow>
+                    <FormRow label={countSpec.label}><NumberField aria-label={countSpec.ariaLabel} value={start.interrupt?.count ?? 0} {...(countSpec.min !== undefined ? { min: countSpec.min } : {})} {...(countSpec.max !== undefined ? { max: countSpec.max } : {})} integer={countSpec.integer} onCommit={(count) => setInterrupt({ count })} /></FormRow>
                   </FormGrid>
                 </DisclosureSection>
               )}

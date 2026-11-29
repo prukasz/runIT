@@ -159,6 +159,13 @@ export const creationOrder = (devices: readonly DeviceInfo[]): DeviceInfo[] => {
       const used = byId.get(use.pin.device)
       if (used) place(used, path)
     }
+    // Also place devices referenced via `type: 'device'` config fields (e.g. an SPI or I2C bus controller) before dependents.
+    for (const field of d.type?.config?.fields ?? []) {
+      if (field.type !== 'device') continue
+      const ref = d.config[field.id]
+      const used = typeof ref === 'number' ? byId.get(ref) : undefined
+      if (used && used.id !== d.id) place(used, path)
+    }
     if (!placed.has(d.id)) {
       placed.add(d.id)
       out.push(d)
@@ -296,15 +303,34 @@ export const pinStartOf = (steps: readonly Step[], device: number, pin: number):
   return start
 }
 
+/** Whether `value` is the disabled interrupt mode (`SYS_IO_INTR_DISABLE`). */
+export const isDisabledIntrMode = (value: number): boolean => {
+  const m = bundledEnums().sys_io_intr_mode_e?.members.find((x) => x.value === value)
+  return m ? /DISABLE$/.test(m.name) : value === 0
+}
+
+/** Whether `value` is an ADC window interrupt mode (`SYS_IO_INTR_*WINDOW*`). */
+export const isWindowIntrMode = (value: number): boolean => {
+  const m = bundledEnums().sys_io_intr_mode_e?.members.find((x) => x.value === value)
+  return m ? /WINDOW/.test(m.name) : false
+}
+
+/** Default `sys_io_mode_e` value for an interrupt mode when the pin has no mode set yet: ADC for a window, Input for an edge. */
+const defaultModeForIntr = (intrMode: number): number | undefined => {
+  const target = isWindowIntrMode(intrMode) ? 'SYS_IO_MODE_ADC' : 'SYS_IO_MODE_INPUT'
+  return bundledEnums().sys_io_mode_e?.members.find((m) => m.name === target)?.value
+}
+
 /** The start commands with the pin's settings replaced by `next`: an unset mode, or an interrupt of mode 0, has no step.
  *  An interrupt needs a configured pin (the board refuses INTR on one at its boot default), so an interrupt without a
  *  mode gets the one it needs: an input for an edge, ADC for a window. */
 export const withPinStart = (steps: readonly Step[], device: number, pin: number, next: PinStart): Step[] => {
   const made: Step[] = []
   const i = next.interrupt
-  const mode = next.mode ?? (i && i.mode !== 0 ? (i.mode >= 4 ? 7 : 0) : undefined)
+  const activeIntr = i !== undefined && !isDisabledIntrMode(i.mode)
+  const mode = next.mode ?? (activeIntr ? defaultModeForIntr(i.mode) : undefined)
   if (mode !== undefined) made.push({ kind: 'device', device, contract: 'IO', command: PIN_START_COMMANDS.mode, args: { pin, mode } })
-  if (i && i.mode !== 0) {
+  if (activeIntr) {
     made.push({
       kind: 'device', device, contract: 'IO', command: PIN_START_COMMANDS.interrupt,
       // Every argument of INTR is given (the window fields are 0 for an edge).
@@ -334,7 +360,7 @@ export const offersMember = (device: DeviceInfo | undefined, group: string | und
   const modes = device?.type?.pins?.modes
   if (!modes) return true
   if (group === 'sys_io_mode_e') return modes.some((m) => PIN_MODE_MEMBER[m] !== undefined && bundledEnums().sys_io_mode_e?.members.find((x) => x.name === PIN_MODE_MEMBER[m])?.value === value)
-  if (group === 'sys_io_intr_mode_e') return value === 0 || (hasGpioModes(modes) ? value <= 3 : value >= 4)
+  if (group === 'sys_io_intr_mode_e') return isDisabledIntrMode(value) || (hasGpioModes(modes) ? !isWindowIntrMode(value) : isWindowIntrMode(value))
   return true
 }
 
@@ -779,9 +805,44 @@ export const showAnswer = (command: CommandDef, side: Side, value: unknown, name
   return `${returns.label ? `${returns.label}: ` : ''}${Array.isArray(value) ? value.map(show).join(', ') : show(value)}`
 }
 
-/** The device contract's commands the view sends by itself (`contract_device.json`); `devices.test.ts` holds them against the catalog. */
-/** The types a project cannot add more of: the chip's own GPIO, which the board already has (board.json). */
+/** Legacy set of builtin types; runtime code prefers `isBuiltinType(type)` from descriptor `builtin: true`. */
 export const SINGLE_TYPES: ReadonlySet<string> = new Set(['esp32s3_gpio'])
+
+/** Whether a device type is created automatically by firmware at boot (e.g. SoC GPIO: no CREATE frame, cannot be added). */
+export const isBuiltinType = (type: CatalogEntry | undefined): boolean =>
+  type?.builtin === true || (type !== undefined && SINGLE_TYPES.has(type.id))
+
+/** UI bounds and label for a numeric `WireField`, honoring `scale`, `unit`, `min`, `max`, `step` and `rawType`. */
+const FIELD_RAW_BOUNDS: Readonly<Record<string, readonly [number, number]>> = {
+  u8: [0, 0xff], i8: [-0x80, 0x7f], u16: [0, 0xffff], i16: [-0x8000, 0x7fff],
+  u32: [0, 0xffffffff], i32: [-0x80000000, 0x7fffffff],
+}
+
+export const numericFieldSpec = (field: WireField | undefined, fallbackLabel: string): {
+  readonly label: string
+  readonly ariaLabel: string
+  readonly min?: number
+  readonly max?: number
+  readonly step?: number
+  readonly integer: boolean
+} => {
+  if (!field) return { label: fallbackLabel, ariaLabel: fallbackLabel, min: 0, max: 65535, integer: true }
+  const scale = field.scale ?? 1
+  const [lo, hi] = FIELD_RAW_BOUNDS[field.rawType] ?? [undefined, undefined]
+  const min = field.min ?? (lo === undefined ? undefined : lo / scale)
+  const max = field.max ?? (hi === undefined ? undefined : hi / scale)
+  const integer = field.rawType !== 'float' && field.rawType !== 'double' && scale === 1
+  const step = field.step ?? (scale >= 1000 ? 0.01 : scale > 1 ? 1 / scale : undefined)
+  const label = field.unit ? `${field.label} (${field.unit})` : field.label
+  return {
+    label,
+    ariaLabel: field.label,
+    ...(min !== undefined ? { min } : {}),
+    ...(max !== undefined ? { max } : {}),
+    ...(step !== undefined ? { step } : {}),
+    integer,
+  }
+}
 
 export const DEVICE_COMMANDS = { info: 'INFO', ops: 'OPS', list: 'LIST', remove: 'REMOVE', reset: 'RESET', suspend: 'SUSPEND', resume: 'RESUME' } as const
 

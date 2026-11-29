@@ -5,6 +5,7 @@
   "id": "tps55289",
   "alias": "TPS55289 buck-boost regulator",
   "description": "Adjustable I2C buck-boost voltage regulator: a programmable power output with a current limit and enable control.",
+  "category": "power",
   "type_id": 67,
   "type": {
     "symbol": "TPS55289_TYPE",

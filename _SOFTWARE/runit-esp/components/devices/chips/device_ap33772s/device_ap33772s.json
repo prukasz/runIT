@@ -5,6 +5,7 @@
   "id": "ap33772s",
   "alias": "AP33772S USB-C PD sink",
   "description": "USB-C Power Delivery sink controller that negotiates voltage and current from a charger and can also act as a regulated, monitored output.",
+  "category": "power",
   "type_id": 69,
   "type": {
     "symbol": "AP33772S_TYPE",

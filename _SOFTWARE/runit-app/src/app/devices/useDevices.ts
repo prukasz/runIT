@@ -12,7 +12,7 @@ import { boardHoldsJson, readBoardProfile, writeBoardProfile } from './boardProf
 import { bootSteps, withBoard } from './boardEditor'
 import { readFromBoard, writeToBoard } from './boardSync'
 import type { SyncProgress } from './boardSync'
-import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, hydrateRemoteDevices, lifecycleOf, nextActionId, nextDeviceId, pinNamer, renumberDevice, SINGLE_TYPES } from './devices'
+import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, hydrateRemoteDevices, isBuiltinType, lifecycleOf, nextActionId, nextDeviceId, pinNamer, renumberDevice } from './devices'
 import type { DeviceInfo, DeviceOps, RemoteBoardContext } from './devices'
 
 type ProjectState = Pick<ReturnType<typeof useProject>, 'project' | 'edit'>
@@ -232,7 +232,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     edit((p) => ({ ...p, devices: p.devices.map((d) => (d.id === id ? change(d) : d)) }), key), [edit])
 
   const addDevice = useCallback((type: CatalogEntry, onBoard?: number) => {
-    if (SINGLE_TYPES.has(type.id)) return
+    if (isBuiltinType(type)) return
     const id = nextDeviceId(project.project, board, occupied.current)
     const taken = new Set(project.project.devices.map((d) => d.name))
     let n = 1

@@ -2,7 +2,7 @@ import { createDeviceCall, crc32, deviceCall, frameImage, PIN_REF_SIZE, recordIn
 import type { LinkDefinitions, RunitLink, ServiceCatalog } from '@backend'
 import { parseProject, serializeProject } from '../project/projectFile'
 import type { ProjectFile, Step } from '../project/projectFile'
-import { boardType, SINGLE_TYPES, stepFrame } from './devices'
+import { boardType, isBuiltinType, stepFrame } from './devices'
 import type { BoardDescriptor } from './boardDescriptor'
 
 /*
@@ -71,7 +71,7 @@ export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalo
   for (const device of board.devices) {
     const type = boardType(catalog, device.descriptor)
     if (!type) throw new Error(`${device.name}: no descriptor ${device.descriptor}.`)
-    if (!SINGLE_TYPES.has(type.id)) frames.push(frameOf(createDeviceCall(catalog, device.id, type.id, createConfig(catalog, device) as never, true)))
+    if (!isBuiltinType(type)) frames.push(frameOf(createDeviceCall(catalog, device.id, type.id, createConfig(catalog, device) as never, true)))
     // A device with a Board boot sets its pins up there (the profile's: boardEditor.ts); the bundled board's own setup otherwise.
     for (const pin of boot.has(device.id) ? [] : board.pinSetup.filter((p) => p.device === device.id)) {
       frames.push(frameOf(deviceCall(catalog, device.id, 'IO', 'MODE', { pin: pin.pin, mode: pin.mode }, 'write')))

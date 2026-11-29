@@ -1,5 +1,5 @@
 import { Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, Save } from 'lucide-react'
-import { ActionRow, Badge, Button, Card, CardStack, FormGrid, FormRow, PageShell, TreeSlab } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, FormGrid, FormRow, PageShell, TreeSlab } from '@ui/components'
 import type { BoardProfileState } from './useBoardProfile'
 import type { DevicesState } from './useDevices'
 
@@ -52,6 +52,15 @@ export function BoardProfileScreen({ profile, editor }: { profile: BoardProfileS
           )}
         >
           <FormGrid>
+            <FormRow label="MCU platform">
+              <ChoiceField<string>
+                aria-label="MCU platform"
+                value={p.platform ?? profile.board.platform}
+                disabled={profile.platforms.length <= 1}
+                choices={profile.platforms.map((id) => ({ value: id, label: id.toUpperCase() }))}
+                onChange={(next) => next && profile.setPlatform(next)}
+              />
+            </FormRow>
             <FormRow label="Devices"><span>{p.devices.length}</span></FormRow>
             <FormRow label="Boot commands"><span>{boot}</span></FormRow>
             <FormRow label="Power rails"><span>{rails.length > 0 ? rails.map((r) => r.name).join(', ') : 'None'}</span></FormRow>

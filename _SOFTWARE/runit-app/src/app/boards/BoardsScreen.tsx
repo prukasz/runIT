@@ -4,7 +4,7 @@ import type { RunitLink, Services } from '@backend'
 import { ActionRow, Button, Card, CardStack, FieldError, FormRow, NumberField, PageShell, TextField, errorText, useErrorToast } from '@ui/components'
 import type { ProjectState } from '../project/useProject'
 import type { KnownBoardDevice, ProjectBoard } from '../project/projectFile'
-import { boardType, nextDeviceId, SINGLE_TYPES } from '../devices/devices'
+import { boardType, isBuiltinType, nextDeviceId } from '../devices/devices'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 import type { RemoteState } from '../remote/useRemote'
 import { BOARD_COMMANDS, boardProblems, devicesOn } from './boards'
@@ -57,7 +57,7 @@ export function BoardsScreen({ project, link, services, board, connected, remote
   }
 
   // A device of the wired board's profile is added to the project as an alias on this board.
-  const gpio = board.devices.find((d) => SINGLE_TYPES.has(boardType(services.catalog, d.descriptor)?.id ?? ''))
+  const gpio = board.devices.find((d) => isBuiltinType(boardType(services.catalog, d.descriptor)))
   const gpioType = gpio && boardType(services.catalog, gpio.descriptor)
   const addKnownDevice = (b: ProjectBoard, target: KnownBoardDevice) => {
     const id = nextDeviceId(project.project, board)

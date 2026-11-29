@@ -103,5 +103,6 @@
       "vreg_efficiency_pct": 90
     },
     "rails": []
-  }
+  },
+  "platform": "esp32s3"
 }

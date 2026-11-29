@@ -35,6 +35,8 @@ export interface BoardDevice {
 /** What board.json says of the board: its devices (the I2C buses and UART ports among them), the pins set up at boot and the pins nothing else may take. */
 export interface BoardDescriptor {
   readonly name: string
+  /** MCU platform identifier (`esp32s3`, ...): selects matching SoC devices and interface controllers. */
+  readonly platform?: string
   /** The board's revision (board.json): with the name, which drawing of the hardware library is this board. */
   readonly revision: number
   readonly devices: readonly BoardDevice[]
@@ -72,6 +74,7 @@ export type BoardKind = 'pcb' | 'devkit'
 export const bundledBoard = (kind: BoardKind = 'pcb'): BoardDescriptor => {
   const json = (kind === 'devkit' ? devkitBoardJson : boardJson) as unknown as {
     name: string
+    platform?: string
     revision: number
     devices: { id: number; name: string; description?: string; descriptor: string; ranges?: unknown; pins?: { use: string; slot?: number; device: number; pin: number; description?: string }[]; config?: Record<string, unknown>; i2c?: { bus: number; address: number } }[]
     pin_setup?: { device: number; pin: number; mode: string; level?: boolean; label: string; description?: string }[]
@@ -88,6 +91,7 @@ export const bundledBoard = (kind: BoardKind = 'pcb'): BoardDescriptor => {
   const usbPd = json.power.sources?.usb_pd?.device
   return {
     name: json.name,
+    ...(json.platform ? { platform: json.platform } : {}),
     revision: json.revision,
     devices: json.devices.map((d) => ({ id: d.id, name: d.name, ...(d.description ? { description: d.description } : {}), descriptor: d.descriptor, pins: d.pins ?? [], config: d.config ?? {}, ...(d.i2c ? { i2c: { bus: d.i2c.bus, address: d.i2c.address } } : {}), ...(Object.keys(parseRanges(d.ranges)).length > 0 ? { ranges: parseRanges(d.ranges) } : {}) })),
     pinSetup: json.pin_setup ?? [],

@@ -5,6 +5,7 @@
   "id": "power_mux",
   "alias": "Power mux (ideal diodes)",
   "description": "Two switched supply sources into one load, for example the two LM73100 ideal diodes that feed an H-bridge. At most one source is on; changing source switches the old one off first.",
+  "category": "power",
   "type_id": 74,
   "type": {
     "symbol": "POWER_MUX_TYPE",

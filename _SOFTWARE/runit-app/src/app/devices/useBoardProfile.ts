@@ -7,7 +7,7 @@ import type { History } from '../project/history'
 import { parseProject, serializeProject } from '../project/projectFile'
 import { chooseFile, download } from '../project/useProject'
 import type { ProjectFile } from '../project/projectFile'
-import { boardFromProfile, profileFromBoard, profileKey, withBoard } from './boardEditor'
+import { boardFromProfile, platformsOf, profileFromBoard, profileKey, switchPlatform, withBoard } from './boardEditor'
 import { bundledBoard } from './boardDescriptor'
 import type { BoardDescriptor, BoardKind } from './boardDescriptor'
 import type { Perspective } from '../remote/remote'
@@ -108,13 +108,19 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
     setNote({ tone: 'info', text: `Loaded ${label} profile (${preset.devices.length} devices): Write puts it on the board.` })
   }, [catalog, last])
 
+  const platforms = useMemo(() => platformsOf(catalog), [catalog])
+  const setPlatform = useCallback((platform: string) => {
+    last.key = undefined
+    setHistory((h) => record(h, switchPlatform(h.present, platform, catalog)))
+  }, [catalog, last])
+
   const redo = useCallback(() => { last.key = undefined; setHistory(redoHistory) }, [last])
 
   /** The descriptor the app works with: the bundled board's static parts and the profile's devices. */
   const board = useMemo(() => boardFromProfile(project, base, catalog), [project, base, catalog])
   /** The board without any device: the static parts alone (the editor's own view of the board). */
   const bare = useMemo(() => ({ ...board, devices: [] }), [board])
-  return { project, edit, open: () => void open(), save, loadPreset, note, clearNote: () => setNote(undefined), undo, redo, canUndo: history.past.length > 0, canRedo: history.future.length > 0, board, bare, base }
+  return { project, edit, open: () => void open(), save, loadPreset, platforms, setPlatform, note, clearNote: () => setNote(undefined), undo, redo, canUndo: history.past.length > 0, canRedo: history.future.length > 0, board, bare, base }
 }
 
 export type BoardProfileState = ReturnType<typeof useBoardProfile>

@@ -5,8 +5,21 @@
   "id": "esp32s3_uart",
   "alias": "ESP32-S3 UART Port",
   "description": "Hardware UART serial port controller on the ESP32-S3 SoC (ports 0, 1, and 2), supporting framed binary messages or raw byte streams.",
-  "protocols": ["native", "uart"],
-  "tags": ["soc", "uart", "serial"],
+  "category": "bus",
+  "platform": "esp32s3",
+  "controller": {
+    "kind": "uart",
+    "port_field": "uart_num"
+  },
+  "protocols": [
+    "native",
+    "uart"
+  ],
+  "tags": [
+    "soc",
+    "uart",
+    "serial"
+  ],
   "type_id": 77,
   "type": {
     "symbol": "ESP32S3_UART_TYPE",
@@ -143,5 +156,8 @@
       }
     ]
   },
-  "contracts": ["DEVICE", "UART"]
+  "contracts": [
+    "DEVICE",
+    "UART"
+  ]
 }

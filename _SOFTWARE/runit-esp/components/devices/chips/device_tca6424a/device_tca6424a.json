@@ -5,6 +5,7 @@
   "id": "tca6424a",
   "alias": "TCA6424A GPIO expander",
   "description": "24-bit I2C GPIO expander: adds extra digital input/output pins over I2C.",
+  "category": "io",
   "type_id": 66,
   "type": {
     "symbol": "TCA6424A_TYPE",

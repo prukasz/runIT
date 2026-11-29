@@ -5,6 +5,7 @@
   "id": "spi_lcd",
   "alias": "SPI colour display",
   "description": "A colour TFT display module on SPI (ILI9341 or ST7789 controller): the board's screen engine draws on it; its backlight is dimmable by PWM.",
+  "category": "display",
   "protocols": [
     "spi"
   ],

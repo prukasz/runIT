@@ -5,8 +5,21 @@
   "id": "esp32s3_i2c",
   "alias": "ESP32-S3 I2C Bus",
   "description": "Hardware I2C master controller on the ESP32-S3 SoC (ports 0 and 1).",
-  "protocols": ["native", "i2c"],
-  "tags": ["soc", "i2c", "bus"],
+  "category": "bus",
+  "platform": "esp32s3",
+  "controller": {
+    "kind": "i2c",
+    "port_field": "port"
+  },
+  "protocols": [
+    "native",
+    "i2c"
+  ],
+  "tags": [
+    "soc",
+    "i2c",
+    "bus"
+  ],
   "type_id": 76,
   "type": {
     "symbol": "ESP32S3_I2C_TYPE",
@@ -78,5 +91,8 @@
       }
     ]
   },
-  "contracts": ["DEVICE", "I2C"]
+  "contracts": [
+    "DEVICE",
+    "I2C"
+  ]
 }

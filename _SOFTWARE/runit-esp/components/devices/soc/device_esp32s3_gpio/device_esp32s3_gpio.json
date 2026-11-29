@@ -5,6 +5,9 @@
   "id": "esp32s3_gpio",
   "alias": "ESP32-S3 GPIO",
   "description": "ESP32-S3 GPIO. Some pins are reserved for internal use, the rest are free for yours.",
+  "category": "io",
+  "platform": "esp32s3",
+  "builtin": true,
   "type_id": 64,
   "type": {
     "symbol": "ESP32S3_GPIO_TYPE",

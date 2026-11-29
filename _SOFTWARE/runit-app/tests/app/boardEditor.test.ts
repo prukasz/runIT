@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog } from '../../src/backend'
 import { boardProfileFrames } from '../../src/app/devices/boardProfile'
-import { boardFromProfile, bootSteps, profileFromBoard, withBoard } from '../../src/app/devices/boardEditor'
+import { boardFromProfile, bootSteps, platformsOf, profileFromBoard, switchPlatform, withBoard } from '../../src/app/devices/boardEditor'
 import { parseProject, serializeProject } from '../../src/app/project/projectFile'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import type { BoardKind } from '../../src/app/devices/boardDescriptor'
@@ -100,5 +100,28 @@ describe('the pins the board sets up at start', () => {
     const board = boardFromProfile(none, base, catalog)
     expect(board.reservedPins.every((r) => r.label.startsWith('I2C'))).toBe(true)
     expect(board.power.rails).toEqual([])
+  })
+
+  it('orders bus/device config references (like SPI display -> SPI bus) before dependents automatically', () => {
+    const withSpiAndLcd = {
+      ...profile,
+      devices: [
+        { id: 31, type: 'spi_lcd', name: 'Display', config: { bus: 30 }, defaults: [] },
+        { id: 30, type: 'esp32_spi', name: 'SPI2', config: { host: 2, sclk: { device: 0, pin: 12 } }, defaults: [] },
+        ...profile.devices,
+      ],
+    }
+    const board = boardFromProfile(withSpiAndLcd, base, catalog)
+    const spiAt = board.devices.findIndex((d) => d.id === 30)
+    const lcdAt = board.devices.findIndex((d) => d.id === 31)
+    expect(spiAt).toBeGreaterThan(-1)
+    expect(lcdAt).toBeGreaterThan(spiAt)
+  })
+
+  it('discovers MCU platforms from descriptors and switches platform-specific builtin/controller devices automatically', () => {
+    expect(platformsOf(catalog)).toContain('esp32s3')
+    const switched = switchPlatform(profile, 'esp32s3', catalog)
+    expect(switched.platform).toBe('esp32s3')
+    expect(switched.devices).toEqual(profile.devices)
   })
 })

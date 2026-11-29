@@ -127,13 +127,26 @@ export interface DevicePreset {
   readonly values: Readonly<Record<string, number | string | boolean>>
 }
 
+export type ControllerKindId = 'uart' | 'i2c' | 'spi'
+
+export interface DeviceControllerSpec {
+  readonly kind: ControllerKindId
+  readonly portField: string
+}
+
 export interface CatalogEntry {
   readonly kind: EntryKind
   readonly id: string
   readonly label: string
   readonly description?: string
-  /** The descriptor's own `category` (`system`, `power`, `gpio`, ...): for grouping in a UI. */
+  /** The descriptor's own `category` (`io`, `motor`, `power`, `display`, `bus`, `sensor`, `virtual`). */
   readonly category?: string
+  /** MCU platform this device belongs to (e.g. `'esp32s3'`); absent for platform-independent external/virtual devices. */
+  readonly platform?: string
+  /** Created by the firmware itself at boot (e.g. SoC GPIO): no CREATE frame, not listed in Add device. */
+  readonly builtin?: boolean
+  /** SoC interface controller metadata (UART, I2C, SPI): managed in the Interfaces tabs. */
+  readonly controller?: DeviceControllerSpec
   readonly tags: readonly string[]
   /** The router key of a service. */
   readonly key?: number
@@ -327,12 +340,20 @@ export class ServiceCatalog {
     const channelsByConfig = parseByConfig(obj(channelsJson?.by_config))
     const configJson = obj(json.config) ?? (Array.isArray(json.config) ? { fields: json.config } : undefined)
     const serviceRecord = this.recordOf(json.record, problem)
+    const ctrlJson = obj(json.controller)
+    const ctrlKind = str(ctrlJson?.kind)
+    const ctrlPort = str(ctrlJson?.port_field)
+    const controller: DeviceControllerSpec | undefined =
+      (ctrlKind === 'uart' || ctrlKind === 'i2c' || ctrlKind === 'spi') && ctrlPort ? { kind: ctrlKind, portField: ctrlPort } : undefined
     const entry: CatalogEntry = {
       kind,
       id,
       label: str(json.alias) ?? str(json.label) ?? id,
       ...(str(json.description) ? { description: str(json.description) } : {}),
       ...(str(json.category) ? { category: str(json.category) } : {}),
+      ...(str(json.platform) ? { platform: str(json.platform) } : {}),
+      ...(json.builtin === true ? { builtin: true } : {}),
+      ...(controller ? { controller } : {}),
       tags: arr(json.tags).filter((t): t is string => typeof t === 'string'),
       ...(key !== undefined ? { key } : {}),
       ...(contractId !== undefined ? { contractId } : {}),

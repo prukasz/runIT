@@ -31,6 +31,7 @@ export const profileFromBoard = (board: BoardDescriptor, catalog: ServiceCatalog
   ...emptyProject(board.name),
   reservedPins: ownReserved(board),
   power: board.power,
+  ...(board.platform ? { platform: board.platform } : {}),
   devices: board.devices.flatMap((d): ProjectDevice[] => {
     const type = boardType(catalog, d.descriptor)
     // The pins the bundled board sets up at start (its `pin_setup`) are the device's Board boot: its MODE, then its LEVEL.
@@ -93,8 +94,8 @@ const boardDevice = (device: ProjectDevice, type: CatalogEntry, base: BoardDevic
   }
 }
 
-/** The devices each after the devices whose pins it uses and the bus it is on; the others as listed. A cycle keeps the listed order between its devices. */
-const inCreationOrder = (devices: readonly BoardDevice[]): BoardDevice[] => {
+/** The devices each after the devices whose pins or bus/device references it uses; the others as listed. A cycle keeps the listed order between its devices. */
+const inCreationOrder = (devices: readonly BoardDevice[], catalog: ServiceCatalog): BoardDevice[] => {
   const byId = new Map(devices.map((d) => [d.id, d]))
   const placed = new Set<number>()
   const out: BoardDevice[] = []
@@ -108,6 +109,14 @@ const inCreationOrder = (devices: readonly BoardDevice[]): BoardDevice[] => {
     // A chip on an I2C bus is created after the bus device it names.
     const bus = d.i2c && byId.get(d.i2c.bus)
     if (bus) place(bus, path)
+    // Any `type: 'device'` config reference (e.g. SPI bus controller) must also be created before its dependent.
+    const type = boardType(catalog, d.descriptor)
+    for (const field of type?.config?.fields ?? []) {
+      if (field.type !== 'device') continue
+      const ref = d.config[field.id]
+      const used = typeof ref === 'number' ? byId.get(ref) : undefined
+      if (used && used.id !== d.id) place(used, path)
+    }
     if (!placed.has(d.id)) {
       placed.add(d.id)
       out.push(d)
@@ -117,31 +126,79 @@ const inCreationOrder = (devices: readonly BoardDevice[]): BoardDevice[] => {
   return out
 }
 
+/** Every MCU platform published by SoC device descriptors in the catalog, sorted. */
+export const platformsOf = (catalog: ServiceCatalog): string[] =>
+  [...new Set([...catalog.devices.values()].flatMap((d) => (d.platform ? [d.platform] : [])))].sort()
+
+/**
+ * Switches a board profile to another MCU platform: replaces platform-specific builtin and controller devices with the
+ * matching descriptors of `platform` (by builtin flag or controller kind), while preserving external/platform-independent chips.
+ */
+export const switchPlatform = (profile: ProjectFile, platform: string, catalog: ServiceCatalog): ProjectFile => {
+  const forPlatform = [...catalog.devices.values()].filter((d) => d.platform === platform)
+  const nextBuiltin = forPlatform.find((d) => d.builtin)
+  const nextController = (kind: string) => forPlatform.find((d) => d.controller?.kind === kind)
+  const devices: ProjectDevice[] = []
+  let hasBuiltin = false
+  for (const dev of profile.devices) {
+    const oldType = catalog.devices.get(dev.type)
+    if (!oldType?.platform || oldType.platform === platform) {
+      if (oldType?.builtin) hasBuiltin = true
+      devices.push(dev)
+      continue
+    }
+    if (oldType.builtin && nextBuiltin) {
+      hasBuiltin = true
+      devices.push({ ...dev, type: nextBuiltin.id, name: nextBuiltin.label, config: {} })
+      continue
+    }
+    if (oldType.controller) {
+      const replacement = nextController(oldType.controller.kind)
+      if (replacement) {
+        const portVal = dev.config?.[oldType.controller.portField]
+        const nextPortField = replacement.controller!.portField
+        const nextConfig: FieldValues = { ...dev.config }
+        if (oldType.controller.portField !== nextPortField) delete (nextConfig as Record<string, unknown>)[oldType.controller.portField]
+        if (portVal !== undefined) (nextConfig as Record<string, unknown>)[nextPortField] = portVal
+        devices.push({ ...dev, type: replacement.id, config: nextConfig })
+      }
+      continue
+    }
+  }
+  if (!hasBuiltin && nextBuiltin) {
+    devices.unshift({ id: 0, type: nextBuiltin.id, name: nextBuiltin.label, config: {}, defaults: [] })
+  }
+  return { ...profile, devices, platform }
+}
+
 /** The board the profile makes: `base`'s static parts and the profile's devices (a device whose type no descriptor describes is left out). */
 export const boardFromProfile = (profile: ProjectFile, base: BoardDescriptor, catalog: ServiceCatalog): BoardDescriptor => {
   const full = withBoard(profile, base)
+  const platform = full.platform ?? base.platform
   // Everything from the profile; of the bundled board only its name and revision (which drawing of the hardware library it is).
   return {
     name: base.name,
+    ...(platform ? { platform } : {}),
     revision: base.revision,
     pinSetup: pinSetupOf(profile),
     power: full.power ?? base.power,
     reservedPins: full.reservedPins ?? [],
     devices: inCreationOrder(profile.devices.flatMap((d) => {
-    const type = catalog.devices.get(d.type)
-    return type ? [boardDevice(d, type, base.devices.find((b) => b.id === d.id))] : []
-  })),
+      const type = catalog.devices.get(d.type)
+      return type ? [boardDevice(d, type, base.devices.find((b) => b.id === d.id))] : []
+    }), catalog),
   }
 }
 
 /** The bundled board's reserved pins. */
 const ownReserved = (board: BoardDescriptor): ProfileReservedPin[] => board.reservedPins.map((r) => ({ ...r }))
 
-/** A whole profile: one kept (or read from a board) without its reserved pins or power has the bundled board's. */
+/** A whole profile: one kept (or read from a board) without its reserved pins, power or platform has the bundled board's. */
 export const withBoard = (profile: ProjectFile, base: BoardDescriptor): ProjectFile => ({
   ...profile,
   reservedPins: profile.reservedPins ?? ownReserved(base),
   power: profile.power ?? base.power,
+  ...(profile.platform ?? base.platform ? { platform: profile.platform ?? base.platform } : {}),
 })
 
 /** The boot package of every device of the profile that has one. */

@@ -5,6 +5,7 @@
   "id": "dc_motor",
   "alias": "DC motor",
   "description": "A brushed DC motor on one channel of a motor driver. It speeds up and slows down along ramps, never in one jump, goes through stop when it changes direction, ignores a dead zone round stop, starts at the speed where it turns, keeps under a top speed and can be trimmed and reversed. It can stop itself when it stalls.",
+  "category": "motor",
   "type_id": 75,
   "type": {
     "symbol": "DC_MOTOR_TYPE",

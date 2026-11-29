@@ -543,5 +543,6 @@
         "description": "Adjustable buck-boost regulator TPS55289 at 0x75, monitored by INA3221 CH 0"
       }
     ]
-  }
+  },
+  "platform": "esp32s3"
 }

@@ -5,6 +5,7 @@
   "id": "dac53202",
   "alias": "DAC53202 dual DAC",
   "description": "Two-channel I2C digital-to-analog converter: outputs a steady voltage on each channel.",
+  "category": "io",
   "type_id": 70,
   "type": {
     "symbol": "DAC53202_TYPE",

@@ -168,6 +168,8 @@ export interface ProjectFile {
   readonly reservedPins?: readonly ProfileReservedPin[]
   /** The board's profile only: its power (limits, the input's and the rails' monitors, the USB-PD sink, the source pins). */
   readonly power?: BoardPower
+  /** The board's profile only: MCU platform id (`esp32s3`, ...); selects matching SoC devices and controllers. */
+  readonly platform?: string
 }
 
 export const emptyProject = (name = 'Untitled'): ProjectFile => ({ name, program: { variables: [], blocks: [] }, devices: [], boardDefaults: [], actions: [], pinAliases: [], settings: emptySettings(), canvas: EMPTY_LAYOUT })
@@ -259,6 +261,7 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
     ...(boards.length > 0 ? { boards } : {}),
     ...(Array.isArray(data.reservedPins) && data.reservedPins.every((r) => isObject(r) && Number.isInteger(r.device) && Number.isInteger(r.pin) && typeof r.label === 'string') ? { reservedPins: data.reservedPins as unknown as ProfileReservedPin[] } : {}),
     ...(isObject(data.power) && isObject(data.power.limits) && Array.isArray(data.power.rails) ? { power: data.power as unknown as BoardPower } : {}),
+    ...(typeof data.platform === 'string' && data.platform.trim() ? { platform: data.platform.trim() } : {}),
   }
   return { ok: true, project, problems: [...checkVariables(project.program.variables).map((problem) => problem.message), ...nested] }
 }

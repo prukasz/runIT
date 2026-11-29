@@ -5,6 +5,7 @@
   "id": "drv8962",
   "alias": "DRV8962 motor driver",
   "description": "Dual full-bridge (or four half-bridge) motor driver controlled through the PWM and GPIO pins of other devices, with one current limit (VREF), current sensing (IPROPI) and a fault input.",
+  "category": "motor",
   "type_id": 73,
   "type": {
     "symbol": "DRV8962_TYPE",

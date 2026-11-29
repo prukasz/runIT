@@ -15,8 +15,8 @@ import { StepList } from './StepList'
 import { isCanvasStep } from '../hardware/apply'
 import { boardNameOf } from '../boards/boards'
 import { PinLiveCell } from './PinLive'
-import { admittedSeverities, baseConfig, DEVICE_COMMANDS, devicePins, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, SINGLE_TYPES, startSettings, stepCall, usedBy } from './devices'
-import { INTERFACE_TYPES } from '../interfaces/interfaces'
+import { admittedSeverities, baseConfig, DEVICE_COMMANDS, devicePins, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, startSettings, stepCall, usedBy } from './devices'
+import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo } from './devices'
 import type { DevicesState } from './useDevices'
 import './Devices.css'
@@ -248,7 +248,7 @@ function BoardCard({ device, state }: { device: DeviceInfo; state: DevicesState 
   const boards = state.project.boards ?? []
   if (device.system || (boards.length === 0 && device.board === undefined)) return null
   // A board's own device (its GPIO) of another board stays there: this board has its own.
-  const fixed = device.type !== undefined && SINGLE_TYPES.has(device.type.id)
+  const fixed = isBuiltinType(device.type)
   const choices: Choice<number>[] = [{ value: -1, label: 'This board' }, ...boards.map((b) => ({ value: b.id, label: b.name, description: `Id ${b.id}` }))]
   return (
     <Card title="Board" subhead={device.board === undefined ? 'On the board the app is connected to.' : `On ${boardNameOf(state.project, device.board) ?? `board ${device.board}`}: created there, used here through its alias.`}>
@@ -360,17 +360,30 @@ function ActionScreen({ action, state }: { action: ProjectAction; state: Devices
   )
 }
 
+const DEVICE_CATEGORY_LABELS: Readonly<Record<string, string>> = {
+  io: 'IO & Expanders',
+  motor: 'Motors & Actuators',
+  power: 'Power',
+  display: 'Displays',
+  sensor: 'Sensors',
+  bus: 'Buses',
+  virtual: 'Virtual & Test',
+}
+
+const categoryLabel = (key: string): string => DEVICE_CATEGORY_LABELS[key] ?? `${key.charAt(0).toUpperCase()}${key.slice(1)}`
+
 /** Every type that can be installed, as a tile, by category; a tile adds the device and opens it. The controllers are turned on in Interfaces. */
 function AddScreen({ state, onBoard }: { state: DevicesState; onBoard?: number }) {
   const [query, setQuery] = useState('')
   const q = query.trim()
+  const platform = state.board.platform
   const all = [...state.catalog.devices.values()]
-    .filter((t) => !SINGLE_TYPES.has(t.id) && !INTERFACE_TYPES.has(t.id))
-    .filter((t) => !q || matchesSearch(t.label, q) || (t.category !== undefined && matchesSearch(t.category, q)) || (t.description !== undefined && matchesSearch(t.description, q)) || t.tags.some((tag) => matchesSearch(tag, q)))
+    .filter((t) => !isBuiltinType(t) && !isInterfaceType(t) && (!t.platform || !platform || t.platform === platform))
+    .filter((t) => !q || matchesSearch(t.label, q) || (t.category !== undefined && (matchesSearch(t.category, q) || matchesSearch(categoryLabel(t.category), q))) || (t.description !== undefined && matchesSearch(t.description, q)) || t.tags.some((tag) => matchesSearch(tag, q)))
     .sort((a, b) => a.label.localeCompare(b.label))
   const groups = new Map<string, CatalogEntry[]>()
   for (const t of all) {
-    const group = t.category ?? (t.tags[0] ?? 'Other')
+    const group = t.category ?? (t.tags[0] ?? 'other')
     groups.set(group, [...(groups.get(group) ?? []), t])
   }
   const boardName = onBoard !== undefined ? boardNameOf(state.project, onBoard) ?? `Board ${onBoard}` : undefined
@@ -378,11 +391,11 @@ function AddScreen({ state, onBoard }: { state: DevicesState; onBoard?: number }
     <>
       <PanelHeader icon={<DeviceTile icon={Plus} />} title={boardName ? `Add device on ${boardName}` : 'Add device'} />
       <PaletteSearch value={query} onChange={setQuery} placeholder="Filter device types…" label="Filter device types"
-        onEnter={() => { const hit = bestMatch(all, (t) => [t.label, ...(t.category ? [t.category] : [])], q); if (hit) state.addDevice(hit, onBoard) }} />
+        onEnter={() => { const hit = bestMatch(all, (t) => [t.label, ...(t.category ? [categoryLabel(t.category)] : [])], q); if (hit) state.addDevice(hit, onBoard) }} />
       <CardStack>
         {groups.size === 0 && <ScreenNote>No matching device types.</ScreenNote>}
-        {[...groups].sort(([a], [b]) => a.localeCompare(b)).map(([group, types]) => (
-          <Card key={group} title={group.toUpperCase()}>
+        {[...groups].sort(([a], [b]) => categoryLabel(a).localeCompare(categoryLabel(b))).map(([group, types]) => (
+          <Card key={group} title={categoryLabel(group)}>
             <div className="devices-types">
               {types.map((t) => (
                 <Button key={t.id} className="devices-type" title={t.description} data-key={`type:${t.id}`} onClick={() => state.addDevice(t, onBoard)}>

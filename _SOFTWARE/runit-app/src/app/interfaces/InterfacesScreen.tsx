@@ -1,18 +1,17 @@
 import { useState } from 'react'
-import { Cable, LifeBuoy, Lock, LockOpen, Plug, PlugZap, Power, Radar, Unplug } from 'lucide-react'
+import { Cable, CircuitBoard, LifeBuoy, Lock, LockOpen, Plug, PlugZap, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, SegmentedSwitch, errorText, useErrorToast } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import { FieldsForm } from '../devices/FieldsForm'
-import { I2cScanResult } from '../devices/I2cScanResult'
-import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
-import { DEVICE_COMMANDS, isBusField, SINGLE_TYPES } from '../devices/devices'
+import { DEVICE_COMMANDS, isBuiltinType, isBusField, showValue } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
+import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
 import type { ProjectState } from '../project/useProject'
 import type { RemoteState } from '../remote/useRemote'
 import { DeadmanFields } from '../routing/DeadmanFields'
-import { activate, busAddress, controllers, devicesOnBus, holder, PORT_FIELD } from './interfaces'
+import { activate, busAddress, controllers, devicesOnBus, holder, portFieldOf } from './interfaces'
 import type { Controller, ControllerKind } from './interfaces'
 import { SerialTerminal } from './SerialTerminal'
 import { BaudField } from './BaudField'
@@ -69,10 +68,11 @@ const ADVANCED: ReadonlySet<string> = new Set(['parity', 'stop_bits', 'rts_pin',
 function DeviceForm({ device, props, kind, locked = false }: { device: DeviceInfo; props: Props; kind: ControllerKind; locked?: boolean }) {
   const owner = ownerOf(device, props)
   const kept = keptOf(device, props)
-  const chip = new Set(owner.devices.filter((d) => d.board === undefined && SINGLE_TYPES.has(d.type?.id ?? '')).map((d) => d.id))
+  const chip = new Set(owner.devices.filter((d) => d.board === undefined && isBuiltinType(d.type)).map((d) => d.id))
   const context = { devices: owner.devices, board: owner.board, own: kept, pinSources: chip, ...(kind === 'uart' && FRAMED !== undefined ? { leftOut: { mode: [FRAMED] } } : {}) }
   const baud = kind === 'uart' ? kept.type?.config?.fields.find((f) => f.id === 'baud') : undefined
-  const hide = (f: { id: string }) => f.id === PORT_FIELD[kind] || f.id === baud?.id || ADVANCED.has(f.id) || isBusField(f as never)
+  const portField = kept.type?.controller?.portField ?? portFieldOf(owner.catalog, kind, owner.board.platform)
+  const hide = (f: { id: string }) => f.id === portField || f.id === baud?.id || ADVANCED.has(f.id) || isBusField(f as never)
   const hasAdvanced = kind === 'uart' && (kept.type?.config?.fields.some((f) => ADVANCED.has(f.id)) ?? false)
   const change = (config: FieldValues) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)
   if (!kept.type?.config) return null
@@ -210,7 +210,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
   const install = useInstall(props)
   const held = holder(devices.devices, project.project, controller)
   const linkTaken = project.project.uart !== undefined
-  const linkLabel = controllers(devices.catalog, 'uart').find((c) => c.port === project.project.uart?.uart)?.label
+  const linkLabel = controllers(devices.catalog, 'uart', devices.board.platform).find((c) => c.port === project.project.uart?.uart)?.label
   const on = () => turnOn(props, controller, install, RAW)
 
   if (held.kind === 'console') return <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead="System console" />
@@ -306,7 +306,32 @@ function UartTester({ ports, props }: { ports: readonly { readonly device: Devic
   )
 }
 
-/** An I2C bus card (consistent layout with UART cards). */
+/** Compact 1-line summary of a locked onboard controller's config so it doesn't crowd out tools below. */
+function DeviceSummary({ device, props, kind }: { device: DeviceInfo; props: Props; kind: ControllerKind }) {
+  const owner = ownerOf(device, props)
+  const kept = keptOf(device, props)
+  const portField = kept.type?.controller?.portField ?? portFieldOf(owner.catalog, kind, owner.board.platform)
+  const nameOf = (id: number) => owner.devices.find((d) => d.id === id)?.name
+  const fields = (kept.type?.config?.fields ?? []).filter((f) => f.id !== portField && !isBusField(f))
+  const parts = fields.flatMap((f) => {
+    const raw = kept.config[f.id] ?? f.default
+    if (raw === undefined || raw === null) return []
+    return [{ id: f.id, label: f.label, text: showValue(f, raw, nameOf, owner.pinName) }]
+  })
+  if (parts.length === 0) return null
+  return (
+    <div className="interfaces-summary">
+      {parts.map((p) => (
+        <span key={p.id} className="interfaces-summary-item">
+          <span className="interfaces-summary-label">{p.label}</span>
+          <span className="interfaces-summary-val">{p.text}</span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** An I2C bus card: compact 1-line summary when locked in board profile, full form when unlocked or project-owned. */
 function I2cBusCard({ controller, props }: { controller: Controller; props: Props }) {
   const { project, devices } = props
   const [locked, setLocked] = useState(true)
@@ -320,20 +345,22 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Prop
   }
   const d = held.device
   const onBus = devicesOnBus(devices.devices, d.id)
+  const isLocked = d.system && locked
   return (
-    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={d.system && locked} />}
+    <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={isLocked} />}
       actions={<ControllerActions device={d} props={props} install={install} on={onBus} lock={{ locked, set: setLocked }} />}>
-      <DeviceForm device={d} props={props} kind="i2c" locked={d.system && locked} />
+      {isLocked ? <DeviceSummary device={d} props={props} kind="i2c" /> : <DeviceForm device={d} props={props} kind="i2c" locked={false} />}
     </Card>
   )
 }
 
-/** I2C bus tester: scan, recover, and raw transfer form. */
+/** I2C bus tester: unified Scan + Register transfer + Result & History in one cohesive workbench card. */
 function I2cTester({ buses, props }: { buses: readonly { readonly device: DeviceInfo; readonly label: string }[]; props: Props }) {
   const { devices } = props
   const { showError } = useErrorToast()
   const [chosen, setChosen] = useState<number>()
   const [scan, setScan] = useState<readonly number[]>()
+  const [scanning, setScanning] = useState(false)
   const [picked, setPicked] = useState<number>()
   const bus = buses.find((b) => b.device.id === chosen) ?? buses[0]
   if (!bus) return <Card title="Bus tools" icon={<Radar aria-hidden="true" />} subhead="Enable an I2C bus to scan or run raw transfers." />
@@ -343,40 +370,90 @@ function I2cTester({ buses, props }: { buses: readonly { readonly device: Device
     try { await work() } catch (failure) { showError(errorText(failure)) }
   }
   const runScan = () => call(async () => {
-    setScan(undefined)
-    const { value } = await devices.services.device(bus.device.id, I2C_SCAN.contract, I2C_SCAN.command, undefined, { side: 'read' })
-    const bitmap = scanBitmap(value)
-    setScan(bitmap ? scanAddresses(bitmap) : [])
+    setScanning(true)
+    try {
+      const { value } = await devices.services.device(bus.device.id, I2C_SCAN.contract, I2C_SCAN.command, undefined, { side: 'read' })
+      const bitmap = scanBitmap(value)
+      const found = bitmap ? scanAddresses(bitmap) : []
+      setScan(found)
+      if (picked === undefined && found.length > 0) {
+        const firstFree = found.find((a) => !nameAt(a)) ?? found[0]
+        setPicked(firstFree)
+      }
+    } finally {
+      setScanning(false)
+    }
   })
   const recover = () => call(async () => {
     await devices.services.device(bus.device.id, 'I2C', 'RECOVER', undefined, { side: 'write' })
   })
   const choose = (id: number) => { setChosen(id); setScan(undefined); setPicked(undefined) }
-  const off = !props.connected
+  const off = !props.connected || scanning
   return (
     <Card
       title="Bus tools"
       icon={<Radar aria-hidden="true" />}
       actions={(
         <ActionRow inline>
-          <Button size="sm" disabled={off} title={off ? 'Connect the board first' : 'Scan all 7-bit addresses on this bus'} onClick={() => void runScan()}><Radar aria-hidden="true" />Scan</Button>
+          <Button size="sm" variant="primary" disabled={off} title={off ? 'Connect the board first' : 'Scan all 7-bit addresses on this bus'} onClick={() => void runScan()}><Radar aria-hidden="true" />Scan</Button>
           <Button size="sm" disabled={off} title={off ? 'Connect the board first' : 'Pulse SCL to release a stuck SDA line'} onClick={() => void recover()}><LifeBuoy aria-hidden="true" />Recover bus</Button>
         </ActionRow>
       )}
     >
       {buses.length > 1 && (
-        <SegmentedSwitch label="Bus" value={String(bus.device.id)} options={buses.map((b) => [String(b.device.id), `${b.label} · ${b.device.name}`] as const)} onChange={(v) => choose(Number(v))} />
+        <div className="i2c-bus-switch">
+          <SegmentedSwitch label="Bus" value={String(bus.device.id)} options={buses.map((b) => [String(b.device.id), `${b.label} · ${b.device.name}`] as const)} onChange={(v) => choose(Number(v))} />
+        </div>
       )}
-      {scan && <I2cScanResult addresses={scan} nameAt={nameAt} onPick={setPicked} />}
-      <I2cTransfer key={bus.device.id} services={devices.services} bus={bus.device.id} connected={props.connected} nameAt={nameAt} {...(picked !== undefined ? { address: picked } : {})} />
+      <I2cTransfer
+        key={bus.device.id}
+        services={devices.services}
+        bus={bus.device.id}
+        connected={props.connected}
+        nameAt={nameAt}
+        scanned={scan}
+        onPick={setPicked}
+        {...(picked !== undefined ? { address: picked } : {})}
+      />
+    </Card>
+  )
+}
+
+/** An SPI bus card (consistent layout with UART and I2C cards). */
+function SpiBusCard({ controller, props }: { controller: Controller; props: Props }) {
+  const { project, devices } = props
+  const [locked, setLocked] = useState(true)
+  const install = useInstall(props)
+  const held = holder(devices.devices, project.project, controller)
+  if (held.kind !== 'device') {
+    return (
+      <Card title={controller.label} icon={<CircuitBoard aria-hidden="true" />} subhead="Off"
+        actions={<Button size="sm" onClick={() => turnOn(props, controller, install, undefined)}><Power aria-hidden="true" />Turn on</Button>} />
+    )
+  }
+  const d = held.device
+  const onBus = devicesOnBus(devices.devices, d.id)
+  return (
+    <Card title={controller.label} icon={<CircuitBoard aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={d.system && locked} />}
+      actions={<ControllerActions device={d} props={props} install={install} on={onBus} lock={{ locked, set: setLocked }} />}>
+      <DeviceForm device={d} props={props} kind="spi" locked={d.system && locked} />
+      {onBus.length > 0 && (
+        <FormRow label="Devices on bus">
+          <ActionRow inline>
+            {onBus.map((dev) => (
+              <Button key={dev.id} size="sm" onClick={() => props.onOpenDevice(dev.id)}>{dev.name}</Button>
+            ))}
+          </ActionRow>
+        </FormRow>
+      )}
     </Card>
   )
 }
 
 export function InterfacesScreen(props: Props) {
-  const list = controllers(props.devices.catalog, props.kind)
+  const list = controllers(props.devices.catalog, props.kind, props.devices.board.platform)
   const free = list.filter((c) => holder(props.devices.devices, props.project.project, c).kind === 'off').length
-  const title = props.kind === 'uart' ? 'UART' : 'I2C'
+  const title = props.kind === 'uart' ? 'UART' : props.kind === 'i2c' ? 'I2C' : 'SPI'
 
   if (props.kind === 'uart') {
     const ports = list.flatMap((c) => {
@@ -388,6 +465,16 @@ export function InterfacesScreen(props: Props) {
         <CardStack>
           {list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}
           <UartTester ports={ports} props={props} />
+        </CardStack>
+      </PageShell>
+    )
+  }
+
+  if (props.kind === 'spi') {
+    return (
+      <PageShell title={`${title} · ${free} of ${list.length} free`}>
+        <CardStack>
+          {list.map((c) => <SpiBusCard key={c.port} controller={c} props={props} />)}
         </CardStack>
       </PageShell>
     )

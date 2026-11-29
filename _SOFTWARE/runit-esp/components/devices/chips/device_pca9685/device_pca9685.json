@@ -5,6 +5,7 @@
   "id": "pca9685",
   "alias": "PCA9685 PWM expander",
   "description": "Sixteen-channel I2C PWM expander with optional active-low output enable.",
+  "category": "io",
   "type_id": 65,
   "type": {
     "symbol": "PCA9685_TYPE",

@@ -5,6 +5,7 @@
   "id": "ads7128",
   "alias": "ADS7128 ADC",
   "description": "Eight-channel ADC with I2C control and an on-chip window comparator.",
+  "category": "io",
   "type_id": 71,
   "type": {
     "symbol": "ADS7128_TYPE",

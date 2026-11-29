@@ -41,6 +41,38 @@
       "type": "string",
       "description": "Zwięzły opis możliwości układu i sposobu jego użycia."
     },
+    "category": {
+      "type": "string",
+      "enum": ["io", "motor", "power", "display", "bus", "sensor", "virtual"],
+      "description": "Kategoria urządzenia w palecie UI (Add device)."
+    },
+    "platform": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "description": "Platforma MCU/SoC, do której urządzenie jest przypisane (np. 'esp32s3'). Brak oznacza urządzenie niezależne od platformy (zewnętrzne/wirtualne)."
+    },
+    "builtin": {
+      "type": "boolean",
+      "default": false,
+      "description": "Czy urządzenie jest tworzone wbudowanie przez firmware przy starcie (np. GPIO MCU — bez komendy CREATE i bez dodawania ręcznego)."
+    },
+    "controller": {
+      "type": "object",
+      "description": "Dla kontrolerów interfejsów SoC (UART, I2C, SPI) zarządzanych w zakładce Interfaces.",
+      "required": ["kind", "port_field"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["uart", "i2c", "spi"],
+          "description": "Rodzaj kontrolera interfejsu."
+        },
+        "port_field": {
+          "type": "string",
+          "description": "Nazwa pola w config.fields wybierającego numer kontrolera/portu (np. 'uart_num', 'port', 'host')."
+        }
+      }
+    },
     "protocols": {
       "type": "array",
       "description": "Protokoły/magistrale komunikacyjne używane przez układ.",

@@ -7,7 +7,7 @@ import type { DeviceInfo } from './devices'
 import type { DevicesState, LiveDevice } from './useDevices'
 import { boardNameOf } from '../boards/boards'
 import { useErrors } from '../console/useConsole'
-import { I2C_TYPE, INTERFACE_TYPES } from '../interfaces/interfaces'
+import { controllerKindOf, isInterfaceType } from '../interfaces/interfaces'
 import type { ControllerKind } from '../interfaces/interfaces'
 
 /** What the board answered about a device, as a badge: on the board, suspended, of another type, not there. */
@@ -52,12 +52,13 @@ function DeviceRow({ device, state, onOpenRemoteDevice }: { device: DeviceInfo; 
   )
 }
 
-/** A UART or I2C controller in a device list: only shown, it is set on its Interfaces tab (a click opens it). */
+/** A UART, I2C or SPI controller in a device list: only shown, it is set on its Interfaces tab (a click opens it). */
 function InterfaceRow({ device, onOpen }: { device: DeviceInfo; onOpen?: (kind: ControllerKind) => void }) {
+  const kind = controllerKindOf(device.type)
   return (
     <TreeSlab icon={<DeviceTile size="small" icon={Plug} />} label={device.name} title={`${device.name}: set it in Project, Interfaces`}
       badges={<Badge tone="neutral" size="compact">Interfaces</Badge>}
-      onClick={() => onOpen?.(device.type?.id === I2C_TYPE ? 'i2c' : 'uart')} />
+      onClick={() => kind && onOpen?.(kind)} />
   )
 }
 
@@ -77,7 +78,7 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
   const [query, setQuery] = useState('')
   const q = query.trim()
   const matches = (d: DeviceInfo) => !q || matchesSearch(d.name, q) || (d.type?.label !== undefined && matchesSearch(d.type.label, q))
-  const isInterface = (d: DeviceInfo) => INTERFACE_TYPES.has(d.type?.id ?? '')
+  const isInterface = (d: DeviceInfo) => isInterfaceType(d.type)
   const interfaces = state.devices.filter((d) => isInterface(d) && matches(d))
   const listed = state.devices.filter((d) => !isInterface(d) && matches(d))
   const system = listed.filter((d) => d.system)

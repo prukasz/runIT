@@ -5,6 +5,7 @@
   "id": "ina3221",
   "alias": "INA3221 power monitor",
   "description": "Three-channel I2C bus-voltage and shunt-current monitor with warning and critical alerts.",
+  "category": "power",
   "type_id": 68,
   "type": {
     "symbol": "INA3221_TYPE",

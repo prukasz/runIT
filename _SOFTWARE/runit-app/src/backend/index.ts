@@ -15,7 +15,7 @@ export type { ErrorField, ErrorInfo, IdKindInfo, LinkDefinitions, OnboardAction,
 export { decodeFields, encodeFields, parseRanges, PayloadError, PIN_REF_SIZE, RAW_TYPES, rangesForConfig, rawWidth, readValue, withRanges } from './catalog/codec'
 export type { Choice, FieldInput, FieldRanges, FieldRecord, FieldValue, FieldValues, Layout, PinRef, RawType, WireField } from './catalog/codec'
 export { isMirror, ServiceCatalog, SIDES, sideOf, sidesOf } from './catalog/services'
-export type { CatalogEntry, CommandDef, CommandSide, DeviceChannels, DevicePins, DevicePreset, DescriptorFile, EntryKind, EventDef, Returns, ReturnsLead, Side } from './catalog/services'
+export type { CatalogEntry, CommandDef, CommandSide, ControllerKindId, DeviceChannels, DeviceControllerSpec, DevicePins, DevicePreset, DescriptorFile, EntryKind, EventDef, Returns, ReturnsLead, Side } from './catalog/services'
 export { decodeFrame, decodeHello, encodeControl, encodeFrame, encodeHello, encodeRequest, frameRequest, HELLO_BYTES, requestFrame } from './protocol/frame'
 export type { Frame, FrameHeader, Hello, Request } from './protocol/frame'
 export { createDeviceCall, createProviderCall, createRemoteDeviceCall, decodeAnswer, decodeReturns, deviceCall, deviceOp, PROVIDER_COMMANDS, readDeviceFrame, readProviderFrame, serviceCall } from './protocol/calls'

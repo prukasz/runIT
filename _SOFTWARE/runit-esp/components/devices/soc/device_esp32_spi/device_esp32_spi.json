@@ -5,6 +5,12 @@
   "id": "esp32_spi",
   "alias": "ESP32-S3 SPI Bus",
   "description": "Hardware SPI master controller on the ESP32-S3 SoC (SPI2 or SPI3). Chips on it (displays) name it as their bus and each takes its own chip select.",
+  "category": "bus",
+  "platform": "esp32s3",
+  "controller": {
+    "kind": "spi",
+    "port_field": "host"
+  },
   "protocols": [
     "native",
     "spi"

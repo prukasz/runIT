@@ -23,6 +23,7 @@
     "schemaVersion": { "const": 3 },
     "kind": { "const": "board" },
     "name": { "type": "string", "description": "Human-readable board name, e.g. runIT" },
+    "platform": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "MCU platform identifier (e.g. 'esp32s3'); selects matching SoC devices and interface controllers." },
     "revision": { "type": "integer", "minimum": 1, "description": "Hardware revision number" },
     "description": { "type": "string" },
     "source_files": {

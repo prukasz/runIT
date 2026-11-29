@@ -5,6 +5,7 @@
   "id": "servo",
   "alias": "Servo",
   "description": "Hobby servo on a PWM pin of another device: an angle servo moves to an angle, a continuous (360 degree) servo runs at a speed from -100 to 100. Pulse limits, trim, direction and the position it takes at start-up are set here.",
+  "category": "motor",
   "type_id": 72,
   "type": {
     "symbol": "SERVO_TYPE",
@@ -200,15 +201,38 @@
       "max": 100,
       "step": 1,
       "by_config": [
-        { "when": { "byte_mode": 1 }, "min": 0, "max": 255, "step": 1 },
-        { "when": { "servo_type": 0 }, "min": "angle_min_deg", "max": "angle_max_deg", "step": 1 }
+        {
+          "when": {
+            "byte_mode": 1
+          },
+          "min": 0,
+          "max": 255,
+          "step": 1
+        },
+        {
+          "when": {
+            "servo_type": 0
+          },
+          "min": "angle_min_deg",
+          "max": "angle_max_deg",
+          "step": 1
+        }
       ]
     },
     "trim.trim": {
       "min": -30,
       "max": 30,
       "step": 1,
-      "by_config": [{ "when": { "servo_type": 1 }, "min": -200, "max": 200, "step": 5 }]
+      "by_config": [
+        {
+          "when": {
+            "servo_type": 1
+          },
+          "min": -200,
+          "max": 200,
+          "step": 5
+        }
+      ]
     }
   },
   "presets": [

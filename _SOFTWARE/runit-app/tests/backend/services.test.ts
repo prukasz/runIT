@@ -136,6 +136,9 @@ describe('the catalog', () => {
         }
       }
     }
+    for (const d of catalog.devices.values()) {
+      if (!d.category) problems.push(`device ${d.id}: missing category`)
+    }
     expect(problems).toEqual([])
   })
 

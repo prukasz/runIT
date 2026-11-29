@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cable, Cpu, Monitor, Network, Radar, ScrollText, SlidersHorizontal, Waypoints, Zap } from 'lucide-react'
+import { Cable, CircuitBoard, Cpu, Monitor, Network, Radar, ScrollText, SlidersHorizontal, Waypoints, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Badge, DeviceTile, PaletteSectionHeader, TreeSlab } from '@ui/components'
 import type { SettingSection } from '../settings/settings'
@@ -32,6 +32,7 @@ export const CONNECTIONS_TAB = 'connections'
 /** The tabs of the chip's interface controllers, one per kind (interfaces/InterfacesScreen.tsx), in the Interfaces group. */
 export const UART_TAB = 'interfaces:uart'
 export const I2C_TAB = 'interfaces:i2c'
+export const SPI_TAB = 'interfaces:spi'
 
 /** The tab of the board's power: the Live power display (power/PowerDisplayScreen.tsx) and the power manager's settings. */
 export const POWER_TAB = 'power'
@@ -65,7 +66,7 @@ export interface FreeCount { readonly free: number; readonly total: number }
 
 export function ProjectTabs({ tab, onTab, sections, state, free }: {
   tab: string; onTab: (tab: string) => void; sections: readonly SettingSection[]; state: BoardSettingsState
-  free: { readonly uart: FreeCount; readonly i2c: FreeCount }
+  free: { readonly uart: FreeCount; readonly i2c: FreeCount; readonly spi: FreeCount }
 }) {
   const [boardOpen, setBoardOpen] = useState(true)
   const [interfacesOpen, setInterfacesOpen] = useState(true)
@@ -99,11 +100,12 @@ export function ProjectTabs({ tab, onTab, sections, state, free }: {
           {own.map((s) => slab(sectionTab(s), s.service.id === 'LOG' ? ScrollText : SlidersHorizontal, s.title, s.service.description))}
         </>
       )}
-      <PaletteSectionHeader label="Interfaces" count={2} open={interfacesOpen} onToggle={() => setInterfacesOpen(!interfacesOpen)} />
+      <PaletteSectionHeader label="Interfaces" count={3} open={interfacesOpen} onToggle={() => setInterfacesOpen(!interfacesOpen)} />
       {interfacesOpen && (
         <>
           {slab(UART_TAB, Cable, 'UART', "The UART controllers: a port with its terminal, or the link to another board", free.uart)}
           {slab(I2C_TAB, Radar, 'I2C', 'The I2C buses: their pins, the devices on them, a scan', free.i2c)}
+          {slab(SPI_TAB, CircuitBoard, 'SPI', 'The SPI buses: their pins, transfer size and devices on them', free.spi)}
         </>
       )}
       <PaletteSectionHeader label="App" count={1} open={appOpen} onToggle={() => setAppOpen(!appOpen)} />
