@@ -25,6 +25,14 @@ MUST_USE err_h sys_board_init(void);
  */
 MUST_USE err_h sys_board_boot(void);
 
+/**
+ * @brief Queues a RUN_ALL of the stored project record (SYS_ACTIONS_ID_PROJECT) on the router so project settings
+ * (such as USB-PD voltage) and project devices/start commands replay automatically at every boot, right after
+ * sys_board_boot(). No record: nothing is queued.
+ * @return NULL when queued or there is no record; the error of queueing it
+ */
+MUST_USE err_h sys_board_boot_project(void);
+
 #ifdef __cplusplus
 }
 #endif

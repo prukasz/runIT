@@ -386,3 +386,29 @@ describe('a mask of pins', () => {
     expect(showPinMask(0, plain, 0)).toBe('none')
   })
 })
+
+describe('project boot record and extra device settings', () => {
+  it('builds SYS_ACTIONS_ID_PROJECT (0x03000000) RUN_ALL frames in order for settings and devices', async () => {
+    const { ACTIONS_COMMANDS } = await import('../../src/backend')
+    const { PROJECT_RECORD_ID, extraSettingCommands } = await import('../../src/app/devices/devices')
+    const { projectBootFrames } = await import('../../src/app/devices/boardSync')
+    expect(PROJECT_RECORD_ID).toBe(0x03000000)
+    const frames = projectBootFrames(catalog, [
+      { id: 0x01000008, frames: [Uint8Array.of(1)] },
+      { id: 0x0200000a, frames: [Uint8Array.of(2)] },
+    ])
+    expect(frames).toHaveLength(2)
+    const actionsKey = catalog.service(ACTIONS_COMMANDS.service).key!
+    const runAllOp = catalog.service(ACTIONS_COMMANDS.service).commands.get(ACTIONS_COMMANDS.runAll)!.op
+    for (const [i, id] of [0x01000008, 0x0200000a].entries()) {
+      const f = frames[i]!
+      expect(f[0]).toBe(actionsKey)
+      expect(f[1]).toBe(catalog.dirs.write)
+      expect(f[2]).toBe(runAllOp)
+      expect(new DataView(f.buffer, f.byteOffset).getUint32(3, true)).toBe(id)
+    }
+    expect(extraSettingCommands(catalog.device('tps55289')).map((c) => c.id)).toEqual(['protection'])
+    expect(extraSettingCommands(catalog.device('drv8962'))).toEqual([])
+    expect(extraSettingCommands(catalog.device('dc_motor'))).toEqual([])
+  })
+})

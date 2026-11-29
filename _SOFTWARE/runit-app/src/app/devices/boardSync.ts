@@ -1,25 +1,23 @@
-import { deviceCall, listRecords, onboardActionIds, PROVIDER_COMMANDS, removeRecord, runRecord, Services, storeRecord } from '@backend'
+import { ACTIONS_COMMANDS, deviceCall, listRecords, onboardActionIds, PROVIDER_COMMANDS, removeRecord, requestFrame, runRecord, serviceCall, Services, storeRecord } from '@backend'
 import type { RunitLink, ServiceCatalog } from '@backend'
 import type { ProjectFile } from '../project/projectFile'
 import { bleProviders, gattProblems, gattRemoves } from '../settings/gatt'
 import { settingsRecords } from '../settings/settingsRecords'
-import { actionRecordOf, DEVICE_CLASS, DEVICE_COMMANDS, deviceProblems, deviceSections, lifecycleOf, recordClass, SETTINGS_CLASS, stepFrame, USER_CLASS } from './devices'
+import { actionRecordOf, DEVICE_CLASS, DEVICE_COMMANDS, deviceProblems, deviceSections, lifecycleOf, PROJECT_RECORD_ID, recordClass, SETTINGS_CLASS, stepFrame, USER_CLASS } from './devices'
+import type { Section } from './devices'
 import { boardProblems } from '../boards/boards'
 import type { BoardDescriptor } from './boardDescriptor'
 
 /*
- * The project's devices and actions on the board (SYS_ACTIONS.MD). The board keeps no project of its own yet: the project stays in
- * the app, and what the board gets are records.
+ * The project's settings, devices and actions on the board (SYS_ACTIONS.MD):
  *
  *   write   the devices the project made before go (the registry's REMOVE sweep leaves the board's own), then the settings the
  *           project keeps as their records (settings/settingsRecords.ts) and every device record (the board's devices with start
- *           commands, then the project's devices) are stored and run in that order, the project's actions are stored as user
- *           records. The device and settings records the project no longer has are removed, so they do not come back; the
- *           firmware's onboard actions stay.
+ *           commands, then the project's devices in creation order) are stored, a project boot record (`SYS_ACTIONS_ID_PROJECT`,
+ *           0x03000000) listing `ACTIONS RUN_ALL` for each section in that order is stored so the firmware replays them at every
+ *           boot after the board profile (`sys_board_boot_project`), each section is run live now, and the project's actions are
+ *           stored as user records. Stale device and settings records are removed so they do not come back.
  *   read    nothing: the board keeps no copy of the project (its profile has its own tab, boardProfile.ts).
- *
- * Nothing runs by itself at a boot: the board's profile is the one record the firmware runs at start (SYS_BOARD.MD), so the
- * project's devices are made again by the next Write.
  */
 
 export interface SyncProgress {
@@ -27,6 +25,10 @@ export interface SyncProgress {
   readonly done: number
   readonly total: number
 }
+
+/** The frames of `SYS_ACTIONS_ID_PROJECT`: one `ACTIONS RUN_ALL` per setting/device section, replayed at boot after `sys_board_boot`. */
+export const projectBootFrames = (catalog: ServiceCatalog, sections: readonly Section[]): Uint8Array[] =>
+  sections.map((s) => requestFrame(serviceCall(catalog, ACTIONS_COMMANDS.service, ACTIONS_COMMANDS.runAll, { [ACTIONS_COMMANDS.field.id]: s.id }).request))
 
 /** Writes the devices, the settings and the actions to the board. Resolves with a line for the user. */
 export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, project: ProjectFile, onProgress?: (p: SyncProgress) => void): Promise<string> => {
@@ -50,6 +52,9 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   const ids = await listRecords(link, catalog)
   const kept = new Set(sections.map((s) => s.id))
   for (const section of sections) await storeRecord(link, catalog, section.id, section.frames)
+  // Store (or clear) the project boot list so firmware replays settings & devices in order at every boot.
+  if (sections.length > 0) await storeRecord(link, catalog, PROJECT_RECORD_ID, projectBootFrames(catalog, sections))
+  else if (ids.includes(PROJECT_RECORD_ID)) await removeRecord(link, catalog, PROJECT_RECORD_ID)
   // A record the project no longer keeps (a device, a setting dropped) must not come back from its old record.
   const stale = ids.filter((id) => (recordClass(id) === DEVICE_CLASS || recordClass(id) === SETTINGS_CLASS) && !kept.has(id))
   for (const id of stale) await removeRecord(link, catalog, id)
@@ -69,7 +74,7 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   for (const id of stored) if (!wanted.has(id) || project.actions.find((a) => actionRecordOf(a.id) === id)?.steps.length === 0) await removeRecord(link, catalog, id)
 
   const removed = stale.length > 0 ? ` ${stale.length} record(s) the project no longer has removed.` : ''
-  return `Written and run: ${settings.length} setting record(s), ${sections.length - settings.length} device record(s), ${project.actions.length} action(s). They are not run at a start: Write again after a restart.${removed}`
+  return `Written and run: ${settings.length} setting record(s), ${sections.length - settings.length} device record(s), ${project.actions.length} action(s). Saved to run automatically at boot.${removed}`
 }
 
 /** What reading the board gives: the project it keeps a copy of (none: the board keeps none) and the notes for the user. */

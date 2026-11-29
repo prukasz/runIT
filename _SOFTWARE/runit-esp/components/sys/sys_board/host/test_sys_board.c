@@ -18,12 +18,15 @@ ERR_MODULE_DEFINE(MODULE_ID_ACTIONS, ERR_SYS_ACTIONS_MAP)
 
 /* ---- Stubs for sys_actions_info & router_inject ---- */
 static bool s_has_board_record;
+static bool s_has_project_record;
 static int s_inject_calls;
 static uint8_t s_injected[32];
 static uint32_t s_injected_len;
 
 err_h sys_actions_info(uint32_t id, sys_actions_info_t* info) {
-  if (!s_has_board_record || id != SYS_ACTIONS_ID_BOARD) {
+  const bool present = (id == SYS_ACTIONS_ID_BOARD && s_has_board_record) ||
+                       (id == SYS_ACTIONS_ID_PROJECT && s_has_project_record);
+  if (!present) {
     return ERR_NEW(ERR_ACTION_NOT_FOUND, .id = id);
   }
   *info = (sys_actions_info_t){.bytes = 10, .count = 1, .crc32 = 0x11223344u};
@@ -58,6 +61,7 @@ static err_h route_board(uint8_t dir, uint8_t op, const void* args, uint32_t arg
 void setUp(void) {
   host_nvs_store_reset();
   s_has_board_record = false;
+  s_has_project_record = false;
   s_inject_calls = 0;
   s_injected_len = 0;
   TEST_ASSERT_NULL(sys_board_init());
@@ -81,6 +85,21 @@ static void test_boot_skips_when_no_profile_and_injects_run_all_when_present(voi
   uint32_t id = 0;
   memcpy(&id, s_injected + 3, sizeof(id));
   TEST_ASSERT_EQUAL_HEX32(SYS_ACTIONS_ID_BOARD, id);
+
+  /* No project saved -> sys_board_boot_project() skips */
+  TEST_ASSERT_NULL(sys_board_boot_project());
+  TEST_ASSERT_EQUAL_INT(1, s_inject_calls);
+
+  /* Project saved -> sys_board_boot_project() injects RUN_ALL for SYS_ACTIONS_ID_PROJECT */
+  s_has_project_record = true;
+  TEST_ASSERT_NULL(sys_board_boot_project());
+  TEST_ASSERT_EQUAL_INT(2, s_inject_calls);
+  TEST_ASSERT_EQUAL_UINT32(7, s_injected_len);
+  TEST_ASSERT_EQUAL_UINT8(MODULE_ID_ACTIONS, s_injected[0]);
+  TEST_ASSERT_EQUAL_UINT8(CMD_DIR_WRITE, s_injected[1]);
+  TEST_ASSERT_EQUAL_UINT8(ACTIONS_OP_RUN_ALL, s_injected[2]);
+  memcpy(&id, s_injected + 3, sizeof(id));
+  TEST_ASSERT_EQUAL_HEX32(SYS_ACTIONS_ID_PROJECT, id);
 }
 
 static void test_router_json_append_info_read_and_erase(void) {

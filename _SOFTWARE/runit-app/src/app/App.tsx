@@ -15,7 +15,7 @@ import { ProjectScreen } from './project/ProjectScreen'
 import { boardProject, emptyProject } from './project/projectFile'
 import { useBoardView, useProject } from './project/useProject'
 import type { ProjectState } from './project/useProject'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DevicesExplorer } from './devices/DevicesExplorer'
 import { DevicesScreen } from './devices/DevicesScreen'
 import { DeviceTestPanel, PinPanel } from './devices/DeviceTestPanel'
@@ -267,7 +267,12 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
     const remoteProject = wiredBoard ? boardProject(project.project, wiredBoard.id) : emptyProject()
     return { board: remoteBoard, devices: deviceList(remoteProject, catalog, remoteBoard) }
   }, [behind, active, remote.state, project.project.boards])
-  const devices = useDevices(link, state, project, autoSync, boardProfile, 'app', remoteContext, !behind ? remote.beginMasterWrite : undefined, !behind ? remote.reattachSlave : undefined, showError)
+  const refreshSettingsRef = useRef<(() => Promise<boolean>) | undefined>(undefined)
+  const afterProjectWrite = useCallback(async () => {
+    if (!behind) await remote.reattachSlave()
+    await refreshSettingsRef.current?.()
+  }, [behind, remote.reattachSlave])
+  const devices = useDevices(link, state, project, autoSync, boardProfile, 'app', remoteContext, !behind ? remote.beginMasterWrite : undefined, afterProjectWrite, showError)
   // When switching to the remote board by clicking a ghost device on the master, open that device right away.
   useEffect(() => {
     if (initialDevice === undefined) return
@@ -297,6 +302,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const pickedPath = pickedDraft && toPath(pickedDraft)
   // The board's settings, read as soon as the link is up (the Project view's settings tabs show them).
   const boardSettings = useBoardSettings(link, state === 'connected', project, showError)
+  refreshSettingsRef.current = boardSettings.refresh
   // A provider is called by the user's name, else (a framed UART's) by its device's.
   const providerNames = useMemo(() => ({ ...uartProviderNames(devices.devices), ...project.project.providerNames }), [devices.devices, project.project.providerNames])
   const routing = useRouting(link, state === 'connected', providerNames, showError)

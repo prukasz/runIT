@@ -205,6 +205,9 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
     },
     dropGatt: () => editSettings(({ gatt: _, ...s }) => s),
 
+    /** Re-reads what is currently on the board into `live` without dropping project overrides (e.g. after toolbar Write). */
+    refresh: () => read(undefined, false),
+
     /**
      * Reads a section from the board and shows what it has: the project's values for it are dropped (Undo brings them back),
      * so the forms are the board's. (The first read, when the link comes up, leaves the project's alone.)

@@ -29,6 +29,9 @@ export const USER_CLASS = actionClass('SYS_ACTIONS_CLASS_USER')
 export const DEVICE_CLASS = actionClass('SYS_ACTIONS_CLASS_DEVICE')
 /** The class of the settings records (log, power, Bluetooth, data streams). */
 export const SETTINGS_CLASS = actionClass('SYS_ACTIONS_CLASS_SYSTEM')
+/** The class of the stored project record (`SYS_ACTIONS_ID_PROJECT` = 0x03000000), replayed at boot after the board profile. */
+export const PROJECT_CLASS = actionClass('SYS_ACTIONS_CLASS_PROJECT')
+export const PROJECT_RECORD_ID = ((PROJECT_CLASS << 24) | 0) >>> 0
 /** A device's record ID (`SYS_ACTIONS_ID_DEVICE`); the device ID is a u16. */
 export const deviceRecordOf = (device: number): number => ((DEVICE_CLASS << 24) | (device & 0xffff)) >>> 0
 export const actionRecordOf = (action: number): number => ((USER_CLASS << 24) | (action & 0xffffff)) >>> 0
@@ -531,6 +534,25 @@ export const liveSettingsOf = (type: CatalogEntry | undefined): CommandDef | und
     const fields = c.write?.args?.fields ?? []
     return c.read !== undefined && (c.read.args?.fields.length ?? 0) === 0 && fields.length > 0 && !c.write?.args?.array && fields.every((f) => type!.config?.fields.some((g) => g.id === f.id))
   })
+
+/**
+ * Other device-own mirror settings commands (read with no key returning a struct matching write args, every field having a
+ * default or marked optional — e.g. TPS55289 `protection`, excluding runtime actuator targets like DC motor `speed`). Shown on
+ * the device screen and saved into the device's `At start` commands.
+ */
+export const extraSettingCommands = (type: CatalogEntry | undefined): CommandDef[] => {
+  const main = liveSettingsOf(type)
+  return [...(type?.commands.values() ?? [])].filter((c) => {
+    if (c === main) return false
+    const fields = c.write?.args?.fields ?? []
+    const returns = c.read?.returns
+    return c.read !== undefined
+      && (c.read.args?.fields.length ?? 0) === 0
+      && returns?.kind === 'struct' && !returns.array
+      && fields.length > 0 && !c.write?.args?.array && !c.write?.args?.variable
+      && fields.every((f) => returns.layout.fields.some((r) => r.id === f.id) && (f.default !== undefined || f.optional))
+  })
+}
 
 /** The arguments of a live settings write from a set of config values (a field not among them: its default). */
 export const liveSettingsArgs = (command: CommandDef, values: FieldValues): FieldValues =>
