@@ -14,7 +14,7 @@ Component `components/core/errors/`. The foundational error handling and propaga
 | `err_tags.c` | Module and tag registry (`err__register_module`), lookup (`err_tag_info`, `err_module`) |
 | `err_pool.c` | Fixed block pool (one bit per block, taken and returned with atomics, no lock; task- and ISR-safe, double-free detection, static storage) |
 | `internal/err_internal.h` | Shared by the component's own files only (`PRIV_INCLUDE_DIRS`; a host test that must reach a node includes it): the node (`struct err`), `ERR_MODULE` / `ERR_CODE` (a tag's parts), the pool, the tag lookup (`err_tag_info`, `err_module`); a static check that `ERR_HDR_LEN` is the node's header |
-| `errors.json` | Generated error catalog descriptor for all firmware modules: tags, payload fields, what an id field refers to, the user message of each tag |
+| `errors.json` | Generated (`templates/generate_errors.py`, not in git) error catalog descriptor for all firmware modules: tags, payload fields, what an id field refers to, the user message of each tag |
 | `errors/core_errors.h` / `errors/errors_core.json` | The core tags, as every module's errors: `MODULE_ID_CORE` (no module), `ERR_CORE_MAP` (`ERR_POOL_EMPTY`, `ERR_ESP_ERR`, `ERR_RECORD_CUT`, `ERR_NULL_PTR`, `ERR_RANGE`, `ERR_RANGE_F`) and their user messages (and hints: what to do). Each module has its map `<component>_errors.h` and its `errors_<module>.json` in the `errors/` folder of its component |
 | `errors_id.h` | `MODULE_ID_ERRORS`: the number of the errors' stream (its port in the data matrix, its PUSH key; DATA_MATRIX.MD "Every byte of a provider through the matrix"); not the tags' module, which is each module's own |
 | `CMakeLists.txt` | Component registration and source files |

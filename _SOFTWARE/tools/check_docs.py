@@ -1,17 +1,21 @@
 """Keeps the docs in step with the code: the paths they name exist, and a code change comes with its docs reviewed.
 
   python tools/check_docs.py          every doc's links and backticked paths exist (exit 1 when one does not)
+  python tools/check_docs.py --content
+                                      every doc line that gives a firmware #define's value beside its name, or speaks of
+                                      history (the pre-commit hook holds the staged docs' added lines to the same rules)
   python tools/check_docs.py --ack    the docs of the staged changes were reviewed and need no edit: records it for
                                       these exact staged contents (staging another edit of those files needs a new --ack)
   python tools/check_docs.py --pre-commit
                                       the git pre-commit hook (tools/git-hooks/pre-commit): fails while a doc names a
-                                      missing path, or while a staged unit (a firmware component, an app area, templates,
+                                      missing path, while an added doc line breaks a --content rule, or while a staged unit (a firmware component, an app area, templates,
                                       a tool) has none of its docs staged and no --ack for it
 
 A unit's docs: a firmware component's own *.MD and AGENTS.md (its folder holds CMakeLists.txt); the app's nearest folder
 doc (ENGINE.md, BACKEND.md) and runit-app/AGENTS.md; templates/AGENTS.md; a tool's mentions in CLAUDE.md and the skills;
 the firmware's build files: the runit-esp skill's build.md. Tests, generated files and docs themselves are no unit.
 """
+import glob
 import json
 import os
 import re
@@ -84,6 +88,65 @@ def check_paths():
         if bad:
             problems[doc] = bad
     return problems
+
+
+# ---- what a doc line may not say -------------------------------------------------------------------------------------
+
+DEFINE = re.compile(r"^\s*#define\s+([A-Z][A-Z0-9_]+)\s+\(?\s*(0x[0-9A-Fa-f]+|\d+)[uUlL]*\s*\)?\s*(?://.*|/\*.*)?$")
+X_ROW = re.compile(r"\bX\(\s*(?:[A-Za-z_]\w*\s*,\s*)?([A-Z][A-Z0-9_]+)\s*,\s*(0x[0-9A-Fa-f]+|\d+)\b")
+NUMBER = re.compile(r"\b(0x[0-9A-Fa-f]+|\d+)\b")
+NAME = re.compile(r"\b[A-Z][A-Z0-9_]{2,}\b")
+HISTORY = re.compile(r"\b(legacy|formerly|previously|deprecated|used to be|ported from|moved from|renamed from|was renamed|"
+                     r"the old (firmware|app|format|frame|version|code|name|api)|anymore)\b", re.I)
+_defines = None
+
+
+def number(text):
+    return int(text, 16) if text.lower().startswith("0x") else int(text)
+
+
+def defines():
+    """{NAME: value} of the firmware's numeric #defines and X-table rows (an error's code, an op's number)."""
+    global _defines
+    if _defines is None:
+        _defines = {}
+        for path in glob.glob(os.path.join(ROOT, "runit-esp", "components", "**", "*.[ch]"), recursive=True):
+            for line in open(path, encoding="utf-8", errors="ignore"):
+                m = DEFINE.match(line) or X_ROW.search(line)
+                if m:
+                    _defines[m.group(1)] = number(m.group(2))
+    return _defines
+
+
+def line_problems(line):
+    found = []
+    values = {number(n) for n in NUMBER.findall(line)}
+    for name in sorted(set(NAME.findall(line))):
+        value = defines().get(name)
+        if value is not None and value >= 2 and value in values:
+            found.append(f"gives the value of {name} ({value}): name it only")
+    m = HISTORY.search(line)
+    if m:
+        found.append(f'speaks of history ("{m.group(0)}"): describe the current state only')
+    return found
+
+
+def added_doc_lines():
+    """(doc, line number, text) of every line the staged docs add."""
+    out, doc, at = [], None, 0
+    for line in git("diff", "--cached", "-U0", "--relative", "--no-color").splitlines():
+        if line.startswith("+++ "):
+            doc = line[6:] if line.startswith("+++ b/") and DOC.search(line) else None
+        elif line.startswith("@@"):
+            at = int(re.search(r"\+(\d+)", line).group(1))
+        elif doc and line.startswith("+"):
+            out.append((doc, at, line[1:]))
+            at += 1
+    return out
+
+
+def content_problems(lines):
+    return [f"  {doc}:{n}: {problem}" for doc, n, text in lines for problem in line_problems(text)]
 
 
 # ---- the docs of a change --------------------------------------------------------------------------------------------
@@ -163,6 +226,9 @@ def pre_commit():
     problems = check_paths()
     if problems:
         message.append("Docs name paths that do not exist (fix the doc or the path):\n" + report_paths(problems))
+    content = content_problems(added_doc_lines())
+    if content:
+        message.append("Added doc lines break the docs' rules:\n" + "\n".join(content))
     pending = unreviewed(staged())
     if pending:
         lines = []
@@ -181,6 +247,11 @@ def pre_commit():
 def main():
     if "--pre-commit" in sys.argv:
         return pre_commit()
+    if "--content" in sys.argv:
+        lines = [(d, n, t) for d in docs() for n, t in enumerate(open(os.path.join(ROOT, d), encoding="utf-8"), 1)]
+        found = content_problems(lines)
+        print("\n".join(found) + f"\n{len(found)} lines break the docs' rules" if found else "every doc line keeps the rules")
+        return 1 if found else 0
     if "--ack" in sys.argv:
         paths = staged()
         if not paths:

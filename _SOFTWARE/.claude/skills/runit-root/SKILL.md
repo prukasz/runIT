@@ -44,7 +44,7 @@ runIT is a plug-and-play framework for hobbyists spanning hardware, firmware and
 ```powershell
 # Firmware build (ESP-IDF v6.1 via EIM profile; details, Kconfig reconfigure, flash: .claude/skills/runit-esp/build.md)
 . C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1 | Out-Null; idf.py -C C:\Users\lukasz\Documents\runIT\_SOFTWARE\runit-esp build
-# Regenerate and validate the JSON descriptors (templates/AGENTS.md)
+# Regenerate and validate the JSON descriptors into runit-app/generated/, not in git (templates/AGENTS.md; npm run sync in runit-app does the same)
 sh templates/sync.sh
 # API.html (every router and device op: opcode, sides, purpose) from runit-app/generated/; run after sync.sh
 python tools/gen_api_html.py
@@ -54,6 +54,8 @@ $(cat graphify-out/.graphify_python) tools/graphify_pp.py
 python tools/include_cleaner.py
 # Docs check: every path the docs name exists (the pre-commit hook also wants staged code's docs staged, or --ack)
 python tools/check_docs.py
+# Every doc line that gives a firmware #define's value beside its name or speaks of history
+python tools/check_docs.py --content
 # Turn on the repo's git hooks (pre-commit: the docs check; post-commit: the graph), once per clone
 git config core.hooksPath _SOFTWARE/tools/git-hooks
 ```
