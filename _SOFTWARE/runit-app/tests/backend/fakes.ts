@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog, decodeFrame, decodeHello, encodeFrame, fragment, HELLO_BYTES, peersCall, Reassembler } from '@backend'
 import type { BleChannel, BleDeviceRef, BlePlatform, Frame, Hello, OpenHandlers, OpenSpec } from '@backend'
 
@@ -197,10 +198,22 @@ export class FakeBoard implements BlePlatform {
 export const answer = (request: Pick<Frame, 'key' | 'seq'>, data: number[] | Uint8Array = [], ok = true, src = BOARD_ID): Uint8Array =>
   encodeFrame(defs, { kind: defs.kind.answer, error: !ok, src, key: request.key, seq: request.seq }, Uint8Array.from(data))
 
+/** Time passes on the fake clock (tests/setup.ts): the timers due meanwhile run, the promises they settle too. */
+export const elapse = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
+
+/** `promise`, with fake time passing a millisecond at a time until it settles (a timeout, a retry's delay); fails
+ * after `ms` of it. */
+export const within = async <T>(promise: Promise<T>, ms = 1000): Promise<T> => {
+  let done = false
+  promise.then(() => { done = true }, () => { done = true })
+  await until(() => done, ms)
+  return promise
+}
+
+/** Until `condition` holds, a millisecond of fake time at a time; fails after `ms` of it. */
 export const until = async (condition: () => boolean, ms = 500): Promise<void> => {
-  const start = Date.now()
-  while (!condition()) {
-    if (Date.now() - start > ms) throw new Error('Timed out waiting for the condition.')
-    await new Promise((resolve) => setTimeout(resolve, 1))
+  for (let waited = 0; !condition(); waited++) {
+    if (waited >= ms) throw new Error('Timed out waiting for the condition.')
+    await elapse(1)
   }
 }

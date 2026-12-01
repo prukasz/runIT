@@ -17,5 +17,6 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     exclude: ['tests/hardware/**', 'node_modules/**'], // the board's own: npm run test:hw
     environment: 'node',
+    setupFiles: ['tests/setup.ts'], // fake timers for every unit test
   },
 })

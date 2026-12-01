@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog, decodePeers, RunitLink, SESSION_COMMANDS, Services, Sessions } from '@backend'
-import { answer, CLIENT_ID, defs, FakeBoard } from './fakes'
+import { answer, CLIENT_ID, defs, elapse, FakeBoard } from './fakes'
 
 /*
  * The session as the firmware has it (SYS_SESSION.MD): each side says its own id as the source of its hello, and the board's own
@@ -43,7 +43,7 @@ describe('the session', () => {
 
   it('with no dead-man, nothing is sent while idle', async () => {
     const { board, link } = await connected()
-    await new Promise((r) => setTimeout(r, 200))
+    await elapse(200)
     expect(board.pings).toBe(0)
     await link.close()
   })

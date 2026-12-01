@@ -197,7 +197,7 @@ What a UI shows follows from the backend: names, never ids; a block's enable pin
 ## Commands
 
 ```
-npm test            # vitest
+npm test            # vitest, on fake timers: a unit test never sleeps (tests/setup.ts, BACKEND.md "Tests")
 npm run typecheck   # tsc --noEmit
 npm run test:hw     # the backend against a board over BLE (tests/hardware, BACKEND.md "Tests"); needs the board, not part of npm test
 npm run test:browser # the same backend in Chrome / Edge on Web Bluetooth (tests/browser); needs the board

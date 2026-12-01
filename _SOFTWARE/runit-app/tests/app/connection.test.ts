@@ -5,7 +5,7 @@ import { boardLabel, parseRemembered } from '../../src/app/connection/board'
 import type { RememberedBoard } from '../../src/app/connection/board'
 import { BoardConnection, NeedsUser } from '../../src/app/connection/connection'
 import type { BoardFinder, BoardStore } from '../../src/app/connection/connection'
-import { answer, FakeBoard, until } from '../backend/fakes'
+import { answer, elapse, FakeBoard, until } from '../backend/fakes'
 
 const RUNIT: RememberedBoard = { name: 'runit', address: '94:A9:90:DB:32:3E' }
 
@@ -73,7 +73,7 @@ describe('connecting automatically', () => {
   it('does nothing without a remembered board', async () => {
     const { connection, calls } = setup()
     connection.auto()
-    await new Promise((r) => setTimeout(r, 30))
+    await elapse(30)
     expect(calls.find).toBe(0)
     connection.close()
   })
@@ -84,7 +84,7 @@ describe('connecting automatically', () => {
     await until(() => calls.find >= 2)
     await connection.disconnect()
     const scans = calls.find
-    await new Promise((r) => setTimeout(r, 50))
+    await elapse(50)
     expect(calls.find).toBe(scans)
     expect(calls.cancel).toBeGreaterThan(0)
     expect(connection.current.searching).toBe(false)

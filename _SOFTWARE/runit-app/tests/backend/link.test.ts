@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CommandError, errorCatalog, RunitLink } from '@backend'
 import type { LinkStatus, Request } from '@backend'
-import { answer, CLIENT_ID, defs, FakeBoard, until } from './fakes'
+import { answer, CLIENT_ID, defs, elapse, FakeBoard, until, within } from './fakes'
 
 /** A request of the SYS router: its read of op 1 with `args`. */
 const ping = (args: number[] | Uint8Array = [], extra: Partial<Request> = {}): Request => ({ key: defs.keys.sys!, body: Uint8Array.from([defs.dir.read, 0x01, ...args]), ...extra })
@@ -67,7 +67,7 @@ describe('requests', () => {
     const link = await linkTo(board, { timeoutMs: 20 })
     const events: string[] = []
     link.commands.observe((e) => events.push(e.type))
-    await expect(link.request(ping())).rejects.toMatchObject({ code: 'timeout' })
+    await expect(within(link.request(ping()))).rejects.toMatchObject({ code: 'timeout' })
     expect(events).toContain('unmatched')
     await link.close()
   })
@@ -93,7 +93,7 @@ describe('requests', () => {
     const link = await linkTo(board, { timeoutMs: 20 })
     const events: string[] = []
     link.commands.observe((e) => events.push(e.type))
-    await expect(link.request(ping())).rejects.toMatchObject({ code: 'timeout' })
+    await expect(within(link.request(ping()))).rejects.toMatchObject({ code: 'timeout' })
     board.notify(answer(last!, [9]))
     await until(() => events.includes('unmatched'))
     expect(events).toEqual(['sent', 'timeout', 'unmatched'])
@@ -110,12 +110,12 @@ describe('requests', () => {
 
   it('the packets of two requests never interleave on the wire', async () => {
     const board = new FakeBoard()
-    board.writeDelayMs = 1
     echo(board)
     const link = await linkTo(board)
+    board.writeDelayMs = 1 // every packet takes a while on the wire
     const a = new Uint8Array(400).fill(0xaa)
     const b = new Uint8Array(400).fill(0xbb)
-    const [ra, rb] = await Promise.all([link.request(ping(a)), link.request(ping(b))])
+    const [ra, rb] = await within(Promise.all([link.request(ping(a)), link.request(ping(b))]))
     expect(ra).toEqual(a)
     expect(rb).toEqual(b)
     await link.close()
@@ -140,7 +140,7 @@ describe('requests', () => {
     link.commands.observe((e) => events.push(e.type))
     for (let i = 0; i < 5; i++) expect([...(await link.request(ping([], { noReply: true })))]).toEqual([])
     expect(board.requests.map((r) => r.flags)).toEqual(Array(5).fill(defs.flags.noReply))
-    await new Promise((r) => setTimeout(r, 60))
+    await elapse(60)
     expect(events.filter((e) => e === 'timeout')).toEqual([])
     expect(link.state).toBe('connected')
     expect(link.commands.pending).toBe(0)
@@ -262,7 +262,7 @@ describe('a link that keeps itself up', () => {
     const link = await linkTo(board)
     board.failOpens = 2
     board.drop()
-    expect([...(await link.request(ping([42])))]).toEqual([42])
+    expect([...(await within(link.request(ping([42]))))]).toEqual([42])
     expect(board.opens).toBe(4) // the first, two that failed, the one that worked
     await link.close()
   })
@@ -287,7 +287,7 @@ describe('a link that keeps itself up', () => {
     await until(() => board.opens > 3)
     await link.disconnect()
     const opens = board.opens
-    await new Promise((r) => setTimeout(r, 30))
+    await elapse(30)
     expect(board.opens).toBe(opens)
     expect(link.state).toBe('idle')
     await expect(link.request(ping())).rejects.toMatchObject({ code: 'not-connected' })
@@ -313,7 +313,7 @@ describe('a link that keeps itself up', () => {
   it('recycles a link that stops answering though nothing said it is gone', async () => {
     const board = new FakeBoard()
     const link = await linkTo(board, { timeoutMs: 15, stallAfter: 2 })
-    const results = await Promise.allSettled([link.request(ping()), link.request(ping())])
+    const results = await within(Promise.allSettled([link.request(ping()), link.request(ping())]))
     expect(results.every((r) => r.status === 'rejected')).toBe(true)
     await until(() => board.opens === 2 && link.state === 'connected')
     expect(board.closes).toBe(1) // the dead channel was closed
@@ -324,7 +324,7 @@ describe('a link that keeps itself up', () => {
     const board = new FakeBoard()
     const link = new RunitLink(board, { reconnect: { delaysMs: [0], openTimeoutMs: 20 } })
     board.hangOpens = 1
-    await link.connect(board.device, { retry: true })
+    await within(link.connect(board.device, { retry: true }))
     expect(link.state).toBe('connected')
     expect(board.opens).toBe(2)
     board.release() // the first open finishes now: nobody wants it
@@ -346,10 +346,10 @@ describe('a link that keeps itself up', () => {
     const board = new FakeBoard()
     board.failOpens = 1
     const link = new RunitLink(board, { reconnect: { delaysMs: [0, 1] } })
-    await expect(link.connect(board.device)).rejects.toThrow(/GATT connect failed/)
+    await expect(within(link.connect(board.device))).rejects.toThrow(/GATT connect failed/)
     expect(link.state).toBe('idle')
     board.failOpens = 2
-    await link.connect(board.device, { retry: true })
+    await within(link.connect(board.device, { retry: true }))
     expect(link.state).toBe('connected')
     await link.close()
   })
@@ -360,7 +360,7 @@ describe('a link that keeps itself up', () => {
     const link = new RunitLink(board, { reconnect: { delaysMs: [0, 1] } })
     const seen: string[] = []
     link.onStatus((s) => seen.push(s.state))
-    await link.connect(board.device, { retry: true })
+    await within(link.connect(board.device, { retry: true }))
     expect(seen).not.toContain('reconnecting')
     expect(seen.at(-1)).toBe('connected')
     await link.close()
@@ -373,7 +373,7 @@ describe('a link that keeps itself up', () => {
     const connecting = link.connect(board.device, { retry: true }).catch(() => undefined)
     await until(() => board.opens === 1)
     await link.disconnect()
-    await new Promise((r) => setTimeout(r, 120)) // the hung attempt times out now
+    await elapse(120) // the hung attempt times out now
     expect(link.state).toBe('idle')
     board.release()
     await connecting

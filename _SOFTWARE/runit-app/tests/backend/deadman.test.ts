@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog, DEADMAN_COMMANDS, DeadMan, RunitLink } from '@backend'
 import type { DeadManEvent } from '@backend'
-import { answer, defs, FakeBoard, until } from './fakes'
+import { answer, defs, elapse, FakeBoard, until } from './fakes'
 
 const catalog = bundledServiceCatalog()
 const sys = catalog.service(DEADMAN_COMMANDS.service)
@@ -78,7 +78,7 @@ describe('the dead-man', () => {
     const busy = sysOps(b, PING).length
     for (let i = 0; i < 12; i++) {
       await link.request(i2c)
-      await new Promise((resolve) => setTimeout(resolve, 10))
+      await elapse(10)
     }
     expect(sysOps(b, PING).length).toBeLessThanOrEqual(busy + 1) // traffic every 10 ms feeds it: at most one beat in flight
     await deadman.stop()
@@ -124,7 +124,7 @@ describe('the dead-man', () => {
     const { link, deadman, events } = await start(b, { timeoutMs: 600, heartbeatMs: 100 })
     b.drop()
     await until(() => sysOps(b, SET).length === 2 && sysOps(b, PING).length >= 2, 500)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await elapse(20)
     expect(events.filter((e) => e.type === 'lapsed').map((e) => e.type === 'lapsed' && e.reason)).toEqual(['link-lost'])
     await deadman.stop()
     await link.close()

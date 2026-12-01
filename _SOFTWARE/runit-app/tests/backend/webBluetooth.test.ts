@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { WebBluetoothPlatform } from '@backend'
 import type { WebBluetooth } from '@backend/transport/webBluetooth'
-import { defs } from './fakes'
+import { defs, within } from './fakes'
 
 /* A browser that knows the board from an earlier visit: `connect()` fails until it has seen the board advertise. */
 
@@ -85,8 +85,8 @@ describe('opening the service', () => {
     const { bluetooth } = browser({ watch: true })
     const platform = new WebBluetoothPlatform(defs, bluetooth)
     const [known] = await platform.knownDevices()
-    await expect(platform.open(known!, { ...spec, notify: [defs.gatt.telemetry] }, { onPacket() {}, onClosed() {} })).rejects.toThrow(/no characteristic/)
-    const channel = await platform.open(known!, spec, { onPacket() {}, onClosed() {} })
+    await expect(within(platform.open(known!, { ...spec, notify: [defs.gatt.telemetry] }, { onPacket() {}, onClosed() {} }))).rejects.toThrow(/no characteristic/)
+    const channel = await within(platform.open(known!, spec, { onPacket() {}, onClosed() {} }))
     await channel.close()
   })
 })
@@ -96,7 +96,7 @@ describe('opening a board the browser knows from an earlier visit', () => {
     const { bluetooth, log, handlers } = browser({ watch: true })
     const platform = new WebBluetoothPlatform(defs, bluetooth)
     const [known] = await platform.knownDevices()
-    const channel = await platform.open(known!, spec, { onPacket() {}, onClosed() {} })
+    const channel = await within(platform.open(known!, spec, { onPacket() {}, onClosed() {} }))
     expect(log).toEqual(['connect', 'watch', 'connect'])
     expect(handlers.get('advertisementreceived')?.size ?? 0).toBe(0)
     await channel.close()

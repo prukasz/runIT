@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog, RunitLink, serviceCall, WATCH_COMMANDS, Watches } from '@backend'
 import type { Frame } from '@backend'
-import { answer, CLIENT_ID, defs, FakeBoard, until } from './fakes'
+import { answer, CLIENT_ID, defs, elapse, FakeBoard, until } from './fakes'
 
 const catalog = bundledServiceCatalog()
 const watch = catalog.service(WATCH_COMMANDS.service)
@@ -89,7 +89,7 @@ describe('Watches.follow', () => {
     board.drop()
     await stop()
     await until(() => link.state === 'connected', 3000)
-    await new Promise((r) => setTimeout(r, 100))
+    await elapse(100)
     expect(watchOps(board, REMOVE)).toHaveLength(0)
     await link.close()
   })
