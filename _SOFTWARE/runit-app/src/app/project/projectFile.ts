@@ -4,8 +4,6 @@ import type { Project } from '@engine'
 import type { BridgeWire, FieldValues } from '@backend'
 import { EMPTY_LAYOUT, readLayout } from '../code/canvas/layout'
 import type { CanvasLayout } from '../code/canvas/layout'
-import { readHardware } from '../hardware/layout'
-import type { HardwareLayout } from '../hardware/layout'
 import type { BoardPower } from '../devices/boardDescriptor'
 
 /*
@@ -153,11 +151,6 @@ export interface ProjectFile {
   readonly canvas: CanvasLayout
   /** What the Live power display reads (`power/powerDisplay.ts`); unset: the board's default. The app's own, like the canvas. */
   readonly powerDisplay?: readonly PowerReading[]
-  /**
-   * The Devices canvas (`hardware/layout.ts`): the parts round the board, their wires, the power choices, the project's own parts.
-   * The app's own; what it decides is in `devices` and `boardDefaults` (`hardware/apply.ts`). Unset: nothing placed yet.
-   */
-  readonly hardware?: HardwareLayout
   /** This board's id (`SYS_SESSION_ID`): read from the board when it connects, written to it when the user gives another. */
   readonly boardId?: number
   /** The UART to the wired board: set, the app keeps the wired board linked whenever this board is connected. */
@@ -255,7 +248,6 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
     ...(isObject(data.providerNames) && Object.values(data.providerNames).every((n) => typeof n === 'string') ? { providerNames: data.providerNames as Record<string, string> } : {}),
     // A display that is not readable is left out: the board's default stands in.
     ...(Array.isArray(data.powerDisplay) && data.powerDisplay.every((r) => isObject(r) && typeof r.name === 'string' && isObject(r.read)) ? { powerDisplay: data.powerDisplay as unknown as PowerReading[] } : {}),
-    ...(data.hardware !== undefined ? { hardware: readHardware(data.hardware) } : {}),
     ...(data.boardId !== undefined ? { boardId: data.boardId as number } : {}),
     ...(data.uart !== undefined ? { uart: data.uart as BridgeWire } : {}),
     ...(boards.length > 0 ? { boards } : {}),

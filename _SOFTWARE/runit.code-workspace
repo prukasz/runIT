@@ -1,9 +1,8 @@
 {
   // _SOFTWARE first (the repo, Claude Code, the app, and the ESP-IDF extension's project: _SOFTWARE/CMakeLists.txt
-  // builds the firmware of runit-esp/ into _SOFTWARE/build). The old firmware (runit-esp-archive) is the archive.
+  // builds the firmware of runit-esp/ into _SOFTWARE/build).
   "folders": [
-    { "path": ".", "name": "_SOFTWARE" },
-    { "path": "runit-esp-archive", "name": "archive (old runit-esp)" }
+    { "path": ".", "name": "_SOFTWARE" }
   ],
   // clangd's settings are window-wide: in a multi-root workspace only these count, not a folder's .vscode/settings.json.
   // The compile commands are found by runit-esp/.clangd (CompilationDatabase: build); the driver gives the

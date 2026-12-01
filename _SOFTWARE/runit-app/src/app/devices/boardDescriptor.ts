@@ -38,7 +38,7 @@ export interface BoardDescriptor {
   readonly name: string
   /** MCU platform identifier (`esp32s3`, ...): selects matching SoC devices and interface controllers. */
   readonly platform?: string
-  /** The board's revision (board.json): with the name, which drawing of the hardware library is this board. */
+  /** The board's revision (board.json). */
   readonly revision: number
   readonly devices: readonly BoardDevice[]
   /** The pins the board's profile sets up: their `sys_io_mode_e` member name, an output's level and what they are for. */

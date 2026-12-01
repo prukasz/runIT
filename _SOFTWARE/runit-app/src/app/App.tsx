@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, PenTool, Play, Redo2, RotateCcw, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow } from 'lucide-react'
+import { ArrowLeftRight, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow } from 'lucide-react'
 import { bundledServiceCatalog } from '@backend'
 import type { BridgeWire, LinkState } from '@backend'
 import { Badge, ErrorToastProvider, HelpOverlay, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
@@ -63,11 +63,6 @@ import { SafeStateButton, SafeStateNotice } from './SafeState'
 import { PowerDisplayScreen } from './power/PowerDisplayScreen'
 import { defaultReadings } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
-import { useHardware } from './hardware/useHardware'
-import { HardwareCanvas } from './hardware/HardwareCanvas'
-import { HardwarePalette } from './hardware/HardwarePalette'
-import { HardwareDetails } from './hardware/HardwareDetails'
-import { PartCreator } from './hardware/PartCreator'
 
 /** The screens, as tabs along the top of the left panel (the Console's on the right). */
 const VIEWS = [
@@ -79,18 +74,14 @@ const VIEWS = [
 type ViewName = (typeof VIEWS)[number]['name']
 
 /**
- * Code and Devices each have two screens, switched by the first button of the action bar: the details (lists and forms) and the
- * canvas (a drawing): Code's canvas holds the blocks, Devices' the board and the parts wired to it (hardware/).
+ * Code has two screens, switched by the first button of the action bar: the details (lists and forms) and the canvas (a drawing
+ * of the blocks). Devices has the details only.
  */
 const SCREEN_MODES = ['details', 'canvas'] as const
 type ScreenMode = (typeof SCREEN_MODES)[number]
 const SCREENS: Partial<Record<ViewName, Record<ScreenMode, string>>> = {
   Code: { details: 'The variables and the blocks.', canvas: 'The blocks and the flow between them.' },
-  Devices: { details: 'The devices, their pins and commands.', canvas: 'The board and what is connected to it.' },
 }
-
-/** The Devices canvas (hardware/) is off for now: Devices shows its details only, with no button to switch. */
-const DEVICES_CANVAS = false
 
 /** What the left panel of the Code view lists: the variables, or the block palette. */
 const CODE_PALETTES = [['variables', 'Variables'], ['blocks', 'Blocks']] as const
@@ -251,8 +242,6 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const code = useCode(project)
   const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Code', 'Devices', 'Console'], 'Project')
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
-  const [storedDevicesMode, setDevicesMode] = usePersistedChoice<ScreenMode>('runit.devices.mode', SCREEN_MODES, 'details')
-  const devicesMode: ScreenMode = DEVICES_CANVAS ? storedDevicesMode : 'details'
   const [connectionOpen, setConnectionOpen] = useState(false)
   // The bug button's panel (debug) takes the right panel the way the connection does; one covers the other.
   const [debugOpen, setDebugOpen] = useState(false)
@@ -296,7 +285,6 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   // The Project view's board editor: the same Devices state over the board's profile alone.
   const boardEditor = useDevices(link, state, boardProfile, false, boardProfile, 'board', undefined, undefined, undefined, showError)
   const blocks = useBlocks(project, code.engine, devices)
-  const hardware = useHardware(project, devices)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
   // A variable picked in the centre (its entry) is what the right panel shows; one picked in the tree feeds the selected block's pins.
   const pickVariable: CodeState = { ...code, select: (id) => { blocks.select(undefined); code.select(id) } }
@@ -453,23 +441,20 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const nameOf = (id: number) => devices.devices.find((d) => d.id === id)?.name ?? 'Board'
   const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} title={projectTab !== POWER_TAB} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />)
   // The Devices view's test panel: the selected device's operations, in the details panel while the connection is not open there.
-  // On its canvas the panel shows what is selected there instead (a part, a pin, a wire, the board's power).
-  const onDevicesCanvas = view === 'Devices' && devicesMode === 'canvas'
-  const testDevice = (view === 'Devices' && !onDevicesCanvas) || boardEdit ? ed.selectedDevice : undefined
-  const hardwareKey = onDevicesCanvas && hardware.selection && !hardware.creator ? `hw:${hardware.selection.kind}:${'id' in hardware.selection ? hardware.selection.id : hardware.selection.key}` : undefined
+  const testDevice = view === 'Devices' || boardEdit ? ed.selectedDevice : undefined
   const testId = testDevice?.id
   // The Code view's details panel: the selected block, else the selected variable.
   const codeBlock = view === 'Code' ? blocks.selected?.id : undefined
   const codeVariable = view === 'Code' && codeBlock === undefined ? code.selected?.variable.id : undefined
-  const detailsKey = hardwareKey ?? (testId !== undefined ? `device:${testId}` : undefined) ?? (codeBlock !== undefined ? `block:${codeBlock}` : codeVariable !== undefined ? `variable:${codeVariable}` : undefined)
+  const detailsKey = (testId !== undefined ? `device:${testId}` : undefined) ?? (codeBlock !== undefined ? `block:${codeBlock}` : codeVariable !== undefined ? `variable:${codeVariable}` : undefined)
   // The details panel is open while it has something to show: a device or a variable chosen opens its panel (in place of the
   // connection panel), nothing left to show closes it.
   const showsNothing = !covered && detailsKey === undefined
-  // On a canvas (Code's, Devices') a selection opens nothing, so the canvas and the left panel never move under the pointer: the
-  // panel follows the selection while it is open, and a double-click on a block or a part or the toolbar's pencil opens it, or
+  // On the Code canvas a selection opens nothing, so the canvas and the left panel never move under the pointer: the panel
+  // follows the selection while it is open, and a double-click on a block or the toolbar's pencil opens it, or
   // hides it when it already shows that block (`toggleDetails`).
   const onCodeCanvas = view === 'Code' && codeMode === 'canvas'
-  const onCanvas = onCodeCanvas || onDevicesCanvas
+  const onCanvas = onCodeCanvas
   const openDetails = () => {
     setConnectionOpen(false); setDebugOpen(false)
     panels.setRightOpen(true)
@@ -531,7 +516,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   )
   const current = VIEWS.find((v) => v.name === view)!
   const screens = SCREENS[view]
-  const [mode, setMode] = view === 'Devices' ? [devicesMode, setDevicesMode] : [codeMode, setCodeMode]
+  const [mode, setMode] = [codeMode, setCodeMode]
 
   // The right toolbar. Open header: Run (Pause while the program runs), the eye, the bug, Write, the console, the connection, and
   // the safe stop last while the program runs. Collapsed: the corner of the header is always the connection; the column under it is
@@ -614,7 +599,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                   </>
                 )
                 : view === 'Devices'
-                ? (devicesMode === 'canvas' ? <HardwarePalette state={hardware} /> : <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { setView('Project'); setProjectTab(DISPLAY_TAB) }} />)
+                ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { setView('Project'); setProjectTab(DISPLAY_TAB) }} />
                 : view === 'Console'
                 ? <ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject} />
                 : <div className="view-placeholder"><h2>{current.title}</h2><p>{current.note}</p></div>}
@@ -632,7 +617,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
           label="Main screen"
           toolbar={
             <>
-              {screens && (view !== 'Devices' || DEVICES_CANVAS) && (
+              {screens && (
                 // One button, a full touch target: it shows the screen it switches to.
                 <button aria-label={mode === 'canvas' ? 'Show the details' : 'Show the canvas'} data-help="Switches between the lists and settings of this screen and its drawing." title={mode === 'canvas' ? 'Details: lists and settings' : 'Canvas: the drawing'} onClick={() => setMode(mode === 'canvas' ? 'details' : 'canvas')}>
                   {mode === 'canvas' ? <SlidersHorizontal aria-hidden="true" /> : <Workflow aria-hidden="true" />}
@@ -646,35 +631,9 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                     disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
                     <HardDriveDownload aria-hidden="true" />
                   </button>
-                  {((view === 'Devices' && !onDevicesCanvas) || boardEdit) && (
+                  {(view === 'Devices' || boardEdit) && (
                     <button className="toolbar-danger" aria-label="Remove the device from the project" data-help="Removes the selected device from the project. It leaves the board at the next write." title="Remove the selected device from the project (it leaves the board at the next write)"
                       disabled={!ed.selectedDevice || ed.selectedDevice.system} onClick={() => ed.selectedDevice && ed.removeDevice(ed.selectedDevice.id)}>
-                      <Trash2 aria-hidden="true" />
-                    </button>
-                  )}
-                  {onDevicesCanvas && (
-                    <>
-                      <button aria-label="Make a part" data-help="Opens the part creator: a devkit, a module or a board of your own, traced from a picture." title="The part creator: a devkit, a module, a board of your own"
-                        className={hardware.creator ? 'selected' : undefined} aria-pressed={!!hardware.creator} onClick={() => (hardware.creator ? hardware.closeCreator() : hardware.openCreator())}>
-                        <PenTool aria-hidden="true" />
-                      </button>
-                      <button aria-label="Turn left" data-help="Turns the selected part, the board, or the part being placed a quarter to the left (Shift+R or Shift+Space on the canvas does the same)." title="Turn left (Shift+R or Shift+Space)"
-                        disabled={!hardware.canTurn || !!hardware.creator} onClick={() => hardware.turnSelected(-90)}>
-                        <RotateCcw aria-hidden="true" />
-                      </button>
-                      <button aria-label="Turn right" data-help="Turns the selected part, the board, or the part being placed a quarter to the right (R or Space on the canvas does the same)." title="Turn right (R or Space)"
-                        disabled={!hardware.canTurn || !!hardware.creator} onClick={() => hardware.turnSelected(90)}>
-                        <RotateCw aria-hidden="true" />
-                      </button>
-                      <button aria-label="Edit the selection" data-help="Opens the details of the selected part, pin or wire in the right panel, or hides them; a double-click on a part does the same." title="Edit: show or hide the details of the selection (double-click a part)"
-                        className={panels.rightOpen && !covered && detailsKey !== undefined ? 'selected' : undefined} aria-pressed={panels.rightOpen && !covered && detailsKey !== undefined} disabled={detailsKey === undefined} onClick={() => toggleDetails()}>
-                        <Pencil aria-hidden="true" />
-                      </button>
-                    </>
-                  )}
-                  {onDevicesCanvas && (
-                    <button className="toolbar-danger" aria-label="Remove the selection from the canvas" data-help="Removes the selected part (with its wires and its device), wire, or the wires of the selected pin (Delete on the canvas does the same)." title="Remove the selected part, wire or pin's wires (Delete)"
-                      disabled={!hardware.selection || (hardware.selection.kind === 'item' && hardware.selection.id === 'board')} onClick={() => hardware.remove()}>
                       <Trash2 aria-hidden="true" />
                     </button>
                   )}
@@ -722,12 +681,10 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
         >
           {view === 'Console'
             ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} onShow={setConsoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
-            : view === 'Devices' && mode === 'details'
+            : view === 'Devices'
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { setView('Project'); setProjectTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && mode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
-            : view === 'Devices' && mode === 'canvas'
-            ? (hardware.creator ? <PartCreator key={hardware.creator.part?.id ?? 'new'} state={hardware} catalog={devices.catalog} board={devices.board} /> : <HardwareCanvas state={hardware} onOpenDetails={openDetails} />)
             : view === 'Code'
             ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
             : screens
@@ -817,7 +774,6 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               {!covered && testDevice && (ed.pinSelection?.device === testDevice.id
                 ? <PinPanel key={`${boardEdit ? 'board' : 'app'}:${testDevice.id}/${ed.pinSelection.pin}`} device={testDevice} pin={ed.pinSelection.pin} state={ed} />
                 : <DeviceTestPanel key={`${boardEdit ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} />)}
-              {!covered && hardwareKey !== undefined && <HardwareDetails state={hardware} onOpenDevice={(id) => { setDevicesMode('details'); devices.select({ kind: 'device', id }) }} />}
               {!covered && codeBlock !== undefined && <BlockDetails key={codeBlock} blocks={blocks} code={code} />}
               {!covered && codeVariable !== undefined && <VariableDetails code={code} />}
               {debugOpen && !connectionOpen && <DebugPanel settings={runSettings} canStart={vm.canWatch} stale={vm.stale} running={vm.running} stepping={vm.stepping} watching={vm.live.mode === 'debug'} {...(vm.progress ? { progress: vm.progress } : {})}

@@ -10,13 +10,11 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   resolve: {
-    alias: { '@generated': at('./generated'), '@library': at('../library'), '@engine': at('./src/engine'), '@backend': at('./src/backend'), '@ui': at('./src/ui') },
+    alias: { '@generated': at('./generated'), '@engine': at('./src/engine'), '@backend': at('./src/backend'), '@ui': at('./src/ui') },
   },
   server: {
     // A fixed port away from Vite's default, which other local projects use. localhost is a secure context (Web Bluetooth).
     port: 2137,
     strictPort: true,
-    // The hardware library (the parts of the Devices canvas) lives beside the app, in _SOFTWARE/library.
-    fs: { allow: ['.', '../library'] },
   },
 })

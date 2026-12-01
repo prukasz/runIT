@@ -2,9 +2,8 @@
 
 Current hardware revision. Sources of truth, in order:
 
-1. [runit-esp-archive/boards/runit_r1_defs.h](../../../runit-esp-archive/boards/runit_r1_defs.h) — device IDs, TCA pins, power limits
-2. [runit-esp-archive/boards/runit_r1_devices.c](../../../runit-esp-archive/boards/runit_r1_devices.c), [RUNIT.MD](../../../runit-esp/components/app/runit/RUNIT.MD) "Boot order" — how each onboard chip is created and wired; `board.json` — the board descriptor
-3. `runit-esp/components/devices/{soc,chips,virtual}/device_<chip>/device_<chip>.json` — per-device create frame and ops (published to `runit-app/generated/devices/`)
+1. [runit-app/boards/board.json](../../../runit-app/boards/board.json) (the board descriptor) and [runit-app/profiles/runit-board-r1.runit-board.json](../../../runit-app/profiles/runit-board-r1.runit-board.json) (the board's profile) — device IDs, buses, pins; [RUNIT.MD](../../../runit-esp/components/app/runit/RUNIT.MD) "Boot order" — how each onboard chip is created
+2. `runit-esp/components/devices/{soc,chips,virtual}/device_<chip>/device_<chip>.json` — per-device create frame and ops (published to `runit-app/generated/devices/`)
 
 If this file and those sources disagree, the sources win — update this file.
 
@@ -42,7 +41,7 @@ Users connect standard RC parts (servos, ESCs, actuators), popular sensors and L
 
 ### 2.4 PWM expander (PCA9685)
 - **8 dedicated channels** (CH 0–7) with 3-pin servo headers — servos and ESCs without using any other channels.
-- Header supply comes from **Rail A (REG2)**, so the servo voltage is adjustable, not a fixed 5 V (the Devices canvas sets it to 5 V unless what is connected needs otherwise).
+- Header supply comes from **Rail A (REG2)**, so the servo voltage is adjustable, not a fixed 5 V.
 - CH 8–15 are internal: they drive the second DRV8962.
 
 ### 2.5 Protection
@@ -61,11 +60,11 @@ Users connect standard RC parts (servos, ESCs, actuators), popular sensors and L
 
 ### 2.7 Connectors
 - Screw terminals (power, loads) + goldpin headers (servos, sensors).
-- The board is 86.25 × 140 mm (Keep-Out layer of the Gerbers), four 4.5 mm mounting holes 5 mm from the edges. Screw terminals are on a 5.0 mm pitch, goldpin headers on 2.54 mm. Every connector's place is in the library's board part (`library/parts/runit_board_r1/part.json`, from the drill file in `_HARDWARE/Project Outputs`): AIN0–7 along the top edge, 3V3 / GND top left, user I2C (3V3 SDA SCL GND) and GPIO (IO46 IO18 IO17 IO3) and UART (3V3 RX TX GND) headers on the left, SPI (3V3 CS1 MISO SCK MOSI CS0 GND GND) in the middle, the servo headers (GND, REG2, PWM per channel, CH0 at the top) bottom left, DRV #1 and DRV #2 outputs and the power outputs (GND REG2 GND REG1 GND VS) on the right edge, USB-C, the 5–20 V screw input and the XT60 (its + on the chamfered side, the right) on the bottom edge. The SPI header is the SPI2 controller's own pins (MCU sheet): SCK ESP 12, MOSI ESP 11, MISO ESP 13, CS0 ESP 10, CS1 ESP 14; board.json has the bus as its device 16 (`device_esp32_spi`), the chip selects are the chips' own pins (a display's `cs`). The UART header is plain ESP GPIOs (its pin numbers are still to be written down).
+- The board is 86.25 × 140 mm (Keep-Out layer of the Gerbers), four 4.5 mm mounting holes 5 mm from the edges. Screw terminals are on a 5.0 mm pitch, goldpin headers on 2.54 mm. Every connector's place is in the drill file in `_HARDWARE/Project Outputs`: AIN0–7 along the top edge, 3V3 / GND top left, user I2C (3V3 SDA SCL GND) and GPIO (IO46 IO18 IO17 IO3) and UART (3V3 RX TX GND) headers on the left, SPI (3V3 CS1 MISO SCK MOSI CS0 GND GND) in the middle, the servo headers (GND, REG2, PWM per channel, CH0 at the top) bottom left, DRV #1 and DRV #2 outputs and the power outputs (GND REG2 GND REG1 GND VS) on the right edge, USB-C, the 5–20 V screw input and the XT60 (its + on the chamfered side, the right) on the bottom edge. The SPI header is the SPI2 controller's own pins (MCU sheet): SCK ESP 12, MOSI ESP 11, MISO ESP 13, CS0 ESP 10, CS1 ESP 14; board.json has the bus as its device 16 (`device_esp32_spi`), the chip selects are the chips' own pins (a display's `cs`). The UART header is plain ESP GPIOs (its pin numbers are still to be written down).
 
 ## 3. Onboard device catalog (firmware view)
 
-All onboard chips are created by the board's profile (SYS_BOARD.MD), except the ESP32-S3's own GPIO (device 0), which the firmware creates at every boot (the GPIO step, RUNIT.MD "Boot order"), its wiring as C in `runit-esp-archive/boards/` (IDs, buses and pins below). Each is reached by its device ID through a system contract — the app and VM never talk to the chip directly.
+All onboard chips are created by the board's profile (SYS_BOARD.MD), except the ESP32-S3's own GPIO (device 0), which the firmware creates at every boot (the GPIO step, RUNIT.MD "Boot order") (IDs, buses and pins below). Each is reached by its device ID through a system contract — the app and VM never talk to the chip directly.
 
 | ID | Chip | Contract | I2C (bus 0) | Board wiring | Role |
 |---|---|---|---|---|---|

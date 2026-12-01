@@ -7,7 +7,6 @@ import type { useProject } from '../project/useProject'
 import { parseProject, serializeProject } from '../project/projectFile'
 import type { ProjectAction, ProjectDevice, Step } from '../project/projectFile'
 import { EMPTY_LAYOUT } from '../code/canvas/layout'
-import { forgetDevice } from '../hardware/apply'
 import { boardHoldsJson, readBoardProfile, writeBoardProfile } from './boardProfile'
 import { bootSteps, withBoard } from './boardEditor'
 import { readFromBoard, writeToBoard } from './boardSync'
@@ -78,7 +77,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
 
   // What the board holds, as the project was at the last write or read: a difference is something to write (the toolbar's Write).
   // The canvas and the power display are the app's own: moving a block or changing what the display reads is nothing to write.
-  const snapshot = useMemo(() => serializeProject({ ...project.project, canvas: EMPTY_LAYOUT, powerDisplay: undefined, hardware: undefined }), [project.project])
+  const snapshot = useMemo(() => serializeProject({ ...project.project, canvas: EMPTY_LAYOUT, powerDisplay: undefined }), [project.project])
   const [synced, setSynced] = useState<string | undefined>()
   useEffect(() => { setSynced((s) => s ?? snapshot) }, [snapshot])
   const pending = synced !== undefined && synced !== snapshot
@@ -246,8 +245,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
 
   const dropLocalDevice = useCallback((id: number) => {
     occupied.current.delete(id)
-    // Its part leaves the Devices canvas too, with its wires.
-    edit((p) => ({ ...p, devices: p.devices.filter((d) => d.id !== id), hardware: forgetDevice(p.hardware, id) }))
+    edit((p) => ({ ...p, devices: p.devices.filter((d) => d.id !== id) }))
     setSelection((s) => (s?.kind === 'device' && s.id === id ? undefined : s))
   }, [edit])
 

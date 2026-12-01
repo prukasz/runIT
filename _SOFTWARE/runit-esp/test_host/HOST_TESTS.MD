@@ -56,4 +56,3 @@ Rules:
 - The host has 8-byte pointers: a test never relies on the size of a struct with pointers. An error node's header is larger here than on the board, so a component with an error payload over 12 B builds with a larger pool block (`-DCONFIG_ERRORS_POOL_BLOCK_SIZE=40` in its variant, as `sys_device`).
 - A test that fails mid-way is left by Unity's jump: what it set up for the component (a hold of events, a blocked task, a hook that waits) lives where `tearDown` can end it (static, not on the test's stack).
 - Examples: `components/core/errors/host/`.
-- The screen simulator `lvgl-playground/` (its README.md) builds firmware components on these stand-ins too: a change to them is checked there as well.

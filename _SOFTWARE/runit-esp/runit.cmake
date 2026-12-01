@@ -16,13 +16,7 @@ endif()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 # The firmware: a project of its own (its sdkconfig and build/). components/ holds the components, grouped by layer
-# (core -> sys -> devices/{soc,chips,virtual} -> vm); what is not moved yet from runit-esp-archive is taken from there
-# by folder, one by one. A component is built when its folder is found here.
-set(RUNIT_SHARED "${RUNIT_ESP}/../runit-esp-archive/components")
-
-list(APPEND EXTRA_COMPONENT_DIRS
-    "${RUNIT_SHARED}/core/time"
-)
+# (core -> sys -> devices/{soc,chips,virtual} -> vm). A component is built when its folder is found here.
 list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/core")
 list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/sys")
 list(APPEND EXTRA_COMPONENT_DIRS "${RUNIT_ESP}/components/sys/bus")

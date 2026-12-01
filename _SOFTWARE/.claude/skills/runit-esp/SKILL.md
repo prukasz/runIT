@@ -1,6 +1,6 @@
 ---
 name: runit-esp
-description: Firmware skill for runIT-ESP32 (ESP-IDF v6.1, FreeRTOS, ESP32-S3) — contracts, devices (class, create frame, operations), sys_* modules, error chain, BLE, streams and VM. Load for any work under runit-esp/ (the firmware) or runit-esp-archive/ (the parts not moved yet), and for building, configuring (Kconfig) or flashing the firmware.
+description: Firmware skill for runIT-ESP32 (ESP-IDF v6.1, FreeRTOS, ESP32-S3) — contracts, devices (class, create frame, operations), sys_* modules, error chain, BLE, streams and VM. Load for any work under runit-esp/ (the firmware), and for building, configuring (Kconfig) or flashing the firmware.
 ---
 
 # runIT-ESP32 — Firmware Skill
@@ -32,6 +32,7 @@ The firmware is `runit-esp/` (the ESP-IDF project built with its `build.ps1`). P
 | core | `core/router` | `ROUTER.MD` | the tree of module routers (`router_table.h`, `ROUTER_MODULE_REGISTER`), root keys = module numbers |
 | core | `core/router_queue` | `ROUTER_QUEUE.MD` | the commands of this board in a queue: `cmd_req_t` (a command and its origin), the work and urgent tasks, answers to the callbacks |
 | core | `core/timer` | `TIMER.MD` | the board's timers (`board_timer`) |
+| core | `core/time` | `TIME.MD` | the board's clock (`board_time`: the system clock, "never set") |
 | core | `core/crc` | `CRC.MD` | the board's CRCs: `crc32_ieee` (the ROM's on this chip), every CRC-32 of the firmware |
 | core | `core/nvs_store` | `NVS_STORE.MD` | the non-volatile store: the API (`nvs_store.h`) with no type of an implementation, the interface an implementation fills (`nvs_store_iface.h`, `nvs_store_impl`), this chip's in `esp/` (`nvs_flash`); the partitions' start, the one place that erases them; a JSON file as chunks (`0x16`) |
 | core | `core/board_id` | `BOARD_ID.MD` | the board's identity: its id in the store (the header's `src`, from the next start once saved), its boot id, its build; this chip's part in `esp/` |
@@ -56,7 +57,7 @@ The firmware is `runit-esp/` (the ESP-IDF project built with its `build.ps1`). P
 | vm | `vm/vm_core`, `vm/vm_blocks` | `VM_CORE.MD`, `VM_BLOCKS.MD` | the VM, moved from the old firmware and built with the project; only partly ported: the errors (one map for the core and the blocks in `vm/errors/`, the core tags for the generic cases), the router's number (`MODULE_ID_VM`) and the events follow the rework, the telemetry goes out of the port `VM_STREAM` of the data matrix (`vm_sub.c`, linked to the app's sessions in `runit`); the device blocks (`vm_blocks/device-contract/`, `vm_blocks/device-custom-block/`) call the devices through `sys_device_call`; the router's table, the retained values on `nvs_store` and a data input are open (VM_CORE.MD "Open") |
 | app | `app/runit` | `RUNIT.MD` | the composition: `runit_start` (the boot order), the data matrix's tables, the error sink, the board's profile |
 
-**Not in the rework yet**, still in `runit-esp-archive/components/` (the old firmware: it does not build any more, its parts are the reference for moving them): `core/time` (`TIME.MD`, the board's clock: the rework builds it from there), `sys/sys_touch`, `sys/sys_lvgl` (the old adapter, which `lvgl-playground` builds), `sys/sys_project`, `sys/sys_ota`, `sys/sys_flasher`, the old `app/runit`, `main/` and `boards/`. The host tests' runner is `runit-esp/test_host/` (build.md §6).
+**Not in the firmware yet:** touch, the project store, OTA and the flasher. The host tests' runner is `runit-esp/test_host/` (build.md §6).
 
 Descriptors (`device_*.json`, `contract_*.json`, `block_*.json`, `errors.json`, `board.json`) live next to the code and follow `templates/*.schema.json`: [templates/AGENTS.md](../../../templates/AGENTS.md). `sh templates/sync.sh` regenerates and validates them into `runit-app/generated/`.
 

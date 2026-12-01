@@ -175,7 +175,7 @@ export const switchPlatform = (profile: ProjectFile, platform: string, catalog: 
 export const boardFromProfile = (profile: ProjectFile, base: BoardDescriptor, catalog: ServiceCatalog): BoardDescriptor => {
   const full = withBoard(profile, base)
   const platform = full.platform ?? base.platform
-  // Everything from the profile; of the bundled board only its name and revision (which drawing of the hardware library it is).
+  // Everything from the profile; of the bundled board only its name and revision.
   return {
     name: base.name,
     ...(platform ? { platform } : {}),
