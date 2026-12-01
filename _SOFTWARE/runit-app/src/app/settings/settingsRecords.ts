@@ -11,18 +11,26 @@ import { settingSections, tableArgs } from './settings'
  */
 
 /** The settings sections of the stored project, in the order the descriptors give them. */
-export const settingsRecords = (catalog: ServiceCatalog, settings: ProjectSettings, defs: LinkDefinitions = bundledLinkDefinitions()): Section[] => {
-  const sections = settingSections(catalog).flatMap((section): Section[] => [
-    ...section.groups.flatMap((g): Section[] => {
-      const values = settings.values[g.key]
-      return g.recordId !== undefined && values ? [{ id: g.recordId, frames: [requestFrame(serviceCall(catalog, g.service, g.command.id, values, 'write').request)] }] : []
-    }),
-    ...section.tables.flatMap((t): Section[] => {
-      const rows = settings.tables[t.key]
-      return t.recordId !== undefined && rows && rows.length > 0 ? [{ id: t.recordId, frames: [requestFrame(serviceCall(catalog, t.service, t.command.id, tableArgs(t, rows), 'write').request)] }] : []
-    }),
-    ...(section.record?.editor === 'ble' && settings.gatt ? [{ id: section.record.id, frames: gattRecord(defs, catalog, settings.gatt) }] : []),
-  ].filter((s) => s.frames.length > 0))
+export const settingsRecords = (
+  catalog: ServiceCatalog,
+  settings: ProjectSettings,
+  defs: LinkDefinitions = bundledLinkDefinitions(),
+  options?: { readonly excludeServices?: ReadonlySet<string> },
+): Section[] => {
+  const sections = settingSections(catalog).flatMap((section): Section[] => {
+    if (options?.excludeServices?.has(section.service.id)) return []
+    return [
+      ...section.groups.flatMap((g): Section[] => {
+        const values = settings.values[g.key]
+        return g.recordId !== undefined && values ? [{ id: g.recordId, frames: [requestFrame(serviceCall(catalog, g.service, g.command.id, values, 'write').request)] }] : []
+      }),
+      ...section.tables.flatMap((t): Section[] => {
+        const rows = settings.tables[t.key]
+        return t.recordId !== undefined && rows && rows.length > 0 ? [{ id: t.recordId, frames: [requestFrame(serviceCall(catalog, t.service, t.command.id, tableArgs(t, rows), 'write').request)] }] : []
+      }),
+      ...(section.record?.editor === 'ble' && settings.gatt ? [{ id: section.record.id, frames: gattRecord(defs, catalog, settings.gatt) }] : []),
+    ].filter((s) => s.frames.length > 0)
+  })
   // The settings of one service kept as one record share its id: their frames are one section.
   return [...sections.reduce((byId, s) => byId.set(s.id, { id: s.id, frames: [...(byId.get(s.id)?.frames ?? []), ...s.frames] }), new Map<number, Section>()).values()]
 }

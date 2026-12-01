@@ -37,14 +37,17 @@ export const SPI_TAB = 'interfaces:spi'
 /** The tab of the board's power: the Live power display (power/PowerDisplayScreen.tsx) and the power manager's settings. */
 export const POWER_TAB = 'power'
 
+/** The tab of the board's display panels and LVGL render engine (display/DisplayScreen.tsx). */
+export const DISPLAY_TAB = 'display'
+
 /** The tab of the app's own settings (appSettings/AppSettingsScreen.tsx). */
 export const APP_TAB = 'app-settings'
 
 /** The settings sections shown on another tab, by their service's id. */
 const MERGED_INTO: Readonly<Record<string, string>> = { BLE: CONNECTIONS_TAB, POWER_MANAGER: POWER_TAB }
 
-/** The sections not shown as settings: the project's own service's, and the sessions' (its one setting, the board id, is on Boards). */
-const NOT_SETTINGS = new Set(['SESSION'])
+/** The sections not shown as generic settings: SESSION is on Boards, RENDER has its own Display tab. */
+const NOT_SETTINGS = new Set(['SESSION', 'RENDER'])
 
 /** The tab a settings section is on: the one it belongs to, else its own. */
 export const sectionTab = (section: SettingSection): string => MERGED_INTO[section.service.id] ?? `settings:${section.service.id}`
@@ -90,13 +93,14 @@ export function ProjectTabs({ tab, onTab, sections, state, free }: {
   }
   return (
     <div className="settings-tabs">
-      <PaletteSectionHeader label="Board" count={4 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
+      <PaletteSectionHeader label="Board" count={5 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
       {boardOpen && (
         <>
           {slab(BOARD_TAB, Cpu, 'Board profile', "The board's profile: its devices, their settings and what they do at every start; open, save, read and write it")}
           {slab(BOARDS_TAB, Network, 'Boards', "This board's id and the board wired to it: its UART, its id and devices")}
           {slab(CONNECTIONS_TAB, Waypoints, 'Connections', 'Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways')}
           {slab(POWER_TAB, Zap, 'Power', "The power manager's settings and what the right panel shows of the board's power")}
+          {slab(DISPLAY_TAB, Monitor, 'Display', 'SPI/colour displays, backlight, health and LVGL render engine')}
           {own.map((s) => slab(sectionTab(s), s.service.id === 'LOG' ? ScrollText : SlidersHorizontal, s.title, s.service.description))}
         </>
       )}

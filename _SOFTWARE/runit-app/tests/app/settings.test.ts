@@ -129,4 +129,16 @@ describe('the settings the project keeps, as records of the stored project', () 
   it('writes nothing for what the project does not keep', () => {
     expect(settingsRecords(catalog, emptySettings())).toEqual([])
   })
+
+  it('skips excluded services (such as POWER_MANAGER when disabled in the board profile)', () => {
+    const settings = {
+      ...emptySettings(),
+      values: {
+        'LOG.CONFIG': { level: 2, mirror_serial: true, trace_errors: false },
+        'POWER_MANAGER.CONFIG': { mode: 1, soft_margin_pct: 20, source: 0 },
+      },
+    }
+    const records = settingsRecords(catalog, settings, defs, { excludeServices: new Set(['POWER_MANAGER']) })
+    expect(records.map((r) => r.id)).toEqual([record('SYS_ACTIONS_ID_LOG')])
+  })
 })

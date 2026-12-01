@@ -88,12 +88,15 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
       </Card>
     )
   }
+  const sameVal = (a: unknown, b: unknown): boolean =>
+    a === b || (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
   const presets = (type.presets ?? []).map((p): Choice<string> => ({ value: p.id, label: p.label, ...(p.description ? { description: p.description } : {}) }))
+  const activePreset = (type.presets ?? []).find((p) => Object.entries(p.values).every(([k, v]) => sameVal(device.config[k], v)))?.id
   return (
     <Card title="Settings" actions={<Button size="sm" onClick={() => state.updateDevice(device.id, (d) => ({ ...d, config: baseConfig(type, state.board, state.scope) }))}><RotateCcw aria-hidden="true" />Defaults</Button>}>
       {presets.length > 0 && (
         <ActionRow>
-          <ChoiceField<string> aria-label="Preset" value={undefined} choices={presets} placeholder="Apply a preset…"
+          <ChoiceField<string> aria-label="Preset" value={activePreset} choices={presets} placeholder="Apply a preset…"
             onChange={(id) => { const preset = type.presets?.find((p) => p.id === id); if (preset) state.updateDevice(device.id, (d) => ({ ...d, config: { ...d.config, ...preset.values } })) }} />
         </ActionRow>
       )}
@@ -364,6 +367,11 @@ function DeviceScreen({ device, state, onPage }: { device: DeviceInfo; state: De
         <Badge tone="system" title={device.type?.label}>{device.type?.label ?? 'No descriptor'}</Badge>
         <LiveBadge device={device} live={state.live.get(device.id)} connected={state.connected} />
         <Button size="sm" onClick={onPage}><BookOpen aria-hidden="true" />Manual</Button>
+        {!device.system && !isBuiltinType(device.type) && (
+          <Button size="sm" variant="danger" title={state.scope === 'board' ? 'Remove from board profile (takes effect after Write)' : 'Remove from project'} onClick={() => state.removeDevice(device.id)}>
+            <Trash2 aria-hidden="true" />Remove
+          </Button>
+        )}
       </PanelHeader>
       {device.description && <ScreenNote>{device.description}</ScreenNote>}
       <CardStack>
@@ -432,7 +440,7 @@ function AddScreen({ state, onBoard }: { state: DevicesState; onBoard?: number }
   const q = query.trim()
   const platform = state.board.platform
   const all = [...state.catalog.devices.values()]
-    .filter((t) => !isBuiltinType(t) && !isInterfaceType(t) && (!t.platform || !platform || t.platform === platform))
+    .filter((t) => !isBuiltinType(t) && (state.scope === 'board' || (!isInterfaceType(t) && !t.contracts.includes('DISPLAY'))) && (!t.platform || !platform || t.platform === platform))
     .filter((t) => !q || matchesSearch(t.label, q) || (t.category !== undefined && (matchesSearch(t.category, q) || matchesSearch(categoryLabel(t.category), q))) || (t.description !== undefined && matchesSearch(t.description, q)) || t.tags.some((tag) => matchesSearch(tag, q)))
     .sort((a, b) => a.label.localeCompare(b.label))
   const groups = new Map<string, CatalogEntry[]>()

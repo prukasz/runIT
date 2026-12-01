@@ -19,14 +19,16 @@ export type PowerValues = readonly unknown[]
 
 const callKey = (r: PowerReading): string => `${readKey(r.read)}:${JSON.stringify(r.args ?? {})}`
 
-export function usePowerLive(services: Services, readings: readonly PowerReading[], on: boolean, more: boolean): PowerValues {
+export function usePowerLive(services: Services, readings: readonly PowerReading[], on: boolean, more: boolean, devices?: readonly DeviceInfo[]): PowerValues {
   const [values, setValues] = useState<PowerValues>([])
+  const deviceIdsKey = devices ? devices.map((d) => d.id).join(',') : undefined
   useEffect(() => {
     if (!on) {
       setValues((v) => (v.length === 0 ? v : []))
       return
     }
-    const wanted = readings.filter((reading) => more || reading.main)
+    const presentIds = deviceIdsKey !== undefined ? new Set(deviceIdsKey === '' ? [] : deviceIdsKey.split(',').map(Number)) : undefined
+    const wanted = readings.filter((reading) => (more || reading.main) && (reading.read.kind === 'service' || !presentIds || presentIds.has(reading.read.device)))
     const answers = new Map<string, unknown>()
     const publish = () =>
       setValues(
@@ -65,7 +67,7 @@ export function usePowerLive(services: Services, readings: readonly PowerReading
       stopped = true
       watches.close()
     }
-  }, [services, readings, on, more])
+  }, [services, readings, on, more, deviceIdsKey])
   return values
 }
 

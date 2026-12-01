@@ -36,7 +36,12 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   const problems = [...deviceProblems(project, catalog, board), ...boardProblems(project, link.session?.boardId, catalog),
     ...gattProblems(project.settings.gatt ?? [])]
   if (problems.length > 0) throw new Error(problems[0])
-  const settings = settingsRecords(catalog, project.settings, defs)
+  const settings = settingsRecords(
+    catalog,
+    project.settings,
+    defs,
+    board.power.enabled === false ? { excludeServices: new Set(['POWER_MANAGER']) } : undefined,
+  )
   const sections = [...settings, ...deviceSections(defs, catalog, project, board)]
 
   // The devices of the last Write go first: its CREATEs would find them there. The board's own stay (SYS_DEVICE_CREATE_SYSTEM).

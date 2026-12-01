@@ -29,7 +29,8 @@ import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
 import { useAppZoom } from './appSettings/useAppZoom'
 import { SettingsScreen, SettingsSection } from './settings/SettingsScreen'
-import { APP_TAB, BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, I2C_TAB, POWER_TAB, SPI_TAB, UART_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
+import { APP_TAB, BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, POWER_TAB, SPI_TAB, UART_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
+import { DisplayScreen } from './display/DisplayScreen'
 import { useRemote } from './remote/useRemote'
 import type { RemoteState } from './remote/useRemote'
 import type { Perspective } from './remote/remote'
@@ -450,7 +451,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   }
   const pinContext = { devices: devices.devices, board: devices.board }
   const nameOf = (id: number) => devices.devices.find((d) => d.id === id)?.name ?? 'Board'
-  const settingsCards = tabSettings.map((s, idx) => <SettingsSection key={s.service.id} title first={projectTab === POWER_TAB && idx === 0} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />)
+  const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} title={projectTab !== POWER_TAB} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />)
   // The Devices view's test panel: the selected device's operations, in the details panel while the connection is not open there.
   // On its canvas the panel shows what is selected there instead (a part, a pin, a wire, the board's power).
   const onDevicesCanvas = view === 'Devices' && devicesMode === 'canvas'
@@ -613,7 +614,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                   </>
                 )
                 : view === 'Devices'
-                ? (devicesMode === 'canvas' ? <HardwarePalette state={hardware} /> : <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} />)
+                ? (devicesMode === 'canvas' ? <HardwarePalette state={hardware} /> : <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { setView('Project'); setProjectTab(DISPLAY_TAB) }} />)
                 : view === 'Console'
                 ? <ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject} />
                 : <div className="view-placeholder"><h2>{current.title}</h2><p>{current.note}</p></div>}
@@ -735,10 +736,28 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               ? <AppSettingsScreen zoom={appZoom} theme={theme} onTheme={onTheme} />
             : view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB)
               ? <InterfacesScreen key={projectTab} kind={projectTab === UART_TAB ? 'uart' : projectTab === I2C_TAB ? 'i2c' : 'spi'} project={project} profile={boardEditor} devices={devices} link={link} connected={state === 'connected'}
-                  onOpenDevice={(id) => { setView('Devices'); devices.select({ kind: 'device', id }) }}
+                  onOpenDevice={(id) => {
+                    const target = devices.devices.find((d) => d.id === id)
+                    if (target?.type?.contracts.includes('DISPLAY')) { setView('Project'); setProjectTab(DISPLAY_TAB); return }
+                    setView('Devices'); devices.select({ kind: 'device', id })
+                  }}
                   {...(!behind ? { remote, mainConnected: main.state === 'connected', ...(wiredName ? { wiredName } : {}) } : {})} />
             : view === 'Project' && projectTab === POWER_TAB
-              ? <PowerDisplayScreen project={project} services={devices.services} board={devices.board} devices={devices.devices} connected={state === 'connected'} settings={settingsCards} />
+              ? <PowerDisplayScreen
+                  project={project}
+                  profile={boardProfile}
+                  services={devices.services}
+                  board={devices.board}
+                  devices={devices.devices}
+                  connected={state === 'connected'}
+                  settings={settingsCards}
+                  settingsBusy={boardSettings.busy !== undefined}
+                  onReadSettings={tabSettings[0] ? () => boardSettings.read(tabSettings[0]) : undefined}
+                  onRefreshSettings={() => boardSettings.refresh()}
+                  explain={devices.explain}
+                />
+            : view === 'Project' && projectTab === DISPLAY_TAB
+              ? <DisplayScreen devices={devices} onOpenSpi={() => setProjectTab(SPI_TAB)} />
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
               ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
             : view === 'Project'

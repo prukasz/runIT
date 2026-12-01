@@ -1,5 +1,5 @@
 import { createDeviceCall, crc32, deviceCall, frameImage, PIN_REF_SIZE, recordInfo, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
-import type { LinkDefinitions, RunitLink, ServiceCatalog } from '@backend'
+import type { LinkDefinitions, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
 import { parseProject, serializeProject } from '../project/projectFile'
 import type { ProjectFile, Step } from '../project/projectFile'
 import { boardType, isBuiltinType, stepFrame } from './devices'
@@ -44,12 +44,12 @@ export const createConfig = (catalog: ServiceCatalog, device: BoardDescriptor['d
   return config
 }
 
-/** The frames of the profile's record. */
-export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, board: BoardDescriptor, boot: ReadonlyMap<number, readonly Step[]> = new Map()): Uint8Array[] => {
+/** The service calls that start the optional power manager for `board`: `LAYOUT` followed by one `RAIL` per budgeted rail. */
+export const powerManagerStartCalls = (catalog: ServiceCatalog, board: BoardDescriptor): ServiceCall[] => {
   const none = catalog.allDevices!
   const { limits, input, usbPd, sourcePins, rails } = board.power
-  const frames: Uint8Array[] = [
-    frameOf(serviceCall(catalog, 'POWER_MANAGER', 'LAYOUT', {
+  return [
+    serviceCall(catalog, 'POWER_MANAGER', 'LAYOUT', {
       max_mV: limits.max_mV / 1000,
       max_mA: limits.max_mA / 1000,
       reserve_mW: limits.reserve_mW / 1000,
@@ -60,14 +60,21 @@ export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalo
       usb_pd: usbPd ?? none,
       usb_ok: sourcePins?.usbOk ?? null,
       ext_ok: sourcePins?.extOk ?? null,
-    } as never)),
-    ...rails.map((r) => frameOf(serviceCall(catalog, 'POWER_MANAGER', 'RAIL', {
+    } as never),
+    ...rails.map((r) => serviceCall(catalog, 'POWER_MANAGER', 'RAIL', {
       vreg: r.regulator,
       monitor_device: r.monitor?.device ?? none,
       monitor_channel: r.monitor?.channel ?? 0,
       min_mA: r.min_mA / 1000,
-    }))),
+    })),
   ]
+}
+
+/** The frames of the profile's record. */
+export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, board: BoardDescriptor, boot: ReadonlyMap<number, readonly Step[]> = new Map()): Uint8Array[] => {
+  const frames: Uint8Array[] = board.power.enabled === false
+    ? []
+    : powerManagerStartCalls(catalog, board).map(frameOf)
   for (const device of board.devices) {
     const type = boardType(catalog, device.descriptor)
     if (!type) throw new Error(`${device.name}: no descriptor ${device.descriptor}.`)

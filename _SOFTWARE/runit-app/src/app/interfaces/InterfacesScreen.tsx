@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Cable, CircuitBoard, LifeBuoy, Lock, LockOpen, Plug, PlugZap, Power, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
-import { ActionRow, Badge, Button, Card, CardStack, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, SegmentedSwitch, errorText, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, SegmentedSwitch, errorText, useErrorToast } from '@ui/components'
+import type { Choice } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import { FieldsForm } from '../devices/FieldsForm'
 import { DEVICE_COMMANDS, isBuiltinType, isBusField, showValue } from '../devices/devices'
@@ -11,7 +12,7 @@ import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
 import type { ProjectState } from '../project/useProject'
 import type { RemoteState } from '../remote/useRemote'
 import { DeadmanFields } from '../routing/DeadmanFields'
-import { activate, busAddress, controllers, devicesOnBus, holder, portFieldOf } from './interfaces'
+import { activate, busAddress, controllerKindOf, controllers, devicesOnBus, holder, isInterfaceType, portFieldOf } from './interfaces'
 import type { Controller, ControllerKind } from './interfaces'
 import { SerialTerminal } from './SerialTerminal'
 import { BaudField } from './BaudField'
@@ -76,9 +77,32 @@ function DeviceForm({ device, props, kind, locked = false }: { device: DeviceInf
   const hasAdvanced = kind === 'uart' && (kept.type?.config?.fields.some((f) => ADVANCED.has(f.id)) ?? false)
   const change = (config: FieldValues) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)
   if (!kept.type?.config) return null
+  const sameVal = (a: unknown, b: unknown): boolean =>
+    a === b || (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
+  const portValue = portField ? kept.config[portField] : undefined
+  const matchingPresets = (kept.type.presets ?? []).filter((p) => !portField || p.values[portField] === undefined || p.values[portField] === portValue)
+  const presetChoices: Choice<string>[] = matchingPresets.map((p) => ({ value: p.id, label: p.label, ...(p.description ? { description: p.description } : {}) }))
+  const activePreset = matchingPresets.find((p) => Object.entries(p.values).every(([k, v]) => sameVal(kept.config[k], v)))?.id
   return (
     <>
       <div className="interfaces-fields">
+        {presetChoices.length > 0 && (
+          <FormRow label="Preset">
+            <ChoiceField<string>
+              aria-label="Preset"
+              value={activePreset}
+              choices={presetChoices}
+              placeholder="Apply a preset…"
+              disabled={locked}
+              onChange={(id) => {
+                const preset = matchingPresets.find((p) => p.id === id)
+                if (!preset) return
+                const next: FieldValues = { ...kept.config, ...preset.values }
+                change(portField && portValue !== undefined ? { ...next, [portField]: portValue } : next)
+              }}
+            />
+          </FormRow>
+        )}
         {baud && (
           <FormRow label={baud.label}>
             <BaudField value={typeof kept.config.baud === 'number' ? kept.config.baud : Number(baud.default)} {...(baud.min !== undefined ? { min: baud.min } : {})} {...(baud.max !== undefined ? { max: baud.max } : {})}
@@ -450,6 +474,31 @@ function SpiBusCard({ controller, props }: { controller: Controller; props: Prop
   )
 }
 
+function ShadowedInterfacesCard({ list, props }: { list: readonly Controller[]; props: Props }) {
+  const shown = new Set(list.flatMap((c) => {
+    const held = holder(props.devices.devices, props.project.project, c)
+    return held.kind === 'device' ? [held.device] : []
+  }))
+  const extras = props.devices.devices.filter((d) =>
+    !d.system
+    && d.board === undefined
+    && isInterfaceType(d.type)
+    && controllerKindOf(d.type) === props.kind
+    && !shown.has(d))
+  if (extras.length === 0) return null
+  return (
+    <Card title="Conflicting project interfaces" subhead="These project controllers overlap a board profile controller on the same port and cannot be used together.">
+      <ActionRow>
+        {extras.map((d) => (
+          <Button key={d.id} size="sm" variant="danger" onClick={() => props.devices.removeDevice(d.id)}>
+            <Unplug aria-hidden="true" />Remove {d.name} (#{d.id})
+          </Button>
+        ))}
+      </ActionRow>
+    </Card>
+  )
+}
+
 export function InterfacesScreen(props: Props) {
   const list = controllers(props.devices.catalog, props.kind, props.devices.board.platform)
   const free = list.filter((c) => holder(props.devices.devices, props.project.project, c).kind === 'off').length
@@ -463,6 +512,7 @@ export function InterfacesScreen(props: Props) {
     return (
       <PageShell title={`${title} · ${free} of ${list.length} free`}>
         <CardStack>
+          <ShadowedInterfacesCard list={list} props={props} />
           {list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}
           <UartTester ports={ports} props={props} />
         </CardStack>
@@ -474,6 +524,7 @@ export function InterfacesScreen(props: Props) {
     return (
       <PageShell title={`${title} · ${free} of ${list.length} free`}>
         <CardStack>
+          <ShadowedInterfacesCard list={list} props={props} />
           {list.map((c) => <SpiBusCard key={c.port} controller={c} props={props} />)}
         </CardStack>
       </PageShell>
@@ -487,6 +538,7 @@ export function InterfacesScreen(props: Props) {
   return (
     <PageShell title={`${title} · ${free} of ${list.length} free`}>
       <CardStack>
+        <ShadowedInterfacesCard list={list} props={props} />
         {list.map((c) => <I2cBusCard key={c.port} controller={c} props={props} />)}
         <I2cTester buses={on} props={props} />
       </CardStack>

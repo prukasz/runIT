@@ -125,7 +125,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
         const row = rows.get(id)
         next.set(id, row ? { state: 'present', typeId: Number(row.type_id), suspended: row.suspended === true || Number(row.suspended) === 1 } : { state: 'missing' })
       }
-      for (const [id, l] of next) if (l.state === 'present') occupied.current.add(id)
+      occupied.current = new Set(rows.keys())
       setLive(next)
     } catch {
       // The link dropped: the next probe asks again.
@@ -244,11 +244,38 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     setSelection({ kind: 'device', id })
   }, [edit, project.project, board, scope])
 
-  const removeDevice = useCallback((id: number) => {
+  const dropLocalDevice = useCallback((id: number) => {
+    occupied.current.delete(id)
     // Its part leaves the Devices canvas too, with its wires.
     edit((p) => ({ ...p, devices: p.devices.filter((d) => d.id !== id), hardware: forgetDevice(p.hardware, id) }))
     setSelection((s) => (s?.kind === 'device' && s.id === id ? undefined : s))
   }, [edit])
+
+  const removeDevice = useCallback((id: number) => {
+    const isBoardDev = board.devices.some((d) => d.id === id)
+    const isPresent = live.get(id)?.state === 'present'
+    // In project scope while connected, also uninstall an installed project device from the live board so its pins/ID are freed immediately.
+    if (scope !== 'app' || !connected || isBoardDev || !isPresent) {
+      dropLocalDevice(id)
+      return
+    }
+    void (async () => {
+      try {
+        await services.device(id, lifecycle.id, DEVICE_COMMANDS.remove)
+      } catch (failure) {
+        const cause = failure instanceof CommandError && failure.record ? interpreter.interpret(failure.record).cause?.name : undefined
+        if (cause !== 'ERR_DEV_NOT_FOUND') {
+          const msg = explain(failure)
+          setNote({ tone: 'error', text: msg })
+          onError?.(msg)
+          void probe()
+          return
+        }
+      }
+      dropLocalDevice(id)
+      void probe()
+    })()
+  }, [scope, connected, board.devices, live, services, lifecycle.id, interpreter, explain, onError, dropLocalDevice, probe])
 
   /** The start commands of a device: a project device keeps them itself, a board device in `boardDefaults`. */
   const setDefaults = useCallback((device: DeviceInfo, change: (steps: readonly Step[]) => readonly Step[], key?: string) => edit((p) => {

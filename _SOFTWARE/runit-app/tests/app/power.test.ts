@@ -27,6 +27,11 @@ describe('the power readings', () => {
     expect(readings.filter((r) => !r.main).map((r) => [r.name, r.read.command])).toEqual([['Rail A', 'VOLTAGE'], ['Rail A', 'CURRENT'], ['Rail B', 'VOLTAGE'], ['Rail B', 'CURRENT']])
     expect(readings.find((r) => r.name === 'Rail B')).toMatchObject({ read: { kind: 'device', device: 12, contract: 'POWER_MONITOR', command: 'VOLTAGE' }, args: { channel: 0 } })
   })
+
+  it('omits POWER_MANAGER STATUS readings when board.power.enabled is false', () => {
+    const disabled = { ...bundledBoard('devkit'), power: { ...bundledBoard('devkit').power, enabled: false } }
+    expect(defaultReadings(disabled)).toEqual([])
+  })
 })
 
 describe('what a reading can read', () => {

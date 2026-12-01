@@ -23,7 +23,7 @@ export function PowerLive({ services, devices, readings, connected, layout }: {
   layout: 'column' | 'row'
 }) {
   const [more, setMore] = usePersistedFlag('runit.power.more', false)
-  const values = usePowerLive(services, readings, connected, more)
+  const values = usePowerLive(services, readings, connected, more, devices)
   if (!connected || readings.length === 0) return null
   const shown = readings.map((reading, i) => ({ reading, i })).filter(({ reading }) => more || reading.main)
   // Consecutive readings of one name are one group: the name once, then their values.

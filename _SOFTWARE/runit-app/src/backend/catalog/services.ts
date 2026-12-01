@@ -1,6 +1,6 @@
 import type { EnumTables } from '@engine/generated/wire'
 import { PIN_REF_SIZE, RAW_TYPES, parseRanges, rawWidth } from './codec'
-import type { Choice, EnabledWhen, FieldRanges, Layout, PinRef, RawType, WireField } from './codec'
+import type { Choice, EnabledWhen, FieldRanges, FieldValues, Layout, PinRef, RawType, WireField } from './codec'
 
 /*
  * Every command the board takes, read from the descriptors the firmware publishes (`templates/contract.schema.json`,
@@ -124,7 +124,7 @@ export interface DevicePreset {
   readonly id: string
   readonly label: string
   readonly description?: string
-  readonly values: Readonly<Record<string, number | string | boolean>>
+  readonly values: FieldValues
 }
 
 export type ControllerKindId = 'uart' | 'i2c' | 'spi'

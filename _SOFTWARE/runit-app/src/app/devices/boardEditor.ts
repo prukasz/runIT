@@ -185,7 +185,9 @@ export const boardFromProfile = (profile: ProjectFile, base: BoardDescriptor, ca
     reservedPins: full.reservedPins ?? [],
     devices: inCreationOrder(profile.devices.flatMap((d) => {
       const type = catalog.devices.get(d.type)
-      return type ? [boardDevice(d, type, base.devices.find((b) => b.id === d.id))] : []
+      const desc = type ? descriptorOf(type) : undefined
+      const match = desc ? base.devices.find((b) => b.id === d.id && b.descriptor === desc) : undefined
+      return type ? [boardDevice(d, type, match)] : []
     }), catalog),
   }
 }

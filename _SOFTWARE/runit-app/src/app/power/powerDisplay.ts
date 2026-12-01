@@ -30,9 +30,12 @@ const monitor = (device: number, command: string) => ({ kind: 'device', device, 
 /** The board's own display: the input's source, voltage and power in short, each regulator rail's voltage and current with More (board.json's `power`). */
 export const defaultReadings = (board: BoardDescriptor): PowerReading[] => {
   const input = board.power.input
+  const useManager = board.power.enabled !== false
   return [
-    { name: 'Input', read: STATUS, field: 'source', main: true },
-    { name: 'Input', read: STATUS, field: 'input_mV', main: true },
+    ...(useManager ? [
+      { name: 'Input', read: STATUS, field: 'source', main: true },
+      { name: 'Input', read: STATUS, field: 'input_mV', main: true },
+    ] : []),
     ...(input ? [{ name: 'Input', read: monitor(input.device, 'POWER'), args: { channel: input.channel }, main: true }] : []),
     ...board.power.rails.flatMap((rail): PowerReading[] => rail.monitor
       ? [

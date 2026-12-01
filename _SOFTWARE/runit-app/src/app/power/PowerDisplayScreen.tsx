@@ -1,11 +1,14 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, RefreshCw, RotateCcw, Trash2, Zap } from 'lucide-react'
+import { CommandError } from '@backend'
 import type { FieldValues, Services } from '@backend'
-import { ActionRow, Button, Card, CardStack, ChoiceField, FormRow, NumberField, PageShell, PanelHeader, Switch, TextField } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, FormRow, NumberField, PageShell, PanelHeader, ScreenNote, Switch, TextField, errorText, useErrorToast } from '@ui/components'
 import type { Choice } from '@ui/components'
 import { deviceChannels } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
+import { powerManagerStartCalls } from '../devices/boardProfile'
+import type { ProfileState } from '../devices/useBoardProfile'
 import type { useProject } from '../project/useProject'
 import { answerFields, commandOf, defaultReadings, readArgs, readCommands, readKey, showValue, valueSpec } from './powerDisplay'
 import type { PowerReading } from './powerDisplay'
@@ -14,21 +17,73 @@ import './PowerLive.css'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 
 /*
- * The Project view's Power tab: power manager settings (first) and the Live power display configuration.
+ * The Project view's Power tab: the optional power manager on/off card + its settings (first) and the Live power display configuration.
  */
 
-export function PowerDisplayScreen({ project, services, board, devices, connected, settings }: {
+export function PowerDisplayScreen({ project, profile, services, board, devices, connected, settings, settingsBusy, onReadSettings, onRefreshSettings, explain }: {
   project: ReturnType<typeof useProject>
-  /** The power manager's settings, shown first (the Project view's Power tab). */
+  /** The board profile, updated when the user toggles the optional power manager so Write persists it across restarts. */
+  profile?: ProfileState
+  /** The power manager's settings cards (rendered below the Power manager control card while it is on). */
   settings?: ReactNode
+  settingsBusy?: boolean
+  onReadSettings?: () => void
+  onRefreshSettings?: () => Promise<unknown>
+  explain?: (failure: unknown) => string
   services: Services
   board: BoardDescriptor
   devices: readonly DeviceInfo[]
   connected: boolean
 }) {
+  const { showError } = useErrorToast()
+  const [liveRunning, setLiveRunning] = useState<boolean | undefined>(undefined)
+  const [pmBusy, setPmBusy] = useState(false)
+
+  useEffect(() => {
+    if (!connected) {
+      setLiveRunning(undefined)
+      return
+    }
+    let cancelled = false
+    services.call('POWER_MANAGER', 'STATUS', undefined, { side: 'read' })
+      .then(() => { if (!cancelled) setLiveRunning(true) })
+      .catch((failure) => {
+        if (cancelled) return
+        if (failure instanceof CommandError && failure.code === 'device-error') setLiveRunning(false)
+      })
+    return () => { cancelled = true }
+  }, [connected, services])
+
+  const profileEnabled = board.power.enabled !== false
+  const powerManagerOn = connected && liveRunning !== undefined ? liveRunning : profileEnabled
+
+  const togglePowerManager = async (next: boolean) => {
+    setPmBusy(true)
+    try {
+      if (connected) {
+        if (next) {
+          for (const call of powerManagerStartCalls(services.catalog, board)) await services.send(call)
+          setLiveRunning(true)
+        } else {
+          await services.call('POWER_MANAGER', 'STOP', undefined, { side: 'write' })
+          setLiveRunning(false)
+        }
+      }
+      profile?.edit((p) => ({
+        ...p,
+        power: { ...(p.power ?? board.power), enabled: next },
+      }), 'power-manager-enabled')
+      if (connected && next) await onRefreshSettings?.()
+    } catch (failure) {
+      showError(explain ? explain(failure) : errorText(failure))
+    } finally {
+      setPmBusy(false)
+    }
+  }
+
   const own = project.project.powerDisplay
   const readings = useMemo(() => own ?? defaultReadings(board), [own, board])
-  const values = usePowerLive(services, readings, connected, true)
+  const values = usePowerLive(services, readings, connected, true, devices)
   const ops = usePowerOps(services, devices, connected)
   const commands = readCommands(services.catalog, devices, (id) => ops.get(id))
   const choices: Choice<string>[] = commands.map((c) => ({ value: readKey(c.read), label: c.label, group: c.group }))
@@ -42,9 +97,55 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
   }
 
   return (
-    <PageShell>
-      {settings}
-      <PanelHeader className={settings ? 'ui-page-section-head' : undefined} title="Live power display">
+    <PageShell title="Power">
+      <CardStack>
+        <Card
+          title="Power manager"
+          icon={<Zap aria-hidden="true" />}
+          subhead={powerManagerOn
+            ? 'Manages power budget limits, USB-PD negotiation, battery estimate and fault responses.'
+            : 'Optional component is off — no background task, budget clamping or fault responses.'}
+          help="Optional runtime power manager (LAYOUT/RAIL to start, STOP to stop). Toggling while connected applies immediately; write the board profile to persist across restarts."
+          actions={(
+            <ActionRow inline>
+              {connected && (
+                <Badge tone={liveRunning ? 'success' : 'neutral'} size="compact">
+                  {liveRunning === undefined ? 'checking…' : liveRunning ? 'running' : 'stopped'}
+                </Badge>
+              )}
+              <Switch
+                checked={powerManagerOn}
+                disabled={pmBusy}
+                label={powerManagerOn ? 'On' : 'Off'}
+                onChange={(next) => void togglePowerManager(next)}
+              />
+              {powerManagerOn && onReadSettings && (
+                <Button
+                  size="sm"
+                  disabled={!connected || pmBusy || settingsBusy}
+                  title={connected ? 'Read current values from the board' : 'Connect the board first'}
+                  onClick={onReadSettings}
+                >
+                  <RefreshCw aria-hidden="true" />Read
+                </Button>
+              )}
+            </ActionRow>
+          )}
+        >
+          {!powerManagerOn && (
+            <ScreenNote>
+              Turn it on to start the power manager on the board now. Write the board profile in Board profile to keep this choice across restarts.
+            </ScreenNote>
+          )}
+          {powerManagerOn && connected && !profileEnabled && (
+            <ScreenNote>
+              Running on the board now, but disabled in the board profile. Write the board profile to start it automatically at boot.
+            </ScreenNote>
+          )}
+        </Card>
+      </CardStack>
+      {powerManagerOn && settings}
+      <PanelHeader className="ui-page-section-head" title="Live power display">
         <ActionRow inline>
           <Button size="sm" onClick={() => set([...readings, { name: 'Reading', read: { kind: 'service', service: 'POWER_MANAGER', command: 'STATUS' }, field: 'input_mV', main: true }])}>
             <Plus aria-hidden="true" />Add reading

@@ -111,7 +111,8 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
 function LifecycleBar({ device, state }: { device: DeviceInfo; state: DevicesState }) {
   const { showError } = useErrorToast()
   const [busy, setBusy] = useState(false)
-  const own = state.project.devices.find((d) => d.id === device.id)
+  // Live Install / Remove (OP_CREATE / OP_REMOVE) only apply to project devices; board profile devices are managed by Write in Board profile.
+  const own = state.scope === 'app' ? state.project.devices.find((d) => d.id === device.id) : undefined
   const known = state.live.get(device.id)
   const present = known?.state === 'present'
   const suspended = present && known.suspended

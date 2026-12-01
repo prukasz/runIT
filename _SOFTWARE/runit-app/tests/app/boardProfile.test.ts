@@ -66,4 +66,13 @@ describe('the board\'s profile', () => {
     expect(made).not.toContain(0) // its GPIO is the chip's: the firmware makes it
     expect(own.filter((f) => f[0] === catalog.service('POWER_MANAGER').key)).toHaveLength(1)
   })
+
+  it('omits POWER_MANAGER LAYOUT and RAIL frames when power.enabled is false', () => {
+    const disabled = { ...pcb, power: { ...pcb.power, enabled: false } }
+    const disabledFrames = boardProfileFrames(defs, catalog, disabled)
+    expect(disabledFrames.filter((f) => f[0] === catalog.service('POWER_MANAGER').key)).toHaveLength(0)
+    // Devices are still created in the same order
+    const disabledCreates = disabledFrames.map((f) => readDeviceFrame(catalog, f)).filter((f) => f?.create)
+    expect(disabledCreates.map((c) => c!.device)).toEqual(creates.map((c) => c!.device))
+  })
 })

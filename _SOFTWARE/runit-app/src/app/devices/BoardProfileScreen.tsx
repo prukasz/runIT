@@ -1,5 +1,6 @@
 import { Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, Save } from 'lucide-react'
-import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, FormGrid, FormRow, PageShell, TreeSlab } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, FormGrid, FormRow, PageShell, TreeAction, TreeSlab } from '@ui/components'
+import { isBuiltinType } from './devices'
 import type { BoardProfileState } from './useBoardProfile'
 import type { DevicesState } from './useDevices'
 
@@ -42,7 +43,7 @@ export function BoardProfileScreen({ profile, editor }: { profile: BoardProfileS
               <Button size="sm" title="Load bundled ESP32-S3 DevKit profile" onClick={() => profile.loadPreset('devkit')}>
                 ESP32-S3 DevKit
               </Button>
-              <Button size="sm" title="Load bundled ESP32 WROOM DevKit profile" onClick={() => profile.loadPreset('esp32_devkit')}>
+              <Button size="sm" title="Load bundled ESP32 WROOM / WROVER DevKit profile (GPIO only, all pins free)" onClick={() => profile.loadPreset('esp32_devkit')}>
                 ESP32 WROOM
               </Button>
               <Button size="sm" title="Open a board profile file" onClick={profile.open}>
@@ -73,6 +74,8 @@ export function BoardProfileScreen({ profile, editor }: { profile: BoardProfileS
           <div className="project-list">
             {profile.board.devices.map((d) => {
               const live = editor?.live.get(d.id)
+              const edDev = editor?.devices.find((x) => x.id === d.id)
+              const canRemove = Boolean(editor && !isBuiltinType(edDev?.type))
               const addr = d.i2c ? `I2C #${d.i2c.bus} · 0x${d.i2c.address.toString(16).toUpperCase().padStart(2, '0')}` : undefined
               return (
                 <TreeSlab
@@ -80,6 +83,7 @@ export function BoardProfileScreen({ profile, editor }: { profile: BoardProfileS
                   label={`#${d.id} · ${d.name}`}
                   icon={<Cpu aria-hidden="true" />}
                   {...(editor ? { onClick: () => editor.select({ kind: 'device', id: d.id }) } : {})}
+                  actions={canRemove ? <TreeAction label={`Remove ${d.name} from profile`} onClick={() => editor!.removeDevice(d.id)} /> : undefined}
                   badges={(
                     <>
                       <Badge tone="neutral" size="compact">{d.descriptor.replace(/^device_/, '')}</Badge>
