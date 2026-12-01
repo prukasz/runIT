@@ -137,6 +137,13 @@ MUST_USE err_h sys_render_get_state(uint8_t *out);
  */
 MUST_USE err_h sys_render_pool_check(uint32_t need);
 
+/**
+ * @brief Draws a built-in diagnostic test screen (RGB bars, frame border, live animated bar and
+ *        uptime counter) on the installed display to verify wiring, colours, orientation and DMA.
+ * @return ERR_RENDER_NOT_INSTALLED when empty, or NULL
+ */
+MUST_USE err_h sys_render_test_screen(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -3,7 +3,8 @@
 # LV_CONF_PATH points LVGL at lvgl_impl/lv_conf.h and LV_KCONFIG_IGNORE leaves sdkconfig's LVGL menu out.
 # WHOLE_ARCHIVE: error tags and router self-register via constructors.
 idf_component_register(
-    SRCS "sys_render.c" "router/sys_render_router.c" "lvgl_impl/sys_render_lvgl.c" "esp_malloc_impl/board_mem_esp.c"
+    SRCS "sys_render.c" "router/sys_render_router.c" "lvgl_impl/sys_render_lvgl.c"
+         "lvgl_impl/sys_render_test_screen.c" "esp_malloc_impl/board_mem_esp.c"
     INCLUDE_DIRS "." "errors" "config" "router" ".."
     PRIV_INCLUDE_DIRS "internal" "lvgl_impl"
     REQUIRES errors cmd router sys_device sys_event sys_display_contract utils

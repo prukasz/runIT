@@ -5,7 +5,7 @@
   "name": "ESP32 WROOM DevKit",
   "platform": "esp32",
   "revision": 1,
-  "description": "A standard ESP32-WROOM-32 DevKit running the runIT firmware: ESP32 GPIO (device 0), I2C0 on GPIO 21/22, SPI flash reserved on GPIO 6..11, input-only GPIO 34..39, powered from USB.",
+  "description": "A plain ESP32 WROOM / WROVER DevKit running the runIT firmware: only ESP32 GPIO (device 0), SPI flash reserved on GPIO 6..11, all other pins free for project SPI/I2C/UART/LCD devices.",
   "source_files": [
     "components/app/runit/Kconfig"
   ],
@@ -42,28 +42,6 @@
       "descriptor": "device_esp32_gpio",
       "description": "The ESP32 WROOM's own pins",
       "role": "mcu_gpio"
-    },
-    {
-      "id": 2,
-      "name": "User I2C",
-      "description": "Default ESP32 I2C bus (GPIO 21 SDA, GPIO 22 SCL)",
-      "descriptor": "device_esp32_i2c",
-      "pins": [
-        {
-          "use": "sda",
-          "device": 0,
-          "pin": 21
-        },
-        {
-          "use": "scl",
-          "device": 0,
-          "pin": 22
-        }
-      ],
-      "config": {
-        "port": 0,
-        "pullup": 1
-      }
     }
   ],
   "pin_setup": [],

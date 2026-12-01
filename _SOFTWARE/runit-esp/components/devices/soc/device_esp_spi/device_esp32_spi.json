@@ -99,6 +99,71 @@
       }
     ]
   },
+  "presets": [
+    {
+      "id": "esp_wrover_kit_lcd",
+      "label": "ESP-WROVER-KIT v4.1 LCD (SPI2)",
+      "description": "Onboard 3.2 inch TFT SPI bus on ESP-WROVER-KIT v4.1 (SCLK=IO19, MOSI=IO23, MISO=IO25)",
+      "values": {
+        "host": 2,
+        "sclk": {
+          "device": 0,
+          "pin": 19
+        },
+        "mosi": {
+          "device": 0,
+          "pin": 23
+        },
+        "miso": {
+          "device": 0,
+          "pin": 25
+        },
+        "max_transfer": 16384
+      }
+    },
+    {
+      "id": "esp32_vspi_default",
+      "label": "ESP32 VSPI default (SPI3)",
+      "description": "Default VSPI pins (SCLK=IO18, MOSI=IO23, MISO=IO19)",
+      "values": {
+        "host": 3,
+        "sclk": {
+          "device": 0,
+          "pin": 18
+        },
+        "mosi": {
+          "device": 0,
+          "pin": 23
+        },
+        "miso": {
+          "device": 0,
+          "pin": 19
+        },
+        "max_transfer": 4096
+      }
+    },
+    {
+      "id": "esp32_hspi_default",
+      "label": "ESP32 HSPI default (SPI2)",
+      "description": "Default HSPI pins (SCLK=IO14, MOSI=IO13, MISO=IO12)",
+      "values": {
+        "host": 2,
+        "sclk": {
+          "device": 0,
+          "pin": 14
+        },
+        "mosi": {
+          "device": 0,
+          "pin": 13
+        },
+        "miso": {
+          "device": 0,
+          "pin": 12
+        },
+        "max_transfer": 4096
+      }
+    }
+  ],
   "contracts": [
     "DEVICE",
     "SPI"

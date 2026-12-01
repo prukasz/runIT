@@ -64,6 +64,8 @@ typedef struct sys_render_driver_s {
     void (*invalidate_screen)(void);
     /** @brief The largest free block of the object pool, in bytes */
     uint32_t (*pool_free_biggest)(void);
+    /** @brief Optional: draws a diagnostic test screen on the active display */
+    void (*draw_test_screen)(void);
 } sys_render_driver_t;
 
 /**

@@ -57,15 +57,23 @@
       {
         "id": "freq_hz",
         "label": "SPI clock",
-        "type": "number",
+        "type": "choice",
         "raw_type": "u32",
         "size": 4,
         "offset": 2,
-        "min": 1000000,
-        "max": 80000000,
-        "default": 40000000,
-        "unit": "Hz",
-        "description": "Lower it when the picture is garbled on long wires"
+        "options": [
+          { "label": "1 MHz", "value": 1000000 },
+          { "label": "2 MHz", "value": 2000000 },
+          { "label": "4 MHz", "value": 4000000 },
+          { "label": "8 MHz", "value": 8000000 },
+          { "label": "10 MHz", "value": 10000000 },
+          { "label": "16 MHz", "value": 16000000 },
+          { "label": "20 MHz", "value": 20000000 },
+          { "label": "26 MHz (ESP32 GPIO max)", "value": 26000000 },
+          { "label": "40 MHz (ESP32-S3 / IOMUX)", "value": 40000000 }
+        ],
+        "default": 20000000,
+        "description": "SPI bus clock speed; use 20 MHz or lower on ESP32 GPIO matrix or long wires"
       },
       {
         "id": "cs",
@@ -77,7 +85,7 @@
         "pin_ref": true,
         "requires": "output",
         "optional": true,
-        "description": "Chip select, an ESP32-S3 GPIO; leave unwired when the module ties it low"
+        "description": "Chip select, an ESP GPIO; leave unwired when the module ties it low"
       },
       {
         "id": "dc",
@@ -249,6 +257,72 @@
     ]
   },
   "presets": [
+    {
+      "id": "esp_wrover_kit_v41_ili9341",
+      "label": "ESP-WROVER-KIT v4.1 (ILI9341)",
+      "description": "Onboard 240x320 ILI9341 LCD on ESP-WROVER-KIT v4.1 (CS=IO22, DC=IO21, RST=IO18, BL=IO5 active-low, BGR + readable)",
+      "values": {
+        "spi_mode": 0,
+        "freq_hz": 20000000,
+        "cs": {
+          "device": 0,
+          "pin": 22
+        },
+        "dc": {
+          "device": 0,
+          "pin": 21
+        },
+        "reset": {
+          "device": 0,
+          "pin": 18
+        },
+        "backlight": {
+          "device": 0,
+          "pin": 5
+        },
+        "brightness_default": 4095,
+        "panel": 0,
+        "width": 240,
+        "height": 320,
+        "offset_x": 0,
+        "offset_y": 0,
+        "orientation": 0,
+        "flags": 49
+      }
+    },
+    {
+      "id": "esp_wrover_kit_v41_st7789",
+      "label": "ESP-WROVER-KIT v4.1 (ST7789V)",
+      "description": "Onboard 240x320 ST7789V LCD variant on ESP-WROVER-KIT v4.1 (CS=IO22, DC=IO21, RST=IO18, BL=IO5 active-low, inverted + BGR + readable)",
+      "values": {
+        "spi_mode": 0,
+        "freq_hz": 20000000,
+        "cs": {
+          "device": 0,
+          "pin": 22
+        },
+        "dc": {
+          "device": 0,
+          "pin": 21
+        },
+        "reset": {
+          "device": 0,
+          "pin": 18
+        },
+        "backlight": {
+          "device": 0,
+          "pin": 5
+        },
+        "brightness_default": 4095,
+        "panel": 1,
+        "width": 240,
+        "height": 320,
+        "offset_x": 0,
+        "offset_y": 0,
+        "orientation": 0,
+        "flags": 51
+      }
+    },
     {
       "id": "ili9341_240x320",
       "label": "ILI9341 240x320",

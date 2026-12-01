@@ -11,6 +11,7 @@
 
 #include "sys_render/sys_render_interface.h"
 #include "sys_render_lvgl_hooks.h"
+#include "sys_render_test_screen.h"
 
 /** @brief The pool given by set_pool, until the next one */
 static void *s_pool;
@@ -90,6 +91,7 @@ static bool drv_init(uint32_t (*tick_ms)(void))
 
 static void drv_deinit(void)
 {
+    sys_render_lvgl_clear_test_screen(false);
     lv_deinit(); /* whatever LVGL still holds is in the pool, freed with it */
     s_pool = NULL;
     s_pool_bytes = 0;
@@ -121,6 +123,7 @@ static void *drv_display_create(const sys_render_display_cfg_t *cfg)
 
 static void drv_display_delete(void *disp)
 {
+    sys_render_lvgl_clear_test_screen(true);
     lv_display_delete((lv_display_t *)disp);
     memset(&s_cfg, 0, sizeof(s_cfg));
 }
@@ -163,4 +166,5 @@ const sys_render_driver_t sys_render_driver = {
     .display_flush_ready = drv_display_flush_ready,
     .invalidate_screen = drv_invalidate_screen,
     .pool_free_biggest = drv_pool_free_biggest,
+    .draw_test_screen = sys_render_lvgl_draw_test_screen,
 };

@@ -387,6 +387,12 @@ err_h sys_render_install(const sys_render_install_t *install)
 
     panel_t panel = {0};
     ERR_TRY(read_panel(install->display, &panel));
+    start_task();
+#ifdef ESP_PLATFORM
+    if (s_task == NULL) {
+        return alloc_failed(SYS_RENDER_TASK_STACK, BOARD_MEM_INTERNAL);
+    }
+#endif
     s.install = *install;
     err_h e = acquire(install, &panel);
     if (e == NULL) {
@@ -399,7 +405,6 @@ err_h sys_render_install(const sys_render_install_t *install)
     sys_render_driver.display_set_rotation(s.display, panel.orientation);
     s.rotation = panel.orientation;
     set_state(SYS_RENDER_STATE_STOPPED);
-    start_task();
     return NULL;
 }
 
@@ -495,6 +500,18 @@ err_h sys_render_pool_check(uint32_t need)
     ERR_CHECK((uint64_t)largest >= (uint64_t)need + SYS_RENDER_POOL_RESERVE_BYTES,
               ERR_RENDER_POOL_BELOW_RESERVE, .free = largest, .need = need,
               .reserve = SYS_RENDER_POOL_RESERVE_BYTES);
+    return NULL;
+}
+
+err_h sys_render_test_screen(void)
+{
+    U_RMUTEX_GUARD(s_lock);
+    ERR_CHECK(s.state != SYS_RENDER_STATE_EMPTY, ERR_RENDER_NOT_INSTALLED);
+    if (sys_render_driver.draw_test_screen != NULL) {
+        sys_render_driver.draw_test_screen();
+        sys_render_driver.invalidate_screen();
+        wake_task();
+    }
     return NULL;
 }
 

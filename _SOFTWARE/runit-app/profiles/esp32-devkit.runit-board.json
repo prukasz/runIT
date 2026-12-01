@@ -13,24 +13,6 @@
       "name": "ESP32 GPIO",
       "config": {},
       "defaults": []
-    },
-    {
-      "id": 2,
-      "type": "esp32_i2c",
-      "name": "User I2C",
-      "config": {
-        "port": 0,
-        "pullup": 1,
-        "sda": {
-          "device": 0,
-          "pin": 21
-        },
-        "scl": {
-          "device": 0,
-          "pin": 22
-        }
-      },
-      "defaults": []
     }
   ],
   "boardDefaults": [],

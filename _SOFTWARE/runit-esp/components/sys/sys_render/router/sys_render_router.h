@@ -27,7 +27,8 @@ extern "C" {
     X(P, OP_RESET, 0x02, cmd_none_t, cmd_none_t, 0)                                                \
     X(P, OP_ROTATION, 0x03, cmd_none_t, sys_render_rotation_t, 0)                                  \
     X(P, OP_START, 0x04, cmd_none_t, cmd_none_t, 0)                                                \
-    X(P, OP_STOP, 0x05, cmd_none_t, cmd_none_t, 0)
+    X(P, OP_STOP, 0x05, cmd_none_t, cmd_none_t, 0)                                                 \
+    X(P, OP_TEST_SCREEN, 0x06, cmd_none_t, cmd_none_t, 0)
 
 CMD_TABLE_DECLARE(RENDER)
 
