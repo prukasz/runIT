@@ -1,4 +1,14 @@
-# graphify scope: project source + docs only
+# graphify scope: runit-app/ and runit-esp/ (their code and docs) only.
+# Everything else at the repo root is out: ignore the root, then re-include the two projects.
+/*
+!/runit-app/
+!/runit-esp/
+
+# project-local output and caches
+runit-esp/build_host/
+runit-esp/.cache/
+# third-party sources (Unity) vendored for the host tests
+runit-esp/test_host/vendor/
 .claude/
 .vscode/
 build*/
@@ -12,6 +22,7 @@ graphify-out/
 *.html
 *.css
 CMakeLists.txt
+idf_component.yml
 sdkconfig*
 partitions.csv
 dependencies.lock
