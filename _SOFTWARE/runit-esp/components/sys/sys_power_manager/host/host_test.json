@@ -21,7 +21,8 @@
   "config": "host/sys_power_manager_host_config.h",
   "deps": [
     "sys_device",
-    "router"
+    "router",
+    "timer"
   ],
   "variants": {
     "default": [

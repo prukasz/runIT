@@ -12,7 +12,7 @@ extern "C" {
 
 /**
  * @brief Optional runtime power manager (SYS_POWER_MANAGER.MD).
- * Auto-starts (dynamic task) on the first LAYOUT write and stops cleanly on STOP. Tracks runtime loads (RAIL /
+ * Auto-starts (on board_timer) on the first LAYOUT write and stops cleanly on STOP. Tracks runtime loads (RAIL /
  * RAIL_REMOVE / SYS_DEVICE_EV_REMOVED), detects the active source, negotiates USB-PD, estimates LiPo charge, clamps
  * POWER_VREG writes to the power limit (emitting PWRM_EV_LIMIT_REACHED), and runs the fault response matrix.
  */
@@ -152,8 +152,8 @@ typedef struct __attribute__((packed)) {
  * API
  * ------------------------------------------------------------------------- */
 
-/* Lazy: stopped until the first LAYOUT (sys_power_manager_set_layout) starts it (its task, the POWER_VREG interceptor,
- * its listeners); stop frees it. While it is stopped every other call is ERR_PWRM_NOT_READY. */
+/* Lazy: stopped until the first LAYOUT (sys_power_manager_set_layout) starts it (its board_timer, the POWER_VREG
+ * interceptor, its listeners); stop frees it. While it is stopped every other call is ERR_PWRM_NOT_READY. */
 MUST_USE err_h sys_power_manager_stop(void);
 MUST_USE err_h sys_power_manager_set_layout(const sys_power_layout_t* layout);
 MUST_USE err_h sys_power_manager_add_rail(const sys_power_rail_t* rail);

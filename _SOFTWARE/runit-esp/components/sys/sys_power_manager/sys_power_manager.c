@@ -1,5 +1,5 @@
 /*
- * Optional runtime power manager: dynamic task auto-started by LAYOUT and freed by STOP, runtime loads (RAIL /
+ * Optional runtime power manager: started lazily on board_timer by LAYOUT and stopped by STOP, runtime loads (RAIL /
  * RAIL_REMOVE / SYS_DEVICE_EV_REMOVED), automatic source detection + USB-PD + LiPo curve, 3-mode budget with
  * POWER_VREG clamping interceptor (emitting PWRM_EV_LIMIT_REACHED), and fault response matrix using unified
  * sys_power_kind_e event codes. See SYS_POWER_MANAGER.MD.
@@ -8,6 +8,7 @@
 
 #include <string.h>
 
+#include "board_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
@@ -89,8 +90,7 @@ static struct {
 
 U_RECURSIVE_MUTEX_DEFINE(sys_pwrm_mutex);
 
-static TaskHandle_t s_task;
-static volatile bool s_stop_req;
+static board_timer_t s_timer;
 static bool s_interceptor_installed;
 
 /* ---- Helpers ---- */
@@ -157,8 +157,10 @@ static err_h vreg_direct(uint16_t id, uint16_t op, uint32_t value) {
 }
 
 static void wake(void) {
+  U_RMUTEX_GUARD(sys_pwrm_mutex);
+  if (!s_pm.running) return;
   s_pm.recompute = true;
-  if (s_task != NULL) xTaskNotifyGive(s_task);
+  board_timer_once(&s_timer, 0);
 }
 
 /* ---- Events and response matrix ---- */
@@ -571,7 +573,7 @@ static void update_battery(bool have_input) {
   if (battery_crossed(&s_pm.latched.low, pct, s_pm.battery.low_pct)) EMIT(BATTERY_LOW, BATTERY_LOW, .pct = pct);
 }
 
-/* ---- Periodic tick & dynamic task ---- */
+/* ---- Periodic tick on board_timer ---- */
 
 static void program_input_alerts(uint32_t limit_mA) {
   if (!limits_active() || !has_device(s_pm.layout.input_device) || limit_mA == 0 || limit_mA == s_pm.alert_mA) return;
@@ -667,14 +669,12 @@ static void tick(void) {
                                 (s_pm.input_seen ? SYS_POWER_FLAG_INPUT_SEEN : 0));
 }
 
-static void power_task(void* arg) {
+static void on_tick(void* arg) {
   (void)arg;
-  while (!s_stop_req) {
-    tick();
-    ulTaskNotifyTake(pdTRUE, MSEC(CONFIG_SYS_POWER_MANAGER_PERIOD_MS));
-  }
-  s_task = NULL;
-  vTaskDelete(NULL);
+  U_RMUTEX_GUARD(sys_pwrm_mutex);
+  if (!s_pm.running) return;
+  tick();
+  if (s_pm.running) board_timer_start(&s_timer, CONFIG_SYS_POWER_MANAGER_PERIOD_MS);
 }
 
 /* ---- Settings ---- */
@@ -855,27 +855,18 @@ static err_h start_manager(const sys_power_layout_t* layout) {
     }
   }
 
+  if (s_timer.fn == NULL) board_timer_init(&s_timer, on_tick, NULL);
   s_pm.recompute = true;
   tick();
-
-  s_stop_req = false;
-  if (xTaskCreate(power_task, "pwrm", CONFIG_SYS_POWER_MANAGER_TASK_STACK, NULL,
-                  CONFIG_SYS_POWER_MANAGER_TASK_PRIO, &s_task) != pdPASS ||
-      s_task == NULL) {
-    err_free(sys_power_manager_stop());
-    return ERR_NEW(ERR_PWRM_NOT_READY);
-  }
+  board_timer_start(&s_timer, CONFIG_SYS_POWER_MANAGER_PERIOD_MS);
   return NULL;
 }
 
 err_h sys_power_manager_stop(void) {
-  if (!s_pm.running && s_task == NULL) return NULL;
-  s_stop_req = true;
-  if (s_task != NULL) {
-    xTaskNotifyGive(s_task);
-    for (uint32_t i = 0; i < 40 && s_task != NULL; i++) vTaskDelay(MSEC(5));
-  }
   U_RMUTEX_GUARD(sys_pwrm_mutex);
+  if (!s_pm.running) return NULL;
+  s_pm.running = false;
+  board_timer_stop(&s_timer);
   for (uint32_t i = 0; i < ARRAY_LEN(s_pm.subs); i++) {
     if (s_pm.subs[i] != 0) err_free(sys_event_unsubscribe(s_pm.subs[i]));
   }
@@ -894,7 +885,6 @@ err_h sys_power_manager_set_layout(const sys_power_layout_t* layout) {
   s_pm.input_seen = s_pm.input_error_reported = false;
   s_pm.recompute = true;
   tick();
-  wake();
   return NULL;
 }
 

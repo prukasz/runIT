@@ -1,15 +1,5 @@
 menu "sys_power_manager"
 
-    config SYS_POWER_MANAGER_TASK_STACK
-        int "Task stack (bytes)"
-        default 4096
-        range 2048 16384
-
-    config SYS_POWER_MANAGER_TASK_PRIO
-        int "Task priority"
-        default 4
-        range 1 24
-
     config SYS_POWER_MANAGER_PERIOD_MS
         int "Period (ms)"
         default 1000

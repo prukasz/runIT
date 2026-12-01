@@ -7,15 +7,15 @@ Component `components/sys/sys_power_manager/`. It watches one board input, the p
 | `sys_power_manager.h` | Enums, manager events (`PWRM_EV_*`), board description, settings and status structs, API |
 | `errors/sys_power_manager_errors.h` | `ERR_SYS_POWER_MANAGER_MAP`, the module's error tags (included by `sys_power_manager.h`) |
 | `errors/errors_power_manager.json` | The error messages |
-| `sys_power_manager.c` | Task, budget, the POWER_VREG interceptor, source, battery, response matrix, settings. `WHOLE_ARCHIVE` (error tag registration) |
+| `sys_power_manager.c` | Periodic `board_timer` tick, budget, the POWER_VREG interceptor, source, battery, response matrix, settings. `WHOLE_ARCHIVE` (error tag registration) |
 | `router/sys_power_manager_router.c/.h` | Remote interface, root key `MODULE_ID_PWRM` (also its error module and the module of its events). The header publishes every op (`SYS_PWRM_OP_*`, with its sides); the frames are the settings structs of `sys_power_manager.h` |
 | `router/contract_power_manager.json` | The router's descriptor (`templates/`) |
-| `Kconfig` | Task, period (1 s), rails (4), budget step (250 mW), input warning (90 %), battery hysteresis (3 %) |
+| `Kconfig` | Period (1 s), rails (4), budget step (250 mW), input warning (90 %), battery hysteresis (3 %) |
 | `AGENTS.md` | Rules for changing this folder |
 
 ## Board description (`sys_power_board_t`)
 
-From the board's profile (SYS_BOARD.MD): LAYOUT gives the limits, the input, the sink and the source pins, RAIL adds a rail. **The manager starts lazily:** it is stopped (no task, no interceptor, no listeners) until the first LAYOUT starts it, and STOP frees it again; while it is stopped every other command answers `ERR_PWRM_NOT_READY`, so a board whose profile has no LAYOUT runs no power manager. Nothing in `app/runit` starts it. The values below are the PCB's. Each power element is tied to its measurement here: a rail to its regulator and monitor channel, the board input to its monitor channel. The rails' own limits (voltage, current) are set by the user on the regulator itself (POWER_VREG frames, through the interceptor below).
+From the board's profile (SYS_BOARD.MD): LAYOUT gives the limits, the input, the sink and the source pins, RAIL adds a rail. **The manager starts lazily:** it is stopped (no timer, no interceptor, no listeners) until the first LAYOUT starts it (on `board_timer`), and STOP stops it again; while it is stopped every other command answers `ERR_PWRM_NOT_READY`, so a board whose profile has no LAYOUT runs no power manager. Nothing in `app/runit` starts it. The values below are the PCB's. Each power element is tied to its measurement here: a rail to its regulator and monitor channel, the board input to its monitor channel. The rails' own limits (voltage, current) are set by the user on the regulator itself (POWER_VREG frames, through the interceptor below).
 
 | Field | Value | Meaning |
 |---|---|---|
