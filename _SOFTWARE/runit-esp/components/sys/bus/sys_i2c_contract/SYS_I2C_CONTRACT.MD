@@ -1,6 +1,6 @@
 # sys_i2c_contract — the I2C contract and its client
 
-Component `components/sys/bus/sys_i2c_contract/`. A bus is a device: the ESP32-S3's own controller is [`device_esp32s3_i2c`](../../devices/soc/device_esp32s3_i2c/device_esp32s3_i2c.c), and a mux channel, a bit-banged bus or a simulated one is a device of its own. A project creates as many as it needs, each with its device ID. This component holds the **contract** every bus implements (I2C, `0x02`) and the **client** a chip's driver uses to reach its bus. It makes no bus.
+Component `components/sys/bus/sys_i2c_contract/`. A bus is a device: the ESP32-S3's own controller is [`device_esp32s3_i2c`](../../../devices/soc/device_esp_i2c/device_esp_i2c.c), and a mux channel, a bit-banged bus or a simulated one is a device of its own. A project creates as many as it needs, each with its device ID. This component holds the **contract** every bus implements (I2C, `0x02`) and the **client** a chip's driver uses to reach its bus. It makes no bus.
 
 ## Files
 

@@ -1,0 +1,201 @@
+"""Keeps the docs in step with the code: the paths they name exist, and a code change comes with its docs reviewed.
+
+  python tools/check_docs.py          every doc's links and backticked paths exist (exit 1 when one does not)
+  python tools/check_docs.py --ack    the docs of the staged changes were reviewed and need no edit: records it for
+                                      these exact staged contents (staging another edit of those files needs a new --ack)
+  python tools/check_docs.py --pre-commit
+                                      the git pre-commit hook (tools/git-hooks/pre-commit): fails while a doc names a
+                                      missing path, or while a staged unit (a firmware component, an app area, templates,
+                                      a tool) has none of its docs staged and no --ack for it
+
+A unit's docs: a firmware component's own *.MD and AGENTS.md (its folder holds CMakeLists.txt); the app's nearest folder
+doc (ENGINE.md, BACKEND.md) and runit-app/AGENTS.md; templates/AGENTS.md; a tool's mentions in CLAUDE.md and the skills;
+the firmware's build files: the runit-esp skill's build.md. Tests, generated files and docs themselves are no unit.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DOC = re.compile(r"\.(md|MD)$")
+SKIP_DOCS = ("runit-app/node_modules/", "runit-app/generated/", "runit-app/dist/", "runit-app/release/", "graphify-out/",
+             "build/", "managed_components/", ".venv/", "runit-esp/build", "runit-esp/managed_components/")
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+TICK = re.compile(r"`([^`\s]+)`")
+PATH_ROOTS = ("runit-esp/", "runit-app/", "templates/", "tools/", ".claude/", "src/", "tests/", "electron/", "design/",
+              "components/", "main/", "test_host/")
+NOT_A_UNIT = re.compile(r"(^|/)(tests?|host)/|\.test\.tsx?$|^runit-app/generated/|^graphify-out/|package-lock\.json$|"
+                        r"\.(md|MD|drawio|svg|png|lock)$|^\.(gitignore|graphifyignore|mcp\.json)$|^\.claude/")
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout
+
+
+def files(*args):
+    return [line for line in git(*args).splitlines() if line]
+
+
+# ---- paths the docs name ---------------------------------------------------------------------------------------------
+
+def docs():
+    return [p for p in files("ls-files", "-co", "--exclude-standard") if DOC.search(p) and not p.startswith(SKIP_DOCS)]
+
+
+def exists(path):
+    return os.path.exists(os.path.join(ROOT, path))
+
+
+def project_of(doc):
+    for project in ("runit-app/", "runit-esp/"):
+        if doc.startswith(project):
+            return project
+    return ""
+
+
+def broken_paths(doc):
+    text = open(os.path.join(ROOT, doc), encoding="utf-8").read()
+    text = re.sub(r"```.*?```", "", text, flags=re.S)  # code blocks are examples, not references
+    here = os.path.dirname(doc)
+    found = []
+    for target in LINK.findall(re.sub(r"`[^`]*`", "", text)):
+        target = target.split("#")[0]
+        if not target or re.match(r"[a-z]+:", target):
+            continue
+        if not exists(os.path.normpath(os.path.join(here, target))):
+            found.append(target)
+    for token in TICK.findall(text):
+        token = token.rstrip(".,:;)")
+        if not token.startswith(PATH_ROOTS) or re.search(r"[*<>{}|$…]|\.\.\.", token):
+            continue
+        tries = [token, os.path.join(here, token), project_of(doc) + token, "runit-esp/" + token,
+                "runit-app/" + token]
+        if not any(exists(os.path.normpath(t)) for t in tries):
+            found.append(token)
+    return found
+
+
+def check_paths():
+    problems = {}
+    for doc in docs():
+        bad = broken_paths(doc)
+        if bad:
+            problems[doc] = bad
+    return problems
+
+
+# ---- the docs of a change --------------------------------------------------------------------------------------------
+
+def unit_of(path):
+    """(unit name, its docs) for a changed file, or None when it is no unit."""
+    if NOT_A_UNIT.search(path):
+        return None
+    if path.startswith("runit-esp/components/"):
+        folder = os.path.dirname(path)
+        while folder.count("/") > 2 and not exists(folder + "/CMakeLists.txt"):
+            folder = os.path.dirname(folder)
+        own = [f"{folder}/{n}" for n in sorted(os.listdir(os.path.join(ROOT, folder))) if DOC.search(n)] \
+            if exists(folder) else []
+        return folder, own or [".claude/skills/runit-esp/SKILL.md"]
+    if path.startswith("runit-esp/test_host/"):
+        return "runit-esp/test_host", ["runit-esp/test_host/HOST_TESTS.MD"]
+    if path.startswith("runit-esp/"):
+        return "runit-esp build", [".claude/skills/runit-esp/build.md"]
+    if path.startswith("runit-app/src/"):
+        folder, near = os.path.dirname(path), []
+        while folder != "runit-app" and not near:
+            if exists(folder):
+                near = [f"{folder}/{n}" for n in sorted(os.listdir(os.path.join(ROOT, folder))) if DOC.search(n)]
+            folder = os.path.dirname(folder)
+        area = "/".join(path.split("/")[:4]) if path.count("/") > 3 else os.path.dirname(path)
+        return area, near + ["runit-app/AGENTS.md"]
+    if path.startswith("runit-app/"):
+        return "runit-app", ["runit-app/AGENTS.md"]
+    if path.startswith("templates/"):
+        return "templates", ["templates/AGENTS.md", ".claude/skills/runit-templates/SKILL.md"]
+    if path.startswith("tools/"):
+        name = os.path.basename(path)
+        mention = [d for d in ["CLAUDE.md", *files("ls-files", ".claude/skills")]
+                   if DOC.search(d) and exists(d) and name in open(os.path.join(ROOT, d), encoding="utf-8").read()]
+        return path, mention or ["CLAUDE.md"]
+    return None
+
+
+def staged():
+    """The staged files, paths from _SOFTWARE (outside it: none)."""
+    return files("diff", "--cached", "--name-only", "--relative")
+
+
+def staged_blob(path):
+    entry = git("ls-files", "-s", "--", path).split()
+    return entry[1] if entry else "deleted"
+
+
+def stamp_file():
+    return os.path.join(ROOT, git("rev-parse", "--git-path", "docs-reviewed").strip())
+
+
+def unreviewed(paths):
+    """{unit: (its docs, its changed files)} for the units with no doc among `paths` and no --ack of these contents."""
+    try:
+        acked = json.load(open(stamp_file()))
+    except (OSError, ValueError):
+        acked = {}
+    units = {}
+    for path in paths:
+        unit = unit_of(path)
+        if unit:
+            units.setdefault(unit[0], (unit[1], []))[1].append(path)
+    return {u: (d, f) for u, (d, f) in units.items()
+            if not set(d) & set(paths) and not all(acked.get(p) == staged_blob(p) for p in f)}
+
+
+# ---- entry points ----------------------------------------------------------------------------------------------------
+
+def report_paths(problems):
+    return "\n".join(f"  {doc}: " + ", ".join(bad) for doc, bad in sorted(problems.items()))
+
+
+def pre_commit():
+    message = []
+    problems = check_paths()
+    if problems:
+        message.append("Docs name paths that do not exist (fix the doc or the path):\n" + report_paths(problems))
+    pending = unreviewed(staged())
+    if pending:
+        lines = []
+        for unit, (unit_docs, changed_files) in sorted(pending.items()):
+            shown = ", ".join(changed_files[:4]) + (f" (+{len(changed_files) - 4})" if len(changed_files) > 4 else "")
+            lines.append(f"  {unit}: changed {shown}\n    review: " + ", ".join(unit_docs))
+        message.append("Code staged with none of its docs. Read each doc below against the change and edit what it makes "
+                       "stale (stage it too). If nothing is stale, run `python tools/check_docs.py --ack` and commit "
+                       "again:\n" + "\n".join(lines))
+    if message:
+        print("Commit stopped by the docs check (tools/check_docs.py).\n" + "\n\n".join(message), file=sys.stderr)
+        return 1
+    return 0
+
+
+def main():
+    if "--pre-commit" in sys.argv:
+        return pre_commit()
+    if "--ack" in sys.argv:
+        paths = staged()
+        if not paths:
+            print("nothing staged: stage the change first, then --ack")
+            return 1
+        json.dump({p: staged_blob(p) for p in paths}, open(stamp_file(), "w"), indent=0)
+        print(f"reviewed: the docs of {len({u[0] for p in paths if (u := unit_of(p))})} units, {len(paths)} staged files")
+        return 0
+    problems = check_paths()
+    if problems:
+        print("Docs name paths that do not exist:\n" + report_paths(problems))
+        return 1
+    print(f"{len(docs())} docs: every path they name exists")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

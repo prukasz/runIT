@@ -52,6 +52,10 @@ python tools/gen_api_html.py
 $(cat graphify-out/.graphify_python) tools/graphify_pp.py
 # Unused #includes of the firmware's own C files (--missing: also indirect ones; --fix applies; needs a build)
 python tools/include_cleaner.py
+# Docs check: every path the docs name exists (the pre-commit hook also wants staged code's docs staged, or --ack)
+python tools/check_docs.py
+# Turn on the repo's git hooks (pre-commit: the docs check; post-commit: the graph), once per clone
+git config core.hooksPath _SOFTWARE/tools/git-hooks
 ```
 
 Query the graph before grepping for structure: `graphify query "…"`, `graphify explain "X"`, `graphify path "A" "B"`, `graphify affected "X"`. Docs with no semantic result are listed by the script as `NOT IN GRAPH YET`: run `/graphify . --update` for them. Never use plain `graphify update` or `graphify hook install`: they drop the preprocessed headers. For one firmware symbol (its definition, every reference, macros expanded) the MCP server `clangd` is exact (`runit-esp` build.md §5).

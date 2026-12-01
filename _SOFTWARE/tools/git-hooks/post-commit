@@ -1,0 +1,13 @@
+#!/bin/sh
+# Rebuild the graphify graph (preprocessed C pass) after a commit that touched firmware code or docs.
+# Versioned in tools/git-hooks (core.hooksPath). Runs detached so the commit returns at once; a lock dir keeps two runs from overlapping.
+ROOT="$(git rev-parse --show-toplevel)/_SOFTWARE"
+cd "$ROOT" || exit 0
+git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -qE '^_SOFTWARE/runit-esp/(components|main)/.*\.(c|h|md|MD|json)$|^_SOFTWARE/runit-app/(src|electron|tools)/.*\.(ts|tsx|mjs|md)$|^_SOFTWARE/CLAUDE\.md$' || exit 0
+[ -f graphify-out/.graphify_python ] && [ -f runit-esp/build/compile_commands.json ] || exit 0
+mkdir graphify-out/.pp.lock 2>/dev/null || exit 0
+(
+  "$(cat graphify-out/.graphify_python)" tools/graphify_pp.py > graphify-out/pp.log 2>&1
+  rmdir graphify-out/.pp.lock
+) >/dev/null 2>&1 &
+exit 0

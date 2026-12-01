@@ -1,0 +1,9 @@
+#!/bin/sh
+# Docs check (tools/check_docs.py): the paths the docs name exist, and staged code comes with its docs staged or reviewed
+# (`python tools/check_docs.py --ack`). Installed by `git config core.hooksPath _SOFTWARE/tools/git-hooks`.
+cd "$(git rev-parse --show-toplevel)/_SOFTWARE" || exit 0
+if [ -x .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe
+elif [ -x .venv/bin/python ]; then PY=.venv/bin/python
+else PY=python
+fi
+exec "$PY" tools/check_docs.py --pre-commit
