@@ -8,7 +8,7 @@ Component `runit-esp/components/providers/provider_uart/`. The provider driver `
 |---|---|
 | `provider_uart.c` | The driver: its cfg, its struct, create, remove, the port's input, the UART's reader; `SYS_DATA_PROVIDER_TYPE_DEFINE` |
 | `CMakeLists.txt` | `runit_provider()`, `PRIV_REQUIRES errors sys_data_provider sys_device sys_uart_contract` |
-| `Kconfig` | `CONFIG_PROVIDER_UART_SEND_WAIT_MS` (default `1000`, range `10..1000`, at most `SYS_UART_WAIT_MAX_MS`) |
+| `Kconfig` | `CONFIG_PROVIDER_UART_SEND_WAIT_MS` (at most `SYS_UART_WAIT_MAX_MS`) |
 
 ## The driver
 

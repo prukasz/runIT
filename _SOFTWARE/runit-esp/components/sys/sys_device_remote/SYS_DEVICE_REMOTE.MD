@@ -63,10 +63,10 @@ The hook gets the device's record (`board`, `remote_id`, `flags`), the direction
 
 The ops and the frame are in `sys_device_remote_router.h`; `contract_remote.json` names them.
 
-| Code | Command | Side | Request / answer |
-|---|---|---|---|
-| `0x01` | SUBSCRIBE | write | `sys_device_remote_ref_t` `{u8 id}`, a device of this board; the subscriber: the command's `src` |
-| `0x02` | UNSUBSCRIBE | write | `sys_device_remote_ref_t`, of the command's `src` |
+| Command | Side | Request / answer |
+|---|---|---|
+| SUBSCRIBE | write | `sys_device_remote_ref_t` `{u8 id}`, a device of this board; the subscriber: the command's `src` |
+| UNSUBSCRIBE | write | `sys_device_remote_ref_t`, of the command's `src` |
 
 ## Errors (`MODULE_ID_REMOTE`)
 
@@ -74,11 +74,11 @@ The ops and the frame are in `sys_device_remote_router.h`; `contract_remote.json
 
 ## Limits
 
-| Option | Default | Meaning |
-|---|---|---|
-| `CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS` | 16 | subscriptions of other peers to this board's devices |
-| `CONFIG_SYS_DEVICE_REMOTE_QUEUE_SIZE` | 1024 | bytes of the queue: frames out to the subscribers and in from the boards |
-| `CONFIG_SYS_DEVICE_REMOTE_TASK_PRIO` / `_STACK` | 4 / 4096 | its task |
+| Option | Meaning |
+|---|---|
+| `CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS` | subscriptions of other peers to this board's devices |
+| `CONFIG_SYS_DEVICE_REMOTE_QUEUE_SIZE` | bytes of the queue: frames out to the subscribers and in from the boards |
+| `CONFIG_SYS_DEVICE_REMOTE_TASK_PRIO` / `_STACK` | its task |
 
 ## Tests
 

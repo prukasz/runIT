@@ -49,10 +49,10 @@ How the macros work:
 
 ## 3. Changing code — no leftovers
 
-- When replacing an API, name, macro or constant, **remove the old one** and update every caller in the same change. No compatibility aliases, `#define OLD NEW`, deprecated wrappers or duplicate definitions.
+- When replacing an API, name, macro or constant, **remove the old one** and update every caller in the same change. No compatibility aliases, `#define OLD NEW`, wrappers kept for old callers or duplicate definitions.
 - Kconfig options are renamed or removed outright (and reconfigured), never shadowed by a second option.
 - Dead code is removed, not commented out.
-- Comments and docs describe the code as it is: no history ("was", "no longer", "ported from"), no dates of changes, no references to removed code.
+- Comments and docs describe the code as it is: no history (what the code was, what it no longer does, where it came from), no dates of changes, no references to removed code.
 - **No versioning before release.** Wire formats, stored records and descriptors change in place: no version bytes or fields, no "v2" labels, no code that accepts several formats. The firmware, the descriptors (`templates/sync.sh`) and the app are updated together.
 
 ## 4. Validation happens once, at the boundary
@@ -116,7 +116,7 @@ How the macros work:
 
 - Headers and macros are commented in Doxygen style (`@brief`, `@param`, `@return`), with a minimal usage example for new APIs.
 - **Never edit or rewrite a comment block the user wrote**, even if it looks stale after a code change. Add your own comment, kept visually separate. Prefer one `/* ... */` block over many scattered `//` lines.
-- **Every change updates the docs it makes stale, in the same change, without being asked**: the component's `*.MD` and `AGENTS.md`, this skill, `runit-root`, `templates/AGENTS.md`, `CLAUDE.md`, `.claude/memory.md` (the full list: `runit-root` SKILL.md §5). Docs describe the current state only and never reference removed code or legacy material unless the user asks.
+- **Every change updates the docs it makes stale, in the same change, without being asked**: the component's `*.MD` and `AGENTS.md`, this skill, `runit-root`, `templates/AGENTS.md`, `CLAUDE.md`, `.claude/memory.md` (the full list: `runit-root` SKILL.md §5). Docs describe the current state only and never reference removed code unless the user asks.
 - A component with no `*.MD`: ask the user for its purpose, then write the doc and an `AGENTS.md` in the style of the `sys_*` ones.
 
 ## 8. Working style

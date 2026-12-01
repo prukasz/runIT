@@ -15,7 +15,7 @@ A device that uses another device's pin (a chip's RST, OE, EN, an alert line) ta
 
 ## Pins
 
-`sys_io_pin_t {u8 device, u8 pin}` (2 B), also the field of a create struct. An unused pin is `SYS_IO_PIN_NONE` (device `SYS_IO_PIN_NONE_DEVICE` = `SYS_DEVICE_ID_NONE` (`0xFF`), pin `SYS_IO_PIN_NONE_INDEX` = `0xFF`, published as `io_pin_none`): a zero-filled field is device 0 / pin 0, a real pin. `sys_io_pin_valid(p)`.
+`sys_io_pin_t {u8 device, u8 pin}` (2 B), also the field of a create struct. An unused pin is `SYS_IO_PIN_NONE` (device `SYS_IO_PIN_NONE_DEVICE` = `SYS_DEVICE_ID_NONE`, pin `SYS_IO_PIN_NONE_INDEX`, published as `io_pin_none`): a zero-filled field is device 0 / pin 0, a real pin. `sys_io_pin_valid(p)`.
 
 Which device a pin is on is the board's configuration, never a driver's: a driver asks whether the device has the op it needs (`sys_device_require_op`), not what type it is. A pin's index is the device's own numbering: on the ESP32-S3 it is the GPIO (pin 46 is GPIO 46).
 
@@ -40,7 +40,7 @@ The contract is the table `CONTRACT_IO_OPERATIONS(X, P)` (`X(P, OP_NAME, n, key_
 | LOCK | W | `{u8 pin}`; ALWAYS, LOCAL |
 | UNLOCK | W | `{u8 pin}`; ALWAYS, LOCAL |
 
-- **Duty** is `0..IO_PWM_DUTY_MAX` (4095, 12-bit); a device with another resolution scales, or refuses with `ERR_DEV_RANGE`.
+- **Duty** is `0..IO_PWM_DUTY_MAX` (12-bit); a device with another resolution scales, or refuses with `ERR_DEV_RANGE`.
 - **Frequency**: a device with one frequency for all pins (PCA9685) ignores `pin`.
 - **Modes** (`sys_io_mode_e`): input (plain, pull-up, pull-down), output (push-pull, open-drain, open-drain with pull-up), PWM, ADC, DAC. A device refuses a mode it can't do (`ERR_IO_MODE_UNSUPPORTED`).
 - **Interrupts** (`sys_io_intr_cfg_t`, 10 B): `{u8 mode, u8 debounce, sys_io_adc_window_t adc}`. Modes: disable, rising / falling / both edges, ADC window outside / inside. `adc` = `{u16 threshold_up_mV, u16 threshold_down_mV, u16 hysteresis_mV, u16 event_counter_threshold}`, read by the threshold modes of an ADC pin. INTR only arms the pin; who gets its events is not in the contract.

@@ -35,7 +35,7 @@ typedef struct __attribute__((packed)) {  // 20 B header, then the payload
 
 - Packed and without pointers: it is copied into the queue, passed to the listeners and sent as it is. Every field lies at a multiple of its size up to 4 B and the payload at 20, so an event at a 4 B boundary is read without unaligned access; `sys_event` keeps it there (the queue, a hold, the stack).
 - `t_ms` is the board's clock (`board_time_now_ms`: UTC once a client set it, else the time since the start), the stamp of an error record.
-- The largest payload is `CONFIG_SYS_EVENT_DATA_MAX` (64 B); a larger one in an events table fails to compile.
+- The largest payload is `CONFIG_SYS_EVENT_DATA_MAX`; a larger one in an events table fails to compile.
 
 ### Tags
 
@@ -128,8 +128,8 @@ A listener is a function `err_h fn(const sys_event_t* event, void* ctx)` and a c
 
 | Field | "Any" |
 |---|---|
-| `source` | `SYS_EVENT_ANY_SOURCE` (`0xFFFF`) |
-| `channel` | `SYS_EVENT_ANY_CHANNEL` (`0xFFFF`) |
+| `source` | `SYS_EVENT_ANY_SOURCE` |
+| `channel` | `SYS_EVENT_ANY_CHANNEL` |
 | `tag` | `SYS_EVENT_ANY_TAG` (any event), `EVT_TAG(module, SYS_EVENT_ANY_CODE)` (any event of a module), `SYS_EVENT_ANY_NOTIFY` (any event with `SYS_EVENT_NOTIFY`) |
 
 `sys_event_match(&filter, event)` is the same rule as a function, for code that filters events itself; any context, an ISR too.
@@ -142,7 +142,7 @@ A listener is a function `err_h fn(const sys_event_t* event, void* ctx)` and a c
 | `SYS_EVENT_RUN_FIRST` | Inline, before every other listener: the table's first slot, kept for one | The listener that sends the events to the app (`SYS_EVENT_ANY_NOTIFY`), so an action stopping the board can't hide its cause |
 | `SYS_EVENT_RUN_QUEUED_<LANE>` (`SYS_EVENT_RUN_QUEUED_IN(lane)` in a loop) | The task of that lane, for that lane's events only | A module with locks of its own that an inline run would take out of order |
 
-- The table has `CONFIG_SYS_EVENT_MAX_SUBS` (64, up to 255) slots: the modules' listeners, one per pin event a driver claims (the runIT PCB's start takes 37 with them), one per device another board follows (`CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS`), the power manager's five. `ERR_FULL` when none is free, and for `SYS_EVENT_RUN_FIRST` when the first slot has its listener.
+- The table has `CONFIG_SYS_EVENT_MAX_SUBS` slots: the modules' listeners, one per pin event a driver claims (the runIT PCB's start takes 37 with them), one per device another board follows (`CONFIG_SYS_DEVICE_REMOTE_SUBSCRIPTIONS`), the power manager's five. `ERR_FULL` when none is free, and for `SYS_EVENT_RUN_FIRST` when the first slot has its listener.
 - **Handle**: `[generation u8][slot u8]`. The generation counts the listeners the slot has had (1..255, then 1 again; never 0) and stays when the slot is freed, so the next listener of the slot gets another handle. A handle of a listener that is gone names no listener: `sys_event_unsubscribe` answers `ERR_EVENT_NOT_FOUND` and leaves the slot's new listener alone. Handle 0 is never a listener, so a zeroed field is "not subscribed".
 - A matching slot is copied out under a critical section and the function is called without it, one slot at a time, so an unsubscribe doesn't wait for a delivery in progress. A listener may still get an event already being delivered after its unsubscribe.
 - **A queued listener runs in one task**: the subscription names its lane, and it hears only the events of that lane, so it is never called by two tasks at once. A filter that spans lanes is subscribed once per lane (`SYS_EVENT_RUN_QUEUED_IN(lane)`), each with its handle. An inline listener runs in whatever task publishes, so several tasks may call it at once.
@@ -155,8 +155,8 @@ The deferred events and the queued listeners go through **lanes**: each lane is 
 
 | Lane | Events | Task priority | Queued listeners |
 |---|---|---|---|
-| `SYS` | The system's: `SYS`, `SESSION`, `PROVIDER`, `PWRM`, `RENDER`, `VM` | `CONFIG_SYS_EVENT_SYS_TASK_PRIO` (7) | – |
-| `DEVICE` | The devices': the contracts' (`IO`, `HBRIDGE`, `PMON`, `VREG`, `PD`, `UART`), the registry's (`SYS_DEVICE`), every type's own | `CONFIG_SYS_EVENT_DEVICE_TASK_PRIO` (6) | the power manager, `sys_device_remote` |
+| `SYS` | The system's: `SYS`, `SESSION`, `PROVIDER`, `PWRM`, `RENDER`, `VM` | `CONFIG_SYS_EVENT_SYS_TASK_PRIO` | – |
+| `DEVICE` | The devices': the contracts' (`IO`, `HBRIDGE`, `PMON`, `VREG`, `PD`, `UART`), the registry's (`SYS_DEVICE`), every type's own | `CONFIG_SYS_EVENT_DEVICE_TASK_PRIO` | the power manager, `sys_device_remote` |
 
 - **The lane is the table's** (`SYS_EVENTS_DECLARE(P, MODULE_ID_<NAME>, LANE)`), so all the events of one module go one way and keep their order. Between lanes there is no order: whichever task gets there first delivers first; `t_ms` says when each happened.
 - **It travels in the event**: bits 4..7 of `flags` (`SYS_EVENT_FLAG_LANE`, `SYS_EVENT_LANE_OF`). An event passed on (another board's: `sys_device_remote`, `sys_event_stream`) keeps the lane its board gave it.

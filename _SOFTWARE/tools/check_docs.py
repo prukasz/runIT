@@ -96,6 +96,9 @@ DEFINE = re.compile(r"^\s*#define\s+([A-Z][A-Z0-9_]+)\s+\(?\s*(0x[0-9A-Fa-f]+|\d
 X_ROW = re.compile(r"\bX\(\s*(?:[A-Za-z_]\w*\s*,\s*)?([A-Z][A-Z0-9_]+)\s*,\s*(0x[0-9A-Fa-f]+|\d+)\b")
 NUMBER = re.compile(r"\b(0x[0-9A-Fa-f]+|\d+)\b")
 NAME = re.compile(r"\b[A-Z][A-Z0-9_]{2,}\b")
+# a value right beside a name: `NAME` (512), `NAME` = 5, | `NAME` | 2 |, `0xFE` `NAME`
+AFTER = re.compile(r"[`*\s]*(?:\(|=|\||:)\s*[`(*]*\s*(?:default\s+)?(0x[0-9A-Fa-f]+|\d+)\b")
+BEFORE = re.compile(r"\b(0x[0-9A-Fa-f]+|\d+)[`*\s]*(?:=|\(|:)?[`*\s]*$")
 HISTORY = re.compile(r"\b(legacy|formerly|previously|deprecated|used to be|ported from|moved from|renamed from|was renamed|"
                      r"the old (firmware|app|format|frame|version|code|name|api)|anymore)\b", re.I)
 _defines = None
@@ -120,27 +123,44 @@ def defines():
 
 def line_problems(line):
     found = []
-    values = {number(n) for n in NUMBER.findall(line)}
-    for name in sorted(set(NAME.findall(line))):
-        value = defines().get(name)
-        if value is not None and value >= 2 and value in values:
-            found.append(f"gives the value of {name} ({value}): name it only")
+    text = re.sub(r"^\s*(\d+\.|[-*])\s+", "", line)  # a list item's number is no value
+    for m in NAME.finditer(text):
+        value = defines().get(m.group(0))
+        if value is None or value < 2:
+            continue
+        after = AFTER.match(text, m.end())
+        before = BEFORE.search(text[:m.start()])
+        if any(n and number(n.group(1)) == value for n in (after, before)):
+            found.append(f"gives the value of {m.group(0)} ({value}): name it only")
     m = HISTORY.search(line)
     if m:
         found.append(f'speaks of history ("{m.group(0)}"): describe the current state only')
-    return found
+    return sorted(set(found))
+
+
+def fenced(lines):
+    """The 1-based numbers of the lines inside ``` code blocks (examples, not prose)."""
+    inside, out = False, set()
+    for n, line in enumerate(lines, 1):
+        if line.lstrip().startswith("```"):
+            inside = not inside
+        elif inside:
+            out.add(n)
+    return out
 
 
 def added_doc_lines():
-    """(doc, line number, text) of every line the staged docs add."""
-    out, doc, at = [], None, 0
+    """(doc, line number, text) of every prose line the staged docs add (code blocks left out)."""
+    out, doc, at, skip = [], None, 0, set()
     for line in git("diff", "--cached", "-U0", "--relative", "--no-color").splitlines():
         if line.startswith("+++ "):
             doc = line[6:] if line.startswith("+++ b/") and DOC.search(line) else None
+            skip = fenced(git("show", ":./" + doc).splitlines()) if doc else set()
         elif line.startswith("@@"):
             at = int(re.search(r"\+(\d+)", line).group(1))
         elif doc and line.startswith("+"):
-            out.append((doc, at, line[1:]))
+            if at not in skip:
+                out.append((doc, at, line[1:]))
             at += 1
     return out
 
@@ -248,7 +268,11 @@ def main():
     if "--pre-commit" in sys.argv:
         return pre_commit()
     if "--content" in sys.argv:
-        lines = [(d, n, t) for d in docs() for n, t in enumerate(open(os.path.join(ROOT, d), encoding="utf-8"), 1)]
+        lines = []
+        for d in docs():
+            text = open(os.path.join(ROOT, d), encoding="utf-8").read().splitlines()
+            skip = fenced(text)
+            lines += [(d, n, t) for n, t in enumerate(text, 1) if n not in skip]
         found = content_problems(lines)
         print("\n".join(found) + f"\n{len(found)} lines break the docs' rules" if found else "every doc line keeps the rules")
         return 1 if found else 0

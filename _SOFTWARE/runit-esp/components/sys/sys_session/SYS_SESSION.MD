@@ -89,13 +89,13 @@ The sessions publish three events (`sys_session_events.h`, module `MODULE_ID_SES
 
 The frames and the table are in `sys_session_router.h`; `contract_session.json` names them.
 
-| Code | Command | Side | Request / answer |
-|---|---|---|---|
-| `0x01` | ID | read / write | `sys_session_id_args_t` `{u8 board_id}` (0: none, 1..0xEF): `board_id()`; the write is `board_id_save`, the board's from the next start |
-| `0x02` | PEERS | read | → `u8 count`, then `sys_session_info_t` per session, 11 B: `u8 provider`, `u8 open`, `u8 peer_id` (`CMD_SRC_NONE` before its hello), `u8 safety`, `u32 build_id`, `u16 deadman_ms` (0: none), `u8 role` (`SYS_SESSION_SLAVE`, `SYS_SESSION_MASTER` or 0: a client) |
-| `0x03` | ATTACH | write | `sys_session_attach_args_t` `{u8 provider, u8 flags, u16 deadman_ms}`, then a `u8` module per sub-port (none with the slave or master flag) |
-| `0x04` | DETACH | write | `sys_session_detach_args_t` `{u8 provider}` |
-| `0x05` | FORWARD | write | `sys_session_forward_args_t` `{u8 board_id}` + inner `[key][dir][...]` → that board's raw answer |
+| Command | Side | Request / answer |
+|---|---|---|
+| ID | read / write | `sys_session_id_args_t` `{u8 board_id}` (0: none, 1..0xEF): `board_id()`; the write is `board_id_save`, the board's from the next start |
+| PEERS | read | → `u8 count`, then `sys_session_info_t` per session, 11 B: `u8 provider`, `u8 open`, `u8 peer_id` (`CMD_SRC_NONE` before its hello), `u8 safety`, `u32 build_id`, `u16 deadman_ms` (0: none), `u8 role` (`SYS_SESSION_SLAVE`, `SYS_SESSION_MASTER` or 0: a client) |
+| ATTACH | write | `sys_session_attach_args_t` `{u8 provider, u8 flags, u16 deadman_ms}`, then a `u8` module per sub-port (none with the slave or master flag) |
+| DETACH | write | `sys_session_detach_args_t` `{u8 provider}` |
+| FORWARD | write | `sys_session_forward_args_t` `{u8 board_id}` + inner `[key][dir][...]` → that board's raw answer |
 
 ## Errors (`MODULE_ID_SESSION`)
 

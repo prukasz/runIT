@@ -48,11 +48,11 @@ Each port keeps its own targets, as 1-byte places in the table, so a send copies
 
 ## Commands (`router/data_matrix_router.h`, `contract_data_matrix.json`)
 
-| Op | Code | Args | Meaning |
-|---|---|---|---|
-| `CONNECT` (W) | `0x01` | `data_matrix_link_t` | links the output of `from` to the input of `to` |
-| `DISCONNECT` (W) | `0x02` | `data_matrix_link_t` | removes that link |
-| `LIST` (R) | `0x03` | | `u8` links, then a `data_matrix_link_t` each, port by port; `ERR_CMD_OUT_FULL` when they do not fit the frame |
+| Op | Args | Meaning |
+|---|---|---|
+| `CONNECT` (W) | `data_matrix_link_t` | links the output of `from` to the input of `to` |
+| `DISCONNECT` (W) | `data_matrix_link_t` | removes that link |
+| `LIST` (R) |  | `u8` links, then a `data_matrix_link_t` each, port by port; `ERR_CMD_OUT_FULL` when they do not fit the frame |
 
 They are frames of the board's record (`SYS_ACTIONS_ID_DATA_MATRIX`), replayed at every start: the board's record makes the providers before it links them.
 
@@ -76,7 +76,7 @@ Everything a provider carries goes through the matrix, the commands too, and wha
 - **`src` 0 is none.** Board ids are `0x01..0xEF` (a board with no id given has 0 and its frames go without one), clients `0xF0..0xFC` (`CMD_SRC_*`); the hello has no `id` (the sender is `src`; it keeps `boot_id`, `build_id`). A hello with `src` 0 still opens a session, so the app can give a new board its id.
 - **Who sets `src`:** the session that puts a frame on the line, its board's id, and only when `src` is 0. Nothing else touches it, so a slave's error keeps the slave's id through every board on its way to the app.
 - `src` and `key` go end to end; `seq` is per link: a session gives a PUSH its class's count, the router a call the `seq` of its slot.
-- `CMD_HEAD` is 5. The header is `core/cmd`'s (CMD.MD "The header": `cmd_hdr_t`, `CMD_TYPE_*`, `cmd_kind_e`, `CMD_SRC_*`, `cmd_push_head`).
+- The header (`CMD_HEAD` bytes) is `core/cmd`'s (CMD.MD "The header": `cmd_hdr_t`, `CMD_TYPE_*`, `cmd_kind_e`, `CMD_SRC_*`, `cmd_push_head`).
 
 **The ports.** A module's (the router, `ERRORS`, the events, `LOGS`, the watches, the remote devices), a provider's, a session's. A module has at most one stream port, named by its module number: the port's name, the PUSH's `key` and the router's key are the same number. `LOGS` (`MODULE_ID_LOG`) and `ERRORS` (`MODULE_ID_ERRORS`, `core/errors/errors_id.h`) are `sys_log`'s, the events (`MODULE_ID_SYS_EVENT`) `sys_event_stream`'s, the watches `MODULE_ID_WATCH`, the remote devices `MODULE_ID_REMOTE`.
 

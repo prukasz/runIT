@@ -20,7 +20,7 @@ Component `components/core/cmd/`. Holds the transport- and routing-agnostic comm
 
 ## The header
 
-Every frame on a provider's line and every packet in the data matrix (DATA_MATRIX.MD) starts with `cmd_hdr_t`, `CMD_HEAD` = 5 bytes, packed, little-endian: the same bytes on the line and in the matrix. Wire format, published to the app (`enums.json`: groups `cmd_frame`, `cmd_type`, `cmd_src`, the enum `cmd_kind_e`).
+Every frame on a provider's line and every packet in the data matrix (DATA_MATRIX.MD) starts with `cmd_hdr_t`, `CMD_HEAD` bytes, packed, little-endian: the same bytes on the line and in the matrix. Wire format, published to the app (`enums.json`: groups `cmd_frame`, `cmd_type`, `cmd_src`, the enum `cmd_kind_e`).
 
 | Field | Meaning |
 |---|---|
@@ -29,4 +29,4 @@ Every frame on a provider's line and every packet in the data matrix (DATA_MATRI
 | `key u8` | a module's number: a request's router key, an answer's request's, a PUSH's stream, `MODULE_ID_SESSION` for CONTROL |
 | `seq u16` | a request's sender's counter, echoed by its answer; a PUSH's count of its class on its link; 0 for CONTROL |
 
-**Sources** (`CMD_SRC_*`): `0x00` none (a board with no id given, a frame no session has put on a line yet); boards `0x01..0xEF` (a board's place in the project, set by a command, kept in NVS); clients `0xF0..0xFC` (the app, a test host: each picks its own); `0xFE` `CMD_SRC_SELF` (the board's own commands, `router_inject`) and `0xFF` `CMD_SRC_ALL` (a listener's mark for every peer) are never on a line. `src` is set once: the session that puts a frame on a line writes its board's id when `src` is 0, nothing else touches it, so `src` and `key` go end to end and `seq` is per link.
+**Sources** (`CMD_SRC_*`): `0x00` none (a board with no id given, a frame no session has put on a line yet); boards `0x01..0xEF` (a board's place in the project, set by a command, kept in NVS); clients `0xF0..0xFC` (the app, a test host: each picks its own); `CMD_SRC_SELF` (the board's own commands, `router_inject`) and `CMD_SRC_ALL` (a listener's mark for every peer) are never on a line. `src` is set once: the session that puts a frame on a line writes its board's id when `src` is 0, nothing else touches it, so `src` and `key` go end to end and `seq` is per link.

@@ -25,7 +25,7 @@ From the board's profile (SYS_BOARD.MD): LAYOUT gives the limits, the input, the
 | `vreg_efficiency_pct` | 90 | Rail input power = output power × 100 / efficiency |
 | `input` | INA3221 (id 12), channel 1 | Measures the board input |
 | `consumers` | TPS55289 rail A (id 10, monitor channel 2), rail B (id 11, monitor channel 0) | The budgeted rails |
-| `min_mA` | 200 (`TPS55289_MIN_CURRENT_MA`) | The lowest limit a rail can be programmed to |
+| `min_mA` | `TPS55289_MIN_CURRENT_MA` | The lowest limit a rail can be programmed to |
 | `usb_pd` | AP33772S (id 13) | The USB-PD sink |
 | `source_pins` | TCA6424A pins 3 (VUSB_OK) and 4 (VEXT_OK); devkit none | The eFuse power-good outputs; none: CONFIG says the source |
 | `responses` | the defaults (below) | A rail takes the board's row when it is added |
@@ -74,8 +74,8 @@ Every tick (`CONFIG_SYS_POWER_MANAGER_PERIOD_MS`, and at once after a setting):
 - **Input over-voltage**: an input above `max_mV` + 500 mV (a source at the board's limit reads a step of the monitor over it) publishes `INPUT_OVP` once and takes its response; it is armed again when the input is back at or under that.
 - **Budget** = measured input mV × source mA, both capped by the board. A board with no input monitor (the devkit) cannot measure the voltage: it uses the board's `max_mV` (its USB port's 5 V).
 - **Limit** = the budget (strict), or the budget with the margin (soft).
-- The input monitor's critical alert is set at the limit's current, and its warning at `CONFIG_SYS_POWER_MANAGER_INPUT_WARNING_PCT` (90 %) of it.
-- When the budget moves by at least `CONFIG_SYS_POWER_MANAGER_BUDGET_STEP_MW` (250 mW), or a setting changed, the automatic rails are rebalanced.
+- The input monitor's critical alert is set at the limit's current, and its warning at `CONFIG_SYS_POWER_MANAGER_INPUT_WARNING_PCT` of it.
+- When the budget moves by at least `CONFIG_SYS_POWER_MANAGER_BUDGET_STEP_MW`, or a setting changed, the automatic rails are rebalanced.
 - If the reserve and the fixed rails no longer fit, or an automatic rail's share is 0, the manager reports `ERR_PWRM_BELOW_ALLOCATION {allocated_mW, limit_mW}` and publishes `BUDGET_EXCEEDED`. The state stays latched until it fits again.
 
 **The interceptor.** The manager is the POWER_VREG interceptor (`sys_device_set_interceptor`, SYS_DEVICE.MD "Interceptor"). Every ENABLE, VOLTAGE and CURRENT write of a budgeted rail goes through its first stage (`vreg_take`) before the device does, remote commands included: it checks and takes the budget, lowers the other automatic rails, and the registry then runs the rail's own op. The second stage (`vreg_settle`) is told how the op ended; a failure gives back what was taken (the rail as it was, the shares again).
@@ -93,11 +93,11 @@ Every tick (`CONFIG_SYS_POWER_MANAGER_PERIOD_MS`, and at once after a setting):
 
 ## Battery
 
-LiPo per-cell curve (4.20 V = 100 %, 3.84 V = 50 %, 3.27 V = 0 %; 21 points, linear between them). The estimate uses the measured input voltage, and only while the source is BATTERY. `BATTERY_LOW` and `BATTERY_CRITICAL` are published once at or below their threshold, and re-armed `CONFIG_SYS_POWER_MANAGER_BATTERY_HYSTERESIS_PCT` (3 %) above it.
+LiPo per-cell curve (4.20 V = 100 %, 3.84 V = 50 %, 3.27 V = 0 %; 21 points, linear between them). The estimate uses the measured input voltage, and only while the source is BATTERY. `BATTERY_LOW` and `BATTERY_CRITICAL` are published once at or below their threshold, and re-armed `CONFIG_SYS_POWER_MANAGER_BATTERY_HYSTERESIS_PCT` above it.
 
 ## Events and the response matrix
 
-The manager's own events (`MODULE_ID_PWRM`, **source `SYS_DEVICE_ID_NONE`** = `0xFF`, channel `0`, all `SYS_EVENT_NOTIFY`):
+The manager's own events (`MODULE_ID_PWRM`, **source `SYS_DEVICE_ID_NONE`**, channel `0`, all `SYS_EVENT_NOTIFY`):
 
 | Event | Value | Kind |
 |---|---|---|
@@ -132,7 +132,7 @@ Kinds (the matrix index, also on the wire): 1 OVP, 2 UVP, 3 SPC, 4 OCP warning, 
 
 Defaults (`k_default_responses`, every rail the same): OVP, SPC and budget exceeded → DISABLE; OTP and battery critical → SAFE_STATE; the rest NOTIFY. OCP critical stays NOTIFY: a TPS55289 at its OCP limit holds its current by itself.
 
-**Per target.** One row for the board and one per rail, so rail A can keep running in its limit while rail B is cut. MATRIX reads the rows with their targets (`0xFF` = `SYS_POWER_TARGET_BOARD` = `SYS_DEVICE_ID_NONE`, else the rail's device ID; the board first, then the rails in the board config's order) and writes rows in the same form: matched by target, in any order, a target left out keeps its row. Every row is checked before anything changes. The change applies at once. The app saves it as the record `0x01000005`. How the chip protects itself (OCP delay, hiccup, which faults it reports) is the device's own setting.
+**Per target.** One row for the board and one per rail, so rail A can keep running in its limit while rail B is cut. MATRIX reads the rows with their targets (`SYS_POWER_TARGET_BOARD` = `SYS_DEVICE_ID_NONE`, else the rail's device ID; the board first, then the rails in the board config's order) and writes rows in the same form: matched by target, in any order, a target left out keeps its row. Every row is checked before anything changes. The change applies at once. The app saves it as the record `SYS_ACTIONS_ID_POWER_RESPONSES`. How the chip protects itself (OCP delay, hiccup, which faults it reports) is the device's own setting.
 
 ## USB-PD request
 
@@ -180,7 +180,7 @@ Besides these, the device errors it passes on: `ERR_DEV_RANGE`, `ERR_DEV_SUSPEND
 
 ## Limits
 
-- `CONFIG_SYS_POWER_MANAGER_MAX_CONSUMERS` (4, 1..16): the budgeted rails.
+- `CONFIG_SYS_POWER_MANAGER_MAX_CONSUMERS`: the budgeted rails.
 - The USB-PD negotiation has not been run against a PD charger yet.
 - The module has not been run on the PCB, which needs the INA3221 and the TPS55289 rails.
 - The hardware test is `router_tests.py` `test_power` (config, settings, source, status, responses). It is not run on the board yet.

@@ -28,7 +28,7 @@ Inside `sys_device/`:
 
 ## IDs, ops, contracts
 
-- A device ID is 0..`SYS_DEVICE_COUNT`-1 (64); `SYS_DEVICE_ID_NONE` (`0xFF`) is never a device.
+- A device ID is 0..`SYS_DEVICE_COUNT`-1; `SYS_DEVICE_ID_NONE` is never a device.
 - An op is `[contract u8][op u8]`, `SYS_DEVICE_OP(contract, n)`, with a read side, a write side or both. The read takes the key and answers what the write takes.
 - A contract is one table `P_OPERATIONS(X, P)` of rows `X(P, OP_NAME, n, key_t, value_t, flags)` (`cmd_table.h`). `SYS_DEVICE_CONTRACT_DECLARE(CONTRACT_P, MODULE_ID_P)` in the contract's header, after it includes the contract's `<contract>_id.h` (its `MODULE_ID_DECLARE`), gives `CONTRACT_P_<OP_NAME>`, `CONTRACT_P_FLAGS_<OP_NAME>`, `CONTRACT_P_key_<OP_NAME>_t`, `CONTRACT_P_value_<OP_NAME>_t`.
 
@@ -122,7 +122,7 @@ A device that gives something out to one device (a pin's lock, a bus address) ke
 
 ### Events of an op
 
-An event published inside an op is not delivered there. The task's outermost `sys_device_call` holds the events of everything under it (`sys_event_hold`, `CONFIG_SYS_DEVICE_EVENT_HOLD_BYTES` = 256 B on that frame) and releases them when its last lock is gone. An inline listener then runs in the same task and may take the lock of any device, the publisher's and the caller's included.
+An event published inside an op is not delivered there. The task's outermost `sys_device_call` holds the events of everything under it (`sys_event_hold`, `CONFIG_SYS_DEVICE_EVENT_HOLD_BYTES` on that frame) and releases them when its last lock is gone. An inline listener then runs in the same task and may take the lock of any device, the publisher's and the caller's included.
 
 - "Inline" for an op means "before the outermost call returns", not "before the op ends". An op that needs a reaction before its own end calls that device.
 - An event that does not fit the hold goes to its lane's task.
@@ -234,7 +234,7 @@ SYS_DEVICE_TYPE_DEFINE(PCA9685, pca9685_cfg_t, create, suspend, resume, k_ops)
 
 - **Following the registry**: a CREATED gives a device the default policy, a REMOVED of the same generation takes it away.
 - **A reported error**: the app's error sink calls `sys_device_policy_handle(chain)` on the task that reported. Nothing runs there, because that task may be inside a device op and hold the lock the response needs. A chain that needs a response is copied as a record (`ERR_RECORD_MAX`, err_record.h) into the queue of the policy's task; one that needs none is not queued.
-- **The policy's task** (`CONFIG_SYS_DEVICE_POLICY_TASK_PRIO` = 14, above the tasks of the event lanes and the router work task) makes the record a chain again and responds: a critical error stops the VM and suspends every device (the sweep), then the device's action for that severity runs. It reports a response's failure itself.
+- **The policy's task** (`CONFIG_SYS_DEVICE_POLICY_TASK_PRIO`, above the tasks of the event lanes and the router work task) makes the record a chain again and responds: a critical error stops the VM and suspends every device (the sweep), then the device's action for that severity runs. It reports a response's failure itself.
 - **No loops**: a chain that holds `ERR_DEV_FAULT_RESPONSE`, and any error reported by the policy's task, is not handled.
 - **Full queue**: `ERR_DEV_FAULT_RESPONSE{stage QUEUE}` to the sink; that response does not run.
 - A record that is too small for the chain loses its innermost nodes, and the severity may come from them.
@@ -249,7 +249,7 @@ SYS_DEVICE_TYPE_DEFINE(PCA9685, pca9685_cfg_t, create, suspend, resume, k_ops)
 
 - 64 devices, counting buses, mux channels, virtual devices and remote ones: a use mask has one bit per device.
 - A slot is about 128 B of static RAM (its lock's storage included), 64 of them whether used or not; the driver's struct is on the heap.
-- `CONFIG_SYS_DEVICE_TYPES` (16) types, `CONFIG_SYS_DEVICE_INTERCEPTORS` (2) interceptors.
+- `CONFIG_SYS_DEVICE_TYPES` types, `CONFIG_SYS_DEVICE_INTERCEPTORS` interceptors.
 - The lock timeout must be longer than the slowest op of a device that runs under its lock. An op longer than that is NOLOCK (an I2C bus's SCAN: 112 probes). Under `CONFIG_SYS_DEVICE_LOCK_TIMEOUT_MS` (500 ms), single locked ops stay well below the task WDT (5 s).
 
 ## Tests

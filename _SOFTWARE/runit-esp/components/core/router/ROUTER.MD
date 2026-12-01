@@ -44,7 +44,7 @@ A command has one answer, at most `cap`. Data longer than that is paged by the c
 
 ## Frame size
 
-`CMD_FRAME_MAX` (512) is the largest whole frame on every provider, and `CMD_HEAD` (5) the size of a frame's header before its data: `cmd_hdr_t` (CMD.MD "The header"). They are published to the app (group `cmd_frame` in `runit-app/generated/common/enums.json`): the same number on the board and the client, so nothing is sized per link.
+`CMD_FRAME_MAX` is the largest whole frame on every provider, and `CMD_HEAD` the size of a frame's header before its data: `cmd_hdr_t` (CMD.MD "The header"). They are published to the app (group `cmd_frame` in `runit-app/generated/common/enums.json`): the same number on the board and the client, so nothing is sized per link.
 
 ```
 CMD_FRAME_MAX
@@ -106,7 +106,7 @@ The queue's errors (`ERR_ROUTER_QUEUE_FULL`, `_FRAME_LEN`, `_BUSY`) are `MODULE_
 
 ## Limits
 
-- `CMD_FRAME_MAX` (512 bytes, `cmd.h`): the largest frame; `CMD_DATA_MAX` the largest request and answer. The router has no frame limit of its own.
+- `CMD_FRAME_MAX` (`cmd.h`): the largest frame; `CMD_DATA_MAX` the largest request and answer. The router has no frame limit of its own.
 - `CONFIG_ROUTER_MAX_KEYS` (default 24): maximum registered root keys.
 
 ## Tests

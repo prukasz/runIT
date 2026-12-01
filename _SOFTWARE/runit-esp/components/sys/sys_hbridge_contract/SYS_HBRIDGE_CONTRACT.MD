@@ -16,7 +16,7 @@ Routed requests use the device router frame `[MODULE_ID_SYS_DEVICE][dir u8][id u
 
 | Op | Side | Args | Answer | Notes |
 |---|---|---|---|---|
-| DRIVE | W | `{u8 channel, i16 drive}` | – | PWM steps (12 bits, `SYS_HBRIDGE_DRIVE_MAX` = 4095, `IO_PWM_DUTY_MAX`): `-4095` (full reverse) .. `4095` (full forward) for a full bridge, `0..4095` for a half bridge; else `ERR_DEV_RANGE`. A full bridge brakes below `20` (0.5 %) |
+| DRIVE | W | `{u8 channel, i16 drive}` | – | PWM steps (12 bits, `SYS_HBRIDGE_DRIVE_MAX` = `IO_PWM_DUTY_MAX`): `-SYS_HBRIDGE_DRIVE_MAX` (full reverse) .. `SYS_HBRIDGE_DRIVE_MAX` (full forward) for a full bridge, `0..SYS_HBRIDGE_DRIVE_MAX` for a half bridge; else `ERR_DEV_RANGE`. A full bridge brakes below `20` (0.5 %) |
 | BRAKE | W | `{u8 channel}` | – | Short the terminals (outputs on, inputs low) |
 | COAST | W | `{u8 channel}` | – | Release the motor (outputs off) |
 | CURRENT | R | `{u8 channel}` | `i32` mA | Allowed while suspended |

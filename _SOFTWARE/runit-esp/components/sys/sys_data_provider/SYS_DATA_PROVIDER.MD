@@ -6,7 +6,7 @@ Component `components/sys/sys_data_provider/`. Keeps the board's ways bytes leav
 
 | File | Role |
 |---|---|
-| `sys_data_provider.h` | Public: the driver types (`sys_data_provider_type_e`), the state bits (`SYS_DATA_PROVIDER_STATE_*`), `SYS_DATA_PROVIDER_ID_NONE` (`0xFF`), CREATE's flag `SYS_DATA_PROVIDER_CREATE_SYSTEM`, `sys_data_provider_create_system`, `sys_data_provider_state` |
+| `sys_data_provider.h` | Public: the driver types (`sys_data_provider_type_e`), the state bits (`SYS_DATA_PROVIDER_STATE_*`), `SYS_DATA_PROVIDER_ID_NONE`, CREATE's flag `SYS_DATA_PROVIDER_CREATE_SYSTEM`, `sys_data_provider_create_system`, `sys_data_provider_state` |
 | `driver/sys_data_provider_driver.h` | For a driver only: the base `sys_data_provider_t`, the type (`SYS_DATA_PROVIDER_TYPE_DEFINE`), the own ops (`SYS_DATA_PROVIDER_OWN_OP`), `sys_data_provider_set_up`, the driver's side of the contract |
 | `sys_data_provider.c` | The registry: the types, the slots, the locks, CREATE / REMOVE, the port's input, the own ops' call; no wire format |
 | `internal/sys_data_provider_internal.h` | The seam between the registry and its router: create, remove, list, an own op |

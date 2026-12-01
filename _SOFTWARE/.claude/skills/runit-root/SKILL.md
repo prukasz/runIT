@@ -77,7 +77,7 @@ Only ESP-IDF v6.1 is installed (`C:\esp\v6.1\esp-idf`, matching the `runit-esp/r
 | `CLAUDE.md`, `.claude/memory.md` | a rule, a gotcha or a pointer there changed |
 
 Rules for every doc:
-- It describes the current state only: no history, no changelog, no dates of changes, no "was / no longer", no references to legacy or removed code.
+- It describes the current state only: no history, no changelog, no dates of changes, no "was / no longer", no references to removed code.
 - One fact lives in one place; other docs link to it instead of copying it.
 - Open work is written where it belongs (the component doc's "Open" items), not in a separate progress log.
 - A link to a moved or deleted file is fixed in the same change.

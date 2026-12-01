@@ -40,17 +40,17 @@ A **message** is a `FRAMED` port's frame, a `RAW` port's bytes up to a pause in 
 
 ## The contract
 
-| Op | Code | Sides | Flags | Frame | Does |
-|---|---|---|---|---|---|
-| `INFO` | `0x00` | R | | → `sys_uart_info_t` `{u8 mode, u32 baud, u8 parity, u8 stop_bits}` | the port |
-| `BAUD` | `0x01` | R, W | ALWAYS | `u32` | its rate (`SYS_UART_BAUD_MIN..MAX`) |
-| `SEND` | `0x02` | W | ALWAYS, TAIL, NOLOCK | `sys_uart_send_t` `{u16 wait_ms, u8 flags}` + bytes | onto the line, `FRAMED` as one frame; `CMD_SEND_*`; no room in `wait_ms`: `ERR_UART_BUSY` |
-| `RECEIVE` | `0x03` | R | NOLOCK, DIRECT | key `sys_uart_receive_t` `{u16 wait_ms}` → the message | the next message, at most `wait_ms`; empty when none came |
-| `FLUSH` | `0x04` | W | ALWAYS | – | what came in dropped |
-| `SUBSCRIBE` | `0x05` | W | ALWAYS, LOCAL | `sys_uart_subscribe_t` `{u16 op}` | the caller the reader, each message to its op; `op` 0 lets go |
-| `TRANSACT` | `0x06` | W | ALWAYS, TAIL, NOLOCK | `sys_uart_transact_t` `{u16 wait_ms}` + bytes → the reply | flush, send, the next message, in `wait_ms` together |
-| `SEND_FRAME` | `0x07` | W | ALWAYS, LOCAL, NOLOCK | `sys_uart_send_frame_t` `{frame, wait_ms, flags}` | one flat frame (`cmd_in_t`, 1..`CMD_FRAME_MAX`) into the queue |
-| `RX_HOOK` | `0x08` | W | ALWAYS, LOCAL | `sys_uart_rx_hook_t` `{cb, ctx}` | binds a C reader; `cb` NULL lets go |
+| Op | Sides | Flags | Frame | Does |
+|---|---|---|---|---|
+| `INFO` | R |  | → `sys_uart_info_t` `{u8 mode, u32 baud, u8 parity, u8 stop_bits}` | the port |
+| `BAUD` | R, W | ALWAYS | `u32` | its rate (`SYS_UART_BAUD_MIN..MAX`) |
+| `SEND` | W | ALWAYS, TAIL, NOLOCK | `sys_uart_send_t` `{u16 wait_ms, u8 flags}` + bytes | onto the line, `FRAMED` as one frame; `CMD_SEND_*`; no room in `wait_ms`: `ERR_UART_BUSY` |
+| `RECEIVE` | R | NOLOCK, DIRECT | key `sys_uart_receive_t` `{u16 wait_ms}` → the message | the next message, at most `wait_ms`; empty when none came |
+| `FLUSH` | W | ALWAYS | – | what came in dropped |
+| `SUBSCRIBE` | W | ALWAYS, LOCAL | `sys_uart_subscribe_t` `{u16 op}` | the caller the reader, each message to its op; `op` 0 lets go |
+| `TRANSACT` | W | ALWAYS, TAIL, NOLOCK | `sys_uart_transact_t` `{u16 wait_ms}` + bytes → the reply | flush, send, the next message, in `wait_ms` together |
+| `SEND_FRAME` | W | ALWAYS, LOCAL, NOLOCK | `sys_uart_send_frame_t` `{frame, wait_ms, flags}` | one flat frame (`cmd_in_t`, 1..`CMD_FRAME_MAX`) into the queue |
+| `RX_HOOK` | W | ALWAYS, LOCAL | `sys_uart_rx_hook_t` `{cb, ctx}` | binds a C reader; `cb` NULL lets go |
 
 - **Every write op is ALWAYS**: a port has no outputs to make safe, so a suspended port (the safe state's sweep) keeps carrying a session's frames, `SAFE_LEAVE` among them. A port's suspend and resume do nothing.
 - **`SEND`, `SEND_FRAME`, `RECEIVE`, `TRANSACT` are NOLOCK**: their waits (at most `SYS_UART_WAIT_MAX_MS`) never hold the device's lock.

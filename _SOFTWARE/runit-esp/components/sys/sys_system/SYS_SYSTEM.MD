@@ -35,17 +35,17 @@ A board that has a time (a client set it with TIME) sends it on every other open
 
 ## Remote (`sys_system_router`, root key `MODULE_ID_SYS`)
 
-| Code | Command | Side | Request / answer |
-|---|---|---|---|
-| `0x01` | PING | read | → `u32` uptime in ms |
-| `0x02` | STOP | write | – : the safe state, reason STOP |
-| `0x03` | RESTART | write | – : the board restarts 100 ms after the answer (a board timer) |
-| `0x04` | DEADMAN | read / write | `sys_system_deadman_t` `{u32 timeout_ms}` (0 = off) |
-| `0x06` | BYE | write | – : the client leaves (`sys_session_leave`: the dead-man disarmed, `SESSION_EV_LEFT`) |
-| `0x07` | TIME | read / write | `sys_system_time_t` `{u64 unix_ms}`; read 0 = not set since the power came on; the write is sent to every board |
-| `0x09` | SAFE | read | → `sys_system_safe_t` `{u8 reason, u32 for_ms}`; reason 0 = not in the safe state |
-| `0x0A` | SAFE_LEAVE | write | – : every device resumed, the note cleared |
-| `0x0B` | TASKS | read | → `[u8 count]` and `count` × `sys_system_task_t` `{char name[16], u16 stack_free, u8 priority}`: every task, as many as one answer holds; `stack_free` is the least stack it has had free since it started, in bytes (the margin of the deepest call chains, DATA_MATRIX.MD "Open"). Needs `CONFIG_FREERTOS_USE_TRACE_FACILITY` |
+| Command | Side | Request / answer |
+|---|---|---|
+| PING | read | → `u32` uptime in ms |
+| STOP | write | – : the safe state, reason STOP |
+| RESTART | write | – : the board restarts 100 ms after the answer (a board timer) |
+| DEADMAN | read / write | `sys_system_deadman_t` `{u32 timeout_ms}` (0 = off) |
+| BYE | write | – : the client leaves (`sys_session_leave`: the dead-man disarmed, `SESSION_EV_LEFT`) |
+| TIME | read / write | `sys_system_time_t` `{u64 unix_ms}`; read 0 = not set since the power came on; the write is sent to every board |
+| SAFE | read | → `sys_system_safe_t` `{u8 reason, u32 for_ms}`; reason 0 = not in the safe state |
+| SAFE_LEAVE | write | – : every device resumed, the note cleared |
+| TASKS | read | → `[u8 count]` and `count` × `sys_system_task_t` `{char name[16], u16 stack_free, u8 priority}`: every task, as many as one answer holds; `stack_free` is the least stack it has had free since it started, in bytes (the margin of the deepest call chains, DATA_MATRIX.MD "Open"). Needs `CONFIG_FREERTOS_USE_TRACE_FACILITY` |
 
 0x05 and 0x08 are unused: never assign them.
 

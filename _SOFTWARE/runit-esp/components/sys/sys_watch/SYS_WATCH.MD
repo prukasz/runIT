@@ -24,7 +24,7 @@ A watch is added, removed and listed by commands (Remote); its owner is the comm
   - `SYS_WATCH_PERIODIC` (`0`): runs the read every `period` ticks (`10 ms` per tick) and sends every answer.
   - `SYS_WATCH_ON_CHANGE` (`1`): runs every `period` ticks, hashes an OK answer with IEEE CRC-32 (`crc32_ieee`, CRC.MD), and sends it when the CRC differs from the last OK entry sent, after an error, or after `max_silence` ticks without an entry (`0` = never).
 - `owner` is `router_origin()->src`: a board or a client (else `ERR_WATCH_BAD_ARG`). `read` is `2..SYS_WATCH_READ_MAX` bytes with `read[1] == CMD_DIR_READ` (else `ERR_WATCH_NOT_READ`).
-- One `board_timer` runs every `SYS_WATCH_TICK_MS` (`10 ms`) from a constructor (before `app_main`). It starts the reads that are due with `router_inject`; one the router's queue refuses is tried again at the next tick.
+- One `board_timer` runs every `SYS_WATCH_TICK_MS` from a constructor (before `app_main`). It starts the reads that are due with `router_inject`; one the router's queue refuses is tried again at the next tick.
 - The entry goes out in the read's answer callback on the router's task, so a command and an entry keep their order on the link. An entry a line does not take (a busy provider) is lost and counted as sent: `PERIODIC` sends the next read, `ON_CHANGE` the next change or, after `max_silence`, the value again.
 - An ERROR answer is sent once: the next errors are not sent until an OK entry goes.
 - An answer too long for one entry (`3 + len > CMD_DATA_MAX`) removes the watch and is reported once (`ERR_CMD_OUT_FULL` with the read).
@@ -62,14 +62,14 @@ A cached read is an `ON_CHANGE` watch this board keeps on another one, and the l
 
 ## Errors (`MODULE_ID_WATCH`)
 
-| Tag | Code | Severity | Data | When |
-|---|---|---|---|---|
-| `ERR_WATCH_NOT_FOUND` | 1 | MEDIUM | `u8 id` | `REMOVE` for an unknown watch |
-| `ERR_WATCH_NOT_READ` | 2 | MEDIUM | `u8 id` | `ADD` or `sys_watch_read` command has `dir != CMD_DIR_READ` |
-| `ERR_WATCH_BAD_ARG` | 3 | MEDIUM | `u8 id` | Invalid `id`, `period`, `trigger`, `owner`/`board`, or command length |
-| `ERR_WATCH_FULL` | 4 | MEDIUM | – | All watch (`CONFIG_SYS_WATCH_MAX`) or cached read (`CONFIG_SYS_WATCH_CLIENT_MAX`) slots taken |
-| `ERR_WATCH_NO_VALUE` | 5 | LOW | `u8 board` | Cached read: ADD not answered yet, or no entry since |
-| `ERR_WATCH_STALE` | 6 | MEDIUM | `u8 board, u16 age_ms` | Cached read: the entry kept is too old |
+| Tag | Severity | Data | When |
+|---|---|---|---|
+| `ERR_WATCH_NOT_FOUND` | MEDIUM | `u8 id` | `REMOVE` for an unknown watch |
+| `ERR_WATCH_NOT_READ` | MEDIUM | `u8 id` | `ADD` or `sys_watch_read` command has `dir != CMD_DIR_READ` |
+| `ERR_WATCH_BAD_ARG` | MEDIUM | `u8 id` | Invalid `id`, `period`, `trigger`, `owner`/`board`, or command length |
+| `ERR_WATCH_FULL` | MEDIUM | – | All watch (`CONFIG_SYS_WATCH_MAX`) or cached read (`CONFIG_SYS_WATCH_CLIENT_MAX`) slots taken |
+| `ERR_WATCH_NO_VALUE` | LOW | `u8 board` | Cached read: ADD not answered yet, or no entry since |
+| `ERR_WATCH_STALE` | MEDIUM | `u8 board, u16 age_ms` | Cached read: the entry kept is too old |
 
 ## Limits
 

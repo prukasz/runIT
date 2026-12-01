@@ -31,7 +31,7 @@ A command is a `cmd_req_t` (`cmd_types.h` in `utils`; an error record names it):
 
 | Field | Meaning |
 |---|---|
-| `src` | Who sent it (`CMD_SRC_*`, cmd.h): a board or client id (the frame's header), `CMD_SRC_SELF` (0xFE: the board itself, `router_inject`), or `CMD_SRC_NONE` (0x00: nobody said) |
+| `src` | Who sent it (`CMD_SRC_*`, cmd.h): a board or client id (the frame's header), `CMD_SRC_SELF` (the board itself, `router_inject`), or `CMD_SRC_NONE` (nobody said) |
 | `seq` | The sender's counter, `u16`; in its answer |
 | `flags` | `ROUTER_FLAG_URGENT` (bit 0: the urgent task; the client decides what is urgent, the firmware has no fixed list), `ROUTER_FLAG_NOREPLY` (bit 1: no answer; a failure still goes to the errors stream) |
 

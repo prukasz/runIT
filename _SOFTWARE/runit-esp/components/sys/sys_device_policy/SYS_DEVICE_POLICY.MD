@@ -33,7 +33,7 @@ typedef struct __attribute__((packed)) {
   - `SYS_DEVICE_IMPORTANCE_HIGH` (3): admits `MEDIUM`, `HIGH`, `CRITICAL`.
   - `SYS_DEVICE_IMPORTANCE_CRITICAL` (4): admits `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`.
 - **Admission rule**: `sev == ERR_SEV_CRITICAL` is always admitted (even if `found == false`, e.g. a failed `CREATE` where the safe state still runs without a slot action); otherwise admitted iff `sev + importance > ERR_SEV_CRITICAL`.
-- **Actions** (`SYS_DEVICE_ERR_LEVELS` = 4): `actions[sev - 1]` for `ERR_SEV_LOW`..`ERR_SEV_CRITICAL` is `0` (no action), a built-in response (`SYS_DEVICE_RESPONSE_SUSPEND = 0xFF000001u`, `SYS_DEVICE_RESPONSE_RESET = 0xFF000002u`), or a stored action's ID (SYS_ACTIONS.MD), queued on the router with `sys_actions_request(id, false)`. An action is not run for a chain that holds `ERR_ACTION_STEP` with its own ID: that is the action's own step failing, and running it again would answer itself without end.
+- **Actions** (`SYS_DEVICE_ERR_LEVELS`): `actions[sev - 1]` for `ERR_SEV_LOW`..`ERR_SEV_CRITICAL` is `0` (no action), a built-in response (`SYS_DEVICE_RESPONSE_SUSPEND`, `SYS_DEVICE_RESPONSE_RESET`), or a stored action's ID (SYS_ACTIONS.MD), queued on the router with `sys_actions_request(id, false)`. An action is not run for a chain that holds `ERR_ACTION_STEP` with its own ID: that is the action's own step failing, and running it again would answer itself without end.
 
 ## Lifecycle and execution flow
 
@@ -64,11 +64,11 @@ typedef struct __attribute__((packed)) {
 
 ## Kconfig
 
-| Option | Default | Role |
-|---|---|---|
-| `CONFIG_SYS_DEVICE_POLICY_QUEUE_BYTES` | `1024` | Ring buffer capacity (bytes) for serialized error records |
-| `CONFIG_SYS_DEVICE_POLICY_TASK_PRIO` | `14` | Policy response task priority |
-| `CONFIG_SYS_DEVICE_POLICY_TASK_STACK` | `4096` | Policy response task stack size (bytes) |
+| Option | Role |
+|---|---|
+| `CONFIG_SYS_DEVICE_POLICY_QUEUE_BYTES` | Ring buffer capacity (bytes) for serialized error records |
+| `CONFIG_SYS_DEVICE_POLICY_TASK_PRIO` | Policy response task priority |
+| `CONFIG_SYS_DEVICE_POLICY_TASK_STACK` | Policy response task stack size (bytes) |
 
 ## API
 

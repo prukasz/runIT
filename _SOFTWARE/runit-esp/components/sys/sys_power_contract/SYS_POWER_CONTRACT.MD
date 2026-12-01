@@ -81,7 +81,7 @@ A USB Power Delivery sink. Prefix `CONTRACT_PD` (`CONTRACT_PD_OP_*`).
 | Op | Side | C access | Write args / read answer |
 |---|---|---|---|
 | SETTINGS | RW | `SYS_DEVICE_SET` / `SYS_DEVICE_GET` (`OP_SETTINGS`) | `{u32 voltage_mV, u32 current_mA}` (`pd_settings_args_t`) |
-| OPTIONS | R | `sys_power_usb_pd_list_options(dev, out, max, &count)` | `sys_power_usb_pd_option_t[]` (8 B each: `slot`, `type`, `min_mV`, `max_mV`, `max_mA`), up to `SYS_POWER_USB_PD_OPTIONS_MAX` (`13`) |
+| OPTIONS | R | `sys_power_usb_pd_list_options(dev, out, max, &count)` | `sys_power_usb_pd_option_t[]` (8 B each: `slot`, `type`, `min_mV`, `max_mV`, `max_mA`), up to `SYS_POWER_USB_PD_OPTIONS_MAX` |
 | LIMITS | R | `SYS_DEVICE_GET` (`OP_LIMITS`) | `{i32 voltage_mV, i32 current_mA}` (`sys_power_usb_pd_limits_t`): highest-voltage offer |
 
 | Event (`MODULE_ID_PD`) | Flags | Payload |
