@@ -10,7 +10,8 @@ its tests reviewed (the repo's git pre-commit hook).
                                         needs a new --ack)
   python tools/check_change.py --pre-commit
                                         the git pre-commit hook (tools/git-hooks/pre-commit): fails while a doc names a
-                                        missing path, while an added doc line breaks a --content rule, or while a staged
+                                        missing path, while an added doc line breaks a --content rule, while an
+                                        added unit-test line sleeps or waits on the clock, or while a staged
                                         unit has none of its docs staged, or none of its tests where it has a place for
                                         them, and no --ack for it
 
@@ -171,6 +172,30 @@ def added_doc_lines():
     return out
 
 
+# A unit test (FIRST: fast, independent, repeatable) never sleeps, waits on the clock or starts a thread: a firmware
+# host test runs the tasks with host_idle / host_ms (HOST_TESTS.MD), an app test uses vitest's fake timers. The board's
+# suites (runit-app/tests/hardware, tests/browser) are not unit tests.
+UNIT_TEST = re.compile(r"^runit-esp/components/.*/host/.*\.[ch]$|^runit-app/tests/(?!hardware/|browser/).*\.(ts|tsx|mjs)$")
+SLEEP = re.compile(r"\b(vTaskDelay|vTaskDelayUntil|usleep|nanosleep|Sleep|sleep|pthread_create|setTimeout|setInterval)\s*\(")
+
+
+def added_test_sleeps():
+    """(file, line number, what) of every line the staged unit tests add that sleeps, waits on the clock or makes a
+    thread."""
+    out, path, at = [], None, 0
+    for line in git("diff", "--cached", "-U0", "--relative", "--no-color").splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") and UNIT_TEST.search(line[6:]) else None
+        elif line.startswith("@@"):
+            at = int(re.search(r"\+(\d+)", line).group(1))
+        elif path and line.startswith("+"):
+            m = SLEEP.search(line[1:])
+            if m:
+                out.append(f"  {path}:{at}: {m.group(1)}")
+            at += 1
+    return out
+
+
 def content_problems(lines):
     return [f"  {doc}:{n}: {problem}" for doc, n, text in lines for problem in line_problems(text)]
 
@@ -273,6 +298,11 @@ def pre_commit():
     content = content_problems(added_doc_lines())
     if content:
         message.append("Added doc lines break the docs' rules:\n" + "\n".join(content))
+    sleeps = added_test_sleeps()
+    if sleeps:
+        message.append("A unit test sleeps, waits on the clock or makes a thread (FIRST, CLAUDE.md): run the firmware's "
+                       "tasks with host_idle / host_ms (HOST_TESTS.MD), use fake timers in an app test:\n"
+                       + "\n".join(sleeps))
     pending = unreviewed(staged())
     if pending:
         lines = []

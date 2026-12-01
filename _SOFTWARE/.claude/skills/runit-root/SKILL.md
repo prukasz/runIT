@@ -56,7 +56,7 @@ python tools/include_cleaner.py
 python tools/check_change.py
 # Every doc line that gives a firmware #define's value beside its name or speaks of history
 python tools/check_change.py --content
-# Turn on the repo's git hooks (pre-commit: the docs check; post-commit: the graph), once per clone
+# Turn on the repo's git hooks (pre-commit: the change check; pre-push: the unit tests of what is pushed; post-commit: the graph), once per clone
 git config core.hooksPath _SOFTWARE/tools/git-hooks
 ```
 

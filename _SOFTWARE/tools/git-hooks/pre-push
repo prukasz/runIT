@@ -1,0 +1,52 @@
+#!/bin/sh
+# Before a push: the unit tests of what the pushed commits change. Firmware (runit-esp/components, runit-esp/test_host):
+# every host suite (runit-esp/test_host/run.py, HOST_TESTS.MD). App (runit-app): its type check and npm test. A failing
+# one stops the push; only its summary and its failures are printed. Installed by
+# `git config core.hooksPath _SOFTWARE/tools/git-hooks`.
+cd "$(git rev-parse --show-toplevel)/_SOFTWARE" || exit 0
+zero=0000000000000000000000000000000000000000
+changed=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue  # a branch deleted on the remote: nothing to test
+  if [ "$remote_sha" = "$zero" ]; then
+    changed="$changed
+$(git log --name-only --format= "$local_sha" --not --remotes)"
+  else
+    changed="$changed
+$(git log --name-only --format= "$remote_sha..$local_sha")"
+  fi
+done
+
+if [ -x .venv/Scripts/python.exe ]; then PY="$PWD/.venv/Scripts/python.exe"
+elif [ -x .venv/bin/python ]; then PY="$PWD/.venv/bin/python"
+else PY=python
+fi
+log="$(mktemp)"
+failed=""
+
+if printf '%s\n' "$changed" | grep -qE '^_SOFTWARE/runit-esp/(components|test_host)/'; then
+  echo "pre-push: firmware host tests"
+  if (cd runit-esp && "$PY" test_host/run.py) > "$log" 2>&1; then
+    tail -n 1 "$log"
+  else
+    grep -E "FAIL|BUILD FAILED|error:" "$log" | head -n 30
+    failed="$failed host"
+  fi
+fi
+
+if printf '%s\n' "$changed" | grep -qE '^_SOFTWARE/runit-app/'; then
+  echo "pre-push: app type check and tests"
+  if npm --prefix runit-app run typecheck > "$log" 2>&1 && npm --prefix runit-app test > "$log" 2>&1; then
+    grep -E "Tests +[0-9]+ passed" "$log" | tail -n 1
+  else
+    grep -E "error TS|FAIL|✗|×|AssertionError|Tests .*failed" "$log" | head -n 30
+    failed="$failed app"
+  fi
+fi
+
+rm -f "$log"
+if [ -n "$failed" ]; then
+  echo "pre-push: tests failed ($failed ): the push is stopped. Fix them and push again."
+  exit 1
+fi
+exit 0

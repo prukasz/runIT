@@ -9,7 +9,7 @@ python test_host/run.py errors -k wire  # only the test files whose path contain
 python test_host/run.py --list
 ```
 
-Needs `gcc` (any, 32- or 64-bit) and Python. Output goes to `runit-esp/build_host/` (not committed). Exit code 1 when any test fails.
+Needs `gcc` (any, 32- or 64-bit) and Python. Output goes to `runit-esp/build_host/` (not committed). Exit code 1 when any test fails. The repo's pre-push hook (`tools/git-hooks/pre-push`) runs them all before a push that changes `runit-esp/components/` or `test_host/`. While changing tests, run one component at a time.
 
 The components are found in `runit-esp/components/` (any depth) by their folder name, which is unique (two of one name stop the runner).
 
