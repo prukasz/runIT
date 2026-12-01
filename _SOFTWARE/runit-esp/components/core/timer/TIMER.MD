@@ -9,7 +9,7 @@ Component `components/core/timer/`. One place that runs code later or every so o
 | `board_timer.h` | `board_timer_t`, the C API |
 | `board_timer.c` | The running list and the timers' task |
 | `Kconfig` | The task's priority and stack |
-| `host/` | Host tests: `python test_host/run.py timer` from `runit-esp/` (HOST_TESTS.MD) |
+| `host/` | Host tests: `python test_host/run.py timer` from `runit-esp/` (HOST_TESTS.MD): the task runs as the test lets time pass (`host_ms`), so each test says at which tick a callback runs |
 
 ## Use
 
@@ -38,4 +38,3 @@ The running timers are a list in no order (there are few), under a spinlock held
 
 ## Open
 
-- A deterministic stand-in for the host tests of the components that use timers (a test advances the clock and the due callbacks run in its thread), added when the first such test needs it.

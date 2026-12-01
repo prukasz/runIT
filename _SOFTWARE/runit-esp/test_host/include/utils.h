@@ -13,7 +13,52 @@
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 #define MUST_USE     __attribute__((warn_unused_result))
 
-#include "freertos_shim.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/ringbuf.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "host_freertos.h"
+
+/* The static-object macros of core/utils (utils.h), with the same names and meaning. */
+#define U_RINGBUFFER_DEFINE(name, buffer_size, type)                                             \
+  static uint8_t _##name##_storage[(buffer_size)] __attribute__((aligned(4)));                   \
+  static StaticRingbuffer_t _##name##_struct;                                                    \
+  RingbufHandle_t name = NULL;                                                                   \
+  __attribute__((constructor)) static void _init_##name(void) {                                  \
+    name = xRingbufferCreateStatic((buffer_size), (type), _##name##_storage, &_##name##_struct); \
+  }
+
+#define U_BINARY_SEM_DEFINE(name)                               \
+  static StaticSemaphore_t _##name##_buffer;                    \
+  SemaphoreHandle_t name = NULL;                                \
+  __attribute__((constructor)) static void _init_##name(void) { \
+    name = xSemaphoreCreateBinaryStatic(&_##name##_buffer);     \
+  }
+
+#define U_MUTEX_DEFINE(name)                                    \
+  static StaticSemaphore_t _##name##_buffer;                    \
+  SemaphoreHandle_t name = NULL;                                \
+  __attribute__((constructor)) static void _init_##name(void) { \
+    name = xSemaphoreCreateMutexStatic(&_##name##_buffer);      \
+  }
+
+#define U_RECURSIVE_MUTEX_DEFINE(name)                              \
+  static StaticSemaphore_t _##name##_buffer;                        \
+  SemaphoreHandle_t name = NULL;                                    \
+  __attribute__((constructor)) static void _init_##name(void) {     \
+    name = xSemaphoreCreateRecursiveMutexStatic(&_##name##_buffer); \
+  }
+
+#define U_TASK_DEFINE(name, stack_words)             \
+  static StackType_t _##name##_stack[(stack_words)]; \
+  static StaticTask_t _##name##_tcb;                 \
+  TaskHandle_t name = NULL
+
+// A task the test runs (host_freertos.h): it never runs by itself.
+#define U_TASK_START(name, task_func, param, priority)                                                 \
+  do {                                                                                                 \
+    name = host_task_create((task_func), #name, (param), (priority), _##name##_stack, &_##name##_tcb); \
+  } while (0)
 
 #define NO_WAIT  0  // a timeout of 0 ticks; forever is portMAX_DELAY
 #define MSEC(ms) ((TickType_t)(ms))  // a tick is a millisecond here
@@ -26,7 +71,7 @@ static inline void u_ringbuf_clear(RingbufHandle_t rb) {
   }
 }
 
-/* The critical section (portMUX_TYPE, portENTER_CRITICAL...) is freertos_shim.h's, as on the board it is FreeRTOS's. */
+/* The critical section (portMUX_TYPE, portENTER_CRITICAL...) is freertos/FreeRTOS.h's, as on the board. */
 
 static inline SemaphoreHandle_t u__mutex_take(SemaphoreHandle_t mtx) {
   (void)xSemaphoreTake(mtx, portMAX_DELAY);

@@ -1,13 +1,12 @@
-/* Host tests of sys_event: the real sys_event.c and errors; only the platform is replaced (tasks are threads, an ISR is
- * a thread that says it is one: host_isr_set). The tests up to the queue's are run without the lanes' tasks; the ones
- * after it start them (sys_event_init) and they stay: a test there waits for what a task delivers.
+/* Host tests of sys_event: the real sys_event.c and errors; only the platform is replaced (the lanes' tasks run when a
+ * test lets them, host_idle; an ISR is the test saying it is one, host_isr_set).
  * Run: python test_host/run.py sys_event   (test_host/HOST_TESTS.MD) */
-#include <pthread.h>
 #include <string.h>
 #include "err_sink.h"
 #include "module_id.h"
 #include "unity.h"
 #include "host_assert.h"
+#include "host_freertos.h"
 #include "host_mocks.h"
 #include "utils.h"
 #include "sys_event.h"
@@ -25,8 +24,6 @@ MODULE_ID_DECLARE(MODULE_ID_TESTDEV, 0x3C)
 #define TESTDEV_EVENTS(X, P) X(P, BEEP, 0x01, 0, { uint32_t v; })
 SYS_EVENTS_DECLARE(TESTDEV, MODULE_ID_TESTDEV, DEVICE)
 
-#define WAIT_MS 1000  // the longest a test waits for a lane's task
-
 /* ---- what the listeners saw (any task) ------------------------------------------------------------------------ */
 
 #define REC_MAX 64
@@ -42,34 +39,20 @@ typedef struct {
   int who;  // the listener's ctx
 } seen_t;
 
-static pthread_mutex_t s_rec_lock = PTHREAD_MUTEX_INITIALIZER;
 static seen_t s_rec[REC_MAX];
 static int s_rec_n;
 
 static int rec_count(void) {
-  pthread_mutex_lock(&s_rec_lock);
-  const int n = s_rec_n;
-  pthread_mutex_unlock(&s_rec_lock);
-  return n;
-}
-
-// Waits until the listeners saw `n` events; false after WAIT_MS.
-static bool wait_rec(int n) {
-  for (int i = 0; i < WAIT_MS && rec_count() < n; i++) {
-    vTaskDelay(1);
-  }
-  return rec_count() >= n;
+  return s_rec_n;
 }
 
 static err_h recorder(const sys_event_t* e, void* ctx) {
-  pthread_mutex_lock(&s_rec_lock);
   if (s_rec_n < REC_MAX) {
     seen_t* s = &s_rec[s_rec_n++];
     *s = (seen_t){.tag = e->key.tag, .source = e->key.source, .channel = e->key.channel, .flags = e->flags,
                   .len = e->len, .t_ms = e->t_ms, .task = xTaskGetCurrentTaskHandle(), .who = (int)(intptr_t)ctx};
     memcpy(s->data, e->data, e->len < sizeof(s->data) ? e->len : sizeof(s->data));
   }
-  pthread_mutex_unlock(&s_rec_lock);
   return NULL;
 }
 
@@ -89,7 +72,6 @@ static err_h republisher(const sys_event_t* e, void* ctx) {
 
 /* ---- what reached the error sink (any task) ------------------------------------------------------------------- */
 
-static pthread_mutex_t s_sink_lock = PTHREAD_MUTEX_INITIALIZER;
 static int s_sink_n;
 static uint32_t s_sink_outer;
 static uint32_t s_sink_root;
@@ -99,7 +81,6 @@ static uint16_t s_sink_channel;
 
 static void sink(err_h chain, const cmd_req_t* cmd) {
   (void)cmd;
-  pthread_mutex_lock(&s_sink_lock);
   s_sink_n++;
   s_sink_outer = err_tag(chain);
   s_sink_root = err_root_tag(chain);
@@ -110,18 +91,13 @@ static void sink(err_h chain, const cmd_req_t* cmd) {
     s_sink_source = ERR_DATA(chain, ERR_EVENT_DELIVERY)->source;
     s_sink_channel = ERR_DATA(chain, ERR_EVENT_DELIVERY)->channel;
   }
-  pthread_mutex_unlock(&s_sink_lock);
 }
 
 static int sink_count(void) {
-  pthread_mutex_lock(&s_sink_lock);
-  const int n = s_sink_n;
-  pthread_mutex_unlock(&s_sink_lock);
-  return n;
+  return s_sink_n;
 }
 
-/* ---- holds: static, so tearDown ends one a failed assertion left on (the task's hold must not point to a gone
- * stack frame) ---------------------------------------------------------------------------------------------------- */
+/* ---- holds: static, so tearDown ends one a failed assertion left on ------------------------------------------ */
 
 static uint32_t s_room[64];
 static uint32_t s_room2[32];
@@ -148,13 +124,9 @@ void setUp(void) {
   host_log_clear();
   host_time_set(0);
   err_set_sink(sink);
-  pthread_mutex_lock(&s_rec_lock);
   s_rec_n = 0;
-  pthread_mutex_unlock(&s_rec_lock);
-  pthread_mutex_lock(&s_sink_lock);
   s_sink_n = 0;
   s_sink_dropped = 0;
-  pthread_mutex_unlock(&s_sink_lock);
 }
 
 void tearDown(void) {
@@ -164,7 +136,8 @@ void tearDown(void) {
     err_free(sys_event_unsubscribe(s_handles[i]));  // one a test removed itself: NOT_FOUND, freed
   }
   s_handle_n = 0;
-  host_isr_set(0);
+  host_isr_set(false);
+  host_idle();  // what a test left in the lanes goes to no listener
 }
 
 /* ---- the events table ----------------------------------------------------------------------------------------- */
@@ -405,26 +378,9 @@ static void test_a_listener_may_publish_while_a_hold_is_released(void) {
   TEST_ASSERT_EQUAL_HEX8_ARRAY(odd, s_rec[2].data, 3);
 }
 
-/* ---- a stalled lane's queue fills and says so ----------------------------------------------------------------- */
+/* ---- a lane's queue fills while its task does not run --------------------------------------------------------- */
 
-static StaticSemaphore_t s_lane_blocked_buf, s_lane_unblock_buf;
-static SemaphoreHandle_t s_lane_blocked, s_lane_unblock;
-
-static err_h lane_blocker(const sys_event_t* e, void* ctx) {
-  (void)e, (void)ctx;
-  xSemaphoreGive(s_lane_blocked);
-  xSemaphoreTake(s_lane_unblock, WAIT_MS);
-  return NULL;
-}
-
-static void test_without_the_event_task_the_queue_fills_and_says_so(void) {
-  /* The lane tasks start in a constructor, so stall the SYS lane inside a listener while filling its ring. */
-  s_lane_blocked = xSemaphoreCreateBinaryStatic(&s_lane_blocked_buf);
-  s_lane_unblock = xSemaphoreCreateBinaryStatic(&s_lane_unblock_buf);
-  sub(key(TESTEV_EV_PING, 0x76, SYS_EVENT_ANY_CHANNEL), lane_blocker, 0, SYS_EVENT_RUN_QUEUED_SYS);
-  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(TESTEV_EV_PING, 0x76, 0));
-  TEST_ASSERT_TRUE(xSemaphoreTake(s_lane_blocked, WAIT_MS) == pdTRUE);
-
+static void test_a_lanes_queue_fills_while_its_task_does_not_run_and_says_so(void) {
   sub(key(TESTEV_EV_PING, 0x77, SYS_EVENT_ANY_CHANNEL), recorder, 1, SYS_EVENT_RUN_QUEUED_SYS);
   err_h e = NULL;
   int queued = 0;
@@ -444,53 +400,37 @@ static void test_without_the_event_task_the_queue_fills_and_says_so(void) {
   sys_event_release(&s_hold);
   TEST_ASSERT_EQUAL_INT(1, sink_count());
   TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_QUEUE_FULL, s_sink_outer);
-  TEST_ASSERT_EQUAL_INT(0, rec_count());  // SYS lane is stalled: nothing from 0x77 was delivered yet
+  TEST_ASSERT_EQUAL_INT(0, rec_count());  // the SYS lane's task has not run
   // The other lane has its own ring: the full one does not stop it.
   sub(key(TESTDEV_EV_BEEP, 0x77, SYS_EVENT_ANY_CHANNEL), recorder, 2, SYS_EVENT_RUN_QUEUED_DEVICE);
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(TESTDEV_EV_BEEP, 0x77, 0, .v = 1));
-  xSemaphoreGive(s_lane_unblock);
+  // Once the tasks run, every queued one is delivered, in its lane.
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(queued + 1, rec_count());
 }
 
-/* ---- the lanes' tasks (started here and kept) ----------------------------------------------------------------- */
-
-/* Waits until the SYS lane's task has taken everything queued before: a marker (source 0x7E) is queued, retried while
- * the ring is full, and the ring is a FIFO, so when the marker's queued listener has it, nothing older is left. The
- * marker's record is then forgotten. (The DEVICE lane holds one BEEP of source 0x77 from the test before: no
- * listener of a later test takes that source.) */
-static void drain_queue(void) {
-  sub(key(TESTEV_EV_PING, 0x7E, SYS_EVENT_ANY_CHANNEL), recorder, 0x7E, SYS_EVENT_RUN_QUEUED_SYS);
-  const int before = rec_count();
-  err_h e = SYS_EVENT_PUBLISH(TESTEV_EV_PING, 0x7E, 0);
-  for (int i = 0; i < WAIT_MS && e != NULL; i++) {
-    err_free(e);
-    vTaskDelay(1);
-    e = SYS_EVENT_PUBLISH(TESTEV_EV_PING, 0x7E, 0);
-  }
-  TEST_ASSERT_NULL(e);
-  TEST_ASSERT_TRUE(wait_rec(before + 1));
-  pthread_mutex_lock(&s_rec_lock);
-  s_rec_n = before;
-  pthread_mutex_unlock(&s_rec_lock);
-}
+/* ---- the lanes' tasks ----------------------------------------------------------------------------------------- */
 
 static void test_the_event_task_gives_queued_listeners_a_copy(void) {
-  drain_queue();  // what the test before left, to no listener
   sub(key(SYS_EVENT_ANY_TAG, 0x10, SYS_EVENT_ANY_CHANNEL), recorder, 1, SYS_EVENT_RUN_QUEUED_SYS);
   sub(key(SYS_EVENT_ANY_TAG, 0x10, SYS_EVENT_ANY_CHANNEL), recorder, 2, SYS_EVENT_RUN_INLINE);
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(TESTEV_EV_WORD, 0x10, 0, .v = 7));
-  TEST_ASSERT_TRUE(wait_rec(2));
-  int queued = s_rec[0].who == 1 ? 0 : 1;
-  TEST_ASSERT_EQUAL_INT(2, s_rec[1 - queued].who);  // the inline one, in this task
-  TEST_ASSERT_EQUAL_PTR(xTaskGetCurrentTaskHandle(), s_rec[1 - queued].task);
-  TEST_ASSERT_NOT_EQUAL(xTaskGetCurrentTaskHandle(), s_rec[queued].task);
+  TEST_ASSERT_EQUAL_INT(1, rec_count());  // the inline one, before publish returned
+  TEST_ASSERT_EQUAL_INT(2, s_rec[0].who);
+  TEST_ASSERT_EQUAL_PTR(xTaskGetCurrentTaskHandle(), s_rec[0].task);
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(2, rec_count());
+  TEST_ASSERT_EQUAL_INT(1, s_rec[1].who);
+  TEST_ASSERT_NOT_EQUAL(xTaskGetCurrentTaskHandle(), s_rec[1].task);
   uint32_t v;
-  memcpy(&v, s_rec[queued].data, sizeof(v));
+  memcpy(&v, s_rec[1].data, sizeof(v));
   TEST_ASSERT_EQUAL_UINT32(7, v);
   // A held event reaches its queued listener too.
   sys_event_hold(&s_hold, s_room, sizeof(s_room));
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(TESTEV_EV_PING, 0x10, 0));
   sys_event_release(&s_hold);
-  TEST_ASSERT_TRUE(wait_rec(4));
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(4, rec_count());
 }
 
 static void test_a_queued_listener_hears_only_its_lane_in_its_lanes_task(void) {
@@ -498,8 +438,7 @@ static void test_a_queued_listener_hears_only_its_lane_in_its_lanes_task(void) {
   sub(key(SYS_EVENT_ANY_TAG, 0x15, SYS_EVENT_ANY_CHANNEL), recorder, 2, SYS_EVENT_RUN_QUEUED_DEVICE);
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(TESTEV_EV_PING, 0x15, 0));
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(TESTDEV_EV_BEEP, 0x15, 0, .v = 2));
-  TEST_ASSERT_TRUE(wait_rec(2));
-  vTaskDelay(20);
+  host_idle();
   TEST_ASSERT_EQUAL_INT(2, rec_count());  // each event once: to the listener of its lane
   const int ping = s_rec[0].tag == TESTEV_EV_PING ? 0 : 1;
   TEST_ASSERT_EQUAL_HEX32(TESTEV_EV_PING, s_rec[ping].tag);
@@ -515,7 +454,9 @@ static void test_a_queued_listener_hears_only_its_lane_in_its_lanes_task(void) {
 static void test_a_deferred_publish_runs_the_inline_listeners_in_the_event_task(void) {
   sub(key(SYS_EVENT_ANY_TAG, 0x11, SYS_EVENT_ANY_CHANNEL), recorder, 1, SYS_EVENT_RUN_INLINE);
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH_DEFER(TESTEV_EV_PING, 0x11, 0));
-  TEST_ASSERT_TRUE(wait_rec(1));
+  TEST_ASSERT_EQUAL_INT(0, rec_count());
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(1, rec_count());
   TEST_ASSERT_NOT_EQUAL(xTaskGetCurrentTaskHandle(), s_rec[0].task);
   TEST_ASSERT_EQUAL_HEX16(0, s_rec[0].flags);  // DEFER says how, it is not in the event
 }
@@ -524,10 +465,11 @@ static void test_an_event_that_does_not_fit_the_hold_goes_to_the_event_task(void
   sub(key(SYS_EVENT_ANY_TAG, 0x12, SYS_EVENT_ANY_CHANNEL), recorder, 1, SYS_EVENT_RUN_INLINE);
   sys_event_hold(&s_hold, s_room, 8);  // 8 B: no event fits
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(TESTEV_EV_PING, 0x12, 0));
-  TEST_ASSERT_TRUE(wait_rec(1));  // while the hold is still on
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(1, rec_count());  // while the hold is still on
   TEST_ASSERT_NOT_EQUAL(xTaskGetCurrentTaskHandle(), s_rec[0].task);
   sys_event_release(&s_hold);
-  vTaskDelay(20);
+  host_idle();
   TEST_ASSERT_EQUAL_INT(1, rec_count());  // once
 }
 
@@ -535,41 +477,35 @@ static void test_a_publish_from_an_isr_is_deferred_and_a_drop_is_reported_by_the
   sub(key(SYS_EVENT_ANY_TAG, 0x13, SYS_EVENT_ANY_CHANNEL), recorder, 1, SYS_EVENT_RUN_INLINE);
   uint8_t big[SYS_EVENT_DATA_MAX + 1] = {0};
   host_time_set(500);
-  host_isr_set(1);
+  host_isr_set(true);
   TEST_ASSERT_NULL(sys_event_publish(key(TESTEV_EV_WORD, 0x13, 0), 0, big, sizeof(big)));  // dropped, not returned
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(TESTEV_EV_PING, 0x13, 0));
-  host_isr_set(0);
-  TEST_ASSERT_TRUE(wait_rec(1));
+  host_isr_set(false);
+  host_idle();
+  TEST_ASSERT_EQUAL_INT(1, rec_count());
   TEST_ASSERT_NOT_EQUAL(xTaskGetCurrentTaskHandle(), s_rec[0].task);
   TEST_ASSERT_EQUAL_UINT64(500, s_rec[0].t_ms);  // the uptime read in the ISR, made the clock by the task
-  for (int i = 0; i < WAIT_MS && sink_count() == 0; i++) {
-    vTaskDelay(1);
-  }
   TEST_ASSERT_EQUAL_INT(1, sink_count());
   TEST_ASSERT_EQUAL_HEX32(ERR_EVENT_QUEUE_FULL, s_sink_outer);
   TEST_ASSERT_EQUAL_UINT32(1, s_sink_dropped);
 }
 
-static SemaphoreHandle_t s_done;
-static StaticSemaphore_t s_done_buf;
+/* A task of the test's own: one publish, then it waits for nothing. */
+U_TASK_DEFINE(s_publisher, 256);
 
 static void publisher_task(void* arg) {
   (void)arg;
   err_report(SYS_EVENT_PUBLISH(TESTEV_EV_PING, 0x14, 1));
-  xSemaphoreGive(s_done);
-  while (1) {
-    vTaskDelay(1000);
-  }
+  (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 }
 
 static void test_a_hold_of_one_task_does_not_hold_another(void) {
   sub(key(SYS_EVENT_ANY_TAG, 0x14, SYS_EVENT_ANY_CHANNEL), recorder, 1, SYS_EVENT_RUN_INLINE);
-  s_done = xSemaphoreCreateBinaryStatic(&s_done_buf);
   sys_event_hold(&s_hold, s_room, sizeof(s_room));
-  TaskHandle_t other = xTaskCreateStatic(publisher_task, "pub", 0, NULL, 1, NULL, NULL);
-  TEST_ASSERT_TRUE(xSemaphoreTake(s_done, WAIT_MS) == pdTRUE);
+  U_TASK_START(s_publisher, publisher_task, NULL, 1);
+  host_task_run(s_publisher);
   TEST_ASSERT_EQUAL_INT(1, rec_count());  // delivered in the other task, while this one holds
-  TEST_ASSERT_EQUAL_PTR(other, s_rec[0].task);
+  TEST_ASSERT_EQUAL_PTR(s_publisher, s_rec[0].task);
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(TESTEV_EV_PING, 0x14, 0));
   TEST_ASSERT_EQUAL_INT(1, rec_count());  // this one's is held
   sys_event_release(&s_hold);
@@ -593,8 +529,8 @@ int main(void) {
   RUN_TEST(test_a_hold_keeps_the_events_until_its_release_in_order_and_with_their_time);
   RUN_TEST(test_a_hold_inside_a_hold_keeps_nothing);
   RUN_TEST(test_a_listener_may_publish_while_a_hold_is_released);
-  RUN_TEST(test_without_the_event_task_the_queue_fills_and_says_so);  // before the task: the queue only fills
-  RUN_TEST(test_the_event_task_gives_queued_listeners_a_copy);        // starts the tasks: they stay
+  RUN_TEST(test_a_lanes_queue_fills_while_its_task_does_not_run_and_says_so);
+  RUN_TEST(test_the_event_task_gives_queued_listeners_a_copy);
   RUN_TEST(test_a_queued_listener_hears_only_its_lane_in_its_lanes_task);
   RUN_TEST(test_a_deferred_publish_runs_the_inline_listeners_in_the_event_task);
   RUN_TEST(test_an_event_that_does_not_fit_the_hold_goes_to_the_event_task);

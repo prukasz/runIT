@@ -1,4 +1,3 @@
-#include <pthread.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -7,31 +6,10 @@
 #include "board_time.h"
 #include "esp_err.h"
 
-static pthread_mutex_t s_critical = PTHREAD_MUTEX_INITIALIZER;
-void host_critical_enter(void) { pthread_mutex_lock(&s_critical); }
-void host_critical_exit(void) { pthread_mutex_unlock(&s_critical); }
-
-static pthread_mutex_t s_log_lock = PTHREAD_MUTEX_INITIALIZER;  /* tasks log too */
 static uint64_t s_now_ms;
-static bool s_real_time;
 void host_time_set(uint64_t ms) { s_now_ms = ms; }
-void host_time_real(bool on) { s_real_time = on; }
-uint64_t board_time_now_ms(void) {
-  if (!s_real_time) {
-    return s_now_ms;
-  }
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
-}
-uint64_t board_time_uptime_us(void) {
-  if (!s_real_time) {
-    return s_now_ms * 1000u;
-  }
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
-}
+uint64_t board_time_now_ms(void) { return s_now_ms; }
+uint64_t board_time_uptime_us(void) { return s_now_ms * 1000u; }
 uint64_t board_time_uptime_ms(void) { return board_time_now_ms(); }
 uint64_t board_time_at_uptime_ms(uint64_t uptime_ms) { return uptime_ms; }
 
@@ -83,7 +61,6 @@ static bool s_echo;
 void host_log_echo(bool on) { s_echo = on; }
 
 void host_log(esp_log_level_t level, const char* tag, const char* fmt, ...) {
-  pthread_mutex_lock(&s_log_lock);
   if (s_count < LOG_MAX) {
     va_list a;
     va_start(a, fmt);
@@ -100,7 +77,6 @@ void host_log(esp_log_level_t level, const char* tag, const char* fmt, ...) {
     fputc(10, stderr);
     va_end(a);
   }
-  pthread_mutex_unlock(&s_log_lock);
 }
 void host_log_clear(void) { s_count = 0; }
 int host_log_count(void) { return s_count; }

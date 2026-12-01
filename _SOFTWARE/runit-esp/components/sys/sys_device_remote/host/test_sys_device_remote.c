@@ -14,6 +14,7 @@
 #include "sys_session.h"
 #include "sys_watch.h"
 #include "unity.h"
+#include "host_freertos.h"
 
 #define PEER      0xF0u
 #define DEV_RESET 1u   // it has a RESET
@@ -151,12 +152,12 @@ static void create_device(uint8_t id, bool no_reset) {
   TEST_ASSERT_NULL(sys_device_write(id, CONTRACT_SYS_DEVICE_OP_CREATE, frame, sizeof(frame)));
 }
 
-// The sweep, then the way to the subscriber: the DEVICE lane's task and the component's own. A short wait, since
-// "nothing more comes" is part of what is tested.
+// The sweep, then the way to the subscriber: the DEVICE lane's task and the component's own, until neither has
+// anything left (so "nothing more comes" is part of what is tested).
 static void sweep(uint16_t op) {
   s_got_n = 0;
   err_free(sys_device_sweep(op));
-  vTaskDelay(pdMS_TO_TICKS(100));
+  host_idle();
 }
 
 void setUp(void) {

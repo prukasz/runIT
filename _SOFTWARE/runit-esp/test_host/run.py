@@ -26,8 +26,8 @@ ROOT = Path(__file__).resolve().parent          # runit-esp/test_host
 FW = ROOT.parent                                # runit-esp
 BUILD = FW / "build_host"
 UNITY = ROOT / "vendor" / "unity"
-# -Dmain: a test's main() is run by host_freertos.c's, which starts the tasks first (HOST_TESTS.MD).
-CFLAGS = ["-std=gnu11", "-Wall", "-Wextra", "-g", "-pthread", "-Dmain=host_test_main"]
+FAKE_RTOS = ROOT / "vendor" / "fake-freertos"   # the kernel's headers and its model (HOST_TESTS.MD)
+CFLAGS = ["-std=gnu11", "-Wall", "-Wextra", "-g", "-pthread"]  # -pthread: a task has a thread (host_freertos.c)
 COMPONENT_ROOTS = [FW / "components"]
 
 
@@ -75,12 +75,13 @@ def build_and_run(name, comps, variant, flags, test_filter):
             cfg.append(f'#include "{(comps[p][0] / comps[p][1]["config"]).as_posix()}"')
     (out / "sdkconfig.h").write_text("\n".join(cfg) + "\n", encoding="utf-8")
 
-    incs = [out, ROOT / "include", UNITY]
+    incs = [out, ROOT / "include", FAKE_RTOS / "freertos", UNITY]
     for p in parts:  # the component folder and the include folders its CMakeLists names beyond it
         incs.append(comps[p][0])
         incs += [comps[p][0] / d for d in comps[p][1].get("includes", [])]
     incs = [rel(i) for i in incs]
     srcs = [ROOT / "src" / "host_mocks.c", ROOT / "src" / "host_freertos.c", UNITY / "unity.c"]
+    srcs += sorted((FAKE_RTOS / "stubs").glob("*.c"))
     for p in parts:
         srcs += [comps[p][0] / s for s in comps[p][1]["sources"]]
 

@@ -1,19 +1,24 @@
-"""Keeps the docs in step with the code: the paths they name exist, and a code change comes with its docs reviewed.
+"""Keeps docs and tests in step with the code: the paths the docs name exist, and a code change comes with its docs and
+its tests reviewed (the repo's git pre-commit hook).
 
-  python tools/check_docs.py          every doc's links and backticked paths exist (exit 1 when one does not)
-  python tools/check_docs.py --content
-                                      every doc line that gives a firmware #define's value beside its name, or speaks of
-                                      history (the pre-commit hook holds the staged docs' added lines to the same rules)
-  python tools/check_docs.py --ack    the docs of the staged changes were reviewed and need no edit: records it for
-                                      these exact staged contents (staging another edit of those files needs a new --ack)
-  python tools/check_docs.py --pre-commit
-                                      the git pre-commit hook (tools/git-hooks/pre-commit): fails while a doc names a
-                                      missing path, while an added doc line breaks a --content rule, or while a staged unit (a firmware component, an app area, templates,
-                                      a tool) has none of its docs staged and no --ack for it
+  python tools/check_change.py          every doc's links and backticked paths exist (exit 1 when one does not)
+  python tools/check_change.py --content
+                                        every doc line that gives a firmware #define's value beside its name, or speaks
+                                        of history (the hook holds the staged docs' added lines to the same rules)
+  python tools/check_change.py --ack    the docs and tests of the staged changes were reviewed and need no edit:
+                                        records it for these exact staged contents (staging another edit of those files
+                                        needs a new --ack)
+  python tools/check_change.py --pre-commit
+                                        the git pre-commit hook (tools/git-hooks/pre-commit): fails while a doc names a
+                                        missing path, while an added doc line breaks a --content rule, or while a staged
+                                        unit has none of its docs staged, or none of its tests where it has a place for
+                                        them, and no --ack for it
 
-A unit's docs: a firmware component's own *.MD and AGENTS.md (its folder holds CMakeLists.txt); the app's nearest folder
-doc (ENGINE.md, BACKEND.md) and runit-app/AGENTS.md; templates/AGENTS.md; a tool's mentions in CLAUDE.md and the skills;
-the firmware's build files: the runit-esp skill's build.md. Tests, generated files and docs themselves are no unit.
+A unit is a firmware component (its folder holds CMakeLists.txt), an app area (runit-app/src/<area>), templates, a tool,
+the firmware's build files. Its docs: the component's own *.MD and AGENTS.md; the app's nearest folder doc (ENGINE.md,
+BACKEND.md) and runit-app/AGENTS.md; templates/AGENTS.md; a tool's mentions in CLAUDE.md and the skills; the runit-esp
+skill's build.md. Its tests: a component's host/ (HOST_TESTS.MD), an app area's runit-app/tests/<area>/. Tests,
+generated files and docs themselves are no unit.
 """
 import glob
 import json
@@ -25,7 +30,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOC = re.compile(r"\.(md|MD)$")
 SKIP_DOCS = ("runit-app/node_modules/", "runit-app/generated/", "runit-app/dist/", "runit-app/release/", "graphify-out/",
-             "build/", "managed_components/", ".venv/", "runit-esp/build", "runit-esp/managed_components/")
+             "build/", "managed_components/", ".venv/", "runit-esp/build", "runit-esp/managed_components/",
+             "runit-esp/test_host/vendor/")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 TICK = re.compile(r"`([^`\s]+)`")
 PATH_ROOTS = ("runit-esp/", "runit-app/", "templates/", "tools/", ".claude/", "src/", "tests/", "electron/", "design/",
@@ -171,6 +177,15 @@ def content_problems(lines):
 
 # ---- the docs of a change --------------------------------------------------------------------------------------------
 
+def tests_of(unit):
+    """Where a unit's tests are (a folder prefix), or None when it has no place for tests."""
+    if unit.startswith("runit-esp/components/"):
+        return unit + "/host/"
+    if unit.startswith("runit-app/src/"):
+        return "runit-app/tests/" + unit.split("/")[2] + "/"
+    return None
+
+
 def unit_of(path):
     """(unit name, its docs) for a changed file, or None when it is no unit."""
     if NOT_A_UNIT.search(path):
@@ -221,7 +236,8 @@ def stamp_file():
 
 
 def unreviewed(paths):
-    """{unit: (its docs, its changed files)} for the units with no doc among `paths` and no --ack of these contents."""
+    """{unit: (docs to review or [], tests folder to look at or None, its changed files)} for the units with no doc,
+    or no test where they have a place for tests, among `paths`, and no --ack of these contents."""
     try:
         acked = json.load(open(stamp_file()))
     except (OSError, ValueError):
@@ -231,8 +247,16 @@ def unreviewed(paths):
         unit = unit_of(path)
         if unit:
             units.setdefault(unit[0], (unit[1], []))[1].append(path)
-    return {u: (d, f) for u, (d, f) in units.items()
-            if not set(d) & set(paths) and not all(acked.get(p) == staged_blob(p) for p in f)}
+    out = {}
+    for unit, (unit_docs, changed_files) in units.items():
+        if all(acked.get(p) == staged_blob(p) for p in changed_files):
+            continue
+        tests = tests_of(unit)
+        need_docs = [] if set(unit_docs) & set(paths) else unit_docs
+        need_tests = tests if tests and not any(p.startswith(tests) for p in paths) else None
+        if need_docs or need_tests:
+            out[unit] = (need_docs, need_tests, changed_files)
+    return out
 
 
 # ---- entry points ----------------------------------------------------------------------------------------------------
@@ -252,14 +276,20 @@ def pre_commit():
     pending = unreviewed(staged())
     if pending:
         lines = []
-        for unit, (unit_docs, changed_files) in sorted(pending.items()):
+        for unit, (need_docs, need_tests, changed_files) in sorted(pending.items()):
             shown = ", ".join(changed_files[:4]) + (f" (+{len(changed_files) - 4})" if len(changed_files) > 4 else "")
-            lines.append(f"  {unit}: changed {shown}\n    review: " + ", ".join(unit_docs))
-        message.append("Code staged with none of its docs. Read each doc below against the change and edit what it makes "
-                       "stale (stage it too). If nothing is stale, run `python tools/check_docs.py --ack` and commit "
-                       "again:\n" + "\n".join(lines))
+            lines.append(f"  {unit}: changed {shown}")
+            if need_docs:
+                lines.append("    docs: " + ", ".join(need_docs))
+            if need_tests:
+                there = "" if exists(need_tests) else " (none yet)"
+                lines.append(f"    tests: {need_tests}{there}")
+        message.append("Code staged without its docs or tests. Read each doc below against the change and edit what it "
+                       "makes stale; add or change the tests that the change calls for (a new behaviour, a fixed bug; "
+                       "host tests never sleep or wait: HOST_TESTS.MD). Stage them too. If nothing needs it, run "
+                       "`python tools/check_change.py --ack` and commit again:\n" + "\n".join(lines))
     if message:
-        print("Commit stopped by the docs check (tools/check_docs.py).\n" + "\n\n".join(message), file=sys.stderr)
+        print("Commit stopped by tools/check_change.py.\n" + "\n\n".join(message), file=sys.stderr)
         return 1
     return 0
 
@@ -282,7 +312,8 @@ def main():
             print("nothing staged: stage the change first, then --ack")
             return 1
         json.dump({p: staged_blob(p) for p in paths}, open(stamp_file(), "w"), indent=0)
-        print(f"reviewed: the docs of {len({u[0] for p in paths if (u := unit_of(p))})} units, {len(paths)} staged files")
+        print(f"reviewed: the docs and tests of {len({u[0] for p in paths if (u := unit_of(p))})} units, "
+              f"{len(paths)} staged files")
         return 0
     problems = check_paths()
     if problems:

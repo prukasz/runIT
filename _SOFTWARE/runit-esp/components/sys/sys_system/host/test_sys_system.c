@@ -262,10 +262,12 @@ static void test_deadman_bye_ping_time_and_tasks_router_ops(void) {
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, 0x02, 0));
   TEST_ASSERT_EQUAL_INT(2, s_bcast_calls);
 
-  /* OP_TASKS returns count + task status rows */
+  /* OP_TASKS returns count + a status row per task the kernel has (the components' own here) */
   TEST_ASSERT_NULL(route_sys(CMD_DIR_READ, SYS_OP_TASKS, NULL, 0, reply, sizeof(reply), &rlen));
-  TEST_ASSERT_EQUAL_UINT8(1, reply[0]);
-  TEST_ASSERT_EQUAL_UINT32(1u + sizeof(sys_system_task_t), rlen);
+  const UBaseType_t tasks = uxTaskGetNumberOfTasks();
+  TEST_ASSERT_TRUE(tasks > 0);
+  TEST_ASSERT_EQUAL_UINT8(tasks, reply[0]);
+  TEST_ASSERT_EQUAL_UINT32(1u + tasks * sizeof(sys_system_task_t), rlen);
 }
 
 int main(void) {

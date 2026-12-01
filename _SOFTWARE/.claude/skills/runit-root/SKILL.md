@@ -52,10 +52,10 @@ python tools/gen_api_html.py
 $(cat graphify-out/.graphify_python) tools/graphify_pp.py
 # Unused #includes of the firmware's own C files (--missing: also indirect ones; --fix applies; needs a build)
 python tools/include_cleaner.py
-# Docs check: every path the docs name exists (the pre-commit hook also wants staged code's docs staged, or --ack)
-python tools/check_docs.py
+# Change check: every path the docs name exists (the pre-commit hook also wants staged code's docs and tests staged, or --ack)
+python tools/check_change.py
 # Every doc line that gives a firmware #define's value beside its name or speaks of history
-python tools/check_docs.py --content
+python tools/check_change.py --content
 # Turn on the repo's git hooks (pre-commit: the docs check; post-commit: the graph), once per clone
 git config core.hooksPath _SOFTWARE/tools/git-hooks
 ```

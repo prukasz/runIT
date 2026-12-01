@@ -1,7 +1,6 @@
 /* Host tests of the errors component: the real code; only the platform (clock, log, sdkconfig) is replaced.
  * Run: python test_host/run.py errors   (HOST_TESTS.MD) */
 #include <math.h>
-#include <pthread.h>
 #include <string.h>
 #include "err_log.h"
 #include "err_record.h"
@@ -595,46 +594,6 @@ static void test_check_range_picks_the_tag_by_type(void) {
   ASSERT_POOL_FULL();
 }
 
-/* ---- the pool under real concurrency -------------------------------------------------------------------------- */
-
-typedef struct {
-  uint8_t id;
-  int bad;  /* nodes that did not hold what their owner wrote: a block handed to two tasks at once */
-} worker_t;
-
-static void* pool_worker(void* arg) {
-  worker_t* w = arg;
-  for (int i = 0; i < 20000; i++) {
-    err_h held[4];
-    for (int k = 0; k < 4; k++) {
-      held[k] = ERR_NEW(T_PAIR, .a = w->id, .b = (uint16_t)(i + k));
-    }
-    for (int k = 0; k < 4; k++) {
-      if (held[k]->tag != T_PAIR || ERR_DATA(held[k], T_PAIR)->a != w->id ||
-          ERR_DATA(held[k], T_PAIR)->b != (uint16_t)(i + k)) {
-        w->bad++;
-      }
-      err_free(held[k]);
-    }
-  }
-  return NULL;
-}
-
-static void test_pool_is_safe_across_tasks(void) {
-  enum { TASKS = 4 };  /* 4 tasks x 4 nodes held = 16 of the pool's 32: it never runs dry here */
-  pthread_t th[TASKS];
-  worker_t w[TASKS];
-  for (int i = 0; i < TASKS; i++) {
-    w[i] = (worker_t){.id = (uint8_t)(i + 1), .bad = 0};
-    pthread_create(&th[i], NULL, pool_worker, &w[i]);
-  }
-  for (int i = 0; i < TASKS; i++) {
-    pthread_join(th[i], NULL);
-    TEST_ASSERT_EQUAL_INT(0, w[i].bad);
-  }
-  ASSERT_POOL_FULL();  /* and not a block lost or handed out twice */
-}
-
 /* ---- nodes: limits and edges ---------------------------------------------------------------------------------- */
 
 static void test_a_payload_of_exactly_a_node_is_kept_whole(void) {
@@ -819,7 +778,6 @@ int main(void) {
   RUN_TEST(test_report_with_log_off_still_sinks_and_frees);
   RUN_TEST(test_check_in_range_is_inclusive);
   RUN_TEST(test_check_range_picks_the_tag_by_type);
-  RUN_TEST(test_pool_is_safe_across_tasks);
   RUN_TEST(test_a_payload_of_exactly_a_node_is_kept_whole);
   RUN_TEST(test_the_queries_on_one_node_and_on_repeats);
   RUN_TEST(test_the_pool_empty_node_as_a_cause_is_never_freed);

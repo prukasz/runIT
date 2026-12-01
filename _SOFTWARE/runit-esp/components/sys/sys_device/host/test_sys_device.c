@@ -1,13 +1,14 @@
 /* Host tests of the device registry: the real slots, registry, call path and remote devices, with the real router,
- * sys_event and errors; only the platform is replaced (tasks are threads). The devices are of a type of the tests'
+ * sys_event and errors; only the platform is replaced (a task runs when the test lets it,
+ * host_freertos.h). The devices are of a type of the tests'
  * own, PROBE, written the way a driver is. Every test removes its devices (tearDown sweeps REMOVE); the one with a
  * board device runs last, since a board device can't be removed. The lock timeout is short here (host config).
  * Run: python test_host/run.py sys_device   (test_host/HOST_TESTS.MD) */
-#include <pthread.h>
 #include <string.h>
 #include "module_id.h"
 #include "unity.h"
 #include "host_assert.h"
+#include "host_freertos.h"
 #include "host_mocks.h"
 #include "utils.h"
 #include "sys_device.h"
@@ -15,7 +16,6 @@
 #include "sys_device_events.h"
 #include "sys_device_hooks.h"
 
-#define WAIT_MS 2000  // the longest a test waits for another task
 #define NONE    SYS_DEVICE_ID_NONE
 
 /* ---- a contract of the tests' own (an interceptor needs one) -------------------------------------------------- */
@@ -99,16 +99,13 @@ typedef struct {
   uint8_t i;
 } step_t;
 
-static pthread_mutex_t s_log_lock = PTHREAD_MUTEX_INITIALIZER;
 static step_t s_log[64];
 static int s_log_n;
 
 static void log_step(char what, uint8_t id, uint8_t i) {
-  pthread_mutex_lock(&s_log_lock);
   if (s_log_n < (int)ARRAY_LEN(s_log)) {
     s_log[s_log_n++] = (step_t){what, id, i};
   }
-  pthread_mutex_unlock(&s_log_lock);
 }
 
 static uint8_t s_release_fail = NONE;  // this device's resource 1 fails to release
@@ -159,9 +156,9 @@ OP_DECLARE_WRITE(OWN_PROBE, OP_EMIT) {
 }
 
 OP_DECLARE_WRITE(OWN_PROBE, OP_BLOCK) {
-  if (c->hold_ms > 0) {
+  if (c->hold_ms > 0) {  // holds its lock for hold_ms, then goes on by itself
     xSemaphoreGive(s_blocked);
-    vTaskDelay(pdMS_TO_TICKS(c->hold_ms));
+    (void)xSemaphoreTake(s_release, pdMS_TO_TICKS(c->hold_ms));
     return NULL;
   }
   wait_released();
@@ -319,27 +316,38 @@ static err_h root_of(err_h e) {
     err_free(e_);                                                  \
   } while (0)
 
-/* A call made in a task of its own, while the test does something else. */
 static err_h (*s_job)(void);
 static err_h s_job_err;
-static SemaphoreHandle_t s_job_done;
-static StaticSemaphore_t s_job_done_buf;
+
+/* The job: a task of the test's own that runs one call while the test goes on (a call that holds a device's lock). */
+U_TASK_DEFINE(s_job_task, 256);
 static uint8_t s_job_id;
+static bool s_job_done;
 
 static void job_task(void* arg) {
   (void)arg;
-  s_job_err = s_job();
-  xSemaphoreGive(s_job_done);
+  while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) > 0) {
+    s_job_err = s_job();
+    s_job_done = true;
+  }
 }
 
+// Runs `fn` in the job's task until it waits (an op that holds its lock): the test goes on meanwhile.
 static void start_job(err_h (*fn)(void)) {
+  if (s_job_task == NULL) {
+    U_TASK_START(s_job_task, job_task, NULL, 1);
+  }
   s_job = fn;
   s_job_err = NULL;
-  xTaskCreateStatic(job_task, "job", 0, NULL, 1, NULL, NULL);
+  s_job_done = false;
+  xTaskNotifyGive(s_job_task);
+  host_task_run(s_job_task);
 }
 
+// Lets the job end (the tasks run) and returns what its call returned.
 static err_h finish_job(void) {
-  TEST_ASSERT_TRUE(xSemaphoreTake(s_job_done, WAIT_MS) == pdTRUE);
+  host_idle();
+  TEST_ASSERT_TRUE(s_job_done);
   return s_job_err;
 }
 
@@ -392,7 +400,6 @@ void setUp(void) {
   if (s_blocked == NULL) {
     s_blocked = xSemaphoreCreateBinaryStatic(&s_blocked_buf);
     s_release = xSemaphoreCreateBinaryStatic(&s_release_buf);
-    s_job_done = xSemaphoreCreateBinaryStatic(&s_job_done_buf);
   }
   s_log_n = 0;
   s_seen_n = 0;
@@ -715,7 +722,7 @@ static void test_a_lock_held_too_long_fails_with_the_op_that_holds_it(void) {
   make(13, NONE);
   s_job_id = 13;
   start_job(job_block);
-  TEST_ASSERT_TRUE(xSemaphoreTake(s_blocked, WAIT_MS) == pdTRUE);
+  TEST_ASSERT_TRUE(xSemaphoreTake(s_blocked, 0) == pdTRUE);
   err_h e = write(13, OWN_PROBE_OP_PING);
   const err_h r = root_of(e);
   TEST_ASSERT_NOT_NULL(r);
@@ -737,7 +744,7 @@ static void test_a_step_runs_only_on_its_device_when_the_device_takes_it_now(voi
   // Busy: skipped at once, not after the lock timeout.
   s_job_id = 14;
   start_job(job_block);
-  TEST_ASSERT_TRUE(xSemaphoreTake(s_blocked, WAIT_MS) == pdTRUE);
+  TEST_ASSERT_TRUE(xSemaphoreTake(s_blocked, 0) == pdTRUE);
   const TickType_t t0 = xTaskGetTickCount();
   TEST_ASSERT_NULL(sys_device_step(14, gen, OWN_PROBE_OP_TICK));
   TEST_ASSERT_TRUE(xTaskGetTickCount() - t0 < CONFIG_SYS_DEVICE_LOCK_TIMEOUT_MS / 2);
@@ -780,7 +787,7 @@ static void test_deliver_waits_for_lock_runs_when_always_and_checks_generation(v
   s_dev[15]->hold_ms = 20;
   s_job_id = 15;
   start_job(job_block);
-  TEST_ASSERT_TRUE(xSemaphoreTake(s_blocked, WAIT_MS) == pdTRUE);
+  TEST_ASSERT_TRUE(xSemaphoreTake(s_blocked, 0) == pdTRUE);
   val = 0x55;
   TEST_ASSERT_NULL(sys_device_deliver(15, gen, OWN_PROBE_OP_EVT, &val, sizeof(val)));
   TEST_ASSERT_NULL(finish_job());
@@ -851,7 +858,7 @@ static void test_while_a_suspend_sweep_runs_a_write_from_no_device_and_create_ar
   make(24, NONE);  // not reached yet
   s_suspend_block = 23;
   start_job(job_sweep_suspend);
-  TEST_ASSERT_TRUE(xSemaphoreTake(s_blocked, WAIT_MS) == pdTRUE);
+  TEST_ASSERT_TRUE(xSemaphoreTake(s_blocked, 0) == pdTRUE);
   TEST_ASSERT_FALSE(suspended(24));
   TEST_ASSERT_ROOT(ERR_DEV_SUSPENDED, SYS_DEVICE_SET(24, OWN_PROBE, OP_VALUE, 1));
   uint8_t v = 0xFF;
@@ -871,7 +878,7 @@ static void test_a_sweep_goes_on_past_a_device_whose_lock_is_not_free(void) {
   make(27, NONE);
   s_job_id = 26;
   start_job(job_block);
-  TEST_ASSERT_TRUE(xSemaphoreTake(s_blocked, WAIT_MS) == pdTRUE);
+  TEST_ASSERT_TRUE(xSemaphoreTake(s_blocked, 0) == pdTRUE);
   TEST_ASSERT_ROOT(ERR_DEV_BUSY, sys_device_sweep(CONTRACT_SYS_DEVICE_OP_SUSPEND));
   TEST_ASSERT_TRUE(suspended(27));
   xSemaphoreGive(s_release);

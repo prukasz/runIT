@@ -5,7 +5,6 @@
 
 /* Clock stub */
 void host_time_set(uint64_t ms);
-void host_time_real(bool on);  // on: the PC's monotonic clock in ms (the simulator); off: the set value
 
 /* Log spy */
 void host_log_clear(void);

@@ -1,0 +1,45 @@
+# Functions declared by the vendored FreeRTOS headers that fake-freertos does not implement on purpose.
+# Format: <name> <reason>. tools/api-coverage.py fails for any declared function that is neither defined by a stub nor listed here.
+
+# Application-provided (the project under test defines them; never part of the kernel)
+vApplicationGetIdleTaskMemory      static allocation: supplied by the application
+vApplicationGetTimerTaskMemory     static allocation: supplied by the application
+
+# Port layer: there is no real CPU port, scheduler or context switch
+pxPortInitialiseStack              builds an initial stack frame for a real context switch
+xPortStartScheduler                port starts the scheduler; vTaskStartScheduler only records the call
+vPortEndScheduler                  see xPortStartScheduler
+
+# Kernel internals used by the real queue/event/timer code to block tasks; nothing blocks here
+vTaskPlaceOnEventList              internal (blocking)
+vTaskPlaceOnEventListRestricted    internal (blocking)
+vTaskPlaceOnUnorderedEventList     internal (blocking)
+vTaskRemoveFromUnorderedEventList  internal (blocking)
+xTaskRemoveFromEventList           internal (blocking)
+vQueueWaitForMessageRestricted     internal (blocking)
+uxTaskResetEventItemValue          internal (blocking)
+vTaskInternalSetTimeOutState       internal (blocking)
+vTaskSwitchContext                 called by the port on a real context switch
+xTaskIncrementTick                 called by the port tick interrupt; use fake_tick_advance()
+vTaskMissedYield                   internal
+vTaskResetState                    internal (kernel restart)
+vTimerResetState                   internal (kernel restart)
+xTimerCreateTimerTask              there is no timer task; timer commands act immediately
+
+# Mutex priority inheritance is not modelled
+xTaskPriorityInherit               priority inheritance not modelled
+xTaskPriorityDisinherit            priority inheritance not modelled
+vTaskPriorityDisinheritAfterTimeout priority inheritance not modelled
+pvTaskIncrementMutexHeldCount      priority inheritance not modelled
+
+# Intrusive linked list and co-routines (deprecated API)
+vListInitialise                    list.c data structure of the kernel; add list.c from the kernel if you need it
+vListInitialiseItem                see vListInitialise
+vListInsert                        see vListInitialise
+vListInsertEnd                     see vListInitialise
+uxListRemove                       see vListInitialise
+xCoRoutineCreate                   co-routines are deprecated
+vCoRoutineSchedule                 co-routines are deprecated
+vCoRoutineAddToDelayedList         co-routines are deprecated
+xCoRoutineRemoveFromEventList      co-routines are deprecated
+vCoRoutineResetState               co-routines are deprecated

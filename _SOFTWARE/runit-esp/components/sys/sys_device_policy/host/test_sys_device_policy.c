@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "host_assert.h"
+#include "host_freertos.h"
 #include "module_id.h"
 #include "router_queue_errors.h"
 #include "sys_device.h"
@@ -127,19 +128,14 @@ static bool is_suspended(uint8_t id) {
   return info.suspended != 0;
 }
 
-static bool wait_for_atomic(atomic_int* counter, int want, int timeout_ms) {
-  for (int t = 0; t < timeout_ms; t += 5) {
-    if (atomic_load(counter) >= want) return true;
-    vTaskDelay(pdMS_TO_TICKS(5));
-  }
+// The policy's task runs until it has nothing left; then the counter says what it did.
+static bool idle_then_at_least(atomic_int* counter, int want) {
+  host_idle();
   return atomic_load(counter) >= want;
 }
 
-static bool wait_for_suspended(uint8_t id, int timeout_ms) {
-  for (int t = 0; t < timeout_ms; t += 5) {
-    if (is_suspended(id)) return true;
-    vTaskDelay(pdMS_TO_TICKS(5));
-  }
+static bool idle_then_suspended(uint8_t id) {
+  host_idle();
   return is_suspended(id);
 }
 
@@ -230,14 +226,14 @@ static void test_builtin_suspend_and_reset_responses(void) {
   err_h e1 = make_dev_err(3, ERR_NEW(ERR_POLT_MED));
   TEST_ASSERT_NULL(sys_device_policy_handle(e1));
   err_free(e1);
-  TEST_ASSERT_TRUE(wait_for_atomic(&s_resets[3], 1, 500));
+  TEST_ASSERT_TRUE(idle_then_at_least(&s_resets[3], 1));
   TEST_ASSERT_FALSE(is_suspended(3));
 
   /* HIGH -> SUSPEND */
   err_h e2 = make_dev_err(3, ERR_NEW(ERR_POLT_HIGH));
   TEST_ASSERT_NULL(sys_device_policy_handle(e2));
   err_free(e2);
-  TEST_ASSERT_TRUE(wait_for_suspended(3, 500));
+  TEST_ASSERT_TRUE(idle_then_suspended(3));
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_suspends[3]));
 }
 
@@ -253,7 +249,7 @@ static void test_critical_runs_system_fault_once_across_two_devices(void) {
   TEST_ASSERT_NULL(sys_device_policy_handle(chain));
   err_free(chain);
 
-  TEST_ASSERT_TRUE(wait_for_atomic(&s_actions_run, 2, 500));
+  TEST_ASSERT_TRUE(idle_then_at_least(&s_actions_run, 2));
   TEST_ASSERT_TRUE(is_suspended(4));
   TEST_ASSERT_TRUE(is_suspended(5));
   /* system_fault() (the safe state: SAFE, sweep SUSPEND) runs ONCE, not twice, for the outermost device. */
@@ -276,7 +272,7 @@ static void test_importance_none_stops_walk_and_err_remote_stops_walk(void) {
   err_h c1 = make_dev_err(6, make_dev_err(7, ERR_NEW(ERR_POLT_HIGH)));
   TEST_ASSERT_NULL(sys_device_policy_handle(c1));
   err_free(c1);
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_idle();
   TEST_ASSERT_FALSE(is_suspended(6));
   TEST_ASSERT_FALSE(is_suspended(7));
 
@@ -284,7 +280,7 @@ static void test_importance_none_stops_walk_and_err_remote_stops_walk(void) {
   err_h c2 = ERR_WRAP(make_dev_err(7, ERR_NEW(ERR_POLT_HIGH)), ERR_REMOTE, .board = 2, .seq = 1);
   TEST_ASSERT_NULL(sys_device_policy_handle(c2));
   err_free(c2);
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_idle();
   TEST_ASSERT_FALSE(is_suspended(7));
 }
 
@@ -298,8 +294,8 @@ static void test_action_runner_failure_reports_fault_response_without_loop(void)
   TEST_ASSERT_NULL(sys_device_policy_handle(e));
   err_free(e);
 
-  TEST_ASSERT_TRUE(wait_for_atomic(&s_fault_resp_reported, 1, 500));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  TEST_ASSERT_TRUE(idle_then_at_least(&s_fault_resp_reported, 1));
+  host_idle();
   /* Exactly one action attempt and one ERR_DEV_FAULT_RESPONSE (no recursion loop). */
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_actions_run));
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_fault_resp_reported));
@@ -311,7 +307,7 @@ static void test_action_runner_failure_reports_fault_response_without_loop(void)
   err_h own = make_dev_err(8, ERR_WRAP(ERR_NEW(ERR_POLT_HIGH), ERR_ACTION_STEP, .id = 0x01000022u, .step = 0));
   TEST_ASSERT_NULL(sys_device_policy_handle(own));
   err_free(own);
-  vTaskDelay(pdMS_TO_TICKS(50));
+  host_idle();
   TEST_ASSERT_EQUAL_INT(0, atomic_load(&s_actions_run));
 }
 
@@ -322,7 +318,7 @@ static void test_critical_before_device_and_missing_device_and_dedup_and_low_sev
   err_h c_top = ERR_WRAP(make_dev_err(9, ERR_NEW(ERR_POLT_HIGH)), ERR_POLT_CRIT);
   TEST_ASSERT_NULL(sys_device_policy_handle(c_top));
   err_free(c_top);
-  TEST_ASSERT_TRUE(wait_for_suspended(9, 500));
+  TEST_ASSERT_TRUE(idle_then_suspended(9));
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_safe_entries));
   TEST_ASSERT_EQUAL_UINT(SYS_DEVICE_ID_NONE, atomic_load(&s_safe_device));
   TEST_ASSERT_NULL(SYS_DEVICE_SET(9, CONTRACT_SYS_DEVICE, OP_RESUME));
@@ -332,14 +328,14 @@ static void test_critical_before_device_and_missing_device_and_dedup_and_low_sev
   err_h c_miss_hi = make_dev_err(30, ERR_NEW(ERR_POLT_HIGH));
   TEST_ASSERT_NULL(sys_device_policy_handle(c_miss_hi));
   err_free(c_miss_hi);
-  vTaskDelay(pdMS_TO_TICKS(25));
+  host_idle();
   TEST_ASSERT_EQUAL_INT(0, atomic_load(&s_safe_entries));
   TEST_ASSERT_FALSE(is_suspended(9));
 
   err_h c_miss_cr = make_dev_err(30, ERR_NEW(ERR_POLT_CRIT));
   TEST_ASSERT_NULL(sys_device_policy_handle(c_miss_cr));
   err_free(c_miss_cr);
-  TEST_ASSERT_TRUE(wait_for_suspended(9, 500));
+  TEST_ASSERT_TRUE(idle_then_suspended(9));
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_safe_entries));
   TEST_ASSERT_NULL(SYS_DEVICE_SET(9, CONTRACT_SYS_DEVICE, OP_RESUME));
 
@@ -353,8 +349,8 @@ static void test_critical_before_device_and_missing_device_and_dedup_and_low_sev
   err_h c_dup = make_dev_err(9, make_dev_err(9, ERR_NEW(ERR_POLT_HIGH)));
   TEST_ASSERT_NULL(sys_device_policy_handle(c_dup));
   err_free(c_dup);
-  TEST_ASSERT_TRUE(wait_for_atomic(&s_actions_run, 1, 500));
-  vTaskDelay(pdMS_TO_TICKS(25));
+  TEST_ASSERT_TRUE(idle_then_at_least(&s_actions_run, 1));
+  host_idle();
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_actions_run));
   TEST_ASSERT_EQUAL_UINT32(0x01000044u, atomic_load(&s_last_action));
 
@@ -363,7 +359,7 @@ static void test_critical_before_device_and_missing_device_and_dedup_and_low_sev
   err_h c_low = make_dev_err(9, ERR_NEW(ERR_POLT_LOW));
   TEST_ASSERT_NULL(sys_device_policy_handle(c_low));
   err_free(c_low);
-  TEST_ASSERT_TRUE(wait_for_atomic(&s_actions_run, 1, 500));
+  TEST_ASSERT_TRUE(idle_then_at_least(&s_actions_run, 1));
   TEST_ASSERT_EQUAL_UINT32(0x01000033u, atomic_load(&s_last_action));
 }
 

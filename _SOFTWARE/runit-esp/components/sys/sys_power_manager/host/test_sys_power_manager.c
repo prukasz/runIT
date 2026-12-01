@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "host_assert.h"
+#include "host_freertos.h"
 #include "sys_device.h"
 #include "sys_device_driver.h"
 #include "sys_io_contract.h"
@@ -267,7 +268,7 @@ static void test_runtime_rail_add_remove_and_auto_remove(void) {
   /* Auto-remove on SYS_DEVICE_EV_REMOVED */
   TEST_ASSERT_NULL(sys_power_manager_add_rail(&r));
   TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_SYS_DEVICE, OP_REMOVE));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_ms(30);
   TEST_ASSERT_NULL(sys_power_manager_get_matrix(rows, 4, &count));
   TEST_ASSERT_EQUAL_UINT8(1, count);
 }
@@ -285,13 +286,13 @@ static void test_three_budget_modes_and_interceptor_clamping(void) {
   /* STRICT: asking 3000 mA (15000 mW > 8000 mW) clamps packet to 1600 mA and emits LIMIT_REACHED */
   TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_CURRENT, .current_mA = 3000));
   TEST_ASSERT_EQUAL_UINT32(1600, s_mock[DEV_RAIL1]->vreg_mA);
-  vTaskDelay(pdMS_TO_TICKS(20));
+  host_ms(20);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_limit));
 
   /* MARGIN (+25% -> 12500 mW limit -> 10500 mW avail -> 2100 mA at 5 V) */
   const sys_power_manager_cfg_t cfg_m = {.mode = SYS_POWER_BUDGET_MARGIN, .soft_margin_pct = 25, .source = SYS_POWER_SOURCE_UNKNOWN};
   TEST_ASSERT_NULL(sys_power_manager_set_config(&cfg_m));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_ms(30);
   TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_CURRENT, .current_mA = 3000));
   TEST_ASSERT_EQUAL_UINT32(2100, s_mock[DEV_RAIL1]->vreg_mA);
 
@@ -303,7 +304,7 @@ static void test_three_budget_modes_and_interceptor_clamping(void) {
   /* DISABLED: 4000 mA passes unclamped */
   const sys_power_manager_cfg_t cfg_d = {.mode = SYS_POWER_BUDGET_DISABLED, .soft_margin_pct = 25, .source = SYS_POWER_SOURCE_UNKNOWN};
   TEST_ASSERT_NULL(sys_power_manager_set_config(&cfg_d));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_ms(30);
   TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_CURRENT, .current_mA = 4000));
   TEST_ASSERT_EQUAL_UINT32(4000, s_mock[DEV_RAIL1]->vreg_mA);
 }
@@ -367,7 +368,7 @@ static void test_source_detection_pd_and_lipo_curve(void) {
   /* Requesting 12 V with only fixed 5/9/15 V profiles selects 9 V and emits PD_FIXED */
   const sys_power_pd_t pd12 = {.mode = SYS_POWER_PD_VOLTAGE, .voltage_mV = 12000};
   TEST_ASSERT_NULL(sys_power_manager_set_pd(&pd12));
-  vTaskDelay(pdMS_TO_TICKS(40));
+  host_ms(40);
   TEST_ASSERT_EQUAL_UINT32(9000, s_mock[DEV_BUS]->pd.voltage_mV);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_pd_fixed));
 
@@ -376,13 +377,13 @@ static void test_source_detection_pd_and_lipo_curve(void) {
   TEST_ASSERT_NULL(sys_power_manager_set_battery(&bat));
   s_mock[DEV_BUS]->pin_level[1] = 1;  // ext_ok wins
   s_mock[DEV_BUS]->ch_mV[0] = 3 * 3840;
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   TEST_ASSERT_NULL(sys_power_manager_get_status(&st));
   TEST_ASSERT_EQUAL_UINT8(SYS_POWER_SOURCE_BATTERY, st.source);
   TEST_ASSERT_EQUAL_UINT8(50, st.battery_pct);
 
   s_mock[DEV_BUS]->ch_mV[0] = 3 * 3690;  // 10%
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_bat_low));
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_bat_crit));
 }
@@ -403,18 +404,18 @@ static void test_unified_fault_event_codes_and_response_matrix(void) {
 
   /* VREG_EV_OVP -> RESET */
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(VREG_EV_OVP, DEV_RAIL1, 0, .mV = 21000));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_ms(30);
   TEST_ASSERT_EQUAL_INT(1, s_mock[DEV_RAIL1]->resets);
   TEST_ASSERT_FALSE(is_suspended(DEV_RAIL1));
 
   /* PMON_EV_OCP_CRITICAL -> DISABLE (suspend rail) */
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(PMON_EV_OCP_CRITICAL, DEV_RAIL1, 0, .mA = 4500));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_ms(30);
   TEST_ASSERT_TRUE(is_suspended(DEV_RAIL1));
 
   /* VREG_EV_SCP -> the safe state, reason POWER, the rail's regulator as the device */
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(VREG_EV_SCP, DEV_RAIL1, 0));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_ms(30);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_safe_state_calls));
   TEST_ASSERT_EQUAL_UINT(DEV_RAIL1, atomic_load(&s_safe_device));
 }
@@ -504,12 +505,12 @@ static void test_reset_of_the_input_monitor_programs_its_alerts_again(void) {
   sys_power_layout_t lay = base_layout();
   lay.input_device = DEV_BUS;
   TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_ms(30);
   const int before = atomic_load(&s_mock[DEV_BUS]->alerts);
   TEST_ASSERT_GREATER_THAN_INT(0, before);
 
   TEST_ASSERT_NULL(sys_device_write(DEV_BUS, CONTRACT_SYS_DEVICE_OP_RESET, NULL, 0));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_ms(30);
   TEST_ASSERT_EQUAL_INT(before + 2, atomic_load(&s_mock[DEV_BUS]->alerts));
 }
 
@@ -527,11 +528,11 @@ static void test_only_the_boards_power_devices_get_a_response(void) {
 
   /* DEV_RAIL2 is not a rail here: its OVP (the board row's default: DISABLE) leaves rail1 alone. */
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(VREG_EV_OVP, DEV_RAIL2, 0, .mV = 21000));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_ms(30);
   TEST_ASSERT_FALSE(is_suspended(DEV_RAIL1));
 
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(VREG_EV_OVP, DEV_BUS, 0, .mV = 21000));
-  vTaskDelay(pdMS_TO_TICKS(30));
+  host_ms(30);
   TEST_ASSERT_TRUE(is_suspended(DEV_RAIL1));
 }
 
@@ -544,15 +545,15 @@ static void test_new_pd_offers_ask_the_charger_again(void) {
   TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
   const sys_power_manager_cfg_t cfg = {.mode = SYS_POWER_BUDGET_STRICT, .source = SYS_POWER_SOURCE_USB};
   TEST_ASSERT_NULL(sys_power_manager_set_config(&cfg));
-  vTaskDelay(pdMS_TO_TICKS(40));
+  host_ms(40);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_mock[DEV_BUS]->requests));
 
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(PD_EV_OPTIONS_CHANGED, DEV_RAIL1, 0));
-  vTaskDelay(pdMS_TO_TICKS(40));
+  host_ms(40);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_mock[DEV_BUS]->requests));
 
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(PD_EV_OPTIONS_CHANGED, DEV_BUS, 0));
-  vTaskDelay(pdMS_TO_TICKS(40));
+  host_ms(40);
   TEST_ASSERT_EQUAL_INT(2, atomic_load(&s_mock[DEV_BUS]->requests));
 }
 
@@ -581,47 +582,47 @@ static void test_input_ovp_budget_shrink_and_battery_hysteresis(void) {
   /* Battery hysteresis (+3%): drop to 20% -> BATTERY_LOW once; rise to 26% (< 28%) -> stays latched;
    * drop to 20% again -> still 1; rise to 30% (>= 28%) -> re-armed; drop to 20% -> fires 2nd time! */
   s_mock[DEV_BUS]->ch_mV[0] = 3 * 3730;  // 20%
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_bat_low));
   s_mock[DEV_BUS]->ch_mV[0] = 3 * 3754;  // 26% (< 25+3)
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   s_mock[DEV_BUS]->ch_mV[0] = 3 * 3730;  // 20%
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_bat_low));
   s_mock[DEV_BUS]->ch_mV[0] = 3 * 3770;  // 30% (>= 28%) -> re-arms
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   s_mock[DEV_BUS]->ch_mV[0] = 3 * 3730;  // 20% -> fires again
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   TEST_ASSERT_EQUAL_INT(2, atomic_load(&s_ev_bat_low));
 
   /* INPUT_OVP above max_mV (15000) + 500: a source at the board's limit reads a step over it (the monitor's 8 mV). */
   s_mock[DEV_BUS]->ch_mV[0] = 15008;
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   s_mock[DEV_BUS]->ch_mV[0] = 15500;
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   TEST_ASSERT_EQUAL_INT(0, atomic_load(&s_ev_input_ovp));
   s_mock[DEV_BUS]->ch_mV[0] = 15508;
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_input_ovp));
   s_mock[DEV_BUS]->ch_mV[0] = 15000;
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   atomic_store(&s_ev_input_ovp, 0);
 
   /* And far over it. */
   s_mock[DEV_BUS]->ch_mV[0] = 16000;
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_input_ovp));
 
   /* BUDGET_EXCEEDED when budget shrinks below already-committed fixed rail */
   s_mock[DEV_BUS]->ch_mV[0] = 12000;  // 24000 mW budget
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   const sys_power_rail_t r1 = {.vreg = DEV_RAIL1, .monitor_device = SYS_DEVICE_ID_NONE, .min_mA = 100};
   TEST_ASSERT_NULL(sys_power_manager_add_rail(&r1));
   TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_VOLTAGE, .voltage_mV = 10000));
   TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_CURRENT, .current_mA = 1500));  // 15000 mW + 1000 reserve = 16000 mW
   TEST_ASSERT_NULL(SYS_DEVICE_SET(DEV_RAIL1, CONTRACT_VREG, OP_ENABLE, .enable = 1));
   s_mock[DEV_BUS]->ch_mV[0] = 5000;  // budget drops to 10000 mW < 16000 mW committed -> BUDGET_EXCEEDED!
-  vTaskDelay(pdMS_TO_TICKS(80));
+  host_ms(80);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_ev_budget_exc));
 }
 
