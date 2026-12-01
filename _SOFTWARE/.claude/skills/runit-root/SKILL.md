@@ -55,9 +55,11 @@ sh templates/sync.sh
 python tools/gen_api_html.py
 # Rebuild the code graph graphify-out/ (preprocessed firmware C, the app's TypeScript and the docs from the semantic cache; post-commit hook does it too)
 $(cat graphify-out/.graphify_python) tools/graphify_pp.py
+# Unused #includes of the firmware's own C files (--missing: also indirect ones; --fix applies; needs a build)
+python tools/include_cleaner.py
 ```
 
-Query the graph before grepping for structure: `graphify query "…"`, `graphify explain "X"`, `graphify path "A" "B"`, `graphify affected "X"`. Docs with no semantic result are listed by the script as `NOT IN GRAPH YET`: run `/graphify . --update` for them. Never use plain `graphify update` or `graphify hook install`: they drop the preprocessed headers.
+Query the graph before grepping for structure: `graphify query "…"`, `graphify explain "X"`, `graphify path "A" "B"`, `graphify affected "X"`. Docs with no semantic result are listed by the script as `NOT IN GRAPH YET`: run `/graphify . --update` for them. Never use plain `graphify update` or `graphify hook install`: they drop the preprocessed headers. For one firmware symbol (its definition, every reference, macros expanded) the MCP server `clangd` is exact (`runit-esp` build.md §5).
 
 Only ESP-IDF v6.1 is installed (`C:\esp\v6.1\esp-idf`, matching the `runit-esp/runit.cmake` default). Its `export.ps1` does not work with the EIM install. Use the profile script above.
 

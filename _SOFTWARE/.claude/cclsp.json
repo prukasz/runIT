@@ -1,0 +1,15 @@
+{
+  "servers": [
+    {
+      "extensions": ["c", "h"],
+      "command": [
+        "C:/Espressif/tools/esp-clangd/esp-21.1.3_20260408/esp-clangd/bin/clangd.exe",
+        "--background-index",
+        "--query-driver=C:/Espressif/tools/**",
+        "--header-insertion=never",
+        "--log=error"
+      ],
+      "rootDir": "runit-esp"
+    }
+  ]
+}

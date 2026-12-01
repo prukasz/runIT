@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "clangd": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "cclsp@0.7.0"],
+      "env": {
+        "CCLSP_CONFIG_PATH": ".claude/cclsp.json"
+      }
+    }
+  }
+}

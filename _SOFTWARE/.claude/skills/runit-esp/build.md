@@ -96,6 +96,10 @@ Symptoms that you forgot to reconfigure: `'CONFIG_XXX' undeclared` for a newly a
 
 Without the driver, clangd parses headers for the host (MSVC) target instead of `xtensa-esp32s3-elf-gcc`. That produces fake errors such as `Unknown type name '__always_inline'` or undeclared `uint8_t`. Reload clangd afterwards.
 
+**clangd for Claude Code** runs as the MCP server `clangd` (`.mcp.json`: `cclsp`, configured in `.claude/cclsp.json` with the same esp-clangd and `--query-driver`, root `runit-esp`). It answers symbol questions on the real AST (macros expanded): `find_definition`, `find_references`, `get_diagnostics`, `rename_symbol`. It needs `runit-esp/build/compile_commands.json` (a build) and Node (`npx`).
+
+**Include cleaner**: `python tools/include_cleaner.py [--missing] [--fix] [path filter …]` runs clang-tidy's `misc-include-cleaner` (esp-clang) over the firmware's own files of `compile_commands.json` and lists the includes a file does not use (`--missing`: also the symbols whose declaring header is included only indirectly, strict; `--fix` applies the fixes). `FreeRTOS.h` and `lvgl.h` are never reported. The compile errors it meets are printed as `error:` lines: an empty report with errors means the flags broke, not that the includes are clean.
+
 ## 6. Tests
 
 **Open: the Python suites below speak the former session frame yet.** `router_link.py` (and every suite on it, the app's console witness `uart_tap.py`) frames `[frame byte][dst][src][seq u16][body]` and takes its id from the board's HELLO, not the 5-byte header (`[type][src][key][seq u16]`, CMD.MD "The header") with the client's own id as `src` (SYS_SESSION.MD), so their session does not open on the current firmware and the suites fail; `remote_tests.py` and `forward_tests.py` test connector mirrors and FORWARD, which the board no longer has. Until they follow, the session, the streams and the watches are tested on a board by the app's suite (`npm run test:hw`: `a-link`, `h-watches`, `i-streams`). The VM suites (`vm_suite.py` and its parts) wait for the VM to move.

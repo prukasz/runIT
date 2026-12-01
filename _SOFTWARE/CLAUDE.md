@@ -18,6 +18,8 @@ API reference: `API.html` lists every router and device op (opcode, sides, purpo
 
 Code graph: `graphify-out/` (firmware C with preprocessed headers, the app's TypeScript, plus the docs of both). For structure questions (callers, module links, impact of a change) query it first: `graphify query "…"`, `explain "X"`, `path "A" "B"`, `affected "X"`. Grep is for exact strings. Rebuild: `$(cat graphify-out/.graphify_python) tools/graphify_pp.py` (about 30 s; needs `runit-esp/build/compile_commands.json`). A post-commit hook runs it after commits that touch `runit-esp/components/`, `runit-esp/main/`, the app's `src/`, `electron/`, `tools/` or the docs; new or changed docs have no semantic results until `/graphify . --update`. Never run plain `graphify update` or `graphify hook install` here: they drop the preprocessed headers.
 
+Firmware symbols: the MCP server `clangd` (`.mcp.json`, `.claude/cclsp.json`) gives the exact definition and references of one C symbol, macros expanded (`find_definition`, `find_references`, `get_diagnostics`). Unused includes: `python tools/include_cleaner.py` (`runit-esp` build.md §5). Both need `runit-esp/build/compile_commands.json`.
+
 ## Rules
 
 - **Docs follow every change.** Any change to code, wire format, descriptors, build or layout is followed, in the same change and without being asked, by an edit of every document it makes stale: the component's `*.MD` and `AGENTS.md`, the skills in `.claude/skills/` (`runit-root`, `runit-esp`, `runit-templates`), `templates/AGENTS.md`, this file and `.claude/memory.md`. Docs describe the current state only: no history, no changelog, no references to legacy code.
