@@ -6,7 +6,7 @@ This machine: ESP-IDF **v6.1**, target **esp32s3**, installed by the Espressif I
 
 | Item | Path |
 |---|---|
-| ESP-IDF | `C:\esp\v6.1\esp-idf` (also the default in `runit-esp/CMakeLists.txt`) |
+| ESP-IDF | `C:\esp\v6.1\esp-idf` (also the default in `runit-esp/runit.cmake`) |
 | Tools | `C:\Espressif\tools` |
 | Python venv | `C:\Espressif\tools\python\v6.1\venv` |
 | Activation script | `C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1` |
@@ -90,7 +90,7 @@ Symptoms that you forgot to reconfigure: `'CONFIG_XXX' undeclared` for a newly a
 
 ## 5. VS Code: the ESP-IDF extension and clangd (per machine)
 
-**The ESP-IDF extension** takes a workspace folder as its project and has no setting for a project in a subfolder. Open `runit.code-workspace` (in `_SOFTWARE`): the repo as the first folder, the firmware `runit-esp` as its own folder named `runit-esp (ESP-IDF)`, and the old firmware `runit-esp-archive` as `archive (old runit-esp)`. Then run `ESP-IDF: Pick a Workspace Folder` once and pick `runit-esp (ESP-IDF)`; build, flash and menuconfig work on it, in `runit-esp/build` like `idf.py -C`. The extension's settings (`idf.currentSetup`, `idf.port`, `idf.flashType`) go to `runit-esp/.vscode/settings.json`, which is gitignored.
+**The ESP-IDF extension** takes a workspace folder as its project. Open `runit.code-workspace` (in `_SOFTWARE`): the repo `_SOFTWARE` is the first folder and the extension's project, and the old firmware `runit-esp-archive` is `archive (old runit-esp)`. `_SOFTWARE/CMakeLists.txt` builds the firmware of `runit-esp/` into `_SOFTWARE/build` (gitignored, beside `runit-esp/build` of `build.ps1`); both `CMakeLists.txt` include `runit-esp/runit.cmake`, which sets the components, `runit-esp/sdkconfig` and its defaults from its own folder, and adds `runit-esp/main` when the project is `_SOFTWARE`. The extension's settings (`idf.currentSetup`, `idf.sdkconfigFilePath`, `idf.port`, `idf.flashType`) are in `runit.code-workspace`.
 
 **clangd** settings are window-wide, so in the workspace only `runit.code-workspace` sets them (a folder's `.vscode/settings.json` is ignored there): `clangd.path` (the EIM's esp-clangd) and `clangd.arguments` with `--query-driver=C:/Espressif/tools/**`. The compile commands come from `runit-esp/.clangd` (`CompilationDatabase: build`). Opening `runit-esp` alone instead, put the same two settings in its `.vscode/settings.json`. Check a file from the shell: `clangd.exe --query-driver="C:/Espressif/tools/**" --check=<file>` in `runit-esp` (`All checks completed, 0 errors`).
 
