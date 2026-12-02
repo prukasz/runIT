@@ -277,6 +277,14 @@ export interface PinStart {
   readonly interrupt?: PinInterrupt
 }
 
+/** What a pin is set to at start (its Set mode in the start commands), by the mode's name (`sys_io_mode_e` alias); undefined: the boot default. */
+export const pinModeLabel = (steps: readonly Step[], device: number, pin: number): string | undefined => {
+  const mode = pinStartOf(steps, device, pin).mode
+  if (mode === undefined) return undefined
+  const member = bundledEnums().sys_io_mode_e?.members.find((m) => m.value === mode)
+  return member ? member.alias ?? member.name : `Mode ${mode}`
+}
+
 /** The modes a pin of this device can be set to: the GPIO ones (`pins.modes`), and the fixed one of an analogue device (ADC). */
 export const PIN_MODE_MEMBER: Readonly<Record<string, string>> = { ...GPIO_MODE_MEMBER, adc: 'SYS_IO_MODE_ADC', pwm: 'SYS_IO_MODE_PWM' }
 

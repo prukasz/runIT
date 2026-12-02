@@ -14,7 +14,7 @@ import { LiveBadge } from './DevicesExplorer'
 import { StepList } from './StepList'
 import { boardNameOf } from '../boards/boards'
 import { PinLiveCell } from './PinLive'
-import { admittedSeverities, baseConfig, DEVICE_COMMANDS, devicePins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, startSettings, stepCall, usedBy } from './devices'
+import { admittedSeverities, pinModeLabel, pinStartOf, baseConfig, DEVICE_COMMANDS, devicePins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, startSettings, stepCall, usedBy } from './devices'
 import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo } from './devices'
 import type { DevicesState } from './useDevices'
@@ -239,6 +239,8 @@ function PinsCard({ device, state }: { device: DeviceInfo; state: DevicesState }
     <Card title="Pins">
       <div className="devices-pins">
         {Array.from({ length: pins.count }, (_, pin) => {
+          const mode = pinModeLabel(device.defaults, device.id, pin)
+          const interrupt = pinStartOf(device.defaults, device.id, pin).interrupt
           const user = users.filter((u) => u.use.pin.pin === pin)
           const note = notes.get(pin)
           const kept = state.board.reservedPins.find((r) => r.device === device.id && r.pin === pin)
@@ -260,6 +262,9 @@ function PinsCard({ device, state }: { device: DeviceInfo; state: DevicesState }
                 : <EditableField className="devices-pin-alias" value={device.pinAliases.get(pin) ?? ''} placeholder="Name…" maxLength={32} aria-label={`Name of pin ${pinNumber(pin)}`}
                     onChange={(name) => state.setPinAlias(device.id, pin, name)} />}
               <span className="devices-pin-note">
+                {/* What the pin is set to at start (its panel sets it): its mode, and whether it has an interrupt. */}
+                {mode && <Badge tone="neutral" size="compact" title="Its mode at start (the pin's panel)">{mode}</Badge>}
+                {interrupt && <Badge tone="neutral" size="compact" title="An interrupt at start (the pin's panel)">interrupt</Badge>}
                 <PinLiveCell device={device} pin={pin} state={state} />
                 {note && user.length === 0 && !kept && <Badge tone="info" size="compact">{note}</Badge>}
               </span>

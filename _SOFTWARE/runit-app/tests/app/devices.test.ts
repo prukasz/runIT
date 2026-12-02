@@ -6,7 +6,7 @@ import type { ProjectFile } from '../../src/app/project/projectFile'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import {
   showPinMask,
-  actionRecordOf, admittedSeverities, POLICY, stepCall, deviceChannels, devicePins, offersMember, pinReady, pinStateOf, baseConfig, changesPin, decodeOps, OPS_SIDE_BIT, GPIO_MODE_MEMBER, renumberDevice, isReserved, pinStartOf, withPinStart, commandGroups, DEVICE_EVENTS, describeStep, pinChoiceLabel, pinHint, pinNamer, pinNumber, showValue, DEVICE_COMMANDS, deviceList, deviceProblems, deviceRecordOf, deviceSections, lifecycleOf, nextActionId, nextDeviceId, stepFrame, usedBy,
+  actionRecordOf, admittedSeverities, pinModeLabel, POLICY, stepCall, deviceChannels, devicePins, offersMember, pinReady, pinStateOf, baseConfig, changesPin, decodeOps, OPS_SIDE_BIT, GPIO_MODE_MEMBER, renumberDevice, isReserved, pinStartOf, withPinStart, commandGroups, DEVICE_EVENTS, describeStep, pinChoiceLabel, pinHint, pinNamer, pinNumber, showValue, DEVICE_COMMANDS, deviceList, deviceProblems, deviceRecordOf, deviceSections, lifecycleOf, nextActionId, nextDeviceId, stepFrame, usedBy,
 } from '../../src/app/devices/devices'
 
 const defs = bundledLinkDefinitions()
@@ -177,6 +177,13 @@ describe('the devices of the view', () => {
     const call = stepCall(defs, catalog, { kind: 'device', device: 20, contract: POLICY.service, command: POLICY.command, args: { importance: 2, actions: [0, 0, members[0]!.value, members[1]!.value] } })
     // [POLICY key][write][op][device u8][importance u8][4 x u32 LE]: the responses are the last two slots (HIGH, CRITICAL)
     expect(Array.from(requestFrame(call.request).slice(-8))).toEqual([0x01, 0x00, 0x00, 0xff, 0x02, 0x00, 0x00, 0xff])
+  })
+
+  it("a pin's mode at start is named by its sys_io_mode_e alias; with no Set mode, none", () => {
+    const pwmMode = bundledEnums().sys_io_mode_e!.members.find((m) => m.name === 'SYS_IO_MODE_PWM')!.value
+    const steps = [{ kind: 'device' as const, device: 0, contract: 'IO', command: 'MODE', args: { pin: 4, mode: pwmMode } }]
+    expect(pinModeLabel(steps, 0, 4)).toBe('PWM')
+    expect(pinModeLabel(steps, 0, 5)).toBeUndefined()
   })
 
   it('a step of the device contract (Suspend in an action) is a call like any other device command', () => {
