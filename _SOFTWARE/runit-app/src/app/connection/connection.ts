@@ -37,6 +37,8 @@ export class NeedsUser extends Error {}
 export class BluetoothOff extends Error {}
 
 export const BLUETOOTH_OFF = 'Bluetooth is off on this computer: turn it on. Still looking…'
+/** The user's pick could not start: the list needs Bluetooth. */
+export const BLUETOOTH_OFF_CHOOSE = 'Bluetooth is off on this computer: turn it on, then Connect.'
 
 export interface BoardStore {
   read(): RememberedBoard | undefined
@@ -201,7 +203,8 @@ export class BoardConnection {
       this.wanted = true
       await this.open(ref)
     } catch (error) {
-      if (!cancelled(error)) this.set({ reason: message(error) })
+      if (error instanceof BluetoothOff) this.set({ reason: BLUETOOTH_OFF_CHOOSE })
+      else if (!cancelled(error)) this.set({ reason: message(error) })
     } finally {
       this.set({ choosing: false })
     }

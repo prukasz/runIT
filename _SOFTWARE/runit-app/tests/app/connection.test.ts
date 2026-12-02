@@ -3,7 +3,7 @@ import { RunitLink } from '@backend'
 import type { BleDeviceRef } from '@backend'
 import { boardLabel, parseRemembered } from '../../src/app/connection/board'
 import type { RememberedBoard } from '../../src/app/connection/board'
-import { BLUETOOTH_OFF, BluetoothOff, BoardConnection, NeedsUser } from '../../src/app/connection/connection'
+import { BLUETOOTH_OFF, BLUETOOTH_OFF_CHOOSE, BluetoothOff, BoardConnection, NeedsUser } from '../../src/app/connection/connection'
 import type { BoardFinder, BoardStore } from '../../src/app/connection/connection'
 import { answer, elapse, FakeBoard, until } from '../backend/fakes'
 
@@ -21,6 +21,7 @@ const finder = (board: FakeBoard) => {
       return state.nearby ? board.device : undefined
     },
     choose: async () => {
+      if (state.off) throw new BluetoothOff()
       if (!state.choice) throw new Error('User cancelled the requestDevice() chooser.')
       return { ref: board.device, board: state.choice }
     },
@@ -131,6 +132,14 @@ describe('Connect and Forget', () => {
     expect(kept.board).toEqual(RUNIT)
     expect(connection.current.board).toEqual(RUNIT)
     await connection.disconnect()
+    connection.close()
+  })
+
+  it("with the computer's Bluetooth off the pick says so", async () => {
+    const { connection, state } = setup()
+    state.off = true
+    await connection.connect()
+    expect(connection.current).toMatchObject({ choosing: false, reason: BLUETOOTH_OFF_CHOOSE })
     connection.close()
   })
 

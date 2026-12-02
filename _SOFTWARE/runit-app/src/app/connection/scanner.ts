@@ -33,11 +33,12 @@ export class DesktopScanner {
     })
   }
 
-  /** The scan as a list (`Desktop.onDevices`) until the user picks a board (`select`) or cancels (rejects). */
+  /** The scan as a list (`Desktop.onDevices`) until the user picks a board (`select`) or cancels (rejects); `BluetoothOff` when the scan could not run. */
   choose(): Promise<{ readonly ref: BleDeviceRef; readonly address: string }> {
     return this.exclusive(async () => {
       this.picked = undefined
-      const ref = await this.scan(null)
+      this.ended = false
+      const ref = await this.scan(null).catch((error: unknown) => { throw this.ended ? error : new BluetoothOff() })
       const address = this.picked && normalAddress(this.picked)
       if (!address) throw new Error('The scan gave no address for the board.')
       return { ref, address }
