@@ -12,6 +12,11 @@
   // when a folder's CMakeLists.txt names project.cmake; ours includes it through runit-esp/runit.cmake, hence always.
   "settings": {
     "idf.extensionActivationMode": "always",
+    // The ESP-IDF extension configures and builds; CMake Tools stays idle (no kit, no configure on open or edit).
+    "cmake.configureOnOpen": false,
+    "cmake.configureOnEdit": false,
+    "cmake.automaticReconfigure": false,
+    "cmake.enableAutomaticKitScan": false,
     "idf.currentSetup": "C:\\esp\\v6.1\\esp-idf",
     "idf.sdkconfigFilePath": "${workspaceFolder}/runit-esp/sdkconfig",
     "idf.port": "COM18",
