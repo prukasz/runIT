@@ -81,29 +81,21 @@ const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): C
     })
 }
 
-/** A pin of any device, in two parts: the device (only those with a free pin of the mode the field requires), then its pin. */
+/** A pin of any device, always in two parts: the device (only those with a free pin of the mode the field requires; the one there is, chosen), then its pin. */
 function PinRefControl({ error, disabled, label, value, requires, optional, context, onChange }: { error: boolean; disabled: boolean; label: string; value: PinRef | null; requires: string | undefined; optional: boolean; context: PinContext; onChange: (value: PinRef | null) => void }) {
   const [picked, setPicked] = useState<number | undefined>()
-  const device = value?.device ?? picked
   const candidates = context.devices.filter((d) => d.type?.pins && d.id !== context.own?.id && (!requires || d.type.pins.modes.includes(requires))
     && (!context.pinSources || context.pinSources.has(d.id)))
-  // One device to take pins from: only its pins are offered, no choice of device.
-  const only = candidates.length === 1 ? candidates[0]! : undefined
-  if (only) {
-    return (
-      <ChoiceField<number> aria-label={label} value={value?.device === only.id ? value.pin : undefined} choices={freePins(context, only, value)} disabled={disabled} error={error}
-        {...(optional ? { emptyLabel: 'None' } : {})} placeholder={optional ? 'None' : 'Choose a pin'}
-        onChange={(pin) => (pin === undefined ? optional && onChange(null) : onChange({ device: only.id, pin }))} />
-    )
-  }
+  const device = value?.device ?? picked ?? (candidates.length === 1 ? candidates[0]!.id : undefined)
   const devices = candidates.filter((d) => d.id === device || freePins(context, d, value).length > 0).map((d): Choice<number> => ({ value: d.id, label: d.name }))
   const target = candidates.find((d) => d.id === device)
   return (
     <span className="fields-pinref">
       <ChoiceField<number> aria-label={`${label}: device`} value={device} choices={devices} emptyLabel="No device" placeholder="Choose a device" error={error} disabled={disabled}
         onChange={(id) => { setPicked(id); if (id === undefined || id !== value?.device) onChange(null) }} unavailableLabel={(id) => `Device ${id} (not in the project)`} />
-      <ChoiceField<number> aria-label={`${label}: pin`} value={value?.pin} choices={target ? freePins(context, target, value) : []} disabled={disabled || !target} error={error} placeholder="Choose a pin"
-        onChange={(pin) => device !== undefined && pin !== undefined && onChange({ device, pin })} />
+      <ChoiceField<number> aria-label={`${label}: pin`} value={value?.pin} choices={target ? freePins(context, target, value) : []} disabled={disabled || !target} error={error} placeholder={optional ? 'None' : 'Choose a pin'}
+        {...(optional ? { emptyLabel: 'None' } : {})}
+        onChange={(pin) => (pin === undefined ? optional && onChange(null) : device !== undefined && onChange({ device, pin }))} />
     </span>
   )
 }
