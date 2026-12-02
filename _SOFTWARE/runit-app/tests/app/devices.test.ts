@@ -179,6 +179,12 @@ describe('the devices of the view', () => {
     expect(Array.from(requestFrame(call.request).slice(-8))).toEqual([0x01, 0x00, 0x00, 0xff, 0x02, 0x00, 0x00, 0xff])
   })
 
+  it('a step of the device contract (Suspend in an action) is a call like any other device command', () => {
+    const lifecycle = lifecycleOf(catalog)
+    const call = stepCall(defs, catalog, { kind: 'device', device: pwm.id, contract: lifecycle.id, command: DEVICE_COMMANDS.suspend })
+    expect(requestFrame(call.request).length).toBeGreaterThan(0)
+  })
+
   it("the pins the board keeps (strapping, USB, the expander lines) are reserved; the pins of a bus are its device's; the others are free", () => {
     const esp = board.devices.find((d) => d.descriptor === 'device_esp32s3_gpio')!.id
     for (const pin of [0, 45, 46]) expect(isReserved(board, esp, pin), `pin ${pin}`).toBe(true)

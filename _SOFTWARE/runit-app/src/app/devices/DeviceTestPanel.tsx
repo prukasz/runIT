@@ -210,13 +210,22 @@ export function DeviceTestPanel({ device, state }: { device: DeviceInfo; state: 
 }
 
 /**
- * An action page's Add command: a device of the project or the board, then one of its writes (from its descriptor: no board
- * needed), its arguments filled in, added to the action's commands.
+ * An action page's Add command: a device of the project or the board, then its Reset, Suspend, Resume or one of its writes
+ * (from its descriptor: no board needed), its arguments filled in, added to the action's commands.
  */
 export function ActionCommandAdder({ actionId, state }: { actionId: number; state: DevicesState }) {
   const [deviceId, setDeviceId] = useState<number | undefined>()
   const device = state.devices.find((d) => d.id === deviceId)
-  const groups = device ? commandGroups(state.catalog, device.type).map(({ entry, commands }) => ({ entry, commands: commands.filter(({ side }) => side === 'write') })).filter((g) => g.commands.length > 0) : []
+  // The device's Reset, Suspend and Resume first (the toolbar's live, commandGroups leaves them out), then its writes.
+  const lifecycle = state.lifecycle
+  const own = [DEVICE_COMMANDS.reset, DEVICE_COMMANDS.suspend, DEVICE_COMMANDS.resume].flatMap((id) => {
+    const command = lifecycle.commands.get(id)
+    return command?.write ? [{ command, side: 'write' as const }] : []
+  })
+  const writes = device ? commandGroups(state.catalog, device.type).map(({ entry, commands }) => ({ entry, commands: commands.filter(({ side }) => side === 'write') })) : []
+  const groups = device
+    ? [{ entry: lifecycle, commands: [...own, ...(writes.find((g) => g.entry === lifecycle)?.commands ?? [])] }, ...writes.filter((g) => g.entry !== lifecycle)].filter((g) => g.commands.length > 0)
+    : []
   return (
     <>
       <ChoiceField<number> aria-label="Device" placeholder="Choose a device…" value={deviceId} onChange={setDeviceId}
