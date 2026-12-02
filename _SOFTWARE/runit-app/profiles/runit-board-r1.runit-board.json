@@ -1,7 +1,7 @@
 {
   "format": "runit-project",
   "version": 1,
-  "name": "runIT",
+  "name": "runIT PCB r1",
   "program": {
     "variables": [],
     "blocks": []

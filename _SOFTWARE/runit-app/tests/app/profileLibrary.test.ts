@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog } from '../../src/backend'
-import { bundledId, bundledProfiles, entriesOf, parseLibrary, selectedOf, serializeLibrary, withAdded, withEdited, withLoaded } from '../../src/app/devices/profileLibrary'
+import { bundledId, bundledProfiles, entriesOf, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from '../../src/app/devices/profileLibrary'
 import type { ProfileLibrary } from '../../src/app/devices/profileLibrary'
 
 const catalog = bundledServiceCatalog()
@@ -19,10 +19,22 @@ describe('profile library', () => {
     const own = selectedOf(added, bundled)
     expect(own).toMatchObject({ bundled: false, locked: false })
     expect(own.project.name).toBe('My devkit')
-    const edited = withEdited(added, { ...own.project, name: 'Bench devkit' })
+    const edited = withChosen(added, bundled, (e) => ({ ...e, project: { ...e.project, name: 'Bench devkit' } }))
     expect(selectedOf(edited, bundled).project.name).toBe('Bench devkit')
-    // An edit never reaches a bundled profile.
-    expect(withEdited(start, { ...own.project, name: 'x' })).toEqual(start)
+    // Delete: gone, the fallback chosen.
+    expect(withoutChosen(edited, bundled, 'bundled:pcb')).toEqual(start)
+  })
+
+  it('keeps a bundled profile changed over it until Reset', () => {
+    const unlocked = withChosen(start, bundled, (e) => ({ ...e, locked: false }))
+    const edited = withChosen(unlocked, bundled, (e) => ({ ...e, project: { ...e.project, name: 'My PCB' } }))
+    const entries = entriesOf(edited, bundled)
+    expect(entries).toHaveLength(bundled.length)
+    expect(entries[0]).toMatchObject({ id: 'bundled:pcb', bundled: true, locked: false, project: { name: 'My PCB' } })
+    expect(parseLibrary(serializeLibrary(edited))).toEqual(edited)
+    // Reset: as it ships, still chosen.
+    expect(withoutChosen(edited, bundled, 'bundled:devkit')).toEqual(start)
+    expect(selectedOf(start, bundled)).toBe(bundled[0])
   })
 
   it('chooses the entry a board\'s profile is, else adds it', () => {

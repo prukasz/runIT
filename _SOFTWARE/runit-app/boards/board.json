@@ -2,7 +2,7 @@
   "$schema": "../../templates/board.schema.json",
   "schemaVersion": 3,
   "kind": "board",
-  "name": "runIT",
+  "name": "runIT PCB r1",
   "platform": "esp32s3",
   "revision": 1,
   "description": "runIT controller board (rev 1): ESP32-S3 MCU, 2x TPS55289 buck-boost rails, 2x DRV8962 motor drivers, PCA9685 PWM expander, TCA6424A GPIO expander, ADS7128 8-channel 20V ADC, INA3221 power monitor, AP33772S USB-PD sink, DAC53202 current reference.",

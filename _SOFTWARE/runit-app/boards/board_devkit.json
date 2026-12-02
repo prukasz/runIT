@@ -2,7 +2,7 @@
   "$schema": "../../templates/board.schema.json",
   "schemaVersion": 3,
   "kind": "board",
-  "name": "runIT devkit",
+  "name": "ESP32-S3 DevKit",
   "platform": "esp32s3",
   "revision": 1,
   "description": "A plain ESP32-S3 devkit running the runIT firmware: only the ESP32-S3's own pins as device 0, no onboard chips, powered from USB.",

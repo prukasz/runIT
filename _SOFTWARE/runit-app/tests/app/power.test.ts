@@ -80,8 +80,8 @@ describe('a devkit board (board_devkit.json)', () => {
   })
 
   it('is not the default: the app is the PCB\'s unless it was started for a devkit', () => {
-    expect(bundledBoard().name).toBe('runIT')
-    expect(bundledBoard('devkit').name).toBe('runIT devkit')
+    expect(bundledBoard().name).toBe('runIT PCB r1')
+    expect(bundledBoard('devkit').name).toBe('ESP32-S3 DevKit')
   })
 })
 

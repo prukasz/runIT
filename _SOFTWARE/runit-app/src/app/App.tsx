@@ -543,7 +543,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
         title="Debug: stepping, slow motion and every block's output" onClick={openDebug}>
         <Bug aria-hidden="true" />
       </button>
-      <button aria-label="Write to the board" data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions." title={state === 'connected' ? (ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)') : 'Connect the board first'}
+      <button aria-label="Write to the board" data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. On the Board profile tab: the board's profile, and the board restarts." title={state !== 'connected' ? 'Connect the board first' : boardEdit ? 'Write the board profile to the board (it restarts to create its devices)' : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
         className={ed.pending ? 'toolbar-pending' : undefined} disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.write}>
         <HardDriveUpload aria-hidden="true" />
       </button>
@@ -627,7 +627,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               <button aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={runRedo}><Redo2 aria-hidden="true" /></button>
               {(view === 'Devices' || view === 'Project') && (
                 <>
-                  <button aria-label="Read from the board" data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back." title={state === 'connected' ? 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)' : 'Connect the board first'}
+                  <button aria-label="Read from the board" data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back. On the Board profile tab: the profile the board holds, chosen in the list." title={state !== 'connected' ? 'Connect the board first' : boardEdit ? 'Read the profile the board holds (chosen in the profile list)' : 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)'}
                     disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
                     <HardDriveDownload aria-hidden="true" />
                   </button>
@@ -721,7 +721,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               ? (projectTab === BOARD_TAB
                 ? (boardEditor.selection
                   ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
-                  : <BoardProfileScreen profile={boardProfile} editor={boardEditor} />)
+                  : <BoardProfileScreen profile={boardProfile} />)
                 : projectTab === CONNECTIONS_TAB
                 ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)} settings={settingsCards}
                     {...(wiredProject && wiredProviders && wiredRouting.connected
