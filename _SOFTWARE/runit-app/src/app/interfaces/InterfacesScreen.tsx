@@ -375,7 +375,7 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Prop
   if (held.kind !== 'device') {
     return (
       <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead="Off"
-        actions={<Button size="sm" onClick={() => turnOn(props, controller, install, undefined)}><Power aria-hidden="true" />Turn on</Button>} />
+        actions={<Button size="sm" disabled={!canTurnOn(props)} title={turnOnTitle(props)} onClick={() => turnOn(props, controller, install, undefined)}><Power aria-hidden="true" />Turn on</Button>} />
     )
   }
   const d = held.device
@@ -464,7 +464,7 @@ function SpiBusCard({ controller, props }: { controller: Controller; props: Prop
   if (held.kind !== 'device') {
     return (
       <Card title={controller.label} icon={<CircuitBoard aria-hidden="true" />} subhead="Off"
-        actions={<Button size="sm" onClick={() => turnOn(props, controller, install, undefined)}><Power aria-hidden="true" />Turn on</Button>} />
+        actions={<Button size="sm" disabled={!canTurnOn(props)} title={turnOnTitle(props)} onClick={() => turnOn(props, controller, install, undefined)}><Power aria-hidden="true" />Turn on</Button>} />
     )
   }
   const d = held.device
@@ -504,7 +504,7 @@ function ShadowedInterfacesCard({ list, props }: { list: readonly Controller[]; 
     <Card title="Conflicting project interfaces" subhead="These project controllers overlap a board profile controller on the same port and cannot be used together.">
       <ActionRow>
         {extras.map((d) => (
-          <Button key={d.id} size="sm" variant="danger" onClick={() => props.devices.removeDevice(d.id)}>
+          <Button key={d.id} size="sm" variant="danger" disabled={props.inProfile !== undefined} onClick={() => props.devices.removeDevice(d.id)}>
             <Unplug aria-hidden="true" />Remove {d.name} (#{d.id})
           </Button>
         ))}
