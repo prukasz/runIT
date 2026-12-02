@@ -353,6 +353,12 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const [projectTab, setProjectTab] = useState<string>(PROJECT_TAB)
   // The board editor (Project > Board profile) is the Devices view over the board's profile: the toolbar, the panels and the centre act on it.
   const boardEdit = view === 'Project' && projectTab === BOARD_TAB
+  // The Interfaces tabs: the controller chosen on them (a click on its card) and its Remove (InterfacesScreen sets it), for the toolbar.
+  const interfacesTab = view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB)
+  const [interfaceChosen, setInterfaceChosen] = useState<number | undefined>()
+  const interfaceRemove = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => setInterfaceChosen(undefined), [projectTab, view])
+  const chosenInterface = interfaceChosen === undefined ? undefined : devices.devices.find((d) => d.id === interfaceChosen)
   const profileEdit = boardEdit
   const ed = profileEdit ? boardEditor : devices
   const runUndo = useCallback(() => {
@@ -633,6 +639,13 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                     disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
                     <HardDriveDownload aria-hidden="true" />
                   </button>
+                  {interfacesTab && (
+                    <button className="toolbar-danger" aria-label="Remove the controller" data-help="Takes the chosen controller away: the board profile's out of the profile, the project's turned off. Not while devices are on it."
+                      title={!chosenInterface ? 'Choose a controller (click its card)' : chosenInterface.system && boardProfile.current.locked ? 'The board profile is locked: unlock it to remove its controller' : chosenInterface.system ? 'Remove the controller from the board profile (it leaves the board at the next write)' : 'Turn the controller off: off the board and out of the project'}
+                      disabled={!chosenInterface || (chosenInterface.system && boardProfile.current.locked)} onClick={() => interfaceRemove.current?.()}>
+                      <Trash2 aria-hidden="true" />
+                    </button>
+                  )}
                   {(view === 'Devices' || boardEdit) && (
                     <button className="toolbar-danger" aria-label="Remove the device from the project" data-help="Removes the selected device from the project. It leaves the board at the next write." title={ed.locked ? 'The profile is locked: unlock it to remove a device' : boardEdit ? 'Remove the selected device from the board profile (it leaves the board at the next write)' : 'Remove the selected device from the project (it leaves the board at the next write)'}
                       disabled={!ed.selectedDevice || ed.selectedDevice.system || isBuiltinType(ed.selectedDevice.type) || ed.locked} onClick={() => ed.selectedDevice && ed.removeDevice(ed.selectedDevice.id)}>
@@ -696,6 +709,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               ? <AppSettingsScreen zoom={appZoom} theme={theme} onTheme={onTheme} />
             : view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB)
               ? <InterfacesScreen key={projectTab} kind={projectTab === UART_TAB ? 'uart' : projectTab === I2C_TAB ? 'i2c' : 'spi'} project={project} profile={boardEditor} devices={devices} link={link} connected={state === 'connected'}
+                  selected={interfaceChosen} onSelect={setInterfaceChosen} removeRef={interfaceRemove}
                   onOpenDevice={(id) => {
                     const target = devices.devices.find((d) => d.id === id)
                     if (target?.type?.contracts.includes('DISPLAY')) { setView('Project'); setProjectTab(DISPLAY_TAB); return }

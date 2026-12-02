@@ -89,7 +89,7 @@
 .interfaces-summary-item { display: inline-flex; align-items: baseline; gap: 6px; }
 .interfaces-summary-label { color: var(--muted); }
 .interfaces-summary-val { font-family: var(--font-mono); color: var(--active); }
-.interfaces-lock-btn { min-width: 82px; }
+.interfaces-pick.is-selected > .ui-card { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .interfaces-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 12px; margin-bottom: 8px; border: 1px solid var(--divider); border-radius: 8px; }
 .interfaces-row-item { flex: 1 1 auto; }
 .interfaces-row-item.is-ok { color: var(--status-ok); }
