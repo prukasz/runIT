@@ -15,6 +15,7 @@ import type { BoardKind } from './boardDescriptor'
  *   withChosen        the library with the chosen entry changed (a bundled one kept as changed)
  *   withoutChosen     the library without the chosen entry: one of the user's deleted, a bundled one as it ships again
  *   parseLibrary / serializeLibrary   the stored form (the user's profiles as project files, which one is chosen)
+ *   freshProfiles     a profile with nothing but the chip's own GPIO, per chip (New profile: Fresh)
  *   withLoaded        the library with a profile a board gave chosen: the entry that is that profile, else a new one of the user's
  */
 
@@ -37,6 +38,18 @@ export const bundledId = (kind: BoardKind): string => `bundled:${kind}`
 
 export const bundledProfiles = (catalog: ServiceCatalog): ProfileEntry[] =>
   BUNDLED_KINDS.map((kind) => ({ id: bundledId(kind), project: profileFromBoard(bundledBoard(kind), catalog), locked: true, bundled: true }))
+
+/** The devkits whose chip a fresh profile is for. */
+const FRESH_KINDS: readonly BoardKind[] = ['devkit', 'esp32_devkit']
+
+/** Per chip, a profile with nothing but its own GPIO (the devkit's builtin device): no other devices, boot commands, names or rails. */
+export const freshProfiles = (catalog: ServiceCatalog): { readonly id: string; readonly label: string; readonly project: ProjectFile }[] =>
+  FRESH_KINDS.map((kind) => {
+    const devkit = profileFromBoard(bundledBoard(kind), catalog)
+    const gpio = devkit.devices.filter((d) => catalog.devices.get(d.type)?.builtin).map((d) => ({ ...d, defaults: [] }))
+    const chip = gpio[0] ? catalog.devices.get(gpio[0].type)?.label.replace(/ GPIO$/, '') ?? kind : kind
+    return { id: `fresh:${kind}`, label: `Fresh · ${chip}`, project: { ...devkit, name: `New ${chip} profile`, devices: gpio, pinAliases: [] } }
+  })
 
 export const entriesOf = (library: ProfileLibrary, bundled: readonly ProfileEntry[]): ProfileEntry[] =>
   [...bundled.map((b) => library.own.find((e) => e.id === b.id) ?? b), ...library.own.filter((e) => !e.bundled)]

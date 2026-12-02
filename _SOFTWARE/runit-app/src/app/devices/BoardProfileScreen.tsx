@@ -7,7 +7,7 @@ import { useAppPrefs } from '../appSettings/AppPrefs'
 /*
  * The page of the Project view's Board profile tab while no device of it is chosen: which profile of the library is the board's
  * (useBoardProfile.ts, profileLibrary.ts), its name (edited in the title), its lock (unlocking a built-in one makes a copy of it,
- * unless App settings: Edit built-in profiles), New profile (from one of the profiles, chosen), Open… (a `.runit-board.json` file), and
+ * unless App settings: Edit built-in profiles), New profile (fresh for a chip, or from one of the profiles), Open… (a `.runit-board.json` file), and
  * Delete (one of the user's) or Restore (a built-in one changed in place). Every change is kept at once. Its devices are in the left panel; the toolbar's Read and Write act on it.
  */
 export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) {
@@ -58,7 +58,10 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
             <FormRow label="New profile from">
               <ActionRow inline>
                 <ChoiceField<string> aria-label="New profile from" value={from} showGroup={false} onChange={(id) => id && setFrom(id)}
-                  choices={profile.entries.map((e) => ({ value: e.id, label: e.project.name || 'Untitled', group: e.bundled ? 'Built-in' : 'Yours' }))} />
+                  choices={[
+                    ...profile.fresh.map((f) => ({ value: f.id, label: f.label, group: 'Fresh' })),
+                    ...profile.entries.map((e) => ({ value: e.id, label: e.project.name || 'Untitled', group: e.bundled ? 'Built-in' : 'Yours' })),
+                  ]} />
                 <Button size="sm" variant="primary" onClick={() => { profile.create(from); setFrom(undefined) }}>Create</Button>
                 <Button size="sm" onClick={() => setFrom(undefined)}>Cancel</Button>
               </ActionRow>

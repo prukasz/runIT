@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog } from '../../src/backend'
-import { bundledId, bundledProfiles, entriesOf, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from '../../src/app/devices/profileLibrary'
+import { bundledId, bundledProfiles, entriesOf, freshProfiles, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from '../../src/app/devices/profileLibrary'
 import type { ProfileLibrary } from '../../src/app/devices/profileLibrary'
 
 const catalog = bundledServiceCatalog()
@@ -35,6 +35,16 @@ describe('profile library', () => {
     // Restore: as it ships, still chosen.
     expect(withoutChosen(edited, bundled, 'bundled:devkit')).toEqual(start)
     expect(selectedOf(start, bundled)).toBe(bundled[0])
+  })
+
+  it('has a fresh profile per chip: its GPIO alone, no boot commands, names or rails', () => {
+    const fresh = freshProfiles(catalog)
+    expect(fresh.map((f) => [f.label, f.project.platform])).toEqual([['Fresh · ESP32-S3', 'esp32s3'], ['Fresh · ESP32', 'esp32']])
+    for (const { project } of fresh) {
+      expect(project.devices.map((d) => [d.type, d.defaults])).toEqual([[project.platform === 'esp32' ? 'esp32_gpio' : 'esp32s3_gpio', []]])
+      expect(project.pinAliases).toEqual([])
+      expect(project.power?.rails ?? []).toEqual([])
+    }
   })
 
   it('chooses the entry a board\'s profile is, else adds it', () => {

@@ -10,7 +10,7 @@ import type { ProjectFile } from '../project/projectFile'
 import { boardFromProfile, withBoard } from './boardEditor'
 import { bundledBoard } from './boardDescriptor'
 import type { BoardDescriptor, BoardKind } from './boardDescriptor'
-import { bundledId, bundledProfiles, entriesOf, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from './profileLibrary'
+import { bundledId, bundledProfiles, entriesOf, freshProfiles, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from './profileLibrary'
 import type { ProfileLibrary } from './profileLibrary'
 import type { Perspective } from '../remote/remote'
 import { useAppPrefs } from '../appSettings/AppPrefs'
@@ -80,11 +80,15 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const redo = useCallback(() => { if (!latest.current.current.locked) setTracked(redoTracked) }, [])
 
   const select = useCallback((id: string) => choose({ ...library, selected: id }), [choose, library])
-  /** A new profile of the user's, unlocked and chosen, from the profile `from` (the chosen one by default). */
+  /** What a new profile starts from besides the library: a fresh one per chip (profileLibrary.ts `freshProfiles`). */
+  const fresh = useMemo(() => freshProfiles(catalog), [catalog])
+  /** A new profile of the user's, unlocked and chosen, from the profile `from` (the chosen one by default) or a fresh one. */
   const create = useCallback((from?: string) => {
+    const blank = fresh.find((f) => f.id === from)
+    if (blank) return choose(withAdded(library, blank.project))
     const source = from === undefined || from === current.id ? project : entriesOf(library, bundled).find((e) => e.id === from)?.project ?? project
     choose(withAdded(library, { ...source, name: `${source.name} (copy)` }))
-  }, [choose, library, bundled, current.id, project])
+  }, [choose, library, bundled, fresh, current.id, project])
   /** Locks or unlocks the chosen profile; a bundled one, while built-in edits are off, stays as it ships: unlocking it makes a copy. */
   const setLocked = useCallback((locked: boolean) => {
     if (current.bundled && !builtInEdits) { if (!locked) create() } else setLibrary((l) => withChosen(l, bundled, (e) => ({ ...e, locked })))
@@ -114,7 +118,7 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const bare = useMemo(() => ({ ...board, devices: [] }), [board])
   const entries = useMemo(() => entriesOf(library, bundled), [library, bundled])
   return {
-    project, edit, load, entries, current, changed, select, create, setLocked, rename, remove, open: () => void open(),
+    project, edit, load, entries, fresh, current, changed, select, create, setLocked, rename, remove, open: () => void open(),
     undo, redo, canUndo: !current.locked && history.past.length > 0, canRedo: !current.locked && history.future.length > 0, recordSeq, resetSeq, board, bare, base,
   }
 }
