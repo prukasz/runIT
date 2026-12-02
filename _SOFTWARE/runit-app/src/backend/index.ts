@@ -10,7 +10,7 @@
  *   session       the commands, the link that keeps itself connected, the catalog's commands, the board's sessions, the watches,
  *                 the dead-man, the records, the errors kept for a user
  */
-export { bundledBlockTypes, bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, errorCatalog, errorIdKinds, errorSeverities, linkDefinitions, onboardActionIds, onboardActions, STREAM_MODULES, STREAM_NAMES } from './definitions'
+export { bundledBlockTypes, bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, errorCatalog, errorIdKinds, errorSeverities, espErrorNames, linkDefinitions, onboardActionIds, onboardActions, STREAM_MODULES, STREAM_NAMES } from './definitions'
 export type { ErrorField, ErrorInfo, IdKindInfo, LinkDefinitions, OnboardAction, StreamName } from './definitions'
 export { decodeFields, encodeFields, parseRanges, PayloadError, PIN_REF_SIZE, RAW_TYPES, rangesForConfig, rawWidth, readValue, withRanges } from './catalog/codec'
 export type { Choice, EnabledWhen, FieldInput, FieldRanges, FieldRecord, FieldValue, FieldValues, Layout, PinRef, RawType, WireField } from './catalog/codec'

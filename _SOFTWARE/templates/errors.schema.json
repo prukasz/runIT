@@ -9,6 +9,7 @@
     "kind",
     "severities",
     "id_kinds",
+    "esp_errs",
     "modules"
   ],
   "properties": {
@@ -69,6 +70,30 @@
           "set_of": {
             "$ref": "#/$defs/idKind",
             "description": "Pole jest zbiorem bitów: bit i to instancja i tego rodzaju (urządzenia, których bity są ustawione)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "esp_errs": {
+      "type": "array",
+      "description": "Nazwy kodów esp_err_t (pola o rodzaju esp_err): tabela esp_err_to_name.c z ESP-IDF, którym buduje się firmware, po wartości.",
+      "items": {
+        "type": "object",
+        "required": [
+          "value",
+          "name"
+        ],
+        "properties": {
+          "value": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^ESP_"
+          },
+          "description": {
+            "type": "string"
           }
         },
         "additionalProperties": false

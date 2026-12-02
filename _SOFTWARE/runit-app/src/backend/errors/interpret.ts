@@ -1,7 +1,7 @@
 import type { EnumTables } from '@engine/generated/wire'
 import type { ServiceCatalog } from '../catalog/services'
 import type { ErrorField, ErrorInfo, IdKindInfo, LinkDefinitions } from '../definitions'
-import { bundledBlockTypes, bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, errorCatalog, errorIdKinds } from '../definitions'
+import { bundledBlockTypes, bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, errorCatalog, errorIdKinds, espErrorNames } from '../definitions'
 import { decodeErrorRecord } from '../protocol/errors'
 import type { ErrorNode, ErrorRecord, FieldValue } from '../protocol/errors'
 
@@ -111,6 +111,8 @@ export interface InterpreterOptions {
   readonly services?: ServiceCatalog
   /** Block type wire id -> its name (the block descriptors). */
   readonly blockTypes?: ReadonlyMap<number, string>
+  /** esp_err_t code -> its name (`ESP_ERR_TIMEOUT`, ESP-IDF's table in errors.json). */
+  readonly espErrors?: ReadonlyMap<number, string>
   /** The app's names: devices, the program's variables and blocks (errors/program.ts). */
   readonly resolve?: RefResolver
 }
@@ -125,6 +127,7 @@ export class ErrorInterpreter {
   readonly enums: EnumTables
   readonly services: ServiceCatalog
   readonly blockTypes: ReadonlyMap<number, string>
+  readonly espErrors: ReadonlyMap<number, string>
   resolve: RefResolver | undefined
 
   constructor(options: InterpreterOptions = {}) {
@@ -134,6 +137,7 @@ export class ErrorInterpreter {
     this.enums = options.enums ?? bundledEnums()
     this.services = options.services ?? bundledServiceCatalog()
     this.blockTypes = options.blockTypes ?? bundledBlockTypes()
+    this.espErrors = options.espErrors ?? espErrorNames()
     this.resolve = options.resolve
   }
 
@@ -215,6 +219,8 @@ export class ErrorInterpreter {
         const event = contract?.events.find((e) => e.code === ref.id)
         return event && `${contract!.label}: ${event.label}`
       }
+      case 'esp_err':
+        return this.espErrors.get(ref.id)
       case 'ble_uuid':
         return this.enums.ble_runit_uuid?.members.find((m) => m.value === ref.id)?.alias
       case 'port':

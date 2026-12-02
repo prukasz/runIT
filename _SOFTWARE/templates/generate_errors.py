@@ -4,14 +4,18 @@ Reads MODULE_ID_DECLARE, the ERR_MODULE_DEFINE(MODULE_ID_<NAME>, MAP) and the ER
 and sources under runit-esp/components/. The text a user reads comes from the module's `errors_<module>.json` next to the header of
 its map (templates/error-texts.schema.json): a message template per error and what a field refers to where the field's
 name does not say it. Enum groups named there are read from runit-app/generated/common/enums.json (generate_enums.py runs first).
+The names of the esp_err_t codes (`esp_errs`) are ESP-IDF's own table, components/esp_common/src/esp_err_to_name.c of the
+ESP-IDF the firmware builds with: IDF_PATH, else the `idf_path` of the firmware build (runit-esp/build/project_description.json).
 
 Output: runit-esp/components/core/errors/errors.json (generated: do not edit), checked by templates/errors.schema.json
 
 Usage: python templates/generate_errors.py [--check]
 """
 import json
+import os
 import re
 from functools import lru_cache
+from pathlib import Path
 
 from _common import COMPONENTS_DIR, GENERATED, fail, publish, read, rel, sources
 
@@ -351,6 +355,28 @@ def scan():
     return modules
 
 
+ESP_ERR_RE = re.compile(r"ERR_TBL_IT\((\w+)\),\s*/\*\s*(-?\d+)(?:\s+0x[0-9a-fA-F]+)?\s*(.*?)\s*\*/")
+
+
+def esp_errs():
+    """[{value, name, description}] of ESP-IDF's esp_err_to_name table, by value; a value named twice keeps its first name."""
+    idf = os.environ.get("IDF_PATH")
+    build = COMPONENTS_DIR.parent / "build" / "project_description.json"
+    if not idf and build.exists():
+        idf = json.loads(read(build)).get("idf_path")
+    if not idf:
+        fail("ESP-IDF not found: set IDF_PATH, or build the firmware once (runit-esp/build.ps1), for the names of the esp_err_t codes")
+    table = Path(idf) / "components" / "esp_common" / "src" / "esp_err_to_name.c"
+    if not table.exists():
+        fail(f"{table} is missing: the names of the esp_err_t codes come from it")
+    named = {}
+    for name, value, description in ESP_ERR_RE.findall(read(table)):
+        named.setdefault(int(value), {"value": int(value), "name": name, **({"description": description} if description else {})})
+    if not named:
+        fail(f"{table}: no ERR_TBL_IT entries")
+    return [named[v] for v in sorted(named)]
+
+
 def main():
     publish(OUT, {
         "$schema": "../../../../templates/errors.schema.json",
@@ -358,6 +384,7 @@ def main():
         "kind": "errors",
         "severities": SEVERITIES,
         "id_kinds": ID_KIND_INFO,
+        "esp_errs": esp_errs(),
         "modules": scan(),
     }, "generate_errors.py")
 

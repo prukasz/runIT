@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bundledEnums, bundledServiceCatalog, CommandError, deviceRefs, ErrorInterpreter, ErrorLog, errorCatalog, errorIdKinds, programRefs, refKey, RunitLink } from '@backend'
+import { bundledEnums, bundledServiceCatalog, CommandError, deviceRefs, ErrorInterpreter, ErrorLog, errorCatalog, errorIdKinds, espErrorNames, programRefs, refKey, RunitLink } from '@backend'
 import type { ErrorReport } from '@backend'
 import type { Project } from '@engine/model'
 import { defs, FakeBoard, until } from './fakes'
@@ -110,6 +110,14 @@ describe('reading an error', () => {
     const inUse = interpreter.read(record([['ERR_DEV_IN_USE', { id: 7, users: 2 ** 3 + 2 ** 40 }]]))!
     expect(inUse.message).toBe('Device 7 cannot be removed: other devices use it (Left motor, Device 40)')
     expect(inUse.refs.map(refKey)).toEqual(expect.arrayContaining(['device:7', 'device:3', 'device:40']))
+  })
+
+  it("an esp_err_t by its ESP-IDF name; a code ESP-IDF does not name keeps its number", () => {
+    const esp = (code: number) => interpreter.read(record([['ERR_ESP_ERR', { code }]]))!.message
+    expect(esp(0x107)).toBe('A system call failed (ESP_ERR_TIMEOUT)')
+    expect(esp(-1)).toBe('A system call failed (ESP_FAIL)')
+    expect(esp(0x7777)).toBe('A system call failed (ESP-IDF error 0x7777)')
+    expect(espErrorNames().size).toBeGreaterThan(100)
   })
 
   it('a message never shows a field as a bare number where errors.json gives it a kind or an enum', () => {
