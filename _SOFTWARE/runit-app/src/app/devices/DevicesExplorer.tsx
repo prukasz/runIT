@@ -43,7 +43,7 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false }: { dev
       badges={isRemote
         ? <><Badge tone="neutral" size="compact" title={`Lives on ${boardName}`}>on {boardName}</Badge><LiveBadge device={device} live={live} connected={state.connected} />{unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}</>
         : <>{idClash && <Badge tone="danger" size="compact" title={`ID #${device.id} is already used by the board profile`}>ID #{device.id} clash</Badge>}<LiveBadge device={device} live={live} connected={state.connected} />{unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}</>}
-      actions={isRemote || (!device.system && !isBuiltinType(device.type)) ? <TreeAction label={`Remove ${device.name}`} onClick={() => state.removeDevice(device.id)} /> : undefined}
+      actions={!state.locked && (isRemote || (!device.system && !isBuiltinType(device.type))) ? <TreeAction label={`Remove ${device.name}`} onClick={() => state.removeDevice(device.id)} /> : undefined}
       onClick={() => {
         if (isRemote && installedOnMaster && onOpenRemoteDevice?.(device.board!, boardDeviceId(device))) return
         state.select({ kind: 'device', id: device.id })
@@ -55,7 +55,7 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false }: { dev
 /** A UART, I2C or SPI controller in a device list: only shown, it is set on its Interfaces tab (a click opens it). */
 function InterfaceRow({ device, state, onOpen, duplicate = false }: { device: DeviceInfo; state: DevicesState; onOpen?: (kind: ControllerKind) => void; duplicate?: boolean }) {
   const kind = controllerKindOf(device.type)
-  const canRemove = !device.system
+  const canRemove = !device.system && !state.locked
   return (
     <TreeSlab icon={<DeviceTile size="small" icon={Plug} />} label={device.name}
       title={duplicate ? `${device.name} (project duplicate): remove or configure in Interfaces` : `${device.name}: set it in Project, Interfaces`}

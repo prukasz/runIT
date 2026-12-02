@@ -22,7 +22,7 @@ import { DevicesExplorer } from './devices/DevicesExplorer'
 import { DevicesScreen } from './devices/DevicesScreen'
 import { DeviceTestPanel, PinPanel } from './devices/DeviceTestPanel'
 import { useDevices } from './devices/useDevices'
-import { boardDeviceId, deviceList } from './devices/devices'
+import { boardDeviceId, deviceList, isBuiltinType } from './devices/devices'
 import { readStoredBoard, useBoardProfile } from './devices/useBoardProfile'
 import { BoardProfileScreen } from './devices/BoardProfileScreen'
 import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
@@ -632,8 +632,8 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                     <HardDriveDownload aria-hidden="true" />
                   </button>
                   {(view === 'Devices' || boardEdit) && (
-                    <button className="toolbar-danger" aria-label="Remove the device from the project" data-help="Removes the selected device from the project. It leaves the board at the next write." title="Remove the selected device from the project (it leaves the board at the next write)"
-                      disabled={!ed.selectedDevice || ed.selectedDevice.system} onClick={() => ed.selectedDevice && ed.removeDevice(ed.selectedDevice.id)}>
+                    <button className="toolbar-danger" aria-label="Remove the device from the project" data-help="Removes the selected device from the project. It leaves the board at the next write." title={ed.locked ? 'The profile is locked: unlock it to remove a device' : boardEdit ? 'Remove the selected device from the board profile (it leaves the board at the next write)' : 'Remove the selected device from the project (it leaves the board at the next write)'}
+                      disabled={!ed.selectedDevice || ed.selectedDevice.system || isBuiltinType(ed.selectedDevice.type) || ed.locked} onClick={() => ed.selectedDevice && ed.removeDevice(ed.selectedDevice.id)}>
                       <Trash2 aria-hidden="true" />
                     </button>
                   )}

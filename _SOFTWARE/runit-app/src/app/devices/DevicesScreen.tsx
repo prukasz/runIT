@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeftRight, BookOpen, ListChecks, Lock, Play, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, BookOpen, ListChecks, Lock, Play, Plus, RotateCcw } from 'lucide-react'
 import { bundledEnums, deviceCall, frameRequest, onboardActions, PIN_REF_SIZE } from '@backend'
 import type { Request } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DeviceTile, EditableField, FormGrid, FormRow, PageShell, PaletteSearch, PanelHeader, RefPill, ScreenNote, TreeSlab, bestMatch, deviceIcon, matchesSearch, useErrorToast } from '@ui/components'
@@ -343,9 +343,6 @@ function RemoteGhostScreen({ device, state, onOpenRemoteDevice, onOpenBoards }: 
               </Button>
             )}
             {onOpenBoards && <Button size="sm" onClick={onOpenBoards}>Open Boards</Button>}
-            <Button size="sm" variant="danger" onClick={() => state.removeDevice(device.id)}>
-              <Trash2 aria-hidden="true" />Remove alias
-            </Button>
           </ActionRow>
         </Card>
         <PolicyCard device={device} state={state} />
@@ -365,11 +362,6 @@ function DeviceScreen({ device, state, onPage }: { device: DeviceInfo; state: De
         <Badge tone="system" title={device.type?.label}>{device.type?.label ?? 'No descriptor'}</Badge>
         <LiveBadge device={device} live={state.live.get(device.id)} connected={state.connected} />
         <Button size="sm" onClick={onPage}><BookOpen aria-hidden="true" />Manual</Button>
-        {!device.system && !isBuiltinType(device.type) && (
-          <Button size="sm" variant="danger" title={state.scope === 'board' ? 'Remove from board profile (takes effect after Write)' : 'Remove from project'} onClick={() => state.removeDevice(device.id)}>
-            <Trash2 aria-hidden="true" />Remove
-          </Button>
-        )}
       </PanelHeader>
       {device.description && <ScreenNote>{device.description}</ScreenNote>}
       <CardStack>

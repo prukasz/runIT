@@ -424,7 +424,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
   }, [connected])
 
   return {
-    scope, project: project.project, catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
+    scope, project: project.project, locked: scope === 'board' && Boolean(profile?.current.locked), catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
     live, ops, probe, refreshOps, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
     updateDevice, addDevice, removeDevice, setDefaults, addAction, updateAction, removeAction,
     write: () => void write(), read: () => void read(), pending, busy, note, clearNote: () => setNote(undefined),
