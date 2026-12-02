@@ -6,10 +6,14 @@ import { useAppPrefs } from '../appSettings/AppPrefs'
 
 /*
  * The page of the Project view's Board profile tab while no device of it is chosen: which profile of the library is the board's
- * (useBoardProfile.ts, profileLibrary.ts), its name (edited in the title), its lock (unlocking a built-in one makes a copy of it,
- * unless App settings: Edit built-in profiles), New profile (fresh for a chip, or from one of the profiles), Open… (a `.runit-board.json` file), and
+ * (useBoardProfile.ts, profileLibrary.ts), its name (edited in the title, its chip beside it), its lock (unlocking a built-in one makes a copy of it,
+ * unless App settings: Edit built-in profiles), New profile (from one of the profiles, chosen), Open… (a `.runit-board.json` file), and
  * Delete (one of the user's) or Restore (a built-in one changed in place). Every change is kept at once. Its devices are in the left panel; the toolbar's Read and Write act on it.
  */
+/** A profile's chip, inside its name's frame and on hover in the lists. */
+const tagOf = (chip: string | undefined) => (chip ? { tag: chip } : {})
+const descriptionOf = (chip: string | undefined) => (chip ? { description: `Chip: ${chip}` } : {})
+
 export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) {
   const { current } = profile
   const locked = current.locked
@@ -21,7 +25,7 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
     <PageShell title="Board profile">
       <CardStack>
         <Card
-          title={<EditableField className="devices-title" value={profile.project.name} maxLength={48} aria-label="Profile name" disabled={locked}
+          title={<EditableField className="devices-title" value={profile.project.name} maxLength={48} aria-label="Profile name" disabled={locked} {...tagOf(profile.chipOf(profile.project))}
             {...(locked ? { iconTitle: 'Unlock the profile to rename it' } : {})} onChange={(name) => profile.rename(name)} />}
           help="The board's devices, power rails and boot commands. A locked profile takes no change; a built-in one stays as it ships: unlocking it makes a copy to change (App settings: Edit built-in profiles changes it in place, Restore takes it back). Changes are kept at once. On connect the board's profile is chosen here; the toolbar's Write puts the chosen one on the board and restarts it."
           actions={(
@@ -50,7 +54,7 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
               aria-label="Profile"
               showGroup={false}
               value={current.id}
-              choices={profile.entries.map((e) => ({ value: e.id, label: e.project.name || 'Untitled', group: e.bundled ? 'Built-in' : 'Yours' }))}
+              choices={profile.entries.map((e) => ({ value: e.id, label: e.project.name || 'Untitled', group: e.bundled ? 'Built-in' : 'Yours', ...descriptionOf(profile.chipOf(e.project)) }))}
               onChange={(id) => id && profile.select(id)}
             />
           </FormRow>
@@ -59,8 +63,7 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
               <ActionRow inline>
                 <ChoiceField<string> aria-label="New profile from" value={from} showGroup={false} onChange={(id) => id && setFrom(id)}
                   choices={[
-                    ...profile.fresh.map((f) => ({ value: f.id, label: f.label, group: 'Fresh' })),
-                    ...profile.entries.map((e) => ({ value: e.id, label: e.project.name || 'Untitled', group: e.bundled ? 'Built-in' : 'Yours' })),
+                    ...profile.entries.map((e) => ({ value: e.id, label: e.project.name || 'Untitled', group: e.bundled ? 'Built-in' : 'Yours', ...descriptionOf(profile.chipOf(e.project)) })),
                   ]} />
                 <Button size="sm" variant="primary" onClick={() => { profile.create(from); setFrom(undefined) }}>Create</Button>
                 <Button size="sm" onClick={() => setFrom(undefined)}>Cancel</Button>
