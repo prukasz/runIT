@@ -7,7 +7,7 @@
       "hint": "Give one of them another id."
     },
     "ERR_SESSION_NO_ROUTE": {
-      "message": "Board {dst} cannot be reached from here"
+      "message": "{dst} cannot be reached from here"
     },
     "ERR_SESSION_NOT_FRAMED": {
       "message": "A session needs a link that carries a whole frame; this one is raw, or there is none",

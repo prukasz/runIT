@@ -11,10 +11,10 @@
       "hint": "Only commands with dir CMD_DIR_READ (0) can be watched."
     },
     "ERR_WATCH_NO_VALUE": {
-      "message": "No cached watch value from board {board} yet"
+      "message": "No cached watch value from {board} yet"
     },
     "ERR_WATCH_STALE": {
-      "message": "Cached watch value from board {board} is stale ({age_ms} ms old)"
+      "message": "Cached watch value from {board} is stale ({age_ms} old)"
     }
   }
 }

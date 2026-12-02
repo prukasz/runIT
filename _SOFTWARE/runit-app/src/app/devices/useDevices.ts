@@ -89,14 +89,19 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     const result = engine.compile(parsed.project.program)
     return result.ok ? programRefs(parsed.project.program, result) : undefined
   }, [synced, engine])
-  // The board's errors name pins as the user does: an alias first, then the devices' names, then the program's variables and blocks.
+  // The board's errors name pins as the user does: an alias first, then the devices' names, the project's boards and actions,
+  // then the program's variables and blocks.
+  const { boards, actions } = project.project
   const interpreter = useMemo(() => new ErrorInterpreter({
     services: catalog,
     resolve: combineResolvers((ref) => {
       const alias = (ref.kind === 'pin' || ref.kind === 'channel') && ref.scope?.kind === 'device' ? devices.find((d) => d.id === ref.scope!.id)?.pinAliases.get(ref.id) : undefined
       return alias === undefined ? undefined : { label: `#${ref.id} ${alias}`, target: { kind: ref.kind, device: ref.scope!.id, [ref.kind]: ref.id } }
-    }, deviceRefs(names), boardRefs),
-  }), [catalog, names, devices, boardRefs])
+    }, deviceRefs(names), (ref) => {
+      const name = ref.kind === 'board' ? boards?.find((b) => b.id === ref.id)?.name : ref.kind === 'action' ? actions.find((a) => a.id === ref.id)?.name : undefined
+      return name ? { label: name } : undefined
+    }, boardRefs),
+  }), [catalog, names, devices, boards, actions, boardRefs])
 
   /** A failure as a user reads it: the root cause of the board's error record, and where. */
   const explain = useCallback((failure: unknown): string => {

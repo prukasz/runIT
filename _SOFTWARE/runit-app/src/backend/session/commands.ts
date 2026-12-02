@@ -1,4 +1,5 @@
 import type { ErrorInfo, LinkDefinitions } from '../definitions'
+import { ErrorInterpreter } from '../errors/interpret'
 import { decodeErrorRecord } from '../protocol/errors'
 import type { ErrorRecord } from '../protocol/errors'
 import { encodeRequest } from '../protocol/frame'
@@ -107,6 +108,7 @@ export class CommandClient {
   private lastSeq = SEQ_COUNT - 1
   private timeouts = 0
   private closed = false
+  private interpreter: ErrorInterpreter | undefined
 
   constructor(private readonly options: CommandClientOptions) {
     this.defs = options.defs
@@ -233,8 +235,9 @@ export class CommandClient {
 
   private refused(seq: number, data: Uint8Array, entry: Pending): CommandError {
     const record = decodeErrorRecord(this.defs, data, this.options.errors)
-    const cause = record?.cause
-    const named = cause?.info ? `${cause.info.name}${cause.fields && Object.keys(cause.fields).length ? ` ${JSON.stringify(cause.fields)}` : ''}` : cause ? `tag ${hex(cause.tag)}` : 'no error record'
+    // the root cause as the error log reads it: names of modules, devices, commands and enum members, never their numbers
+    this.interpreter ??= new ErrorInterpreter({ defs: this.defs, ...(this.options.errors ? { errors: this.options.errors } : {}) })
+    const named = record?.cause ? this.interpreter.interpret(record).message : 'no error record'
     return new CommandError(`The board refused ${entry.options.label ?? `request ${hex(seq)}`}: ${named}.`, 'device-error', { seq, raw: data, ...(record ? { record } : {}) })
   }
 

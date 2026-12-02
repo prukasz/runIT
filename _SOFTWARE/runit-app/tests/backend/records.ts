@@ -13,7 +13,7 @@ export const payload = (name: string, values: Record<string, number> = {}): numb
   const out = new Array<number>(info.fields.reduce((n, f) => Math.max(n, f.offset + f.size), 0)).fill(0)
   for (const f of info.fields) {
     const v = values[f.name] ?? 0
-    const bytes = f.type === 'f32' ? [...new Uint8Array(Float32Array.of(v).buffer)] : f.size === 1 ? [v & 0xff] : f.size === 2 ? u16(v) : u32(v)
+    const bytes = f.type === 'f32' ? [...new Uint8Array(Float32Array.of(v).buffer)] : f.size === 1 ? [v & 0xff] : f.size === 2 ? u16(v) : f.size === 8 ? [...u32(v % 2 ** 32), ...u32(Math.floor(v / 2 ** 32))] : u32(v)
     out.splice(f.offset, f.size, ...bytes)
   }
   return out

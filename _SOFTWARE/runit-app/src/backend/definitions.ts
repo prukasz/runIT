@@ -235,6 +235,8 @@ export interface IdKindInfo {
   readonly scope?: string
   /** `hex`: the number is shown in hex when there is no name for it. */
   readonly format?: string
+  /** The field is a bit set: bit i is the instance i of this kind (the devices that use another). */
+  readonly set_of?: string
 }
 
 interface ErrorsFile {

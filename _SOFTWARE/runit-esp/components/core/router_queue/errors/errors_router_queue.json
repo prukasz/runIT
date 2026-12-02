@@ -10,18 +10,18 @@
       "message": "A command of {len} bytes from {src} was refused (at most {max})"
     },
     "ERR_ROUTER_NO_PORT": {
-      "message": "Connection {port} cannot be reached from here",
+      "message": "{port} cannot be reached from here",
       "hint": "Attach its session first."
     },
     "ERR_ROUTER_CALL_TIMEOUT": {
-      "message": "Connection {port} did not answer",
+      "message": "{port} did not answer",
       "hint": "A write may still have run: read the value back."
     },
     "ERR_ROUTER_CALL_DOWN": {
-      "message": "Connection {port} was lost before its answer came"
+      "message": "{port} was lost before its answer came"
     },
     "ERR_REMOTE": {
-      "message": "On board {board}"
+      "message": "On {board}"
     }
   }
 }

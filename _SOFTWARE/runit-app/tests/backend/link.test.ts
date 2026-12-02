@@ -75,14 +75,15 @@ describe('requests', () => {
   it('an ERROR answer rejects with the decoded record', async () => {
     const board = new FakeBoard()
     const tag = [...errorCatalog().values()].find((e) => e.name === 'ERR_ROUTER_KEY')!.tag
-    // internal, clock 0, a chain of one: the tag (u32), the length of its data, the key 5
-    board.respond = (r, send) => send(answer(r, [defs.errorRecord.srcInternal, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, tag & 0xff, (tag >> 8) & 0xff, (tag >> 16) & 0xff, tag >>> 24, 0x01, 0x05], false))
+    // internal, clock 0, a chain of one: the tag (u32), the length of its data, the device router's key
+    board.respond = (r, send) => send(answer(r, [defs.errorRecord.srcInternal, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, tag & 0xff, (tag >> 8) & 0xff, (tag >> 16) & 0xff, tag >>> 24, 0x01, defs.keys.sys_device!], false))
     const link = await linkTo(board)
     const error = await link.request(ping()).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(CommandError)
     expect((error as CommandError).code).toBe('device-error')
     expect((error as CommandError).record?.cause?.info?.name).toBe('ERR_ROUTER_KEY')
-    expect((error as CommandError).message).toMatch(/ERR_ROUTER_KEY/)
+    // the message names what the record is about (the router key's service), never the tag or a field's number
+    expect((error as CommandError).message).toMatch(/: In \D+\.$/)
     await link.close()
   })
 

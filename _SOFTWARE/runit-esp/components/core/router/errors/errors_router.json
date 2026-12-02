@@ -6,7 +6,7 @@
       "message": "In {key}"
     },
     "ERR_ROUTER_OP": {
-      "message": "In command {code}"
+      "message": "In {code}"
     },
     "ERR_ROUTER_NO_KEY": {
       "message": "The command ends before it says what it is for"
@@ -15,7 +15,12 @@
       "message": "The board has nothing that answers {key}"
     },
     "ERR_ROUTER_UNKNOWN_OP": {
-      "message": "There is no command {code} here"
+      "message": "There is no command {code} here",
+      "fields": {
+        "code": {
+          "id_kind": null
+        }
+      }
     },
     "ERR_ROUTER_KEY_TAKEN": {
       "message": "{key} is registered twice"

@@ -18,8 +18,8 @@ export interface ErrorNode {
   readonly payload: Uint8Array
   /** From errors.json, when the firmware publishes the tag. */
   readonly info?: ErrorInfo
-  /** The payload's fields by name, when the tag is published. */
-  readonly fields?: Readonly<Record<string, number | string>>
+  /** The payload's fields by name, when the tag is published (a u64 as a bigint). */
+  readonly fields?: Readonly<Record<string, FieldValue>>
 }
 
 /** A board clock reading from this is a date (a client set it); before it, a time since the start. The same bound as the firmware's `synced`. */
@@ -37,7 +37,10 @@ export interface ErrorRecord {
   readonly cause?: ErrorNode
 }
 
-const readField = (view: DataView, field: ErrorField): number | string | undefined => {
+/** A field's value: a number, a bigint for a 64-bit field, text for a `chars` field. */
+export type FieldValue = number | bigint | string
+
+const readField = (view: DataView, field: ErrorField): FieldValue | undefined => {
   if (field.offset + field.size > view.byteLength) return undefined
   switch (field.type) {
     case 'u8': return view.getUint8(field.offset)
@@ -46,15 +49,17 @@ const readField = (view: DataView, field: ErrorField): number | string | undefin
     case 'i16': return view.getInt16(field.offset, true)
     case 'u32': return view.getUint32(field.offset, true)
     case 'i32': return view.getInt32(field.offset, true)
+    case 'u64': return view.getBigUint64(field.offset, true)
+    case 'i64': return view.getBigInt64(field.offset, true)
     case 'f32': return view.getFloat32(field.offset, true)
     case 'chars': return new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset + field.offset, field.size)).replace(/\0[\s\S]*$/, '')
     default: return undefined
   }
 }
 
-const fieldsOf = (info: ErrorInfo, payload: Uint8Array): Record<string, number | string> => {
+const fieldsOf = (info: ErrorInfo, payload: Uint8Array): Record<string, FieldValue> => {
   const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength)
-  const out: Record<string, number | string> = {}
+  const out: Record<string, FieldValue> = {}
   for (const field of info.fields) {
     const value = readField(view, field)
     if (value !== undefined) out[field.name] = value

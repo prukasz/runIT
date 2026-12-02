@@ -10,7 +10,7 @@
       "message": "Event subscription {id} does not exist"
     },
     "ERR_EVENT_DELIVERY": {
-      "message": "While a listener handled event {event} of {source} ({channel})",
+      "message": "While a listener handled {event} of {source} ({channel})",
       "fields": {
         "channel": {
           "of": "source"

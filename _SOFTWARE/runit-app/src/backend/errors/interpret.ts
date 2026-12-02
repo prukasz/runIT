@@ -3,7 +3,7 @@ import type { ServiceCatalog } from '../catalog/services'
 import type { ErrorField, ErrorInfo, IdKindInfo, LinkDefinitions } from '../definitions'
 import { bundledBlockTypes, bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, errorCatalog, errorIdKinds } from '../definitions'
 import { decodeErrorRecord } from '../protocol/errors'
-import type { ErrorNode, ErrorRecord } from '../protocol/errors'
+import type { ErrorNode, ErrorRecord, FieldValue } from '../protocol/errors'
 
 /*
  * An error record read for a user: every node of the chain with its message (the template of errors.json, its `{field}`s
@@ -59,8 +59,8 @@ export const combineResolvers =
 
 export interface FieldReport {
   readonly name: string
-  /** The raw value (a number, or text for a `chars` field). */
-  readonly value: number | string
+  /** The raw value (a number, a bigint for a 64-bit field, text for a `chars` field). */
+  readonly value: FieldValue
   /** As a user reads it: the instance's name, the enum member's alias, the number with its unit. */
   readonly text: string
   readonly ref?: Ref
@@ -68,7 +68,7 @@ export interface FieldReport {
 
 export interface NodeReport {
   readonly tag: number
-  /** `ERR_...`, or the tag in hex when the firmware's errors.json does not have it. */
+  /** `ERR_...`, or its module's name and code when the firmware's errors.json does not have the tag. */
   readonly name: string
   readonly module?: string
   readonly severity: number
@@ -163,7 +163,7 @@ export class ErrorInterpreter {
       ...(cause ? { cause } : {}),
       ...(command ? { command } : {}),
       refs: [...refs.values()],
-      key: `${record.chainCut ? 'cut|' : ''}${record.chain.map((n) => `${n.tag.toString(16)}:${[...n.payload].map((b) => b.toString(16).padStart(2, '0')).join('')}`).join('|')}`,
+      key: `${record.chainCut ? 'cut|' : ''}${record.chain.map((n) => `${n.tag}:${n.payload.join(',')}`).join('|')}`,
     }
   }
 
@@ -191,7 +191,7 @@ export class ErrorInterpreter {
       case 'contract':
         return s.byContractId.get(ref.id)?.label
       case 'router_key':
-        return s.byKey.get(ref.id)?.label ?? this.enums.router_key?.members.find((m) => m.value === ref.id)?.alias
+        return this.routerOf(ref.id)?.label
       case 'vm_op': {
         const vm = s.byKey.get(this.defs.keys.vm!)
         const command = vm && [...vm.commands.values()].find((c) => c.op === ref.id)
@@ -206,9 +206,56 @@ export class ErrorInterpreter {
         return this.blockTypes.get(ref.id)
       case 'error_tag':
         return this.errors.get(ref.id)?.name
+      case 'router_op': {
+        const entry = ref.scope?.kind === 'router_key' ? this.routerOf(ref.scope.id) : undefined
+        return entry && [...entry.commands.values()].find((c) => c.op === ref.id)?.label
+      }
+      case 'event': {
+        const contract = s.byContractId.get(ref.id >>> 16)
+        const event = contract?.events.find((e) => e.code === ref.id)
+        return event && `${contract!.label}: ${event.label}`
+      }
+      case 'ble_uuid':
+        return this.enums.ble_runit_uuid?.members.find((m) => m.value === ref.id)?.alias
+      case 'port':
+        return this.port(ref.id)
+      case 'peer':
+        return this.peer(ref.id)
       default:
         return undefined
     }
+  }
+
+  /** The descriptor of a router key: a service's, or the device router's (the lifecycle contract's key). */
+  private routerOf(key: number) {
+    const s = this.services
+    const lifecycle = s.lifecycleContractId === undefined ? undefined : s.byContractId.get(s.lifecycleContractId)
+    return key === lifecycle?.key ? lifecycle : s.byKey.get(key)
+  }
+
+  /** A data matrix port (`DATA_MATRIX_PORT(kind, id)`): a module by its name, a provider or the session over one. */
+  private port(port: number): string | undefined {
+    const kinds = this.enums.data_matrix_port_kind_e?.members ?? []
+    const kindValue = (name: string) => kinds.find((m) => m.name === name)?.value
+    const hi = (port >>> 8) & 0xff
+    const lo = port & 0xff
+    const session = kindValue('DATA_MATRIX_PORT_SESSION')
+    if (hi === kindValue('DATA_MATRIX_PORT_MODULE')) return this.enums.module_id?.members.find((m) => m.value === lo)?.alias
+    if (hi === kindValue('DATA_MATRIX_PORT_PROVIDER')) return this.label({ kind: 'transport', id: lo })
+    if (session !== undefined && (hi & session) !== 0) {
+      const module = lo === 0 ? undefined : this.enums.module_id?.members.find((m) => m.value === lo)?.alias
+      return `${module ? `${module} on the session` : 'The session'} over ${this.label({ kind: 'transport', id: hi & ~session & 0xff })}`
+    }
+    return undefined
+  }
+
+  /** Who sent a command (`cmd_src`): a board by its name, a client by its number, this board. */
+  private peer(src: number): string | undefined {
+    const member = (name: string) => this.enums.cmd_src?.members.find((m) => m.name === name)
+    const at = (name: string) => member(name)?.value ?? Number.NaN
+    if (src >= at('CMD_SRC_BOARD_FIRST') && src <= at('CMD_SRC_BOARD_LAST')) return this.label({ kind: 'board', id: src })
+    if (src >= at('CMD_SRC_CLIENT_FIRST') && src <= at('CMD_SRC_CLIENT_LAST')) return `Client ${src - at('CMD_SRC_CLIENT_FIRST') + 1}`
+    return this.enums.cmd_src?.members.find((m) => m.value === src && !/_(FIRST|LAST)$/.test(m.name))?.alias
   }
 
   /**
@@ -221,7 +268,7 @@ export class ErrorInterpreter {
     const target: Ref = { kind: 'router_key', id: key }
     const s = this.services
     const lifecycle = s.lifecycleContractId === undefined ? undefined : s.byContractId.get(s.lifecycleContractId)
-    const entry = key === lifecycle?.key ? lifecycle : s.byKey.get(key)
+    const entry = this.routerOf(key)
     if (entry?.contractId !== undefined && request.length >= 5) {
       const id = request[2]!
       const op = request[3]! | (request[4]! << 8)
@@ -240,7 +287,10 @@ export class ErrorInterpreter {
   private node(node: ErrorNode, before: readonly Ref[]): NodeReport {
     const info = node.info
     if (!info) {
-      return { tag: node.tag, name: hex(node.tag), severity: node.severity, context: false, message: `Error ${hex(node.tag)}`, fields: [], refs: [], known: false }
+      // a tag is `module << 16 | code` (ERRORS.MD): the module still has its name when errors.json does not have the tag
+      const module = this.enums.module_id?.members.find((m) => m.value === node.tag >>> 16)
+      const name = module ? `${module.name} ${node.tag & 0xffff}` : hex(node.tag)
+      return { tag: node.tag, name, ...(module ? { module: module.name } : {}), severity: node.severity, context: false, message: `${module?.alias ?? 'Unknown module'}: error ${node.tag & 0xffff}`, fields: [], refs: [], known: false }
     }
     const values = node.fields ?? {}
     const byName = new Map(info.fields.map((f) => [f.name, f]))
@@ -253,6 +303,7 @@ export class ErrorInterpreter {
 
     // unscoped references first, so a scoped one can find its instance in the same node
     const refs = new Map<string, Ref>()
+    const sets: Ref[] = []
     const own = (field: ErrorField, kind: string): Ref | undefined => {
       const value = values[field.name]
       if (typeof value !== 'number') return undefined
@@ -264,14 +315,20 @@ export class ErrorInterpreter {
       return outer ? { kind, id: value, scope: outer } : { kind, id: value }
     }
     const kinds = info.fields.map((f) => [f, kindOf(f)] as const)
-    for (const [field, kind] of kinds) if (kind && !this.kinds.get(kind)?.scope) set(refs, field, own(field, kind))
+    for (const [field, kind] of kinds) {
+      const of = kind && this.kinds.get(kind)?.set_of
+      if (of) sets.push(...bits(values[field.name]).map((id) => ({ kind: of, id })))
+      else if (kind && !this.kinds.get(kind)?.scope) set(refs, field, own(field, kind))
+    }
     for (const [field, kind] of kinds) if (kind && this.kinds.get(kind)?.scope) set(refs, field, own(field, kind))
 
     const fields = info.fields.flatMap((field): FieldReport[] => {
       const value = values[field.name]
       if (value === undefined) return []
       const ref = refs.get(field.name)
-      return [{ name: field.name, value, text: this.text(field, value, ref), ...(ref ? { ref } : {}) }]
+      const of = field.id_kind && this.kinds.get(field.id_kind)?.set_of
+      const text = of ? bits(value).map((id) => this.label({ kind: of, id })).join(', ') : this.text(field, value, ref)
+      return [{ name: field.name, value, text, ...(ref ? { ref } : {}) }]
     })
     const texts = new Map(fields.map((f) => [f.name, f.text]))
     const fill = (template: string) => template.replace(/\{([^{}]*)\}/g, (all, name: string) => texts.get(name) ?? all)
@@ -286,13 +343,14 @@ export class ErrorInterpreter {
       ...(info.hint ? { hint: fill(info.hint) } : {}),
       ...(info.description ? { description: info.description } : {}),
       fields,
-      refs: [...refs.values()],
+      refs: [...refs.values(), ...sets],
       known: true,
     }
   }
 
-  private text(field: ErrorField, value: number | string, ref: Ref | undefined): string {
+  private text(field: ErrorField, value: FieldValue, ref: Ref | undefined): string {
     if (typeof value === 'string') return value
+    if (typeof value === 'bigint') return field.unit ? `${value} ${field.unit}` : String(value)
     if (ref) return this.label(ref)
     if (field.enum_ref) {
       const member = this.enums[field.enum_ref]?.members.find((m) => m.value === value)
@@ -301,6 +359,15 @@ export class ErrorInterpreter {
     const shown = field.type === 'f32' ? Number(value.toPrecision(7)) : value  // a float32 has about 7 digits
     return field.unit ? `${shown} ${field.unit}` : String(shown)
   }
+}
+
+/** The bits set in a bit set field, lowest first. */
+const bits = (value: FieldValue | undefined): number[] => {
+  if (typeof value === 'string' || value === undefined) return []
+  const mask = BigInt(value)
+  const out: number[] = []
+  for (let i = 0; i < 64; i++) if ((mask >> BigInt(i)) & 1n) out.push(i)
+  return out
 }
 
 const set = (refs: Map<string, Ref>, field: ErrorField, ref: Ref | undefined) => {

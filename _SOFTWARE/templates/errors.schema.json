@@ -65,6 +65,10 @@
               "hex"
             ],
             "description": "Jak pokazać liczbę, gdy nie ma nazwy instancji: hex = szesnastkowo."
+          },
+          "set_of": {
+            "$ref": "#/$defs/idKind",
+            "description": "Pole jest zbiorem bitów: bit i to instancja i tego rodzaju (urządzenia, których bity są ustawione)."
           }
         },
         "additionalProperties": false
@@ -295,6 +299,12 @@
         "action",
         "project_section",
         "router_key",
+        "router_op",
+        "peer",
+        "board",
+        "port",
+        "event",
+        "device_set",
         "link",
         "transport",
         "ble_uuid",

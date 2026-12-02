@@ -37,7 +37,7 @@ TYPES = {
 
 # What an id field refers to (`id_kind`), published as `id_kinds`. A kind with a `scope` is numbered within an instance of
 # that kind (a pin of a device): the field's `of` names the field that holds it, else the app takes the nearest one in the
-# chain. `format: hex`: the number is shown in hex.
+# chain. `format: hex`: the number is shown in hex. `set_of`: the field is a bit set, bit i the instance i of that kind.
 ID_KIND_INFO = {
     "device": {"alias": "Device", "description": "A device by its ID"},
     "device_type": {"alias": "Device type", "description": "A device type (type_id of a device descriptor)"},
@@ -57,6 +57,12 @@ ID_KIND_INFO = {
     "action": {"alias": "Action", "description": "A stored action by its ID"},
     "project_section": {"alias": "Project section", "description": "A section of the stored project by its ID"},
     "router_key": {"alias": "Command target", "description": "A router key"},
+    "router_op": {"alias": "Command", "description": "A command of a router by its op code", "scope": "router_key"},
+    "peer": {"alias": "Sender", "description": "Who sent a command (cmd_src): a board, a client or this board"},
+    "board": {"alias": "Board", "description": "A board by its id among the wired boards"},
+    "port": {"alias": "Connection", "description": "A data matrix port: its kind in the high byte, a module's number or a provider's id in the low one", "format": "hex"},
+    "event": {"alias": "Event", "description": "An event tag: its contract's id in the upper 16 bits, its code in the lower", "format": "hex"},
+    "device_set": {"alias": "Devices", "description": "A set of devices: bit i is device i", "set_of": "device"},
     "link": {"alias": "Link", "description": "A router link (a transport connection)"},
     "transport": {"alias": "Transport", "description": "A transport provider"},
     "ble_uuid": {"alias": "BLE characteristic", "description": "A 16-bit BLE UUID", "format": "hex"},
@@ -72,7 +78,7 @@ ID_KINDS = {"pin": "pin", "source_pin": "pin", "bus": "i2c_bus", "provider": "tr
 MODULE_ID_KINDS = {
     "MODULE_ID_I2C": {"addr": "i2c_address"},
     "MODULE_ID_UART": {"port": "device", "owner": "device"},
-    "MODULE_ID_SYS_DEVICE": {"id": "device", "user": "device", "owner": "device", "dep": "device", "type": "device_type", "op": "device_op"},
+    "MODULE_ID_SYS_DEVICE": {"id": "device", "user": "device", "owner": "device", "dep": "device", "type": "device_type", "op": "device_op", "users": "device_set", "board": "board"},
     "MODULE_ID_IO": {"id": "device"},
     "MODULE_ID_SYS_POWER": {"id": "device", "channel": "channel"},
     "MODULE_ID_DISPLAY": {"id": "device"},
@@ -80,8 +86,12 @@ MODULE_ID_KINDS = {
     "MODULE_ID_RENDER": {"id": "device"},
     "MODULE_ID_TOUCH": {"id": "device"},
     "MODULE_ID_PWRM": {"id": "device", "source": "device", "channel": "channel"},
-    "MODULE_ID_SYS_EVENT": {"source": "device", "device": "device", "channel": "channel"},
-    "MODULE_ID_ROUTER": {"key": "router_key", "link": "link"},
+    "MODULE_ID_SYS_EVENT": {"source": "device", "device": "device", "channel": "channel", "event": "event"},
+    "MODULE_ID_ROUTER": {"key": "router_key", "link": "link", "code": "router_op"},
+    "MODULE_ID_ROUTER_QUEUE": {"src": "peer", "port": "port", "board": "board"},
+    "MODULE_ID_WATCH": {"board": "board"},
+    "MODULE_ID_SESSION": {"dst": "board"},
+    "MODULE_ID_REMOTE": {"board": "board"},
     "MODULE_ID_ACTIONS": {"id": "action"},
     "MODULE_ID_PROJECT": {"id": "project_section"},
     "MODULE_ID_BLE": {"uuid": "ble_uuid"},

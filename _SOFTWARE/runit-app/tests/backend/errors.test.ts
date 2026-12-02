@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bundledEnums, CommandError, deviceRefs, ErrorInterpreter, ErrorLog, errorCatalog, errorIdKinds, programRefs, refKey, RunitLink } from '@backend'
+import { bundledEnums, bundledServiceCatalog, CommandError, deviceRefs, ErrorInterpreter, ErrorLog, errorCatalog, errorIdKinds, programRefs, refKey, RunitLink } from '@backend'
 import type { ErrorReport } from '@backend'
 import type { Project } from '@engine/model'
 import { defs, FakeBoard, until } from './fakes'
@@ -69,9 +69,61 @@ describe('reading an error', () => {
     expect(report.chain[0]!.message).not.toMatch(/Device type 65/)
   })
 
-  it('a tag errors.json does not have keeps its number', () => {
-    const report = interpreter.read(Uint8Array.from([defs.errorRecord.srcInternal, ...u32(0), ...u32(0), 1, ...u32(0x7fff0001), 0]))!
-    expect(report.cause).toMatchObject({ known: false, name: '0x7FFF0001', message: 'Error 0x7FFF0001' })
+  it('a tag errors.json does not have is named by its module, with its code; a module no one has keeps the number', () => {
+    const vm = bundledEnums().module_id!.members.find((m) => m.name === 'MODULE_ID_VM')!
+    const unknown = (tag: number) => interpreter.read(Uint8Array.from([defs.errorRecord.srcInternal, ...u32(0), ...u32(0), 1, ...u32(tag), 0]))!.cause
+    expect(unknown(((vm.value << 16) | 999) >>> 0)).toMatchObject({ known: false, name: 'MODULE_ID_VM 999', module: 'MODULE_ID_VM', message: `${vm.alias}: error 999` })
+    expect(unknown(0x7fff0001)).toMatchObject({ known: false, name: '0x7FFF0001', message: 'Unknown module: error 1' })
+  })
+
+  it('names, not numbers: a router command, a connection, a sender, an event, a BLE characteristic, a set of devices', () => {
+    const services = bundledServiceCatalog()
+    const enums = bundledEnums()
+    const [key, entry] = [...services.byKey].find(([, e]) => e.contractId === undefined && e.commands.size > 0)!
+    const command = [...entry.commands.values()][0]!
+    const where = interpreter.read(record([['ERR_ROUTER_KEY', { key }], ['ERR_ROUTER_OP', { code: command.op! }], ['ERR_ROUTER_NO_KEY']]))!.where
+    expect(where).toEqual([`In ${entry.label}`, `In ${command.label}`])
+    // an op the router does not have: the number is what the message is about
+    expect(interpreter.read(record([['ERR_ROUTER_KEY', { key }], ['ERR_ROUTER_UNKNOWN_OP', { code: 0xee }]]))!.message).toBe('There is no command 238 here')
+
+    const member = (group: string, name: string) => enums[group]!.members.find((m) => m.name === name)!
+    const vm = member('module_id', 'MODULE_ID_VM')
+    const port = (kind: string, id: number) => (member('data_matrix_port_kind_e', kind).value << 8) | id
+    expect(interpreter.read(record([['ERR_ROUTER_NO_PORT', { port: port('DATA_MATRIX_PORT_MODULE', vm.value) }]]))!.message).toBe(`${vm.alias} cannot be reached from here`)
+    expect(interpreter.read(record([['ERR_ROUTER_CALL_DOWN', { port: (member('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_SESSION').value | 2) << 8 }]]))!.message).toMatch(/^The session over Transport 2 was lost/)
+
+    const from = (src: number, resolver = interpreter) => resolver.read(record([['ERR_ROUTER_QUEUE_FULL', { src }]]))!.message
+    expect(from(member('cmd_src', 'CMD_SRC_SELF').value)).toBe(`The board is busy: a command from ${member('cmd_src', 'CMD_SRC_SELF').alias} was dropped`)
+    expect(from(member('cmd_src', 'CMD_SRC_CLIENT_FIRST').value + 1)).toMatch(/from Client 2 was/)
+    const named = new ErrorInterpreter({ resolve: (ref) => (ref.kind === 'board' && ref.id === 2 ? { label: 'Arm' } : undefined) })
+    expect(from(2, named)).toMatch(/from Arm was/)
+    expect(named.read(record([['ERR_REMOTE', { board: 2 }], ['ERR_ROUTER_NO_KEY']]))!.where).toEqual(['On Arm'])
+
+    const contract = [...services.byContractId.values()].find((c) => c.events.some((e) => e.code !== undefined))!
+    const event = contract.events.find((e) => e.code !== undefined)!
+    const delivery = interpreter.read(record([['ERR_EVENT_DELIVERY', { source: 3, event: event.code!, channel: 0 }], ['ERR_ROUTER_NO_KEY']]))!
+    expect(delivery.where[0]).toBe(`While a listener handled ${contract.label}: ${event.label} of Left motor (Channel 0)`)
+
+    const session = member('ble_runit_uuid', 'RUNIT_BLE_SESSION')
+    expect(interpreter.read(record([['ERR_BLE_NOT_FOUND', { uuid: session.value }]]))!.message).toBe(`Bluetooth ${session.alias} does not exist`)
+
+    const inUse = interpreter.read(record([['ERR_DEV_IN_USE', { id: 7, users: 2 ** 3 + 2 ** 40 }]]))!
+    expect(inUse.message).toBe('Device 7 cannot be removed: other devices use it (Left motor, Device 40)')
+    expect(inUse.refs.map(refKey)).toEqual(expect.arrayContaining(['device:7', 'device:3', 'device:40']))
+  })
+
+  it('a message never shows a field as a bare number where errors.json gives it a kind or an enum', () => {
+    const wrong: string[] = []
+    for (const e of catalog.values()) {
+      for (const f of e.fields) {
+        if (!e.message.includes(`{${f.name}}`) || f.type === 'chars') continue
+        const values = Object.fromEntries(e.fields.filter((o) => o.type !== 'chars').map((o) => [o.name, o === f ? 1 : 0]))
+        const node = interpreter.read(record([[e.name, values]]))!.chain[0]!
+        const text = node.fields.find((x) => x.name === f.name)?.text
+        if ((f.id_kind || f.id_kind_by || f.enum_ref) && text === '1') wrong.push(`${e.name}.${f.name}`)
+      }
+    }
+    expect(wrong).toEqual([])
   })
 
   it('programRefs numbers unnamed blocks within their own type, matching the editor', () => {
