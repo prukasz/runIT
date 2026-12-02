@@ -3,14 +3,16 @@
   "module": "MODULE_ID_DISPLAY",
   "errors": {
     "ERR_DISPLAY_BAD_WINDOW": {
-      "message": "{id}: the area {x1},{y1} to {x2},{y2} is empty, outside the screen or does not match the picture sent"
+      "message": "{id}: the area {x1},{y1} to {x2},{y2} is empty, outside the screen or does not match the picture sent",
+      "hint": "Draw inside the screen, and send exactly the pixels of the area."
     },
     "ERR_DISPLAY_FLUSH_BUSY": {
-      "message": "{id} is still drawing the previous picture"
+      "message": "{id} is still drawing the previous picture",
+      "hint": "Wait until the picture is drawn before sending the next one, or refresh less often."
     },
     "ERR_DISPLAY_TRANSFER": {
-      "message": "{id}: the picture could not be sent ({code})",
-      "hint": "Check the display's wiring.",
+      "message": "{id} could not send the picture: {code}",
+      "hint": "Check the display's wiring and power.",
       "fields": {
         "code": {
           "id_kind": "esp_err"

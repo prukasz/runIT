@@ -3,7 +3,8 @@
   "module": "MODULE_ID_SYS_DEVICE",
   "errors": {
     "ERR_DEV_BAD_ID": {
-      "message": "{id} is not a valid device ID"
+      "message": "{id} is not a valid device ID",
+      "hint": "Give the device a number from 0 to 254."
     },
     "ERR_DEV_NOT_FOUND": {
       "message": "{id} does not exist",
@@ -52,6 +53,7 @@
     },
     "ERR_DEV_PIN_NOT_OWNED": {
       "message": "{pin} of {id} belongs to {owner}: only that device can free it",
+      "hint": "Free it through {owner}, or remove {owner} first.",
       "fields": {
         "pin": {
           "of": "id"
@@ -66,7 +68,8 @@
       "hint": "Remove or change the devices that use it first."
     },
     "ERR_DEV_SYSTEM": {
-      "message": "{id} is part of the board and cannot be removed"
+      "message": "{id} is part of the board and cannot be removed",
+      "hint": "Devices built into the board stay; change their settings in the board profile instead."
     },
     "ERR_DEV_FAULT_RESPONSE": {
       "message": "The response to an error of {id} failed (step {stage}, {action})",
@@ -90,11 +93,11 @@
     },
     "ERR_DEV_REENTRY": {
       "message": "{id} was called from inside its own call",
-      "hint": "A device operation must not call its own device."
+      "hint": "This is a firmware bug: report it with the board's log (Console)."
     },
     "ERR_DEV_NOT_LOCKED": {
       "message": "{id} was changed without its lock",
-      "hint": "Take the lock of the device first (sys_device_slot_lock)."
+      "hint": "This is a firmware bug: report it with the board's log (Console)."
     },
     "ERR_DEV_BUSY": {
       "message": "{id} is busy with {op} and did not answer in time",

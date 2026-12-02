@@ -111,7 +111,7 @@ export interface InterpreterOptions {
   readonly services?: ServiceCatalog
   /** Block type wire id -> its name (the block descriptors). */
   readonly blockTypes?: ReadonlyMap<number, string>
-  /** esp_err_t code -> its name (`ESP_ERR_TIMEOUT`, ESP-IDF's table in errors.json). */
+  /** esp_err_t code -> its name and ESP-IDF's description (`ESP_ERR_TIMEOUT (Operation timed out)`, errors.json). */
   readonly espErrors?: ReadonlyMap<number, string>
   /** The app's names: devices, the program's variables and blocks (errors/program.ts). */
   readonly resolve?: RefResolver
@@ -199,7 +199,7 @@ export class ErrorInterpreter {
       case 'vm_op': {
         const vm = s.byKey.get(this.defs.keys.vm!)
         const command = vm && [...vm.commands.values()].find((c) => c.op === ref.id)
-        return command && `${vm.label}: ${command.label}`
+        return command?.label
       }
       case 'device_op': {
         const contract = s.byContractId.get(ref.id >> 8)

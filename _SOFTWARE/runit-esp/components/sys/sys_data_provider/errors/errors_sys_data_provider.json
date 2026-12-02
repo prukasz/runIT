@@ -4,11 +4,11 @@
   "errors": {
     "ERR_PROV_NOT_FOUND": {
       "message": "Data provider {provider} was not found",
-      "hint": "Check the provider ID or create the provider first."
+      "hint": "Create the connection first (Project: Connections), or check which one is meant."
     },
     "ERR_PROV_ID_TAKEN": {
       "message": "Data provider {provider} already exists",
-      "hint": "Choose another provider ID or remove the existing one first."
+      "hint": "Give the new connection another number, or remove the existing one first."
     },
     "ERR_PROV_IN_USE": {
       "message": "Data provider {provider} cannot be made twice",
@@ -16,10 +16,11 @@
     },
     "ERR_PROV_SYSTEM": {
       "message": "Cannot remove system data provider {provider}",
-      "hint": "Built-in board providers cannot be removed."
+      "hint": "The board's own connections stay; turn off what they carry instead (Project: Connections)."
     },
     "ERR_PROV_TYPE_UNKNOWN": {
       "message": "Unknown data provider type ({type})",
+      "hint": "This firmware does not have that kind of connection: update the firmware or pick another one.",
       "fields": {
         "type": {
           "enum_ref": "sys_data_provider_type_e"
@@ -27,7 +28,8 @@
       }
     },
     "ERR_PROV_UNKNOWN_OP": {
-      "message": "Provider does not support operation {op}"
+      "message": "Provider does not support operation {op}",
+      "hint": "The app and the firmware do not agree on this connection's commands: update both to the same build."
     },
     "ERR_PROV_ID": {
       "message": "In data provider {provider}"

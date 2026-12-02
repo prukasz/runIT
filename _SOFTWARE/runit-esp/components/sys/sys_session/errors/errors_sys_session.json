@@ -7,11 +7,12 @@
       "hint": "Give one of them another id."
     },
     "ERR_SESSION_NO_ROUTE": {
-      "message": "{dst} cannot be reached from here"
+      "message": "{dst} cannot be reached from here",
+      "hint": "Connect {dst} to this board first (a cable or a radio link), then try again."
     },
     "ERR_SESSION_NOT_FRAMED": {
       "message": "A session needs a link that carries a whole frame; this one is raw, or there is none",
-      "hint": "Attach a session to a framed provider."
+      "hint": "Link the boards over Bluetooth, or over a UART in framed mode (Project: Boards)."
     }
   }
 }

@@ -7,7 +7,8 @@
       "hint": "Write the project to the board (toolbar), or check which action is called."
     },
     "ERR_ACTION_NO_DRAFT": {
-      "message": "No record is being written"
+      "message": "No record is being written",
+      "hint": "Write the project to the board again (toolbar): the transfer started over."
     },
     "ERR_ACTION_TOO_BIG": {
       "message": "The action is {len} bytes; at most {max} fit",
@@ -22,7 +23,8 @@
       "hint": "Write it again."
     },
     "ERR_ACTION_BAD_FRAME": {
-      "message": "The action is broken at byte {offset}"
+      "message": "The action is broken at byte {offset}",
+      "hint": "The stored action is damaged: write the project to the board again."
     },
     "ERR_ACTION_EMPTY": {
       "message": "The record has no command",
@@ -33,13 +35,15 @@
       "hint": "Make the actions call each other less deep."
     },
     "ERR_ACTION_WRONG_TASK": {
-      "message": "An action was started from the wrong place"
+      "message": "An action was started from the wrong place",
+      "hint": "This is a firmware bug: report it with the board's log (Console)."
     },
     "ERR_ACTION_STEP": {
       "message": "In step {step} of {id}"
     },
     "ERR_ACTION_BAD_ID": {
-      "message": "Action ID 0 is not valid"
+      "message": "Action ID 0 is not valid",
+      "hint": "Give the action a number from 1 up."
     }
   }
 }

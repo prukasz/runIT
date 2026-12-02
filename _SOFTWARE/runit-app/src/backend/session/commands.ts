@@ -91,7 +91,6 @@ interface Pending {
   timer?: ReturnType<typeof setTimeout>
 }
 
-const hex = (n: number): string => `0x${n.toString(16).toUpperCase().padStart(2, '0')}`
 const SEQ_COUNT = 0x10000
 /** At most this many requests on the wire, urgent ones included, so a seq is never taken twice. */
 const WIRE_MAX = 0x100
@@ -202,7 +201,7 @@ export class CommandClient {
     } catch (error) {
       if (this.inFlight.get(seq) !== entry) return // the link went, or the client closed, meanwhile: already failed
       this.inFlight.delete(seq)
-      entry.reject(new CommandError(`Sending ${entry.options.label ?? `request ${hex(seq)}`} failed: ${error instanceof Error ? error.message : String(error)}`, 'send-failed', { seq, cause: error }))
+      entry.reject(new CommandError(`Sending ${entry.options.label ?? 'a request'} failed: ${error instanceof Error ? error.message : String(error)}`, 'send-failed', { seq, cause: error }))
       this.pump()
       this.options.onSendFailed?.(error)
       return
@@ -224,7 +223,7 @@ export class CommandClient {
       if (this.inFlight.get(seq) !== entry) return
       this.inFlight.delete(seq)
       this.emit({ type: 'timeout', seq, label: entry.options.label, at: this.now() })
-      entry.reject(new CommandError(`No answer to ${entry.options.label ?? `request ${hex(seq)}`} within ${wait} ms.`, 'timeout', { seq }))
+      entry.reject(new CommandError(`No answer to ${entry.options.label ?? 'a request'} within ${wait} ms.`, 'timeout', { seq }))
       this.pump()
       if (++this.timeouts >= this.stallAfter) {
         this.timeouts = 0
@@ -237,8 +236,9 @@ export class CommandClient {
     const record = decodeErrorRecord(this.defs, data, this.options.errors)
     // the root cause as the error log reads it: names of modules, devices, commands and enum members, never their numbers
     this.interpreter ??= new ErrorInterpreter({ defs: this.defs, ...(this.options.errors ? { errors: this.options.errors } : {}) })
-    const named = record?.cause ? this.interpreter.interpret(record).message : 'no error record'
-    return new CommandError(`The board refused ${entry.options.label ?? `request ${hex(seq)}`}: ${named}.`, 'device-error', { seq, raw: data, ...(record ? { record } : {}) })
+    const report = record?.cause ? this.interpreter.interpret(record) : undefined
+    const named = report ? `${report.message}.${report.cause?.hint ? ` ${report.cause.hint}` : ''}` : 'it gave no reason.'
+    return new CommandError(`The board refused ${entry.options.label ?? 'a request'}: ${named}`, 'device-error', { seq, raw: data, ...(record ? { record } : {}) })
   }
 
   private emit(event: CommandEvent): void {

@@ -265,8 +265,9 @@ export const errorCatalog = (file: ErrorsFile = bundledErrors()): ReadonlyMap<nu
 /** What an error's id fields can refer to, by kind (`id_kinds` of errors.json). */
 export const errorIdKinds = (file: ErrorsFile = bundledErrors()): ReadonlyMap<string, IdKindInfo> => new Map(Object.entries(file.id_kinds))
 
-/** The names of the esp_err_t codes by value (`esp_errs` of errors.json: ESP-IDF's esp_err_to_name table). */
-export const espErrorNames = (file: ErrorsFile = bundledErrors()): ReadonlyMap<number, string> => new Map(file.esp_errs.map((e) => [e.value, e.name]))
+/** The esp_err_t codes by value as a user reads them, `ESP_ERR_TIMEOUT (Operation timed out)` (`esp_errs` of errors.json: ESP-IDF's esp_err_to_name table). */
+export const espErrorNames = (file: ErrorsFile = bundledErrors()): ReadonlyMap<number, string> =>
+  new Map(file.esp_errs.map((e) => [e.value, e.description ? `${e.name} (${e.description})` : e.name]))
 
 /** The severities by symbol (`ERR_SEV_NONE` ... `ERR_SEV_CRITICAL`). */
 export const errorSeverities = (file: ErrorsFile = bundledErrors()): Readonly<Record<string, number>> => file.severities

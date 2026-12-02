@@ -3,10 +3,12 @@
   "module": "MODULE_ID_NVS",
   "errors": {
     "ERR_NVS_NO_CHUNK": {
-      "message": "The file has no chunk {chunk}"
+      "message": "The file has no chunk {chunk}",
+      "hint": "The stored file is incomplete: write it again."
     },
     "ERR_NVS_NOT_FOUND": {
-      "message": "No such value is stored"
+      "message": "No such value is stored",
+      "hint": "Nothing was saved there yet: write it to the board first."
     }
   }
 }

@@ -3,30 +3,36 @@
   "module": "MODULE_ID_I2C",
   "errors": {
     "ERR_I2C_BAD_DEV_CFG": {
-      "message": "{addr} on {bus} is not a valid device setting"
+      "message": "{addr} on {bus} is not a valid device setting",
+      "hint": "Use a 7-bit address (up to 0x7F) and a speed above zero."
     },
     "ERR_I2C_BUS_INIT": {
-      "message": "{bus} could not start on pins {sda} (SDA) and {scl} (SCL)"
+      "message": "{bus} could not start on pins {sda} (SDA) and {scl} (SCL)",
+      "hint": "Check that the SDA and SCL pins are free (not used by another device) and can be used for I2C."
     },
     "ERR_I2C_BUS_STUCK": {
       "message": "{bus} is stuck while reaching {addr}: check the wiring and pull-ups",
       "hint": "Check the wiring and the pull-up resistors, then restart the board."
     },
     "ERR_I2C_BUS_RESET": {
-      "message": "{bus} could not be reset"
+      "message": "{bus} could not be reset",
+      "hint": "Check the wiring and the pull-up resistors, then restart the board."
     },
     "ERR_I2C_DEV_NOT_FOUND": {
       "message": "Nothing answers at {addr} on {bus}",
       "hint": "Check that the module is connected and powered, and that its address is right."
     },
     "ERR_I2C_DEV_ADD": {
-      "message": "{addr} on {bus} could not be added"
+      "message": "{addr} on {bus} could not be added",
+      "hint": "Check the address and that the bus is turned on (Project: I2C)."
     },
     "ERR_I2C_DEV_REMOVE": {
-      "message": "{addr} on {bus} could not be removed"
+      "message": "{addr} on {bus} could not be removed",
+      "hint": "Restart the board to free it."
     },
     "ERR_I2C_DEV_NOT_ADDED": {
-      "message": "{addr} on {bus} is not attached"
+      "message": "{addr} on {bus} is not attached",
+      "hint": "Add the device at this address first (Devices), or check the address."
     },
     "ERR_I2C_NO_ACK": {
       "message": "{addr} on {bus} did not answer",
@@ -54,6 +60,7 @@
     },
     "ERR_I2C_NOT_OWNER": {
       "message": "{addr} on {bus} belongs to {owner}: only that device can use or free it",
+      "hint": "Use {owner} to talk to this address, or remove {owner} first.",
       "fields": {
         "owner": {
           "id_kind": "device"

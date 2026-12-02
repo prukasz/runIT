@@ -4,17 +4,19 @@
   "errors": {
     "ERR_WATCH_NOT_FOUND": {
       "message": "Watch {id} not found",
-      "hint": "Check WATCH LIST."
+      "hint": "The watch was removed or the board restarted: open the live view again."
     },
     "ERR_WATCH_NOT_READ": {
       "message": "Watch {id} request is not a read",
-      "hint": "Only commands with dir CMD_DIR_READ (0) can be watched."
+      "hint": "Only a value that can be read can be watched: pick a read command."
     },
     "ERR_WATCH_NO_VALUE": {
-      "message": "No cached watch value from {board} yet"
+      "message": "No cached watch value from {board} yet",
+      "hint": "Wait a moment: {board} has not sent the value yet. Check its link if it keeps coming."
     },
     "ERR_WATCH_STALE": {
-      "message": "Cached watch value from {board} is stale ({age_ms} old)"
+      "message": "Cached watch value from {board} is stale ({age_ms} old)",
+      "hint": "Check the link to {board}: its values stopped coming."
     }
   }
 }

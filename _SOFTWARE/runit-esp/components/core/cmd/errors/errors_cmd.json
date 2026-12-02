@@ -3,10 +3,12 @@
   "module": "MODULE_ID_CMD",
   "errors": {
     "ERR_CMD_BAD_LEN": {
-      "message": "The command carries {got} bytes; it needs {need}"
+      "message": "The command carries {got} bytes; it needs {need}",
+      "hint": "The app and the firmware do not agree on this command: update both to the same build."
     },
     "ERR_CMD_OUT_FULL": {
-      "message": "The answer needs {need} bytes; the link takes {cap}"
+      "message": "The answer needs {need} bytes; the link takes {cap}",
+      "hint": "Ask for less at once (fewer elements), or use a link that carries more."
     },
     "ERR_CMD_DIRECTION": {
       "message": "The command has no {dir} side",

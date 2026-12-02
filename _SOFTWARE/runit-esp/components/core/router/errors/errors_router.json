@@ -9,13 +9,16 @@
       "message": "In {code}"
     },
     "ERR_ROUTER_NO_KEY": {
-      "message": "The command ends before it says what it is for"
+      "message": "The command ends before it says what it is for",
+      "hint": "The command was cut short on the way: send it again."
     },
     "ERR_ROUTER_UNKNOWN_KEY": {
-      "message": "The board has nothing that answers {key}"
+      "message": "The board has nothing that answers {key}",
+      "hint": "This firmware has no {key}: update the firmware, or the board runs another one."
     },
     "ERR_ROUTER_UNKNOWN_OP": {
       "message": "There is no command {code} here",
+      "hint": "The app and the firmware do not agree on the commands: update both to the same build.",
       "fields": {
         "code": {
           "id_kind": null
@@ -23,10 +26,12 @@
       }
     },
     "ERR_ROUTER_KEY_TAKEN": {
-      "message": "{key} is registered twice"
+      "message": "{key} is registered twice",
+      "hint": "This is a firmware bug: report it with the board's log (Console)."
     },
     "ERR_ROUTER_TABLE_FULL": {
-      "message": "No room to register {key}"
+      "message": "No room to register {key}",
+      "hint": "This is a firmware bug: report it with the board's log (Console)."
     }
   }
 }

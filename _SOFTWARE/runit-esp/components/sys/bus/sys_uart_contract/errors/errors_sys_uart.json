@@ -3,18 +3,20 @@
   "module": "MODULE_ID_UART",
   "errors": {
     "ERR_UART_BUSY": {
-      "message": "UART port {port} TX queue is full"
+      "message": "UART port {port} TX queue is full",
+      "hint": "Send less data at once, or raise the baud rate."
     },
     "ERR_UART_BAD_BAUD": {
       "message": "{baud} is not a baud rate this UART takes",
       "hint": "Choose a rate from 1200 to 5000000."
     },
     "ERR_UART_INIT": {
-      "message": "UART {port} could not start"
+      "message": "UART {port} could not start",
+      "hint": "Check that its TX and RX pins are free and that no other device uses this UART."
     },
     "ERR_UART_IN_USE": {
       "message": "UART port {port} is in use by device {owner}",
-      "hint": "A subscriber, a session or a stream is using this port."
+      "hint": "Turn off what uses it (a terminal, the link to another board, a stream), or pick another UART."
     }
   }
 }

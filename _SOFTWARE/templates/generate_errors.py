@@ -69,7 +69,7 @@ ID_KIND_INFO = {
     "device_set": {"alias": "Devices", "description": "A set of devices: bit i is device i", "set_of": "device"},
     "link": {"alias": "Link", "description": "A router link (a transport connection)"},
     "transport": {"alias": "Transport", "description": "A transport provider"},
-    "ble_uuid": {"alias": "BLE characteristic", "description": "A 16-bit BLE UUID", "format": "hex"},
+    "ble_uuid": {"alias": "UUID", "description": "A 16-bit BLE UUID", "format": "hex"},
     "stream": {"alias": "Stream", "description": "A data stream by its id (the first byte of its frames)"},
     "contract": {"alias": "Contract", "description": "A device contract by its ID"},
     "error_tag": {"alias": "Error", "description": "An error tag"},
@@ -301,6 +301,8 @@ def apply_texts(module, tags, path):
             if placeholder not in fields:
                 fail(f"{where}: {tag['name']}: message names {{{placeholder}}}, which is not a field ({', '.join(fields) or 'none'})")
         tag["message"] = message
+        if tag["severity"] != SEVERITIES["ERR_SEV_NONE"] and not text.get("hint", "").strip():
+            fail(f"{where}: {tag['name']} has no hint (what the user can do about it; every error but a context one has one)")
         if text.get("hint", "").strip():
             hint = " ".join(text["hint"].split())
             for placeholder in PLACEHOLDER_RE.findall(hint):

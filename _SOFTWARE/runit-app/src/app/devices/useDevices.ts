@@ -108,7 +108,8 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     if (failure instanceof CommandError && failure.record) {
       const report = interpreter.interpret(failure.record)
       const where = report.where[report.where.length - 1]?.replace(/^In /, '')
-      return where && !report.message.includes(where) ? `${report.message} (${report.where[report.where.length - 1]})` : report.message
+      const text = where && !report.message.includes(where) ? `${report.message} (${report.where[report.where.length - 1]})` : report.message
+      return report.cause?.hint ? `${text}. ${report.cause.hint}` : text
     }
     return failure instanceof Error ? failure.message : String(failure)
   }, [interpreter])

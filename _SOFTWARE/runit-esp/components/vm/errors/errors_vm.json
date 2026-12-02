@@ -8,6 +8,7 @@
     },
     "ERR_VM_ACC_UNKNOWN_ID": {
       "message": "{id} does not exist",
+      "hint": "Load the program again (Run): the board has another version of it.",
       "fields": {
         "id": {
           "id_kind": "vm_accessor"
@@ -16,6 +17,7 @@
     },
     "ERR_VM_ACC_OOB": {
       "message": "{id}: position {index} is outside {obj_id} (step {chain_pos})",
+      "hint": "Keep the position within the size of {obj_id}, or make {obj_id} bigger.",
       "fields": {
         "id": {
           "id_kind": "vm_accessor"
@@ -24,6 +26,7 @@
     },
     "ERR_VM_ACC_TYPE_MISMATCH": {
       "message": "{id}: {obj_id} is {actual}, {expected} was expected (step {chain_pos})",
+      "hint": "Change the path of the block, or the type of {obj_id}.",
       "fields": {
         "id": {
           "id_kind": "vm_accessor"
@@ -32,6 +35,7 @@
     },
     "ERR_VM_ACC_NULL_OBJ": {
       "message": "{id}: {parent_id} has nothing at step {chain_pos}",
+      "hint": "Put a value in {parent_id} there first, or change the path of the block.",
       "fields": {
         "id": {
           "id_kind": "vm_accessor"
@@ -40,6 +44,7 @@
     },
     "ERR_VM_ACC_DEPTH_EXCEEDED": {
       "message": "{id} goes too deep",
+      "hint": "Use a shorter path: fewer folders inside folders.",
       "fields": {
         "id": {
           "id_kind": "vm_accessor"
@@ -48,6 +53,7 @@
     },
     "ERR_VM_ACC_INDEX_FAILED": {
       "message": "{id}: the position at step {chain_pos} could not be read",
+      "hint": "Check the variable that gives the position in the path.",
       "fields": {
         "id": {
           "id_kind": "vm_accessor"
@@ -56,6 +62,7 @@
     },
     "ERR_VM_ACC_NAME_NOT_FOUND": {
       "message": "{id}: no element has the name of step {chain_pos}",
+      "hint": "Check the name in the path: no element of that folder has it.",
       "fields": {
         "id": {
           "id_kind": "vm_accessor"
@@ -63,13 +70,16 @@
       }
     },
     "ERR_VM_ACC_STEP_OOB": {
-      "message": "{acc_id}: step {pos} is outside its {count} steps"
+      "message": "{acc_id}: step {pos} is outside its {count} steps",
+      "hint": "Load the program again (Run): the board got a broken path."
     },
     "ERR_VM_ACC_BAD_KIND": {
-      "message": "{acc_id}: step {pos} is {kind}, which is not allowed there"
+      "message": "{acc_id}: step {pos} is {kind}, which is not allowed there",
+      "hint": "Load the program again (Run): the board got a broken path."
     },
     "ERR_VM_BLK_PIN_MISSING": {
       "message": "{pin_id} of {block_idx} is missing",
+      "hint": "Connect {pin_id} of the block, or give it a value.",
       "fields": {
         "pin_id": {
           "id_kind_by": {
@@ -98,13 +108,16 @@
       }
     },
     "ERR_VM_BLK_FAILED": {
-      "message": "{block_idx} ({block_type}) failed"
+      "message": "{block_idx} ({block_type}) failed",
+      "hint": "Check {block_idx} and what it reads, then run the program again."
     },
     "ERR_VM_BLK_BAD_SHAPE": {
-      "message": "{blk_id} has {in_cnt} inputs and {q_cnt} outputs: not what its type takes"
+      "message": "{blk_id} has {in_cnt} inputs and {q_cnt} outputs: not what its type takes",
+      "hint": "Load the program again (Run); if it repeats, update the app and the firmware to the same build."
     },
     "ERR_VM_BLK_BAD_REF": {
       "message": "{slot} of {blk_id} refers to {ref_id}, which does not exist",
+      "hint": "Load the program again (Run): the block refers to something the program does not have.",
       "fields": {
         "kind": {
           "enum_ref": "vm_ref_kind"
@@ -133,7 +146,8 @@
       }
     },
     "ERR_VM_BLK_UNKNOWN_TYPE": {
-      "message": "{blk_id}: the board has no {block_type}"
+      "message": "{blk_id}: the board has no {block_type}",
+      "hint": "Update the firmware, or replace the block with one this board has."
     },
     "ERR_VM_BLK_OUTPUT_TAKEN": {
       "message": "{slot} of {blk_id} writes {obj_id}, which another block already writes",
@@ -155,37 +169,48 @@
       }
     },
     "ERR_VM_OBJ_COPY_MISMATCH": {
-      "message": "A {src_type} of {src_size} bytes cannot be copied into a {dst_type} of {dst_size} bytes"
+      "message": "A {src_type} of {src_size} bytes cannot be copied into a {dst_type} of {dst_size} bytes",
+      "hint": "Connect values of the same type and size, or convert one first."
     },
     "ERR_VM_OBJ_COPY_SHAPE": {
-      "message": "The values do not have the same shape (element {index}, level {depth})"
+      "message": "The values do not have the same shape (element {index}, level {depth})",
+      "hint": "Connect values with the same elements (the same folders and sizes)."
     },
     "ERR_VM_OBJ_NOT_MUTABLE": {
-      "message": "{obj_id} cannot be written"
+      "message": "{obj_id} cannot be written",
+      "hint": "Write to a variable that can change, or make {obj_id} changeable."
     },
     "ERR_VM_OBJ_OOB": {
-      "message": "Position {index} is outside {obj_id}"
+      "message": "Position {index} is outside {obj_id}",
+      "hint": "Keep the position within the size of {obj_id}, or make {obj_id} bigger."
     },
     "ERR_VM_OBJ_NOT_PTR": {
-      "message": "{obj_id} is {actual}, not a folder"
+      "message": "{obj_id} is {actual}, not a folder",
+      "hint": "Point the path at a folder, or change the type of {obj_id}."
     },
     "ERR_VM_OBJ_BAD_TYPE": {
-      "message": "{type} is not a type the board knows"
+      "message": "{type} is not a type the board knows",
+      "hint": "Update the firmware, or use a type this board has."
     },
     "ERR_VM_OBJ_EMPTY": {
-      "message": "A {type} with no elements"
+      "message": "A {type} with no elements",
+      "hint": "Give the variable at least one element."
     },
     "ERR_VM_OBJ_BAD_SIZE": {
-      "message": "A {type} of {payload_size} bytes does not split into elements of {width}"
+      "message": "A {type} of {payload_size} bytes does not split into elements of {width}",
+      "hint": "Load the program again (Run); if it repeats, update the app and the firmware to the same build."
     },
     "ERR_VM_OBJ_NAME_TOO_LONG": {
-      "message": "A name of {len} bytes is too long"
+      "message": "A name of {len} bytes is too long",
+      "hint": "Use a shorter name."
     },
     "ERR_VM_OBJ_RETENTIVE_PTR": {
-      "message": "A {type} cannot be kept across restarts"
+      "message": "A {type} cannot be kept across restarts",
+      "hint": "Keep the values inside the folder instead: a folder itself is not kept."
     },
     "ERR_VM_OBJ_OWNERSHIP": {
-      "message": "A value is already placed elsewhere, would contain itself, or is nested too deep (at most {limit})"
+      "message": "A value is already placed elsewhere, would contain itself, or is nested too deep (at most {limit})",
+      "hint": "Put each value in one folder only, never a folder inside itself, and keep at most {limit} levels."
     },
     "ERR_VM_OBJ_USR_PROTECTED": {
       "message": "{obj_id} cannot be changed from the app",
@@ -193,6 +218,7 @@
     },
     "ERR_VM_LOAD_BAD_STATE": {
       "message": "The program upload is {state}; {expected} was expected",
+      "hint": "Load the program again (Run) from the start.",
       "fields": {
         "state": {
           "enum_ref": "vm_load_state_e"
@@ -208,6 +234,7 @@
     },
     "ERR_VM_LOAD_DATA_RANGE": {
       "message": "{id}: {len} values from {start_idx} do not fit its {items} elements",
+      "hint": "Give {id} at most {items} initial values, or make it bigger.",
       "fields": {
         "id": {
           "id_kind": "vm_object"
@@ -215,7 +242,8 @@
       }
     },
     "ERR_VM_LOAD_SHORT_RECORD": {
-      "message": "{packet} is cut short ({got} of {need} bytes)"
+      "message": "{packet} is cut short ({got} of {need} bytes)",
+      "hint": "Load the program again (Run): part of it was lost on the way."
     },
     "ERR_VM_LOAD_RUNNING": {
       "message": "The program cannot be changed while it runs ({mode})",
@@ -236,6 +264,7 @@
     },
     "ERR_VM_LOAD_INCOMPLETE": {
       "message": "The program is incomplete: {id} was never loaded",
+      "hint": "Load the program again (Run): part of it was lost on the way.",
       "fields": {
         "kind": {
           "enum_ref": "vm_reg_e"
@@ -254,6 +283,7 @@
     },
     "ERR_VM_REG_OOB": {
       "message": "{id} is outside the {count} {kind} of the program",
+      "hint": "Load the program again (Run): the board got a broken program.",
       "fields": {
         "kind": {
           "enum_ref": "vm_reg_e"
@@ -272,6 +302,7 @@
     },
     "ERR_VM_REG_DUP": {
       "message": "{id} is loaded twice",
+      "hint": "Load the program again (Run) from the start.",
       "fields": {
         "kind": {
           "enum_ref": "vm_reg_e"
@@ -293,10 +324,12 @@
       "hint": "Check the block: a loop that never ends, or a device that does not answer."
     },
     "ERR_VM_EXEC_SPAN_DEPTH": {
-      "message": "{block_idx}: loops are nested {depth} deep, too deep"
+      "message": "{block_idx}: loops are nested {depth} deep, too deep",
+      "hint": "Put fewer loops inside each other."
     },
     "ERR_VM_EXEC_BAD_SPAN": {
-      "message": "{block_idx}: its loop covers blocks {start} to {end}, which is not valid"
+      "message": "{block_idx}: its loop covers blocks {start} to {end}, which is not valid",
+      "hint": "Load the program again (Run); if it repeats, rebuild the loop."
     },
     "ERR_VM_EXEC_CONTROL": {
       "message": "{command} is not possible now ({mode})",
@@ -308,7 +341,8 @@
       }
     },
     "ERR_VM_EXEC_SELF_BARRIER": {
-      "message": "The program tried to stop itself from inside a block"
+      "message": "The program tried to stop itself from inside a block",
+      "hint": "Stop the program with Stop, or from an event, not from a block of the program."
     },
     "ERR_VM_EXEC_FAULT_LATCHED": {
       "message": "The program is stopped by a critical error of {device_id} ({root_tag}): acknowledge it to start again",
@@ -324,7 +358,8 @@
       }
     },
     "ERR_VM_EXPR_BAD_CODE": {
-      "message": "{block_idx}: the formula is broken at {pc} ({opcode})"
+      "message": "{block_idx}: the formula is broken at {pc} ({opcode})",
+      "hint": "Check the formula of the block, then load the program again (Run)."
     },
     "ERR_VM_EXPR_MATH": {
       "message": "{block_idx}: the formula cannot compute {opcode} at {pc}",
@@ -343,10 +378,12 @@
       "hint": "Bring the value into the range shown; until then the device runs at the end of its range."
     },
     "ERR_VM_OVERRIDE_PTR_UNSUPPORTED": {
-      "message": "{obj_id} is a folder: it cannot be written from the app"
+      "message": "{obj_id} is a folder: it cannot be written from the app",
+      "hint": "Write the values inside the folder one by one."
     },
     "ERR_VM_OVERRIDE_BAD_RECORD": {
-      "message": "A write to {obj_id} is broken ({declared_len} bytes for elements of {item_size})"
+      "message": "A write to {obj_id} is broken ({declared_len} bytes for elements of {item_size})",
+      "hint": "Write the value again."
     },
     "ERR_VM_RETAIN_UNNAMED": {
       "message": "{obj_id} must have a name to be kept across restarts",
@@ -357,10 +394,12 @@
       "hint": "Keep fewer or smaller variables across restarts."
     },
     "ERR_VM_RETAIN_MISMATCH": {
-      "message": "The kept value of {obj_id} does not match it ({type}, {size} bytes)"
+      "message": "The kept value of {obj_id} does not match it ({type}, {size} bytes)",
+      "hint": "The variable changed since its value was kept: its kept value is dropped; write it again if needed."
     },
     "ERR_VM_RETAIN_CORRUPT": {
-      "message": "The kept values are damaged at byte {offset}"
+      "message": "The kept values are damaged at byte {offset}",
+      "hint": "The kept values are dropped: the program starts with its initial values."
     }
   }
 }

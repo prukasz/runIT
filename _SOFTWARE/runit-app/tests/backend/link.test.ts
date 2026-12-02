@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CommandError, errorCatalog, RunitLink } from '@backend'
 import type { LinkStatus, Request } from '@backend'
 import { answer, CLIENT_ID, defs, elapse, FakeBoard, until, within } from './fakes'
+import { record } from './records'
 
 /** A request of the SYS router: its read of op 1 with `args`. */
 const ping = (args: number[] | Uint8Array = [], extra: Partial<Request> = {}): Request => ({ key: defs.keys.sys!, body: Uint8Array.from([defs.dir.read, 0x01, ...args]), ...extra })
@@ -83,7 +84,16 @@ describe('requests', () => {
     expect((error as CommandError).code).toBe('device-error')
     expect((error as CommandError).record?.cause?.info?.name).toBe('ERR_ROUTER_KEY')
     // the message names what the record is about (the router key's service), never the tag or a field's number
-    expect((error as CommandError).message).toMatch(/: In \D+\.$/)
+    expect((error as CommandError).message).toMatch(/^The board refused a request: In \D+\.$/)
+    await link.close()
+  })
+
+  it("a refusal says what went wrong with names and what to do about it (the cause's hint)", async () => {
+    const board = new FakeBoard()
+    board.respond = (r, send) => send(answer(r, [...record([['ERR_DEV_SUSPENDED', { id: 3 }]])], false))
+    const link = await linkTo(board)
+    const error = (await link.request(ping(), { label: 'LEVEL' }).catch((e: unknown) => e)) as CommandError
+    expect(error.message).toBe(`The board refused LEVEL: Device 3 is suspended. ${errorCatalog().get(error.record!.cause!.tag)!.hint}`)
     await link.close()
   })
 

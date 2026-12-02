@@ -7,18 +7,20 @@
       "hint": "Send commands less often."
     },
     "ERR_ROUTER_FRAME_LEN": {
-      "message": "A command of {len} bytes from {src} was refused (at most {max})"
+      "message": "A command of {len} bytes from {src} was refused (at most {max})",
+      "hint": "Send less in one command (fewer elements or a shorter text)."
     },
     "ERR_ROUTER_NO_PORT": {
       "message": "{port} cannot be reached from here",
-      "hint": "Attach its session first."
+      "hint": "Connect the board on the other side first (Project: Boards), then try again."
     },
     "ERR_ROUTER_CALL_TIMEOUT": {
       "message": "{port} did not answer",
       "hint": "A write may still have run: read the value back."
     },
     "ERR_ROUTER_CALL_DOWN": {
-      "message": "{port} was lost before its answer came"
+      "message": "{port} was lost before its answer came",
+      "hint": "Check the cable or the radio link to the other board; a write may have run, so read the value back."
     },
     "ERR_REMOTE": {
       "message": "On {board}"

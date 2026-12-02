@@ -25,6 +25,10 @@ describe('errors.json', () => {
     expect(catalog.size).toBeGreaterThan(100)
   })
 
+  it('every error but a context one says what the user can do about it (a hint)', () => {
+    expect([...catalog.values()].filter((e) => !e.context && !e.hint).map((e) => e.name)).toEqual([])
+  })
+
   it('context nodes are the ones of severity NONE', () => {
     for (const e of catalog.values()) expect(e.context, e.name).toBe(e.severity === 0)
   })
@@ -114,9 +118,9 @@ describe('reading an error', () => {
 
   it("an esp_err_t by its ESP-IDF name; a code ESP-IDF does not name keeps its number", () => {
     const esp = (code: number) => interpreter.read(record([['ERR_ESP_ERR', { code }]]))!.message
-    expect(esp(0x107)).toBe('A system call failed (ESP_ERR_TIMEOUT)')
-    expect(esp(-1)).toBe('A system call failed (ESP_FAIL)')
-    expect(esp(0x7777)).toBe('A system call failed (ESP-IDF error 0x7777)')
+    expect(esp(0x107)).toBe('A system call failed: ESP_ERR_TIMEOUT (Operation timed out)')
+    expect(esp(-1)).toMatch(/^A system call failed: ESP_FAIL \(/)
+    expect(esp(0x7777)).toBe('A system call failed: ESP-IDF error 0x7777')
     expect(espErrorNames().size).toBeGreaterThan(100)
   })
 

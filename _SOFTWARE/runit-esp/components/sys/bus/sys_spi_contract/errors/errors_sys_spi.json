@@ -3,23 +3,28 @@
   "module": "MODULE_ID_SPI",
   "errors": {
     "ERR_SPI_BAD_DEV_CFG": {
-      "message": "The setting of the chip at {cs} on {bus} is not valid (mode, clock or queue)"
+      "message": "The setting of the chip at {cs} on {bus} is not valid (mode, clock or queue)",
+      "hint": "Use mode 0 to 3, a clock above zero and within the bus's maximum, and a queue of at least 1."
     },
     "ERR_SPI_DEV_ADD": {
-      "message": "The chip at {cs} could not be added to {bus}"
+      "message": "The chip at {cs} could not be added to {bus}",
+      "hint": "Check the chip select pin is free, and that the bus is set up."
     },
     "ERR_SPI_DEV_REMOVE": {
-      "message": "The chip at {cs} could not be removed from {bus}"
+      "message": "The chip at {cs} could not be removed from {bus}",
+      "hint": "Restart the board to free it."
     },
     "ERR_SPI_DEV_NOT_ADDED": {
-      "message": "No chip is attached at {cs} on {bus}"
+      "message": "No chip is attached at {cs} on {bus}",
+      "hint": "Add the chip's device on this bus first (Devices), or check its chip select pin."
     },
     "ERR_SPI_CS_TAKEN": {
       "message": "{owner} already uses {cs} on {bus}",
       "hint": "Give each chip on the bus its own chip select pin."
     },
     "ERR_SPI_NOT_OWNER": {
-      "message": "{cs} on {bus} belongs to {owner}"
+      "message": "{cs} on {bus} belongs to {owner}",
+      "hint": "Use {owner} to talk to this chip, or remove {owner} first."
     },
     "ERR_SPI_NO_SLOT": {
       "message": "{bus} has no room for another chip (at most {slots})",
@@ -30,10 +35,12 @@
       "hint": "Check the wiring of the bus and the chip."
     },
     "ERR_SPI_TOO_LONG": {
-      "message": "A transfer of {len} bytes to {cs} on {bus} is longer than its {max}"
+      "message": "A transfer of {len} bytes to {cs} on {bus} is longer than its {max}",
+      "hint": "Send it in parts of at most {max} bytes."
     },
     "ERR_SPI_QUEUE_FULL": {
-      "message": "The chip at {cs} on {bus} has {depth} transfers waiting already"
+      "message": "The chip at {cs} on {bus} has {depth} transfers waiting already",
+      "hint": "Wait for the transfers to end, or send less often."
     },
     "ERR_SPI_TIMEOUT": {
       "message": "The transfers to the chip at {cs} on {bus} did not end within {timeout_ms}",
