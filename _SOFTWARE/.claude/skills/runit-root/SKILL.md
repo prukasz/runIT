@@ -50,6 +50,8 @@ sh templates/sync.sh
 python tools/gen_api_html.py
 # Rebuild the code graph graphify-out/ (preprocessed firmware C, the app's TypeScript and the docs from the semantic cache; post-commit hook does it too)
 $(cat graphify-out/.graphify_python) tools/graphify_pp.py
+# Only the firmware call tree browser graphify-out/callgraph.html from the current graph (the rebuild writes it too)
+python tools/gen_callgraph_html.py
 # Unused #includes of the firmware's own C files (--missing: also indirect ones; --fix applies; needs a build)
 python tools/include_cleaner.py
 # Change check: every path the docs name exists (the pre-commit hook also wants staged code's docs and tests staged, or --ack)

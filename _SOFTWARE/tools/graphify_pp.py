@@ -10,7 +10,8 @@ their types becomes a placeholder node. This script:
 3. maps every node back to its original file and line via the markers,
 4. keeps only project code (runit-esp/components/, runit-esp/main/) and drops ESP-IDF and placeholders,
 5. merges with the non-C AST pass and the cached semantic (doc) results, then
-   writes graphify-out/ the same way the normal pipeline does.
+   writes graphify-out/ the same way the normal pipeline does, and the firmware call tree
+   browser graphify-out/callgraph.html (tools/gen_callgraph_html.py).
 
 Run from the repo root with graphify's Python:
     $(cat graphify-out/.graphify_python) tools/graphify_pp.py [--only PREFIX] [--dry-run]
@@ -303,6 +304,7 @@ def main():
     prev.unlink(missing_ok=True)
     print(f'graph: {G.number_of_nodes()} nodes, {G.number_of_edges()} edges, {len(communities)} communities')
     subprocess.run([sys.executable, '-m', 'graphify', 'export', 'html'], cwd=ROOT, check=False)
+    subprocess.run([sys.executable, str(ROOT / 'tools' / 'gen_callgraph_html.py')], cwd=ROOT, check=False)
 
 
 if __name__ == '__main__':
