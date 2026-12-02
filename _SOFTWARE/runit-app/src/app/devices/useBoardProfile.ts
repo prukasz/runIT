@@ -80,8 +80,11 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const redo = useCallback(() => { if (!latest.current.current.locked) setTracked(redoTracked) }, [])
 
   const select = useCallback((id: string) => choose({ ...library, selected: id }), [choose, library])
-  /** A copy of the chosen profile as the user's own, unlocked, chosen. */
-  const create = useCallback(() => choose(withAdded(library, { ...project, name: `${project.name} (copy)` })), [choose, library, project])
+  /** A new profile of the user's, unlocked and chosen, from the profile `from` (the chosen one by default). */
+  const create = useCallback((from?: string) => {
+    const source = from === undefined || from === current.id ? project : entriesOf(library, bundled).find((e) => e.id === from)?.project ?? project
+    choose(withAdded(library, { ...source, name: `${source.name} (copy)` }))
+  }, [choose, library, bundled, current.id, project])
   /** Locks or unlocks the chosen profile; a bundled one, while built-in edits are off, stays as it ships: unlocking it makes a copy. */
   const setLocked = useCallback((locked: boolean) => {
     if (current.bundled && !builtInEdits) { if (!locked) create() } else setLibrary((l) => withChosen(l, bundled, (e) => ({ ...e, locked })))

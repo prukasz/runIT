@@ -1,4 +1,5 @@
-import { CopyPlus, FolderOpen, Lock, LockOpen, RotateCcw, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { FolderOpen, Lock, LockOpen, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { ActionRow, Button, Card, CardStack, ChoiceField, EditableField, FormRow, PageShell } from '@ui/components'
 import type { BoardProfileState } from './useBoardProfile'
 import { useAppPrefs } from '../appSettings/AppPrefs'
@@ -6,13 +7,15 @@ import { useAppPrefs } from '../appSettings/AppPrefs'
 /*
  * The page of the Project view's Board profile tab while no device of it is chosen: which profile of the library is the board's
  * (useBoardProfile.ts, profileLibrary.ts), its name (edited in the title), its lock (unlocking a built-in one makes a copy of it,
- * unless App settings: Edit built-in profiles), Copy profile (a new one from this one), Open… (a `.runit-board.json` file), and
+ * unless App settings: Edit built-in profiles), New profile (from one of the profiles, chosen), Open… (a `.runit-board.json` file), and
  * Delete (one of the user's) or Restore (a built-in one changed in place). Every change is kept at once. Its devices are in the left panel; the toolbar's Read and Write act on it.
  */
 export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) {
   const { current } = profile
   const locked = current.locked
   const { builtInEdits } = useAppPrefs()
+  /** New profile: the profile it starts from, while it is being chosen. */
+  const [from, setFrom] = useState<string | undefined>()
 
   return (
     <PageShell title="Board profile">
@@ -26,8 +29,8 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
               <Button size="sm" aria-pressed={locked} title={current.bundled && !builtInEdits ? 'Unlock: a copy of this built-in profile to change (App settings: Edit built-in profiles changes it in place)' : locked ? 'Unlock to change this profile' : 'Lock this profile against changes'} onClick={() => profile.setLocked(!locked)}>
                 {locked ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}{locked ? 'Locked' : 'Unlocked'}
               </Button>
-              <Button size="sm" title="A new profile from this one, to change" onClick={profile.create}>
-                <CopyPlus aria-hidden="true" />Copy profile
+              <Button size="sm" aria-pressed={from !== undefined} title="A new profile, made from one of the profiles" onClick={() => setFrom(from === undefined ? current.id : undefined)}>
+                <Plus aria-hidden="true" />New profile
               </Button>
               <Button size="sm" title="Open a board profile file" onClick={profile.open}>
                 <FolderOpen aria-hidden="true" />Open…
@@ -51,6 +54,16 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
               onChange={(id) => id && profile.select(id)}
             />
           </FormRow>
+          {from !== undefined && (
+            <FormRow label="New profile from">
+              <ActionRow inline>
+                <ChoiceField<string> aria-label="New profile from" value={from} showGroup={false} onChange={(id) => id && setFrom(id)}
+                  choices={profile.entries.map((e) => ({ value: e.id, label: e.project.name || 'Untitled', group: e.bundled ? 'Built-in' : 'Yours' }))} />
+                <Button size="sm" variant="primary" onClick={() => { profile.create(from); setFrom(undefined) }}>Create</Button>
+                <Button size="sm" onClick={() => setFrom(undefined)}>Cancel</Button>
+              </ActionRow>
+            </FormRow>
+          )}
         </Card>
       </CardStack>
     </PageShell>
