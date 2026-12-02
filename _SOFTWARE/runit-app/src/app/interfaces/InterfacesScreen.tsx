@@ -6,6 +6,7 @@ import type { BridgeWire, FieldValues, RunitLink } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, SegmentedSwitch, errorText, useErrorToast } from '@ui/components'
 import type { Choice } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
+import type { BoardProfileState } from '../devices/useBoardProfile'
 import { FieldsForm } from '../devices/FieldsForm'
 import { DEVICE_COMMANDS, isBuiltinType, isBusField, showValue } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
@@ -48,7 +49,15 @@ interface Props {
   selected?: number
   onSelect?: (id: number | undefined) => void
   removeRef?: MutableRefObject<(() => void) | undefined>
+  /** Opened from the board profile: a controller turned on goes into the profile (the board makes it at its next start, after
+   *  Write), nothing is changed while the profile is locked, and the project's own (the board link, Install, Turn off) is not here. */
+  inProfile?: BoardProfileState
 }
+
+/** Whether Turn on may change what it changes: the profile only while it is unlocked. */
+const canTurnOn = (props: Props): boolean => !props.inProfile?.current.locked
+const turnOnTitle = (props: Props): string =>
+  !canTurnOn(props) ? 'The board profile is locked: unlock it to add a controller' : props.inProfile ? 'Add this controller to the board profile (made at its next start, after Write)' : 'Turn it on in the project'
 
 /** A controller's card, chosen by a click (the toolbar's Remove takes it away). */
 function Pick({ device, props, children }: { device: DeviceInfo; props: Props; children: ReactNode }) {
@@ -56,7 +65,7 @@ function Pick({ device, props, children }: { device: DeviceInfo; props: Props; c
 }
 
 /** An onboard controller (the board profile's) is read only while the profile is locked. */
-const lockedOf = (device: DeviceInfo, props: Props): boolean => device.system && props.profile.locked
+const lockedOf = (device: DeviceInfo, props: Props): boolean => (device.system && props.profile.locked) || (!device.system && props.inProfile !== undefined)
 
 /** Who edits a controller's device: the project, or for onboard controllers the board profile. */
 const ownerOf = (device: DeviceInfo, props: Props): DevicesState => (device.system ? props.profile : props.devices)
@@ -182,6 +191,7 @@ function ControllerActions({ device, props, install, on = [] }: {
     return false
   }
 
+  if (props.inProfile && !device.system) return <Badge tone="neutral" title="The project's controller: changed in the project's Interfaces tab">project</Badge>
   if (device.system) return <Badge tone="neutral" title="Defined by the board profile: edited while the profile is unlocked, removed with the toolbar's Remove">profile</Badge>
 
   const off = async () => {
@@ -215,7 +225,12 @@ const hasPins = (config: FieldValues): boolean =>
 
 /** Turn on: creates controller device in the project and installs it immediately if connected and pins are configured. */
 const turnOn = (props: Props, controller: Controller, install: ReturnType<typeof useInstall>, rawMode: number | undefined) => {
-  const { project, devices } = props
+  const { project, devices, inProfile } = props
+  if (inProfile) {
+    if (inProfile.current.locked) return
+    const made = activate(inProfile.project, devices.board, devices.catalog, controller, rawMode)
+    return inProfile.edit(() => made.project)
+  }
   const made = activate(project.project, devices.board, devices.catalog, controller, rawMode)
   project.edit(() => made.project)
   const d = made.project.devices.find((x) => x.id === made.id)!
@@ -276,8 +291,8 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
     <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead="Off"
       actions={(
         <ActionRow inline>
-          <Button size="sm" onClick={on}><Power aria-hidden="true" />Turn on</Button>
-          {remote && (
+          <Button size="sm" disabled={!canTurnOn(props)} title={turnOnTitle(props)} onClick={on}><Power aria-hidden="true" />Turn on</Button>
+          {remote && !props.inProfile && (
             <Button size="sm" variant={linking ? 'primary' : 'default'} disabled={linkTaken} aria-pressed={linking}
               title={linkTaken ? `${linkLabel ?? 'Another UART'} is already used as the board link` : 'Use this UART as the link to another runIT board'}
               onClick={() => setLinking((l) => !l)}>
