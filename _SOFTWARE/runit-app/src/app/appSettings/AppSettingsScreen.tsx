@@ -35,6 +35,11 @@ export function AppSettingsScreen({ zoom, theme, onTheme }: { zoom: ReturnType<t
             <Switch label="Use switches" checked={prefs.switches} onChange={prefs.setSwitches} />
           </FormRow>
         </Card>
+        <Card title="Board profiles" help="The built-in profiles (runIT PCB, the devkits) are locked: unlocking one makes a copy of it to change. With this on, it is unlocked and changed in place instead; Restore (Board profile) takes it back as it ships.">
+          <FormRow label="Edit built-in profiles" note="Unlock and change a built-in board profile in place instead of making a copy.">
+            <Switch label="Edit built-in profiles" checked={prefs.builtInEdits} onChange={prefs.setBuiltInEdits} />
+          </FormRow>
+        </Card>
       </CardStack>
     </PageShell>
   )

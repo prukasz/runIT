@@ -19,15 +19,22 @@ describe('profile library', () => {
     const own = selectedOf(added, bundled)
     expect(own).toMatchObject({ bundled: false, locked: false })
     expect(own.project.name).toBe('My devkit')
-    const edited = withChosen(added, (e) => ({ ...e, project: { ...e.project, name: 'Bench devkit' } }))
+    const edited = withChosen(added, bundled, (e) => ({ ...e, project: { ...e.project, name: 'Bench devkit' } }))
     expect(selectedOf(edited, bundled).project.name).toBe('Bench devkit')
     // Delete: gone, the fallback chosen.
-    expect(withoutChosen(edited, 'bundled:pcb')).toEqual(start)
+    expect(withoutChosen(edited, bundled, 'bundled:pcb')).toEqual(start)
   })
 
-  it('never changes a bundled profile', () => {
-    expect(withChosen(start, (e) => ({ ...e, locked: false }))).toEqual(start)
-    expect(entriesOf(start, bundled)).toEqual(bundled)
+  it('keeps a built-in profile changed in place over it until Restore', () => {
+    const unlocked = withChosen(start, bundled, (e) => ({ ...e, locked: false }))
+    const edited = withChosen(unlocked, bundled, (e) => ({ ...e, project: { ...e.project, name: 'My PCB' } }))
+    const entries = entriesOf(edited, bundled)
+    expect(entries).toHaveLength(bundled.length)
+    expect(entries[0]).toMatchObject({ id: 'bundled:pcb', bundled: true, locked: false, project: { name: 'My PCB' } })
+    expect(parseLibrary(serializeLibrary(edited))).toEqual(edited)
+    // Restore: as it ships, still chosen.
+    expect(withoutChosen(edited, bundled, 'bundled:devkit')).toEqual(start)
+    expect(selectedOf(start, bundled)).toBe(bundled[0])
   })
 
   it('chooses the entry a board\'s profile is, else adds it', () => {

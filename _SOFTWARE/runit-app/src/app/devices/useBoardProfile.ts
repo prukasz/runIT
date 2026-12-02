@@ -13,11 +13,12 @@ import type { BoardDescriptor, BoardKind } from './boardDescriptor'
 import { bundledId, bundledProfiles, entriesOf, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from './profileLibrary'
 import type { ProfileLibrary } from './profileLibrary'
 import type { Perspective } from '../remote/remote'
+import { useAppPrefs } from '../appSettings/AppPrefs'
 
 /*
  * The board's profile in the app (boardEditor.ts): the devices of the board and their boot packages, written to the board
  * (SYS_BOARD.MD). It is one entry of the profile library (profileLibrary.ts), kept in the app's own storage: a bundled board's
- * (always locked: unlocking one makes a copy of it, the user's) or one of the user's (Create profile, Open…, or read from a board). A board that connects gives its own (useDevices.ts:
+ * (locked: unlocking one makes a copy of it, the user's; with App settings: Edit built-in profiles it is changed in place, until Restore) or one of the user's (Create profile, Open…, or read from a board). A board that connects gives its own (useDevices.ts:
  * `load`). Edited like a project's devices, with its own undo; a locked profile takes no edit. `board` is the descriptor the rest of
  * the app uses.
  */
@@ -50,13 +51,16 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const catalog = useMemo(bundledServiceCatalog, [])
   const bundled = useMemo(() => bundledProfiles(catalog), [catalog])
   const [library, setLibrary] = useState(() => readLibrary(of))
-  const current = selectedOf(library, bundled)
+  const { builtInEdits } = useAppPrefs()
+  const entry = selectedOf(library, bundled)
+  // A bundled profile is locked while built-in edits are off, whatever its entry keeps.
+  const current = useMemo(() => (entry.bundled && !builtInEdits && !entry.locked ? { ...entry, locked: true } : entry), [entry, builtInEdits])
   const [tracked, setTracked] = useState<TrackedHistory<ProjectFile>>(() => startTracked(current.project))
   const { history, recordSeq, resetSeq } = tracked
   const project = history.present
   useEffect(() => writeStored(libraryKey(of), serializeLibrary(library)), [of, library])
   // An edit is kept in the profile's entry.
-  useEffect(() => { if (!current.bundled && current.project !== project) setLibrary((l) => withChosen(l, (e) => ({ ...e, project }))) }, [current, project])
+  useEffect(() => { if (entry.project !== project) setLibrary((l) => withChosen(l, bundled, (e) => ({ ...e, project }))) }, [entry, project, bundled])
 
   /** Makes `next` the chosen library, the profile it chooses the one edited (a new undo history). */
   const choose = useCallback((next: ProfileLibrary) => {
@@ -64,11 +68,11 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
     setTracked(startTracked(selectedOf(next, bundled).project))
   }, [bundled])
 
-  const latest = useRef({ current, onError })
-  latest.current = { current, onError }
+  const latest = useRef({ current, onError, builtInEdits })
+  latest.current = { current, onError, builtInEdits }
   const edit = useCallback((change: (project: ProjectFile) => ProjectFile, editKey?: string) => {
     const { current: now, onError: tell } = latest.current
-    if (now.locked) return tell?.(`The profile ${now.project.name} is locked: unlock it in Project: Board profile to change it${now.bundled ? ' (a bundled one: unlocking makes a copy)' : ''}.`)
+    if (now.locked) return tell?.(`The profile ${now.project.name} is locked: unlock it in Project: Board profile to change it${now.bundled && !latest.current.builtInEdits ? ' (a built-in one: unlocking makes a copy)' : ''}.`)
     const at = Date.now()
     setTracked((t) => editTracked(t, change, editKey, at))
   }, [])
@@ -78,15 +82,17 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const select = useCallback((id: string) => choose({ ...library, selected: id }), [choose, library])
   /** A copy of the chosen profile as the user's own, unlocked, chosen. */
   const create = useCallback(() => choose(withAdded(library, { ...project, name: `${project.name} (copy)` })), [choose, library, project])
-  /** Locks or unlocks the chosen profile; a bundled one stays as it ships: unlocking it makes a copy to change. */
+  /** Locks or unlocks the chosen profile; a bundled one, while built-in edits are off, stays as it ships: unlocking it makes a copy. */
   const setLocked = useCallback((locked: boolean) => {
-    if (current.bundled) { if (!locked) create() } else setLibrary((l) => withChosen(l, (e) => ({ ...e, locked })))
-  }, [current.bundled, create])
+    if (current.bundled && !builtInEdits) { if (!locked) create() } else setLibrary((l) => withChosen(l, bundled, (e) => ({ ...e, locked })))
+  }, [current.bundled, builtInEdits, create, bundled])
   const rename = useCallback((name: string) => edit((p) => ({ ...p, name }), 'profile-name'), [edit])
-  /** Deletes the chosen profile of the user's (not a locked one): the profile it starts on is chosen. */
+  /** A bundled profile changed (unlocked or edited): Restore has something to take back. */
+  const changed = current.bundled && library.own.some((e) => e.id === current.id)
+  /** Not on a locked profile: deletes one of the user's (the profile it starts on is chosen), or restores a changed bundled one. */
   const remove = useCallback(() => {
-    if (!current.bundled && !current.locked) choose(withoutChosen(library, bundledId(startKind(of))))
-  }, [choose, current, library, of])
+    if (!current.locked && (!current.bundled || changed)) choose(withoutChosen(library, bundled, bundledId(startKind(of))))
+  }, [choose, current, changed, library, bundled, of])
   /** The profile a board holds, chosen (profileLibrary.ts `withLoaded`). */
   const load = useCallback((loaded: ProjectFile) => choose(withLoaded(library, bundled, withBoard(loaded, base))), [choose, library, bundled, base])
 
@@ -105,7 +111,7 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const bare = useMemo(() => ({ ...board, devices: [] }), [board])
   const entries = useMemo(() => entriesOf(library, bundled), [library, bundled])
   return {
-    project, edit, load, entries, current, select, create, setLocked, rename, remove, open: () => void open(),
+    project, edit, load, entries, current, changed, select, create, setLocked, rename, remove, open: () => void open(),
     undo, redo, canUndo: !current.locked && history.past.length > 0, canRedo: !current.locked && history.future.length > 0, recordSeq, resetSeq, board, bare, base,
   }
 }
