@@ -1,4 +1,4 @@
-import { Activity, Battery, Cable, CircuitBoard, Cog, Gauge, Plug, ToggleLeft, Zap } from 'lucide-react'
+import { Activity, AudioWaveform, Battery, CircuitBoard, Cog, Cpu, Fan, FlaskConical, Gauge, Monitor, Network, RotateCw, SquareTerminal, ToggleLeft, Usb, Waves, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import './DeviceTile.css'
 
@@ -7,18 +7,27 @@ import './DeviceTile.css'
  * descriptor's tags, so a new driver gets a fitting one without the app naming it.
  */
 
+/** The first tag of the list a type has picks its icon: the most telling tags first (a chip's own GPIO has `pwm` too). */
 const BY_TAG: readonly (readonly [string, LucideIcon])[] = [
-  ['monitor', Gauge],
-  ['usb-c', Plug],
-  ['regulator', Zap],
-  ['supply', Battery],
+  ['test', FlaskConical],     // a virtual test device
+  ['display', Monitor],       // a screen
+  ['usb-c', Usb],             // a USB-PD sink
+  ['serial', SquareTerminal], // the chip's UART
+  ['bus', Network],           // the chip's I2C, SPI
+  ['soc', Cpu],               // the chip's own GPIO
+  ['monitor', Gauge],         // a power monitor
+  ['regulator', Zap],         // a converter
+  ['supply', Battery],        // a power path, a mux
   ['power', Zap],
-  ['motor', Cog],
-  ['servo', Cog],
+  ['h-bridge', Cog],          // a motor driver
+  ['dc', Fan],                // a DC motor
+  ['led', Activity],          // a PWM driver
+  ['servo', RotateCw],        // a servo
   ['pwm', Activity],
-  ['gpio', ToggleLeft],
-  ['adc', Cable],
-  ['dac', Cable],
+  ['motor', Cog],
+  ['adc', AudioWaveform],     // an ADC
+  ['dac', Waves],             // a DAC
+  ['gpio', ToggleLeft],       // an expander
 ]
 
 /** The icon of a device type by its tags (`CatalogEntry.tags`). */

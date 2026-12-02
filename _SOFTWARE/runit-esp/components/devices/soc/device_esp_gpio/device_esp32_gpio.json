@@ -17,6 +17,7 @@
     "native"
   ],
   "tags": [
+    "soc",
     "gpio",
     "io",
     "adc",
