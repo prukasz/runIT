@@ -5,7 +5,7 @@ import { readStored, writeStored } from '@ui/hooks/useStorage'
 import { editTracked, redoTracked, startTracked, undoTracked } from '../project/history'
 import type { TrackedHistory } from '../project/history'
 import { parseProject, serializeProject } from '../project/projectFile'
-import { chooseFile, download } from '../project/useProject'
+import { chooseFile } from '../project/useProject'
 import type { ProjectFile } from '../project/projectFile'
 import { boardFromProfile, withBoard } from './boardEditor'
 import { bundledBoard } from './boardDescriptor'
@@ -17,7 +17,7 @@ import type { Perspective } from '../remote/remote'
 /*
  * The board's profile in the app (boardEditor.ts): the devices of the board and their boot packages, written to the board
  * (SYS_BOARD.MD). It is one entry of the profile library (profileLibrary.ts), kept in the app's own storage: a bundled board's
- * (locked until unlocked; Reset takes its changes back) or one of the user's (Create profile, Open…, or read from a board). A board that connects gives its own (useDevices.ts:
+ * (always locked: unlocking one makes a copy of it, the user's) or one of the user's (Create profile, Open…, or read from a board). A board that connects gives its own (useDevices.ts:
  * `load`). Edited like a project's devices, with its own undo; a locked profile takes no edit. `board` is the descriptor the rest of
  * the app uses.
  */
@@ -56,7 +56,7 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const project = history.present
   useEffect(() => writeStored(libraryKey(of), serializeLibrary(library)), [of, library])
   // An edit is kept in the profile's entry.
-  useEffect(() => { if (current.project !== project) setLibrary((l) => withChosen(l, bundled, (e) => ({ ...e, project }))) }, [current, project, bundled])
+  useEffect(() => { if (!current.bundled && current.project !== project) setLibrary((l) => withChosen(l, (e) => ({ ...e, project }))) }, [current, project])
 
   /** Makes `next` the chosen library, the profile it chooses the one edited (a new undo history). */
   const choose = useCallback((next: ProfileLibrary) => {
@@ -68,7 +68,7 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   latest.current = { current, onError }
   const edit = useCallback((change: (project: ProjectFile) => ProjectFile, editKey?: string) => {
     const { current: now, onError: tell } = latest.current
-    if (now.locked) return tell?.(`The profile ${now.project.name} is locked: unlock it in Project: Board profile to change it.`)
+    if (now.locked) return tell?.(`The profile ${now.project.name} is locked: unlock it in Project: Board profile to change it${now.bundled ? ' (a bundled one: unlocking makes a copy)' : ''}.`)
     const at = Date.now()
     setTracked((t) => editTracked(t, change, editKey, at))
   }, [])
@@ -78,14 +78,15 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const select = useCallback((id: string) => choose({ ...library, selected: id }), [choose, library])
   /** A copy of the chosen profile as the user's own, unlocked, chosen. */
   const create = useCallback(() => choose(withAdded(library, { ...project, name: `${project.name} (copy)` })), [choose, library, project])
-  const setLocked = useCallback((locked: boolean) => setLibrary((l) => withChosen(l, bundled, (e) => ({ ...e, locked }))), [bundled])
+  /** Locks or unlocks the chosen profile; a bundled one stays as it ships: unlocking it makes a copy to change. */
+  const setLocked = useCallback((locked: boolean) => {
+    if (current.bundled) { if (!locked) create() } else setLibrary((l) => withChosen(l, (e) => ({ ...e, locked })))
+  }, [current.bundled, create])
   const rename = useCallback((name: string) => edit((p) => ({ ...p, name }), 'profile-name'), [edit])
-  /** Not on a locked profile: deletes one of the user's (the profile it starts on is chosen), or a bundled one as it ships again. */
+  /** Deletes the chosen profile of the user's (not a locked one): the profile it starts on is chosen. */
   const remove = useCallback(() => {
-    if (!current.locked) choose(withoutChosen(library, bundled, bundledId(startKind(of))))
-  }, [choose, current.locked, library, bundled, of])
-  /** A bundled profile that is changed (unlocked or edited): Reset has something to take back. */
-  const changed = current.bundled && library.own.some((e) => e.id === current.id)
+    if (!current.bundled && !current.locked) choose(withoutChosen(library, bundledId(startKind(of))))
+  }, [choose, current, library, of])
   /** The profile a board holds, chosen (profileLibrary.ts `withLoaded`). */
   const load = useCallback((loaded: ProjectFile) => choose(withLoaded(library, bundled, withBoard(loaded, base))), [choose, library, bundled, base])
 
@@ -97,10 +98,6 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
     if (!read.ok) return onError?.(`${file.name}: ${read.error}`)
     choose(withAdded(library, withBoard(read.project, base)))
   }, [choose, library, base, onError])
-  /** Saves the profile as a file. */
-  const save = useCallback(() => {
-    download(`${project.name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'board'}${PROFILE_EXTENSION}`, serializeProject(project))
-  }, [project])
 
   /** The descriptor the app works with: the bundled board's static parts and the profile's devices. */
   const board = useMemo(() => boardFromProfile(project, base, catalog), [project, base, catalog])
@@ -108,7 +105,7 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   const bare = useMemo(() => ({ ...board, devices: [] }), [board])
   const entries = useMemo(() => entriesOf(library, bundled), [library, bundled])
   return {
-    project, edit, load, entries, current, changed, select, create, setLocked, rename, remove, open: () => void open(), save,
+    project, edit, load, entries, current, select, create, setLocked, rename, remove, open: () => void open(),
     undo, redo, canUndo: !current.locked && history.past.length > 0, canRedo: !current.locked && history.future.length > 0, recordSeq, resetSeq, board, bare, base,
   }
 }
