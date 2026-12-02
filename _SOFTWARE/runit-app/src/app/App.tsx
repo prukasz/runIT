@@ -527,7 +527,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   // The right toolbar. Open header: Run (Pause while the program runs), the eye, the bug, Write, the console, the connection, and
   // the safe stop last while the program runs; outside the Code view of the program's buttons only Pause, while it runs. Collapsed: the corner of the header is always the connection; the column under it is
   // Run / Pause, the eye, the bug, Write and the console, and the safe stop at its foot while the program runs. Nothing moves when
-  // it appears. Write sends the project to the board from every view; Read (into the project) stays in the action bar.
+  // it appears. Write sends the project to the board from every view; Read (into the project) stands before it in Devices and Project.
   const runButtons = (
     <>
       {vm.running ? (
@@ -551,6 +551,12 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
         <Bug aria-hidden="true" />
       </button>
       </>)}
+      {(view === 'Devices' || view === 'Project') && (
+        <button aria-label="Read from the board" data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back. On the Board profile tab: the profile the board holds, chosen in the list." title={state !== 'connected' ? 'Connect the board first' : boardEdit ? 'Read the profile the board holds (chosen in the profile list)' : 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)'}
+          disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
+          <HardDriveDownload aria-hidden="true" />
+        </button>
+      )}
       <button aria-label="Write to the board" data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. On the Board profile tab: the board's profile, and the board restarts." title={state !== 'connected' ? 'Connect the board first' : boardEdit ? 'Write the board profile to the board (it restarts to create its devices)' : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
         className={ed.pending ? 'toolbar-pending' : undefined} disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.write}>
         <HardDriveUpload aria-hidden="true" />
@@ -635,10 +641,6 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               <button aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={runRedo}><Redo2 aria-hidden="true" /></button>
               {(view === 'Devices' || view === 'Project') && (
                 <>
-                  <button aria-label="Read from the board" data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back. On the Board profile tab: the profile the board holds, chosen in the list." title={state !== 'connected' ? 'Connect the board first' : boardEdit ? 'Read the profile the board holds (chosen in the profile list)' : 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)'}
-                    disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
-                    <HardDriveDownload aria-hidden="true" />
-                  </button>
                   {interfacesTab && (
                     <button className="toolbar-danger" aria-label="Remove the controller" data-help="Takes the chosen controller away: the board profile's out of the profile, the project's turned off. Not while devices are on it."
                       title={!chosenInterface ? 'Choose a controller (click its card)' : chosenInterface.system && boardProfile.current.locked ? 'The board profile is locked: unlock it to remove its controller' : chosenInterface.system ? 'Remove the controller from the board profile (it leaves the board at the next write)' : 'Turn the controller off: off the board and out of the project'}
