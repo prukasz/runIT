@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ArrowLeft, FileCog, ListChecks, Monitor, Plug } from 'lucide-react'
 import { Badge, Button, DeviceTile, PaletteSearch, PaletteSectionHeader, SegmentedSwitch, TreeAction, TreeSlab, matchesSearch } from '@ui/components'
 import { usePersistedChoice } from '@ui/hooks/useStorage'
@@ -53,11 +54,11 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false }: { dev
 }
 
 /** A UART, I2C or SPI controller in a device list: only shown, it is set on its Interfaces tab (a click opens it). */
-function InterfaceRow({ device, state, onOpen, duplicate = false, selected = false }: { device: DeviceInfo; state: DevicesState; onOpen?: (kind: ControllerKind) => void; duplicate?: boolean; selected?: boolean }) {
+function InterfaceRow({ device, state, onOpen, duplicate = false }: { device: DeviceInfo; state: DevicesState; onOpen?: (kind: ControllerKind) => void; duplicate?: boolean }) {
   const kind = controllerKindOf(device.type)
   const canRemove = !device.system && !state.locked
   return (
-    <TreeSlab icon={<DeviceTile size="small" icon={Plug} />} label={device.name} selected={selected}
+    <TreeSlab icon={<DeviceTile size="small" icon={Plug} />} label={device.name}
       title={duplicate ? `${device.name} (project duplicate): remove or configure in Interfaces` : `${device.name}: set it in Project, Interfaces`}
       isError={duplicate}
       badges={<>{duplicate && <Badge tone="danger" size="compact">Duplicate</Badge>}<Badge tone="neutral" size="compact">{device.system ? 'Board' : 'Interfaces'}</Badge></>}
@@ -90,7 +91,7 @@ function DisplayRow({ device, state, onOpen, selected = false }: { device: Devic
  * The left panel of the Devices view: the devices (the board's own and the project's, with what the board answers about each)
  * and Add, the UART, I2C, SPI controllers and Display panels apart (managed on their Project tabs); or the actions and Add.
  */
-export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInterface, onOpenDisplay, opened }: {
+export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInterface, onOpenDisplay, opened, interfaceTabs }: {
   state: DevicesState
   onBack?: () => void
   onOpenRemoteDevice?: (boardId: number, remoteDeviceId: number) => boolean
@@ -99,7 +100,9 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
   /** Opens the Project → Display tab. */
   onOpenDisplay?: () => void
   /** The board editor: the Interfaces or Display tab open in the centre (from this list), its row chosen in place of the profile's. */
-  opened?: ControllerKind | 'display'
+  opened?: 'interfaces' | 'display'
+  /** The board editor: its Interfaces group (the Project list's: a tab per kind), in place of a row per controller. */
+  interfaceTabs?: ReactNode
 }) {
   const [tab, setTab] = usePersistedChoice('runit.devices.tab', ['devices', 'actions'] as const, 'devices')
   const [open, setOpen] = useState({ board: state.scope === 'board', project: true, display: true, interfaces: true })
@@ -135,7 +138,7 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
   const interfaceList = interfaces.length > 0 && (
     <>
       <PaletteSectionHeader label="Interfaces" count={interfaces.length} open={q ? true : open.interfaces} onToggle={() => setOpen((o) => ({ ...o, interfaces: !o.interfaces }))} />
-      {(q || open.interfaces) && interfaces.map((d) => <InterfaceRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} duplicate={isDuplicateInterface(d)} selected={opened !== undefined && opened === controllerKindOf(d.type)} {...(onOpenInterface ? { onOpen: onOpenInterface } : {})} />)}
+      {(q || open.interfaces) && interfaces.map((d) => <InterfaceRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} duplicate={isDuplicateInterface(d)} {...(onOpenInterface ? { onOpen: onOpenInterface } : {})} />)}
     </>
   )
   const actions = state.selection?.kind === 'action' ? state.selection.id : undefined
@@ -159,7 +162,7 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
         <PaletteSectionHeader label="Devices" count={boardAll.length} open={q ? true : open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
         {(q || open.board) && boardAll.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
         {displayList}
-        {interfaceList}
+        {interfaceTabs ?? interfaceList}
         <Button variant="dashed" block onClick={() => state.select({ kind: 'add' })}>Add device</Button>
       </div>
     )

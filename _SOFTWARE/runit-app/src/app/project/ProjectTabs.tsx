@@ -67,12 +67,33 @@ const differs = (section: SettingSection, state: BoardSettingsState): boolean =>
 /** How many controllers of a kind are free, of how many. */
 export interface FreeCount { readonly free: number; readonly total: number }
 
+/** The Interfaces group: a tab per kind of controller with how many are free. The Project list's, and the board profile's (its left panel). */
+export function InterfaceTabs({ tab, onTab, free }: { tab: string | undefined; onTab: (tab: string) => void; free: { readonly uart: FreeCount; readonly i2c: FreeCount; readonly spi: FreeCount } }) {
+  const [open, setOpen] = useState(true)
+  const slab = (id: string, Icon: LucideIcon, label: string, title: string, count: FreeCount) => (
+    <TreeSlab key={id} icon={<DeviceTile size="small" icon={Icon} />} label={label} title={title} selected={tab === id}
+      badges={<Badge tone="count" size="compact" title={`${count.free} of ${count.total} free`}>{count.free}/{count.total}</Badge>}
+      onClick={() => onTab(id)} />
+  )
+  return (
+    <>
+      <PaletteSectionHeader label="Interfaces" count={3} open={open} onToggle={() => setOpen(!open)} />
+      {open && (
+        <>
+          {slab(UART_TAB, Cable, 'UART', 'The UART controllers: a port with its terminal, or the link to another board', free.uart)}
+          {slab(I2C_TAB, Radar, 'I2C', 'The I2C buses: their pins, the devices on them, a scan', free.i2c)}
+          {slab(SPI_TAB, CircuitBoard, 'SPI', 'The SPI buses: their pins, transfer size and devices on them', free.spi)}
+        </>
+      )}
+    </>
+  )
+}
+
 export function ProjectTabs({ tab, onTab, sections, state, free }: {
   tab: string; onTab: (tab: string) => void; sections: readonly SettingSection[]; state: BoardSettingsState
   free: { readonly uart: FreeCount; readonly i2c: FreeCount; readonly spi: FreeCount }
 }) {
   const [boardOpen, setBoardOpen] = useState(true)
-  const [interfacesOpen, setInterfacesOpen] = useState(true)
   const [appOpen, setAppOpen] = useState(true)
   // The board's errors of a tab's commands (its sections' router keys), not read yet.
   const errors = useErrors()
@@ -104,14 +125,7 @@ export function ProjectTabs({ tab, onTab, sections, state, free }: {
           {own.map((s) => slab(sectionTab(s), s.service.id === 'LOG' ? ScrollText : SlidersHorizontal, s.title, s.service.description))}
         </>
       )}
-      <PaletteSectionHeader label="Interfaces" count={3} open={interfacesOpen} onToggle={() => setInterfacesOpen(!interfacesOpen)} />
-      {interfacesOpen && (
-        <>
-          {slab(UART_TAB, Cable, 'UART', "The UART controllers: a port with its terminal, or the link to another board", free.uart)}
-          {slab(I2C_TAB, Radar, 'I2C', 'The I2C buses: their pins, the devices on them, a scan', free.i2c)}
-          {slab(SPI_TAB, CircuitBoard, 'SPI', 'The SPI buses: their pins, transfer size and devices on them', free.spi)}
-        </>
-      )}
+      <InterfaceTabs tab={tab} onTab={onTab} free={free} />
       <PaletteSectionHeader label="App" count={1} open={appOpen} onToggle={() => setAppOpen(!appOpen)} />
       {appOpen && slab(APP_TAB, Monitor, 'App settings', 'What belongs to the app on this computer: its look')}
     </div>

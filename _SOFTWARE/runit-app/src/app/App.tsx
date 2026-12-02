@@ -29,7 +29,7 @@ import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
 import { useAppZoom } from './appSettings/useAppZoom'
 import { SettingsScreen, SettingsSection } from './settings/SettingsScreen'
-import { APP_TAB, BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, POWER_TAB, SPI_TAB, UART_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
+import { APP_TAB, BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, InterfaceTabs, POWER_TAB, SPI_TAB, UART_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
 import { DisplayScreen } from './display/DisplayScreen'
 import { useRemote } from './remote/useRemote'
 import type { RemoteState } from './remote/useRemote'
@@ -361,9 +361,10 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
     else if (projectTab === BOARD_TAB) setProfileNav(true)
   }, [view, projectTab])
   const inProfile = view === 'Project' && (boardEdit || profileNav)
+  const interfaceFree = { uart: freeCount(devices.catalog, devices.devices, project.project, 'uart', devices.board.platform), i2c: freeCount(devices.catalog, devices.devices, project.project, 'i2c', devices.board.platform), spi: freeCount(devices.catalog, devices.devices, project.project, 'spi', devices.board.platform) }
   // A choice in its list (the profile, a device, Add) brings the Board profile tab back.
   const profileExplorer = useMemo(() => ({ ...boardEditor, select: (next: Parameters<typeof boardEditor.select>[0]) => { setProjectTab(BOARD_TAB); boardEditor.select(next) } }), [boardEditor])
-  const profileOpened = !inProfile || boardEdit ? undefined : projectTab === UART_TAB ? 'uart' as const : projectTab === I2C_TAB ? 'i2c' as const : projectTab === SPI_TAB ? 'spi' as const : projectTab === DISPLAY_TAB ? 'display' as const : undefined
+  const profileOpened = !inProfile || boardEdit ? undefined : (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB) ? 'interfaces' as const : projectTab === DISPLAY_TAB ? 'display' as const : undefined
   // The Interfaces tabs: the controller chosen on them (a click on its card) and its Remove (InterfacesScreen sets it), for the toolbar.
   const interfacesTab = view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB)
   const [interfaceChosen, setInterfaceChosen] = useState<number | undefined>()
@@ -607,14 +608,15 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                 ? (
                   <>
                     <DevicesExplorer key="board-editor" state={profileExplorer} onBack={() => setProjectTab(PROJECT_TAB)} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }}
-                      onOpenDisplay={() => { boardEditor.select(undefined); setProjectTab(DISPLAY_TAB) }} {...(profileOpened ? { opened: profileOpened } : {})} />
+                      onOpenDisplay={() => { boardEditor.select(undefined); setProjectTab(DISPLAY_TAB) }} {...(profileOpened ? { opened: profileOpened } : {})}
+                      interfaceTabs={<InterfaceTabs tab={projectTab} onTab={(tab) => { boardEditor.select(undefined); setProjectTab(tab) }} free={interfaceFree} />} />
                   </>
                 )
                 : view === 'Project'
                 ? (
                   <>
                     <ProjectSummary name={project.project.name} selected={projectTab === PROJECT_TAB} onOpen={() => setProjectTab(PROJECT_TAB)} />
-                    <ProjectTabs sections={settingTabs} state={boardSettings} free={{ uart: freeCount(devices.catalog, devices.devices, project.project, 'uart', devices.board.platform), i2c: freeCount(devices.catalog, devices.devices, project.project, 'i2c', devices.board.platform), spi: freeCount(devices.catalog, devices.devices, project.project, 'spi', devices.board.platform) }} tab={projectTab} onTab={(tab) => { if (tab === BOARD_TAB) boardEditor.select(undefined); setProjectTab(tab) }} />
+                    <ProjectTabs sections={settingTabs} state={boardSettings} free={interfaceFree} tab={projectTab} onTab={(tab) => { if (tab === BOARD_TAB) boardEditor.select(undefined); setProjectTab(tab) }} />
                   </>
                 )
                 : view === 'Code'
