@@ -107,15 +107,20 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
 }
 
 /** Install and Remove (a project device) and Reset, Suspend, Resume (any device), as icons, live. */
-function LifecycleBar({ device, state }: { device: DeviceInfo; state: DevicesState }) {
+/**
+ * The selected device's lifecycle as buttons of the main toolbar (Devices view, board editor): Install and Remove on the board
+ * now (a project device: the board's own are made by the profile at boot, so the board editor has none), Reset, Suspend, Resume.
+ * Shown with no device chosen too, greyed, so the toolbar keeps its place.
+ */
+export function DeviceLifecycleButtons({ device, state }: { device: DeviceInfo | undefined; state: DevicesState }) {
   const { showError } = useErrorToast()
   const [busy, setBusy] = useState(false)
-  // Live Install / Remove (OP_CREATE / OP_REMOVE) only apply to project devices; board profile devices are managed by Write in Board profile.
-  const own = state.scope === 'app' ? state.project.devices.find((d) => d.id === device.id) : undefined
-  const known = state.live.get(device.id)
+  const own = device && state.scope === 'app' ? state.project.devices.find((d) => d.id === device.id) : undefined
+  const known = device ? state.live.get(device.id) : undefined
   const present = known?.state === 'present'
   const suspended = present && known.suspended
-  const send = (command: string) => state.services.device(device.id, state.lifecycle.id, command)
+  const off = !device || !state.connected || busy
+  const send = (command: string) => state.services.device(device!.id, state.lifecycle.id, command)
   const go = async (work: () => Promise<unknown>) => {
     setBusy(true)
     try {
@@ -132,34 +137,33 @@ function LifecycleBar({ device, state }: { device: DeviceInfo; state: DevicesSta
     return state.services.createRemote(d.id, d.type, d.board, boardDeviceId(d), 'wired')
   }
   return (
-    <div className="devices-lifecycle">
-      <ActionRow inline>
-        {own && (
-          <>
-            <Button size="icon-sm" variant="primary" aria-label="Install" disabled={!state.connected || busy || present} title={present ? 'Already on board: remove first to reinstall' : 'Install on board now'}
-              onClick={() => void go(() => install(own))}>
-              <PlugZap aria-hidden="true" />
-            </Button>
-            <Button size="icon-sm" variant="danger" aria-label="Remove" disabled={!state.connected || busy || !present} title="Remove from board (refused while another device uses it)"
-              onClick={() => void go(() => send(DEVICE_COMMANDS.remove))}>
-              <Unplug aria-hidden="true" />
-            </Button>
-          </>
-        )}
-        <Button size="icon-sm" aria-label="Reset" disabled={!state.connected || busy || !present} title="Reset: outputs off, settings back to defaults"
-          onClick={() => { state.resetPinKinds(device.id); void go(() => send(DEVICE_COMMANDS.reset)) }}>
-          <RotateCcw aria-hidden="true" />
-        </Button>
-        <Button size="icon-sm" aria-label="Suspend" disabled={!state.connected || busy || !present || suspended} title="Suspend: outputs safe, refuses writes until resumed"
-          onClick={() => void go(() => send(DEVICE_COMMANDS.suspend))}>
-          <Pause aria-hidden="true" />
-        </Button>
-        <Button size="icon-sm" aria-label="Resume" disabled={!state.connected || busy || !suspended} title="Resume device"
-          onClick={() => void go(() => send(DEVICE_COMMANDS.resume))}>
-          <Play aria-hidden="true" />
-        </Button>
-      </ActionRow>
-    </div>
+    <>
+      {state.scope === 'app' && (
+        <>
+          <button aria-label="Install the device on the board" data-help="Installs the selected project device on the board now (CREATE)." disabled={off || !own || present}
+            title={!device ? 'Choose a device' : !own ? 'Only a project device is installed from here' : present ? 'Already on board: remove first to reinstall' : 'Install on board now'}
+            onClick={() => own && void go(() => install(own))}>
+            <PlugZap aria-hidden="true" />
+          </button>
+          <button className="toolbar-danger" aria-label="Uninstall the device from the board" data-help="Takes the selected project device off the board now; it stays in the project." disabled={off || !own || !present}
+            title="Take off the board now (refused while another device uses it); it stays in the project" onClick={() => void go(() => send(DEVICE_COMMANDS.remove))}>
+            <Unplug aria-hidden="true" />
+          </button>
+        </>
+      )}
+      <button aria-label="Reset the device" data-help="Resets the selected device: outputs off, settings back to defaults." disabled={off || !present} title="Reset: outputs off, settings back to defaults"
+        onClick={() => { state.resetPinKinds(device!.id); void go(() => send(DEVICE_COMMANDS.reset)) }}>
+        <RotateCcw aria-hidden="true" />
+      </button>
+      <button aria-label="Suspend the device" data-help="Suspends the selected device: outputs safe, writes refused until it is resumed." disabled={off || !present || suspended} title="Suspend: outputs safe, refuses writes until resumed"
+        onClick={() => void go(() => send(DEVICE_COMMANDS.suspend))}>
+        <Pause aria-hidden="true" />
+      </button>
+      <button aria-label="Resume the device" data-help="Resumes the selected suspended device." disabled={off || !suspended} title="Resume device"
+        onClick={() => void go(() => send(DEVICE_COMMANDS.resume))}>
+        <Play aria-hidden="true" />
+      </button>
+    </>
   )
 }
 
@@ -168,9 +172,9 @@ const pinFieldOf = (device: DeviceInfo, command: CommandDef, side: Side) =>
   withRanges(command[side]?.args, command.id, device.ranges)?.fields.find((f) => f.type === 'pin' || f.type === 'channel')
 
 /**
- * The right panel of the Devices view: the selected device's lifecycle and its operations, tried on the board live. A device
- * with pins keeps what takes a pin for the pin's own panel (PinPanel): until a pin is chosen only the lifecycle and the
- * operations that take none are here.
+ * The right panel of the Devices view: the selected device's operations, tried on the board live (its lifecycle is in the main
+ * toolbar, DeviceLifecycleButtons). A device with pins keeps what takes a pin for the pin's own panel (PinPanel): until a pin
+ * is chosen only the operations that take none are here.
  */
 export function DeviceTestPanel({ device, state }: { device: DeviceInfo; state: DevicesState }) {
   // Only what the device answers (its OPS) once the board said; the descriptor's list before that.
@@ -180,7 +184,6 @@ export function DeviceTestPanel({ device, state }: { device: DeviceInfo; state: 
     .filter((group) => group.commands.length > 0)
   return (
     <div className="devices-test">
-      <LifecycleBar device={device} state={state} />
       {groups.map(({ entry, commands }) => (
         <div key={entry.id} className="devices-group">
           <h4>{entry === device.type ? `${entry.label}: own operations` : entry.label}</h4>

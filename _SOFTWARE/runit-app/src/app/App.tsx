@@ -20,7 +20,7 @@ import type { UndoTimeline } from './project/undoTimeline'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DevicesExplorer } from './devices/DevicesExplorer'
 import { DevicesScreen } from './devices/DevicesScreen'
-import { DeviceTestPanel, PinPanel } from './devices/DeviceTestPanel'
+import { DeviceLifecycleButtons, DeviceTestPanel, PinPanel } from './devices/DeviceTestPanel'
 import { useDevices } from './devices/useDevices'
 import { boardDeviceId, deviceList, isBuiltinType } from './devices/devices'
 import { readStoredBoard, useBoardProfile } from './devices/useBoardProfile'
@@ -637,6 +637,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                       <Trash2 aria-hidden="true" />
                     </button>
                   )}
+                  {(view === 'Devices' || boardEdit) && <DeviceLifecycleButtons device={ed.selectedDevice} state={ed} />}
                 </>
               )}
               {view === 'Code' && mode === 'canvas' && (
