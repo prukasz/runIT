@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import { FRAME_GAP, KEY_STEP, viewWidth } from './panelWidth'
 
@@ -23,6 +23,47 @@ export function MainScreen({ label, toolbar, children }: { label: string; toolba
 
 export function DetailsPanel({ open, style, className, children }: { open: boolean; style?: CSSProperties; className?: string; children: ReactNode }) {
   return <aside className={`side-panel right-panel ${open ? 'is-open' : ''} ${className ?? ''}`.trim()} style={style} aria-label="Details panel">{children}</aside>
+}
+
+/** How far the pointer moves on a panel's toggle before a press is a drag, not a click. */
+const DRAG_START = 4
+
+/**
+ * A side panel's collapse / expand button: a click toggles the panel, a press dragged sideways resizes it as its grip does
+ * (`onDrag` the pointer's x in the window; a collapsed panel opens).
+ */
+export function PanelToggle({ label, onToggle, onDrag, onStart, onEnd, children }: {
+  label: string
+  onToggle: () => void
+  onDrag: (clientX: number) => void
+  onStart: () => void
+  onEnd: () => void
+  children: ReactNode
+}) {
+  const press = useRef<{ x: number; moved: boolean } | undefined>(undefined)
+  // The click that ends a drag is not a toggle.
+  const dragged = useRef(false)
+  const end = () => {
+    const moved = press.current?.moved === true
+    press.current = undefined
+    dragged.current = moved
+    if (moved) onEnd()
+  }
+  return (
+    <button className="panel-toggle" aria-label={label} title={`${label} (hold and drag to resize)`}
+      onPointerDown={(event: PointerEvent) => { event.currentTarget.setPointerCapture(event.pointerId); press.current = { x: event.clientX, moved: false } }}
+      onPointerMove={(event) => {
+        const at = press.current
+        if (!at || (!at.moved && Math.abs(event.clientX - at.x) < DRAG_START)) return
+        if (!at.moved) { at.moved = true; onStart() }
+        onDrag(event.clientX)
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onClick={() => { if (dragged.current) dragged.current = false; else onToggle() }}>
+      {children}
+    </button>
+  )
 }
 
 /** The grip in the gap beside a side panel (a sibling of the panels, so the cards' rounded clip does not cut it): dragged with the pointer, moved with the arrow keys. */

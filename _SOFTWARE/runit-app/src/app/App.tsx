@@ -3,7 +3,7 @@ import { bundledServiceCatalog } from '@backend'
 import type { BridgeWire, LinkState } from '@backend'
 import { Badge, ErrorToastProvider, HelpOverlay, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
-import { DetailsPanel, ExplorerPanel, MainScreen, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
+import { DetailsPanel, ExplorerPanel, MainScreen, PanelToggle, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
 import { barWidth } from '@ui/layout/panelWidth'
 import { usePanels } from '@ui/layout/usePanels'
 import { ConnectionPanel } from './connection/ConnectionPanel'
@@ -603,9 +603,10 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
       <ExplorerPanel open={panels.leftOpen} width={panels.left}>
         <div className="side-panel-header left-strip">
           {panels.leftOpen && <ViewTabs view={view} onView={showView} />}
-          <button className="panel-toggle" aria-label={panels.leftOpen ? 'Collapse left panel' : 'Expand left panel'} onClick={() => panels.setLeftOpen(!panels.leftOpen)}>
+          <PanelToggle label={panels.leftOpen ? 'Collapse left panel' : 'Expand left panel'} onToggle={() => panels.setLeftOpen(!panels.leftOpen)}
+            onDrag={(x) => { if (!panels.leftOpen) panels.setLeftOpen(true); panels.dragLeft(x) }} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
             <PanelLeft aria-hidden="true" />
-          </button>
+          </PanelToggle>
         </div>
         {panels.leftOpen
           ? (
@@ -794,9 +795,9 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
           {panels.rightOpen
             ? (
               <>
-                <button className="panel-toggle" aria-label="Collapse right panel" onClick={closeDetails}>
+                <PanelToggle label="Collapse right panel" onToggle={closeDetails} onDrag={panels.dragRight} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
                   <PanelRight aria-hidden="true" />
-                </button>
+                </PanelToggle>
                 <div className="header-icons">{vm.running && safeStopButton}{runButtons}{consoleButton}{perspectiveButton}{linkButton}</div>
               </>
             )
