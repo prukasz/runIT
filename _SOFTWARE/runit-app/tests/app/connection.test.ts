@@ -3,7 +3,7 @@ import { RunitLink } from '@backend'
 import type { BleDeviceRef } from '@backend'
 import { boardLabel, parseRemembered } from '../../src/app/connection/board'
 import type { RememberedBoard } from '../../src/app/connection/board'
-import { BoardConnection, NeedsUser } from '../../src/app/connection/connection'
+import { BLUETOOTH_OFF, BluetoothOff, BoardConnection, NeedsUser } from '../../src/app/connection/connection'
 import type { BoardFinder, BoardStore } from '../../src/app/connection/connection'
 import { answer, elapse, FakeBoard, until } from '../backend/fakes'
 
@@ -12,11 +12,12 @@ const RUNIT: RememberedBoard = { name: 'runit', address: '94:A9:90:DB:32:3E' }
 /** A finder whose board is nearby or not (`nearby`), counting its scans; `choice` is what the user picks. */
 const finder = (board: FakeBoard) => {
   const calls = { find: 0, cancel: 0, forget: 0 }
-  const state = { nearby: false, choice: undefined as RememberedBoard | undefined, needsUser: false }
+  const state = { nearby: false, choice: undefined as RememberedBoard | undefined, needsUser: false, off: false }
   const f: BoardFinder = {
     find: async () => {
       calls.find++
       if (state.needsUser) throw new NeedsUser('Choose it again.')
+      if (state.off) throw new BluetoothOff()
       return state.nearby ? board.device : undefined
     },
     choose: async () => {
@@ -65,6 +66,21 @@ describe('connecting automatically', () => {
     state.nearby = true
     await until(() => link.state === 'connected', 2000)
     expect(connection.current).toMatchObject({ link: 'connected', searching: false })
+    expect(connection.current.reason).toBeUndefined()
+    await connection.disconnect()
+    connection.close()
+  })
+
+  it("says the computer's Bluetooth is off and goes on looking until it is on", async () => {
+    const { connection, calls, state, link } = setup(RUNIT)
+    state.off = true
+    connection.auto()
+    await until(() => calls.find >= 2)
+    expect(connection.current).toMatchObject({ searching: true, bluetoothOff: true, reason: BLUETOOTH_OFF })
+    state.off = false
+    state.nearby = true
+    await until(() => link.state === 'connected', 2000)
+    expect(connection.current).toMatchObject({ bluetoothOff: false })
     expect(connection.current.reason).toBeUndefined()
     await connection.disconnect()
     connection.close()

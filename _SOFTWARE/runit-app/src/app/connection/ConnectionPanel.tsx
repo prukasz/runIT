@@ -1,4 +1,4 @@
-import { Check, Loader2, Unplug } from 'lucide-react'
+import { BluetoothOff, Check, Loader2, Unplug } from 'lucide-react'
 import type { LinkState } from '@backend'
 import { Button, Switch } from '@ui/components'
 import type { ScanResult } from '../desktop'
@@ -12,11 +12,13 @@ const CONNECT_VIEW: Partial<Record<LinkState, { label: string; tone: string; Ico
 }
 
 /** The right panel when the connection button is open: which board (its name and address), Connect / Disconnect, the boards nearby (desktop app), connecting automatically, forgetting the board. */
-export function ConnectionPanel({ state, board, searching, reason, available, scan, auto, onAuto, sync, onSync, onConnect, onDisconnect, onForget, onChoose, onCancelScan }: {
+export function ConnectionPanel({ state, board, searching, bluetoothOff, reason, available, scan, auto, onAuto, sync, onSync, onConnect, onDisconnect, onForget, onChoose, onCancelScan }: {
   state: LinkState
   board?: RememberedBoard
   /** Looking for the remembered board (connection.ts). */
   searching: boolean
+  /** The computer's Bluetooth is off while the board is looked for. */
+  bluetoothOff: boolean
   reason?: string
   available: boolean
   /** The desktop app's scan while its chooser is open (useLink). */
@@ -35,7 +37,9 @@ export function ConnectionPanel({ state, board, searching, reason, available, sc
   const up = state === 'connected' || state === 'reconnecting'
   // Searching is something to stop: Disconnect ends it.
   const down = (state === 'idle' || state === 'closed') && !searching
-  const view = searching ? { label: 'Looking for the board…', tone: 'is-warn', Icon: Loader2 } : CONNECT_VIEW[state]
+  const view = searching
+    ? bluetoothOff ? { label: 'Bluetooth is off', tone: 'is-lost', Icon: BluetoothOff } : { label: 'Looking for the board…', tone: 'is-warn', Icon: Loader2 }
+    : CONNECT_VIEW[state]
   return (
     <div className="connection-panel">
       <div className="connection-board">

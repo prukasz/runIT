@@ -236,7 +236,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const behind = perspective === 'remote'
   const link = behind ? remote.link : main.link
   const state = behind ? remote.state : main.state
-  const { reason, board: myBoard, searching, available, scan, choose, cancelScan, connect, disconnect, forget } = main
+  const { reason, board: myBoard, searching, bluetoothOff, available, scan, choose, cancelScan, connect, disconnect, forget } = main
   const panels = usePanels()
   const runSettings = useRunSettings()
   const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError)
@@ -500,7 +500,9 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   }
 
   // The connection button is the main board's, whichever board is shown: the Bluetooth is its.
-  const { tone, Icon: LinkIcon, title: linkTitle } = available ? LINK_VIEW[main.state] : { tone: 'status-warn', Icon: BluetoothOff, title: 'This browser has no Web Bluetooth' }
+  const { tone, Icon: LinkIcon, title: linkTitle } = !available ? { tone: 'status-warn', Icon: BluetoothOff, title: 'This browser has no Web Bluetooth' }
+    : bluetoothOff ? { tone: 'status-lost', Icon: BluetoothOff, title: "Bluetooth is off on this computer: turn it on (the board is looked for until then)" }
+    : LINK_VIEW[main.state]
   // The details panel is open only while it has something to show (so far the connection panel); closing that collapses it.
   const closeDetails = () => {
     setConnectionOpen(false); setDebugOpen(false)
@@ -817,7 +819,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                 {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
                 onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}
                 onNext={() => void vm.control(vm.stepping === 'step' ? 'next' : 'once')} onRewind={() => void vm.control('restart')} onSlow={(f) => void vm.slowTo(f, runSettings.stepMs)} onStepMs={(ms) => void vm.slowTo(runSettings.slow, ms)} />}
-              {connectionOpen && <ConnectionPanel state={main.state} board={myBoard} searching={searching} reason={reason} available={available} scan={scan} onChoose={choose} onCancelScan={cancelScan} auto={auto} onAuto={onAuto} sync={autoSync} onSync={setAutoSync} onConnect={() => void connect()} onDisconnect={() => void disconnect()} onForget={() => void forget()} />}
+              {connectionOpen && <ConnectionPanel state={main.state} board={myBoard} searching={searching} bluetoothOff={bluetoothOff} reason={reason} available={available} scan={scan} onChoose={choose} onCancelScan={cancelScan} auto={auto} onAuto={onAuto} sync={autoSync} onSync={setAutoSync} onConnect={() => void connect()} onDisconnect={() => void disconnect()} onForget={() => void forget()} />}
             </div>
           )
           : <div className="side-panel-icons">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{perspectiveButton}{runButtons}{consoleButton}<PowerLive layout="column" services={devices.services} board={devices.board} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />{vm.running && <div className="safe-stop-dock">{safeStopButton}</div>}</div>}

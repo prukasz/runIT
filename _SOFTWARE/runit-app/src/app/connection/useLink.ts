@@ -82,6 +82,8 @@ export function useLink(auto: boolean) {
     reason: state.reason,
     board: state.board as RememberedBoard | undefined,
     searching: state.searching,
+    /** The computer's Bluetooth is off while the board is looked for. */
+    bluetoothOff: state.bluetoothOff,
     /** The desktop app's boards nearby while the user picks one; undefined otherwise. */
     scan: desktop && state.choosing ? scan : undefined,
     available,

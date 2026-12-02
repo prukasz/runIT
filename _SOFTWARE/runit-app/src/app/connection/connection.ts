@@ -19,7 +19,8 @@ import type { RememberedBoard } from './board'
 
 /** How a board is found: by the desktop app's scan, or among the boards a browser allowed. */
 export interface BoardFinder {
-  /** The remembered board, when it is there to open now; undefined when not found this time. Throws `NeedsUser` when only the user can find it. */
+  /** The remembered board, when it is there to open now; undefined when not found this time. Throws `NeedsUser` when only the user can find it,
+   *  `BluetoothOff` when the computer's Bluetooth is off (or missing). */
   find(board: RememberedBoard): Promise<BleDeviceRef | undefined>
   /** The user picks a board (the desktop app's list, the browser's chooser); rejects when they cancel. */
   choose(): Promise<{ readonly ref: BleDeviceRef; readonly board: RememberedBoard }>
@@ -31,6 +32,11 @@ export interface BoardFinder {
 
 /** The remembered board cannot be found without the user: the chooser must be shown (a browser that no longer allows it). */
 export class NeedsUser extends Error {}
+
+/** The computer's Bluetooth is off or missing: no scan can see the board until it is on (the search goes on). */
+export class BluetoothOff extends Error {}
+
+export const BLUETOOTH_OFF = 'Bluetooth is off on this computer: turn it on. Still looking…'
 
 export interface BoardStore {
   read(): RememberedBoard | undefined
@@ -46,6 +52,8 @@ export interface ConnectionState {
   readonly searching: boolean
   /** The user is picking a board. */
   readonly choosing: boolean
+  /** The last scan could not run: the computer's Bluetooth is off (`BluetoothOff`). */
+  readonly bluetoothOff: boolean
 }
 
 /** A scan that did not see the board is tried again after this pause. */
@@ -71,7 +79,7 @@ export class BoardConnection {
     private readonly pauseMs = SEARCH_PAUSE_MS,
   ) {
     const board = store.read()
-    this.state = { link: link.state, searching: false, choosing: false, ...(board ? { board } : {}) }
+    this.state = { link: link.state, searching: false, choosing: false, bluetoothOff: false, ...(board ? { board } : {}) }
     this.offStatus = link.onStatus((status) => {
       // The link's own reason while it is up or coming back; the search's while there is no link.
       const reason = status.state === 'connected' ? undefined : status.reason ?? (status.state === 'idle' ? this.state.reason : undefined)
@@ -151,6 +159,11 @@ export class BoardConnection {
         try {
           ref = await this.finder.find(board)
         } catch (error) {
+          if (error instanceof BluetoothOff) {
+            this.set({ reason: BLUETOOTH_OFF, bluetoothOff: true })
+            await this.pause()
+            continue
+          }
           if (!(error instanceof NeedsUser)) throw error
           this.wanted = false
           this.set({ searching: false, reason: error.message })
@@ -162,12 +175,12 @@ export class BoardConnection {
         }
         if (!this.wanted) return
         if (!ref) {
-          this.set({ reason: `${boardLabel(board)} is not nearby. Still looking…` })
+          this.set({ reason: `${boardLabel(board)} is not nearby. Still looking…`, bluetoothOff: false })
           await this.pause()
           continue
         }
         if (ref.name && ref.name !== board.name) this.remember({ ...board, name: ref.name })
-        this.set({ searching: false, reason: undefined })
+        this.set({ searching: false, reason: undefined, bluetoothOff: false })
         await this.open(ref)
         return
       }
@@ -175,7 +188,7 @@ export class BoardConnection {
       if (this.wanted) this.set({ reason: message(error) })
     } finally {
       this.seeking = false
-      this.set({ searching: false })
+      this.set({ searching: false, bluetoothOff: false })
     }
   }
 
