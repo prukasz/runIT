@@ -1,4 +1,4 @@
-/* The widths of the two side panels. A panel is never narrower than MIN_PANEL, never wider than its maximum, and leaves the centre
+/* The widths of the two side panels. A panel is never narrower than MIN_PANEL (the right one than its header's buttons, `barWidth`), never wider than its maximum, and leaves the centre
  * column MIN_CENTER wide; a collapsed panel is the icon bar (COLLAPSED_WIDTH). Pure, so a test can hold the rules. */
 
 /** A bar button (Layout.css `--bar-button`, 44) with `--bar-inset` (8) on both sides and the 1px borders. */
@@ -11,6 +11,14 @@ export const MIN_CENTER = 420
 export const FRAME_GAP = 6
 /** What the gaps and the edges take from the window: a left edge, two gaps between three columns, a right edge. */
 export const FRAME_SPACE = 4 * FRAME_GAP
+/** A header bar's button (Layout.css `--bar-button`), the gap between two (`.right-header` gap) and the bar's inset. */
+const BAR_BUTTON = 44
+const BAR_GAP = 4
+const BAR_INSET = 8
+
+/** The width a panel's header needs for `buttons` bar buttons in a row: its floor while it holds them (the panel's borders too). */
+export const barWidth = (buttons: number): number => buttons * BAR_BUTTON + Math.max(0, buttons - 1) * BAR_GAP + 2 * BAR_INSET + 2
+
 /** One arrow key on a resize handle moves the edge this far. */
 export const KEY_STEP = 16
 

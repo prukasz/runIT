@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { clampWidth, COLLAPSED_WIDTH, FRAME_SPACE, MAX_PANEL, MAX_RIGHT_PANEL, MIN_CENTER, MIN_PANEL } from '@ui/layout/panelWidth'
+import { barWidth, clampWidth, COLLAPSED_WIDTH, FRAME_SPACE, MAX_PANEL, MAX_RIGHT_PANEL, MIN_CENTER, MIN_PANEL } from '@ui/layout/panelWidth'
 
 describe('the width of a side panel', () => {
+  it("is wide enough for its header's buttons", () => {
+    expect(barWidth(1)).toBe(COLLAPSED_WIDTH)
+    expect(barWidth(5)).toBe(5 * 44 + 4 * 4 + 16 + 2)
+  })
+
   it('is what was asked for, inside the limits', () => {
     expect(clampWidth(300, COLLAPSED_WIDTH, 1920)).toBe(300)
   })

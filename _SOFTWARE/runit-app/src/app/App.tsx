@@ -4,6 +4,7 @@ import type { BridgeWire, LinkState } from '@backend'
 import { Badge, ErrorToastProvider, HelpOverlay, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { DetailsPanel, ExplorerPanel, MainScreen, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
+import { barWidth } from '@ui/layout/panelWidth'
 import { usePanels } from '@ui/layout/usePanels'
 import { ConnectionPanel } from './connection/ConnectionPanel'
 import { useLink } from './connection/useLink'
@@ -575,6 +576,9 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
       </button>
     </>
   )
+  // The right header's buttons in a row (the collapse toggle, the safe stop, runButtons, the console, the perspective, the link):
+  // the open panel is never narrower than they are.
+  const headerButtons = 1 + (vm.running ? 1 : 0) + (view === 'Code' ? 4 : (vm.running ? 1 : 0) + (view === 'Devices' || view === 'Project' ? 2 : 1)) + 1 + (switchable ? 1 : 0) + 1
   const safeStopButton = (
     <button className="status-lost safe-stop" aria-label="Safe stop" title="Safe stop: the board stops the program and switches off everything" disabled={!vm.canSafeStop} onClick={() => void vm.safeStop()}>
       <span className="safe-stop-label" aria-hidden="true">STOP</span>
@@ -783,7 +787,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
         <ResizeHandle side="right" label="Resize right panel" width={panels.right} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)} onResize={panels.dragRight} />
       )}
 
-      <DetailsPanel open={panels.rightOpen} className={vm.safe ? 'is-safe-state' : undefined} style={panels.rightOpen ? { width: panels.right } : undefined}>
+      <DetailsPanel open={panels.rightOpen} className={vm.safe ? 'is-safe-state' : undefined} style={panels.rightOpen ? { width: panels.right, minWidth: barWidth(headerButtons) } : undefined}>
         <div className="side-panel-header right-header">
           {panels.rightOpen
             ? (
