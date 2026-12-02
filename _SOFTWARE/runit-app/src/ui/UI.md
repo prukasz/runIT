@@ -106,7 +106,7 @@ Always import from `@ui/components` (`src/ui/components/index.ts`). If a needed 
 | `Card`, `CardStack`, `PanelHeader` | Titled cards (`actions`, `subhead`, `help`), stacked cards, panel headers |
 | `Button`, `ToggleChip` | Text/icon buttons (`default`, `primary`, `danger`, `dashed`, `sm`, `icon`, `icon-sm`, `block`), toggle pills |
 | `TextField`, `NumberField`, `HexField`, `EditableField`, `InlineRename` | Text, validated decimal numbers, validated hexadecimal integers (`0x..`), adorned editable fields, inline rename |
-| `ListableField`, `ChoiceField` | Themed dropdown with groups, hints, badges, upward flip, and **built-in search filtering** (`searchable: 'auto' \| boolean`, auto-enabled at 8+ options; `Enter` picks best match, `Escape` clears filter then closes) |
+| `ListableField`, `ChoiceField` | Themed dropdown with groups (the chosen option shown as `group · label`, or the label alone with `showGroup={false}`), hints, badges, upward flip, and **built-in search filtering** (`searchable: 'auto' \| boolean`, auto-enabled at 8+ options; `Enter` picks best match, `Escape` clears filter then closes) |
 | `Switch`, `SegmentedSwitch`, `Slider` | Boolean toggles, mutually exclusive segment bars, bounded range sliders |
 | `FormRow`, `FormGrid`, `FieldLabel`, `FieldError` | Labelled form controls with `note` (`HelpOverlay`), 2-column grid, inline field validation errors |
 | `PaletteSearch`, `PaletteSectionHeader`, `matchesSearch`, `bestMatch` | Search/filter input (reused across Explorers, Add device, and `ListableField`) and collapsible section headers |

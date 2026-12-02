@@ -39,8 +39,9 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
           <FormRow label="Profile">
             <ChoiceField<string>
               aria-label="Profile"
+              showGroup={false}
               value={current.id}
-              choices={profile.entries.map((e) => ({ value: e.id, label: e.project.name || 'Untitled' }))}
+              choices={profile.entries.map((e) => ({ value: e.id, label: e.project.name || 'Untitled', group: e.bundled ? 'Built-in' : 'Yours' }))}
               onChange={(id) => id && profile.select(id)}
             />
           </FormRow>

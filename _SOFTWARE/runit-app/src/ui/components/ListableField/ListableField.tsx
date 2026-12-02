@@ -42,6 +42,8 @@ export interface ListableFieldProps {
    * `'auto'` (default) enables it when there are 8+ options; `true`/`false` forces it on/off.
    */
   searchable?: boolean | 'auto'
+  /** The chosen option's group before its label in the field (the list always heads its groups). */
+  showGroup?: boolean
   /** Placeholder for the dropdown filter input. */
   searchPlaceholder?: string
   /** Optional custom predicate for filtering options when `searchable` is active. */
@@ -74,7 +76,7 @@ const defaultMatch = (item: ListableOptionObject, query: string): boolean =>
  */
 export function ListableField({
   value, onChange, options, placeholder = 'Choose…', disabled = false, selected = false, error = false,
-  searchable = 'auto', searchPlaceholder = 'Filter…', filter = defaultMatch,
+  searchable = 'auto', showGroup = true, searchPlaceholder = 'Filter…', filter = defaultMatch,
   iconTitle, showIcon = true, id, title, 'aria-label': ariaLabel, className = '',
   width, minWidth, height, fontSize, fontWeight, padding, radius,
 }: ListableFieldProps) {
@@ -145,7 +147,7 @@ export function ListableField({
     <div ref={root} className={`adorned-field-wrap listable-field-wrap dd ${status}${open ? ' is-open' : ''}${error ? ' is-error' : ''} ${className}`.trim()} style={style}>
       <button ref={trigger} type="button" id={id} title={title} aria-label={ariaLabel} disabled={disabled} aria-haspopup="listbox" aria-expanded={open}
         className="form-field-control form-select-control listable-field-select dd-trigger" onClick={() => (open ? close() : setOpen(true))}>
-        {current ? `${current.group ? `${current.group} · ` : ''}${current.label}` : <span className="dd-placeholder">{placeholder}</span>}
+        {current ? `${current.group && showGroup ? `${current.group} · ` : ''}${current.label}` : <span className="dd-placeholder">{placeholder}</span>}
       </button>
       {showIcon && (
         <span className="field-adornment-slot" title={iconTitle ?? (disabled ? 'Locked' : 'Choose')}>

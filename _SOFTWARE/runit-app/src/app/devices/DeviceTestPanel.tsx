@@ -8,7 +8,6 @@ import type { ProjectDevice, Step } from '../project/projectFile'
 import { FieldsForm, fieldValue, isFieldEnabled, isMissing } from './FieldsForm'
 import { I2cScanResult } from './I2cScanResult'
 import { I2C_SCAN, scanAddresses, scanBitmap } from './i2cScan'
-import { LiveBadge } from './DevicesExplorer'
 import { PinLiveCard } from './PinLive'
 import { bundledEnums, withRanges } from '@backend'
 import { answers, boardDeviceId, changesPin, commandGroups, DEVICE_COMMANDS, devicePins, GPIO_MODE_MEMBER, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
@@ -181,10 +180,6 @@ export function DeviceTestPanel({ device, state }: { device: DeviceInfo; state: 
     .filter((group) => group.commands.length > 0)
   return (
     <div className="devices-test">
-      <PanelHeader title={`Test ${device.name}`}>
-        <LiveBadge device={device} live={state.live.get(device.id)} connected={state.connected} />
-      </PanelHeader>
-      {!state.connected && <p className="devices-hint">{state.scope === 'board' ? 'Connect the board to send commands. Board boot works without it.' : 'Connect the board to send commands. At start and Add to action work without it.'}</p>}
       <LifecycleBar device={device} state={state} />
       {withPins && <p className="devices-hint">Choose a pin to set it and try what it can do.</p>}
       {groups.map(({ entry, commands }) => (
