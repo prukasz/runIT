@@ -181,7 +181,6 @@ export function DeviceTestPanel({ device, state }: { device: DeviceInfo; state: 
   return (
     <div className="devices-test">
       <LifecycleBar device={device} state={state} />
-      {withPins && <p className="devices-hint">Choose a pin to set it and try what it can do.</p>}
       {groups.map(({ entry, commands }) => (
         <div key={entry.id} className="devices-group">
           <h4>{entry === device.type ? `${entry.label}: own operations` : entry.label}</h4>
