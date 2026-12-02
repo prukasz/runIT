@@ -1,4 +1,4 @@
-import { BluetoothOff, Check, Loader2, Unplug } from 'lucide-react'
+import { BluetoothOff, Check, CircleStop, Loader2, Unplug } from 'lucide-react'
 import type { LinkState } from '@backend'
 import { Button, Switch } from '@ui/components'
 import type { ScanResult } from '../desktop'
@@ -35,8 +35,10 @@ export function ConnectionPanel({ state, board, searching, bluetoothOff, reason,
   onCancelScan: () => void
 }) {
   const up = state === 'connected' || state === 'reconnecting'
-  // Searching is something to stop: Disconnect ends it.
-  const down = (state === 'idle' || state === 'closed') && !searching
+  // Searching is something to stop: the same button ends it, named Stop looking while there is no link yet. With the computer's
+  // Bluetooth off nothing is looked for (only whether it is on again): nothing to stop.
+  const down = ((state === 'idle' || state === 'closed') && !searching) || bluetoothOff
+  const stopping = searching && !up && !down
   const view = searching
     ? bluetoothOff ? { label: 'Bluetooth is off', tone: 'is-lost', Icon: BluetoothOff } : { label: 'Looking for the board…', tone: 'is-warn', Icon: Loader2 }
     : CONNECT_VIEW[state]
@@ -55,8 +57,8 @@ export function ConnectionPanel({ state, board, searching, bluetoothOff, reason,
           {view?.label ?? 'Connect'}
         </Button>
         <Button block className={`connection-disconnect ${down ? '' : 'is-armed'}`} disabled={!available || down} onClick={onDisconnect}>
-          {!down && <Unplug aria-hidden="true" />}
-          {down ? 'Disconnected' : 'Disconnect'}
+          {stopping ? <CircleStop aria-hidden="true" /> : !down && <Unplug aria-hidden="true" />}
+          {stopping ? 'Stop looking' : down ? 'Disconnected' : 'Disconnect'}
         </Button>
       </div>
       {scan && (

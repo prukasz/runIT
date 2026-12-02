@@ -36,7 +36,7 @@ export class NeedsUser extends Error {}
 /** The computer's Bluetooth is off or missing: no scan can see the board until it is on (the search goes on). */
 export class BluetoothOff extends Error {}
 
-export const BLUETOOTH_OFF = 'Bluetooth is off on this computer: turn it on. Still looking…'
+export const BLUETOOTH_OFF = 'Bluetooth is off on this computer: turn it on and the board is connected.'
 /** The user's pick could not start: the list needs Bluetooth. */
 export const BLUETOOTH_OFF_CHOOSE = 'Bluetooth is off on this computer: turn it on, then Connect.'
 
