@@ -27,7 +27,7 @@
 .devices-explorer .tree-slab-content, .devices-explorer .tree-slab-badges { min-width: 0; max-width: 100%; }
 .devices-explorer .tree-slab-badges .badge { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A pin's row: its number, the user's name of it (an editable field), its board.json note, who uses it. */
-.devices-pin .devices-pin-alias { min-width: 0; width: 100%; --field-height: 28px; --field-font-size: var(--text-sm); }
+.devices-pin .devices-pin-alias { min-width: 0; width: 100%; max-width: 220px; --field-height: 28px; --field-font-size: var(--text-sm); }
 /* The types to add: a tile each, its icon, its name, what it is. */
 .devices-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .devices-types .devices-type { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "tile label" "tile note"; align-items: start; align-content: start; justify-items: start; row-gap: 2px; column-gap: 10px; height: auto; min-height: 56px; padding: 8px 10px; text-align: left; white-space: normal; }
