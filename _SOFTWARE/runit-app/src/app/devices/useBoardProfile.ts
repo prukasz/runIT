@@ -10,7 +10,7 @@ import type { ProjectFile } from '../project/projectFile'
 import { boardFromProfile, withBoard } from './boardEditor'
 import { bundledBoard } from './boardDescriptor'
 import type { BoardDescriptor, BoardKind } from './boardDescriptor'
-import { bundledId, bundledProfiles, chipLabel, entriesOf, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from './profileLibrary'
+import { bundledId, bundledProfiles, chipLabel, entriesOf, nameTaken, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from './profileLibrary'
 import type { ProfileLibrary } from './profileLibrary'
 import type { Perspective } from '../remote/remote'
 import { useAppPrefs } from '../appSettings/AppPrefs'
@@ -83,13 +83,18 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   /** A new profile of the user's, unlocked and chosen, from the profile `from` (the chosen one by default). */
   const create = useCallback((from?: string) => {
     const source = from === undefined || from === current.id ? project : entriesOf(library, bundled).find((e) => e.id === from)?.project ?? project
-    choose(withAdded(library, { ...source, name: `${source.name} (copy)` }))
+    choose(withAdded(library, bundled, { ...source, name: `${source.name} (copy)` }))
   }, [choose, library, bundled, current.id, project])
   /** Locks or unlocks the chosen profile; a bundled one, while built-in edits are off, stays as it ships: unlocking it makes a copy. */
   const setLocked = useCallback((locked: boolean) => {
     if (current.bundled && !builtInEdits) { if (!locked) create() } else setLibrary((l) => withChosen(l, bundled, (e) => ({ ...e, locked })))
   }, [current.bundled, builtInEdits, create, bundled])
-  const rename = useCallback((name: string) => edit((p) => ({ ...p, name }), 'profile-name'), [edit])
+  /** Renames the chosen profile; false (nothing changed) when the name is empty or another profile's. */
+  const rename = useCallback((name: string): boolean => {
+    if (!name.trim() || nameTaken(entriesOf(library, bundled), name, current.id)) return false
+    edit((p) => ({ ...p, name }), 'profile-name')
+    return true
+  }, [edit, library, bundled, current.id])
   /** A bundled profile changed (unlocked or edited): Restore has something to take back. */
   const changed = current.bundled && library.own.some((e) => e.id === current.id)
   /** Not on a locked profile: deletes one of the user's (the profile it starts on is chosen), or restores a changed bundled one. */
@@ -105,7 +110,7 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
     if (!file) return
     const read = parseProject(file.text)
     if (!read.ok) return onError?.(`${file.name}: ${read.error}`)
-    choose(withAdded(library, withBoard(read.project, base)))
+    choose(withAdded(library, bundled, withBoard(read.project, base)))
   }, [choose, library, base, onError])
 
   /** The descriptor the app works with: the bundled board's static parts and the profile's devices. */

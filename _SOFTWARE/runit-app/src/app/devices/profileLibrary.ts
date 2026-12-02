@@ -16,6 +16,7 @@ import type { BoardKind } from './boardDescriptor'
  *   withoutChosen     the library without the chosen entry: one of the user's deleted, a bundled one as it ships again
  *   parseLibrary / serializeLibrary   the stored form (the user's profiles as project files, which one is chosen)
  *   chipLabel         the name of a profile's chip (its `platform`), shown with it
+ *   nameTaken / freeName   no two profiles share a name: a rename to a taken one is refused, an added profile gets a free one
  *   withLoaded        the library with a profile a board gave chosen: the entry that is that profile, else a new one of the user's
  */
 
@@ -71,6 +72,20 @@ export const parseLibrary = (text: string): ProfileLibrary | undefined => {
   return { selected: raw.selected, own }
 }
 
+const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** Whether another entry than `id` has the name (case and outer spaces aside). */
+export const nameTaken = (entries: readonly ProfileEntry[], name: string, id?: string): boolean =>
+  entries.some((e) => e.id !== id && sameName(e.project.name, name))
+
+/** `name`, else `name 2`, `name 3`… the first no entry has. */
+export const freeName = (entries: readonly ProfileEntry[], name: string): string => {
+  let n = 2
+  let free = name
+  while (nameTaken(entries, free)) free = `${name} ${n++}`
+  return free
+}
+
 /** A new id for one of the user's profiles. */
 export const newProfileId = (library: ProfileLibrary): string => {
   let n = library.own.length + 1
@@ -78,10 +93,11 @@ export const newProfileId = (library: ProfileLibrary): string => {
   return `own:${n}`
 }
 
-/** The library with `project` added as the user's own (unlocked) and chosen. */
-export const withAdded = (library: ProfileLibrary, project: ProjectFile): ProfileLibrary => {
+/** The library with `project` added as the user's own (unlocked) and chosen, under a name no other profile has. */
+export const withAdded = (library: ProfileLibrary, bundled: readonly ProfileEntry[], project: ProjectFile): ProfileLibrary => {
   const id = newProfileId(library)
-  return { selected: id, own: [...library.own, { id, project, locked: false, bundled: false }] }
+  const named = { ...project, name: freeName(entriesOf(library, bundled), project.name) }
+  return { selected: id, own: [...library.own, { id, project: named, locked: false, bundled: false }] }
 }
 
 /** The library with the chosen entry changed by `change`; a bundled one is kept as changed. */
@@ -101,5 +117,5 @@ export const withoutChosen = (library: ProfileLibrary, bundled: readonly Profile
 export const withLoaded = (library: ProfileLibrary, bundled: readonly ProfileEntry[], project: ProjectFile): ProfileLibrary => {
   const text = serializeProject(project)
   const same = entriesOf(library, bundled).find((e) => serializeProject(e.project) === text)
-  return same ? { ...library, selected: same.id } : withAdded(library, project)
+  return same ? { ...library, selected: same.id } : withAdded(library, bundled, project)
 }

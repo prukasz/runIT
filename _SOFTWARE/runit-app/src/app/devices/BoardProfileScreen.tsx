@@ -20,13 +20,16 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
   const { builtInEdits } = useAppPrefs()
   /** New profile: the profile it starts from, while it is being chosen. */
   const [from, setFrom] = useState<string | undefined>()
+  /** The name being typed while it is refused (empty or another profile's); the profile keeps its own. */
+  const [draft, setDraft] = useState<string | undefined>()
 
   return (
     <PageShell title="Board profile">
       <CardStack>
         <Card
-          title={<EditableField className="devices-title" value={profile.project.name} maxLength={48} aria-label="Profile name" disabled={locked} {...tagOf(profile.chipOf(profile.project))}
-            {...(locked ? { iconTitle: 'Unlock the profile to rename it' } : {})} onChange={(name) => profile.rename(name)} />}
+          title={<EditableField className="devices-title" value={draft ?? profile.project.name} maxLength={48} aria-label="Profile name" disabled={locked} {...tagOf(profile.chipOf(profile.project))}
+            error={draft !== undefined} {...(draft !== undefined ? { title: draft.trim() ? `Another profile is named ${draft.trim()}` : 'A profile needs a name' } : {})}
+            {...(locked ? { iconTitle: 'Unlock the profile to rename it' } : {})} onChange={(name) => setDraft(profile.rename(name) ? undefined : name)} onBlur={() => setDraft(undefined)} />}
           help="The board's devices, power rails and boot commands. A locked profile takes no change; a built-in one stays as it ships: unlocking it makes a copy to change (App settings: Edit built-in profiles changes it in place, Restore takes it back). Changes are kept at once. On connect the board's profile is chosen here; the toolbar's Write puts the chosen one on the board and restarts it."
           actions={(
             <ActionRow inline>

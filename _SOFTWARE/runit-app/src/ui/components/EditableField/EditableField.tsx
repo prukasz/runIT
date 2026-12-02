@@ -12,6 +12,8 @@ export interface EditableFieldProps extends Omit<React.InputHTMLAttributes<HTMLI
   showIcon?: boolean
   /** A short label inside the frame, on the right before the pencil (a device's type beside its name). */
   tag?: string
+  /** The value is refused (an error frame; `title` says why). */
+  error?: boolean
   className?: string
   inputClassName?: string
 }
@@ -24,6 +26,7 @@ export const EditableField: React.FC<EditableFieldProps> = ({
   iconTitle,
   showIcon = true,
   tag,
+  error = false,
   className = '',
   inputClassName = '',
   title,
@@ -43,7 +46,7 @@ export const EditableField: React.FC<EditableFieldProps> = ({
   useLayoutEffect(() => setTagWidth(tagRef.current?.offsetWidth ?? 0), [tag])
 
   return (
-    <div className={`adorned-field-wrap editable-field-wrap ${statusClass} ${className}`.trim()}>
+    <div className={`adorned-field-wrap editable-field-wrap ${statusClass}${error ? ' is-error' : ''} ${className}`.trim()}>
       <TextField
         type={type}
         className={`editable-field-input ${inputClassName}`.trim()}

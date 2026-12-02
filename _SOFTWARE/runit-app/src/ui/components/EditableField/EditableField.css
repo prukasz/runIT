@@ -3,3 +3,4 @@
 .editable-field-wrap.is-blocked .editable-field-input:disabled { cursor: not-allowed; }
 .editable-field-wrap.is-blocked .editable-field-input[readonly] { cursor: text; }
 .editable-field-tag { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--muted); pointer-events: none; user-select: none; }
+.editable-field-wrap.is-error .editable-field-input { border-color: var(--error); box-shadow: 0 0 0 1px var(--error); }

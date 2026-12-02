@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog } from '../../src/backend'
-import { bundledId, bundledProfiles, chipLabel, entriesOf, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from '../../src/app/devices/profileLibrary'
+import { bundledId, bundledProfiles, chipLabel, entriesOf, freeName, nameTaken, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from '../../src/app/devices/profileLibrary'
 import { serializeProject } from '../../src/app/project/projectFile'
 import type { ProfileLibrary } from '../../src/app/devices/profileLibrary'
 
@@ -16,7 +16,7 @@ describe('profile library', () => {
   })
 
   it('adds a profile as the user\'s own, unlocked and chosen, and keeps its edits', () => {
-    const added = withAdded(start, { ...bundled[1]!.project, name: 'My devkit' })
+    const added = withAdded(start, bundled, { ...bundled[1]!.project, name: 'My devkit' })
     const own = selectedOf(added, bundled)
     expect(own).toMatchObject({ bundled: false, locked: false })
     expect(own.project.name).toBe('My devkit')
@@ -45,6 +45,17 @@ describe('profile library', () => {
     expect(entries[0]).toMatchObject({ bundled: true, project: { name: 'runIT' } })
   })
 
+  it('gives no two profiles the same name', () => {
+    const name = bundled[1]!.project.name
+    const once = withAdded(start, bundled, bundled[1]!.project)
+    const twice = withAdded(once, bundled, bundled[1]!.project)
+    expect(entriesOf(twice, bundled).slice(-2).map((e) => e.project.name)).toEqual([`${name} 2`, `${name} 3`])
+    const entries = entriesOf(twice, bundled)
+    expect(nameTaken(entries, ` ${name.toLowerCase()} `)).toBe(true)
+    expect(nameTaken(entries, name, bundled[1]!.id)).toBe(false)
+    expect(freeName(entries, 'Mine')).toBe('Mine')
+  })
+
   it("names each profile's chip by its own GPIO device", () => {
     expect(bundled.map((e) => chipLabel(catalog, e.project.platform))).toEqual(['ESP32-S3', 'ESP32-S3', 'ESP32'])
     expect(chipLabel(catalog, undefined)).toBeUndefined()
@@ -61,7 +72,7 @@ describe('profile library', () => {
   })
 
   it('reads back what it stores, a stale choice falls back to the first bundled', () => {
-    const library = { ...withAdded(start, bundled[1]!.project), own: withAdded(start, bundled[1]!.project).own.map((e) => ({ ...e, locked: true })) }
+    const library = { ...withAdded(start, bundled, bundled[1]!.project), own: withAdded(start, bundled, bundled[1]!.project).own.map((e) => ({ ...e, locked: true })) }
     expect(parseLibrary(serializeLibrary(library))).toEqual(library)
     expect(selectedOf({ selected: 'own:9', own: [] }, bundled).id).toBe('bundled:pcb')
   })
