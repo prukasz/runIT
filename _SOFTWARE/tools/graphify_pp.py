@@ -84,14 +84,18 @@ def preprocess(job):
         return f, None, (res.stderr.strip().splitlines() or ['?'])[0]
     dst = WORK / 'pp' / (f[:-2].replace('/', '__') + '.c')
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(res.stdout, encoding='utf-8')
-    return f, dst, None
+    lines = res.stdout.split('\n')
+    marks = line_markers(lines)
+    for i, _, _ in marks:
+        lines[i - 1] = ''  # tree-sitter does not parse '# N "file"' markers and loses the functions around them
+    dst.write_text('\n'.join(lines), encoding='utf-8')
+    return f, (dst, marks), None
 
 
-def line_markers(path):
+def line_markers(lines):
     """Sorted (preprocessed line, original line, original file) for '# N "file"' markers."""
     marks = []
-    for i, line in enumerate(path.read_text(encoding='utf-8', errors='replace').split('\n'), 1):
+    for i, line in enumerate(lines, 1):
         m = re.match(r'# (\d+) "([^"]+)"', line)
         if m:
             marks.append((i, int(m.group(1)), m.group(2)))
@@ -164,8 +168,8 @@ def main():
     # 1. preprocess
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(preprocess, units.items()))
-    pp_files = [dst for _, dst, _ in results if dst]
-    failed = [(f, err) for f, dst, err in results if not dst]
+    pp_files = [out[0] for _, out, _ in results if out]
+    failed = [(f, err) for f, out, err in results if not out]
     print(f'preprocessed: {len(pp_files)}, failed: {len(failed)}')
     for f, err in failed[:5]:
         print(f'  FAILED {f}: {err}')
@@ -175,11 +179,8 @@ def main():
     print(f'expanded AST: {len(pp_ast["nodes"])} nodes, {len(pp_ast["edges"])} edges')
 
     # 3. map nodes back to their original file and line
-    markers = {}
-    for dst in pp_files:
-        marks = line_markers(dst)
-        markers[rel(dst)] = (marks, [m[0] for m in marks])
-    old2new, c_nodes = {}, {}
+    markers = {rel(out[0]): (out[1], [m[0] for m in out[1]]) for _, out, _ in results if out}
+    old2new, c_nodes, in_c = {}, {}, set()  # in_c: symbols the expansion finds in a .c file
     # declarations the expansion does not locate (typedefs, tags, macros, header prototypes)
     by_name = {}
     project_files = {rel(p) for d in ('components', 'main') for p in (ESP / d).rglob('*')
@@ -208,7 +209,14 @@ def main():
         f, line = hit
         name = re.sub(r'\(\)$', '', label).strip()
         new_id = make_id(f.rsplit('.', 1)[0], name)
+        old = c_nodes.get(new_id)
+        if old and label.endswith('()') and not old['label'].endswith('()') and old['label'] != label:
+            # ids ignore case: a macro SYS_X and a function sys_x() of one module would share a node
+            c_nodes[new_id + '_macro'] = {**c_nodes.pop(new_id), 'id': new_id + '_macro'}
+            by_name[old['label']] = {new_id + '_macro' if i == new_id else i for i in by_name[old['label']]}
         old2new[n['id']] = new_id
+        if f.endswith('.c'):
+            in_c.add(new_id)
         c_nodes.setdefault(new_id, {'id': new_id, 'label': label, 'file_type': 'code',
                                     'source_file': f, 'source_location': f'L{line}',
                                     '_origin': 'ast'})
@@ -262,12 +270,14 @@ def main():
         if k not in ekeys:
             ekeys.add(k)
             edges.append(e)
-    # declarations nobody uses would each become a one-node community; drop them
+    # declarations nobody uses would each become a one-node community; drop them, but keep every
+    # function defined in a .c file (callbacks and table entries are used only by address)
     degree = Counter()
     for e in edges:
         degree[e['source']] += 1
         degree[e['target']] += 1
-    isolated_c = {i for i in c_nodes if degree[i] == 0}
+    isolated_c = {i for i, n in c_nodes.items() if degree[i] == 0
+                  and not (n['label'].endswith('()') and i in in_c)}
     nodes = [n for n in nodes if n['id'] not in isolated_c]
     print(f'merged: {len(nodes)} nodes, {len(edges)} edges, {dangling} dangling edges dropped, '
           f'{len(isolated_c)} unused C declarations dropped')
@@ -305,6 +315,7 @@ def main():
     print(f'graph: {G.number_of_nodes()} nodes, {G.number_of_edges()} edges, {len(communities)} communities')
     subprocess.run([sys.executable, '-m', 'graphify', 'export', 'html'], cwd=ROOT, check=False)
     subprocess.run([sys.executable, str(ROOT / 'tools' / 'gen_callgraph_html.py')], cwd=ROOT, check=False)
+    subprocess.run([sys.executable, str(ROOT / 'tools' / 'check_graph.py')], cwd=ROOT, check=False)
 
 
 if __name__ == '__main__':
