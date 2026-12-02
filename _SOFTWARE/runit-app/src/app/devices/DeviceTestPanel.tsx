@@ -18,7 +18,11 @@ import type { DevicesState } from './useDevices'
  * One side of a command: its arguments, Send (live), and for a write Add to start and Add to action (a record holds writes only);
  * what the board answered.
  */
-function CommandTester({ device, entry, command, side, state, fixedPin }: { device: DeviceInfo; entry: CatalogEntry; command: CommandDef; side: Side; state: DevicesState; fixedPin?: { readonly field: string; readonly value: number } }) {
+function CommandTester({ device, entry, command, side, state, fixedPin, addTo }: {
+  device: DeviceInfo; entry: CatalogEntry; command: CommandDef; side: Side; state: DevicesState; fixedPin?: { readonly field: string; readonly value: number }
+  /** On an action's page: the command only added to that action (no Send, no start commands). */
+  addTo?: number
+}) {
   const { showError } = useErrorToast()
   const [open, setOpen] = useState(false)
   // Under a pin (its panel) the command is for that pin: the pin field is set and not shown.
@@ -85,6 +89,14 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
         <div className="devices-command">
           {(command[side]?.description ?? command.description) && <ScreenNote>{command[side]?.description ?? command.description}</ScreenNote>}
           {layout && <FieldsForm grid={false} layout={layout} values={args} onChange={fixedPin ? (next) => setArgs({ ...next, [fixedPin.field]: fixedPin.value }) : setArgs} {...(fixedPin ? { hide: (f: { readonly id: string }) => f.id === fixedPin.field } : {})} context={{ devices: state.devices, own: device, board: state.board, changesPin: changesPin(side), pinStates: stateNow }} />}
+          {addTo !== undefined ? (
+            <ActionRow>
+              <Button size="sm" variant="primary" disabled={!readyAtStart || missingFields.length > 0} title={!readyAtStart ? notAtStart : missingNote ?? 'Add it to the commands of this action'}
+                onClick={() => { state.updateAction(addTo, (a) => ({ ...a, steps: [...a.steps, step] })); setAnswer('Added.') }}>
+                <ListPlus aria-hidden="true" />Add
+              </Button>
+            </ActionRow>
+          ) : (
           <ActionRow>
             <Button size="sm" variant="primary" disabled={!state.connected || sending || !readyNow || missingFields.length > 0} title={!state.connected ? 'Connect the board first' : !readyNow ? 'The pin is not in a state this command needs: choose another pin' : missingNote ?? 'Send it to the board now'} onClick={() => void send()}>
               <Send aria-hidden="true" />Send
@@ -98,6 +110,7 @@ function CommandTester({ device, entry, command, side, state, fixedPin }: { devi
               </>
             )}
           </ActionRow>
+          )}
           {scan && <I2cScanResult addresses={scan} nameAt={(address) => state.devices.find((d) => d.i2c?.bus === device.id && d.i2c.address === address)?.name} />}
           {answer && <p className="devices-answer">{answer}</p>}
         </div>
@@ -193,6 +206,31 @@ export function DeviceTestPanel({ device, state }: { device: DeviceInfo; state: 
         </div>
       ))}
     </div>
+  )
+}
+
+/**
+ * An action page's Add command: a device of the project or the board, then one of its writes (from its descriptor: no board
+ * needed), its arguments filled in, added to the action's commands.
+ */
+export function ActionCommandAdder({ actionId, state }: { actionId: number; state: DevicesState }) {
+  const [deviceId, setDeviceId] = useState<number | undefined>()
+  const device = state.devices.find((d) => d.id === deviceId)
+  const groups = device ? commandGroups(state.catalog, device.type).map(({ entry, commands }) => ({ entry, commands: commands.filter(({ side }) => side === 'write') })).filter((g) => g.commands.length > 0) : []
+  return (
+    <>
+      <ChoiceField<number> aria-label="Device" placeholder="Choose a device…" value={deviceId} onChange={setDeviceId}
+        choices={state.devices.filter((d) => d.type).map((d) => ({ value: d.id, label: d.name, group: d.system ? 'Board' : 'Project' }))} />
+      {device && groups.map(({ entry, commands }) => (
+        <div key={entry.id} className="devices-group">
+          <h4>{entry === device.type ? `${entry.label}: own operations` : entry.label}</h4>
+          {commands.map(({ command, side }) => (
+            <CommandTester key={`${device.id}:${command.id}:${side}`} device={device} entry={entry} command={command} side={side} state={state} addTo={actionId} />
+          ))}
+        </div>
+      ))}
+      {device && groups.length === 0 && <ScreenNote>{device.name} has no commands to add.</ScreenNote>}
+    </>
   )
 }
 

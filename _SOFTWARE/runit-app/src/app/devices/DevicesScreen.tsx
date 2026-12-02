@@ -18,6 +18,7 @@ import { admittedSeverities, baseConfig, DEVICE_COMMANDS, devicePins, extraSetti
 import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo } from './devices'
 import type { DevicesState } from './useDevices'
+import { ActionCommandAdder } from './DeviceTestPanel'
 import './Devices.css'
 
 
@@ -405,6 +406,9 @@ function ActionScreen({ action, state }: { action: ProjectAction; state: Devices
       <CardStack>
         <Card title="Commands">
           <StepList steps={action.steps} state={state} onChange={(steps) => state.updateAction(action.id, (a) => ({ ...a, steps }))} empty="None" />
+        </Card>
+        <Card title="Add command" help="A command of a device, added to this action: no board needed.">
+          <ActionCommandAdder key={action.id} actionId={action.id} state={state} />
         </Card>
       </CardStack>
     </>
