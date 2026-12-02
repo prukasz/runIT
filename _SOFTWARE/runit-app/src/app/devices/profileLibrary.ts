@@ -36,6 +36,9 @@ const BUNDLED_KINDS: readonly BoardKind[] = ['pcb', 'devkit', 'esp32_devkit']
 
 export const bundledId = (kind: BoardKind): string => `bundled:${kind}`
 
+/** Whether an id is a bundled board's (its entry in `own` is that board changed). */
+const isBundledId = (id: string): boolean => id.startsWith('bundled:')
+
 export const bundledProfiles = (catalog: ServiceCatalog): ProfileEntry[] =>
   BUNDLED_KINDS.map((kind) => ({ id: bundledId(kind), project: profileFromBoard(bundledBoard(kind), catalog), locked: true, bundled: true }))
 
@@ -54,16 +57,16 @@ export const selectedOf = (library: ProfileLibrary, bundled: readonly ProfileEnt
   entriesOf(library, bundled).find((e) => e.id === library.selected) ?? bundled[0]!
 
 export const serializeLibrary = (library: ProfileLibrary): string =>
-  JSON.stringify({ selected: library.selected, own: library.own.map((e) => ({ id: e.id, locked: e.locked, bundled: e.bundled, project: serializeProject(e.project) })) })
+  JSON.stringify({ selected: library.selected, own: library.own.map((e) => ({ id: e.id, locked: e.locked, project: serializeProject(e.project) })) })
 
 /** The stored library; undefined when the text is not one. A profile that does not read is left out. */
 export const parseLibrary = (text: string): ProfileLibrary | undefined => {
   const raw = JSON.parse(text) as { selected?: unknown; own?: unknown }
   if (typeof raw.selected !== 'string' || !Array.isArray(raw.own)) return undefined
-  const own = raw.own.flatMap((e: { id?: unknown; locked?: unknown; bundled?: unknown; project?: unknown }): ProfileEntry[] => {
+  const own = raw.own.flatMap((e: { id?: unknown; locked?: unknown; project?: unknown }): ProfileEntry[] => {
     if (typeof e.id !== 'string' || typeof e.project !== 'string') return []
     const read = parseProject(e.project)
-    return read.ok ? [{ id: e.id, project: read.project, locked: e.locked === true, bundled: e.bundled === true }] : []
+    return read.ok ? [{ id: e.id, project: read.project, locked: e.locked === true, bundled: isBundledId(e.id) }] : []
   })
   return { selected: raw.selected, own }
 }

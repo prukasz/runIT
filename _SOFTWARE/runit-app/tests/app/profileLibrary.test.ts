@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog } from '../../src/backend'
 import { bundledId, bundledProfiles, chipLabel, entriesOf, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from '../../src/app/devices/profileLibrary'
+import { serializeProject } from '../../src/app/project/projectFile'
 import type { ProfileLibrary } from '../../src/app/devices/profileLibrary'
 
 const catalog = bundledServiceCatalog()
@@ -35,6 +36,13 @@ describe('profile library', () => {
     // Restore: as it ships, still chosen.
     expect(withoutChosen(edited, bundled, 'bundled:devkit')).toEqual(start)
     expect(selectedOf(start, bundled)).toBe(bundled[0])
+  })
+
+  it("reads a stored entry with a built-in board's id as that board changed, listed once", () => {
+    const text = JSON.stringify({ selected: 'bundled:pcb', own: [{ id: 'bundled:pcb', locked: false, project: serializeProject({ ...bundled[0]!.project, name: 'runIT' }) }] })
+    const entries = entriesOf(parseLibrary(text)!, bundled)
+    expect(entries.map((e) => e.id)).toEqual(bundled.map((e) => e.id))
+    expect(entries[0]).toMatchObject({ bundled: true, project: { name: 'runIT' } })
   })
 
   it("names each profile's chip by its own GPIO device", () => {
