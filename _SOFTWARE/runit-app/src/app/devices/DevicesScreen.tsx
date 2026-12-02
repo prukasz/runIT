@@ -356,10 +356,9 @@ function DeviceScreen({ device, state, onPage }: { device: DeviceInfo; state: De
   return (
     <>
       <PanelHeader icon={<DeviceTile tags={device.type?.tags} />}
-        title={device.system
-          ? device.name
-          : <EditableField className="devices-title" value={device.name} maxLength={48} aria-label="Device name" onChange={(name) => state.updateDevice(device.id, (d) => ({ ...d, name }), `device-name:${device.id}`)} />}>
-        <Badge tone="system" title={device.type?.label}>{device.type?.label ?? 'No descriptor'}</Badge>
+        title={<EditableField className="devices-title" value={device.name} maxLength={48} aria-label="Device name" tag={device.type?.label ?? 'No descriptor'}
+          {...(device.system ? { disabled: true, iconTitle: "The board's own device: its name is fixed" } : {})}
+          onChange={(name) => state.updateDevice(device.id, (d) => ({ ...d, name }), `device-name:${device.id}`)} />}>
         <LiveBadge device={device} live={state.live.get(device.id)} connected={state.connected} />
         <Button size="sm" onClick={onPage}><BookOpen aria-hidden="true" />Manual</Button>
       </PanelHeader>
