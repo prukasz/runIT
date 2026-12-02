@@ -519,7 +519,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const [mode, setMode] = [codeMode, setCodeMode]
 
   // The right toolbar. Open header: Run (Pause while the program runs), the eye, the bug, Write, the console, the connection, and
-  // the safe stop last while the program runs. Collapsed: the corner of the header is always the connection; the column under it is
+  // the safe stop last while the program runs; outside the Code view of the program's buttons only Pause, while it runs. Collapsed: the corner of the header is always the connection; the column under it is
   // Run / Pause, the eye, the bug, Write and the console, and the safe stop at its foot while the program runs. Nothing moves when
   // it appears. Write sends the project to the board from every view; Read (into the project) stays in the action bar.
   const runButtons = (
@@ -529,12 +529,13 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
           title={vm.stale ? 'Pause the program: it changed, Run then loads the new one' : vm.real ? 'Pause the program on the board' : 'Pause (a simulation)'} onClick={() => void vm.stop()}>
           <Pause aria-hidden="true" />
         </button>
-      ) : (
+      ) : view === 'Code' && (
         <button className={vm.canRun ? 'status-ok' : ''} aria-label="Run" data-help="Loads the program into the board and runs it; while it runs, this is Stop." disabled={!vm.canRun}
           title={!vm.canRun ? 'Connect the board to run the program' : 'Load the program into the board and run it'} onClick={() => void vm.run('run')}>
           <Play aria-hidden="true" />
         </button>
       )}
+      {view === 'Code' && (<>
       <button className={vm.live.mode === 'live' ? 'selected' : ''} aria-label="Live view" aria-pressed={vm.live.mode === 'live'} data-help="Shows which blocks act and what the variables and the outputs hold, as it happens. On a running program it only starts watching it." disabled={!vm.canWatch}
         title={vm.live.mode === 'live' ? 'Watching the program live (press to stop watching; it keeps running)' : !vm.canWatch ? 'Connect the board to watch the program' : vm.running && !vm.stale ? 'Watch the running program live' : 'Run the program and watch it live'} onClick={() => void vm.watchLive()}>
         <Eye aria-hidden="true" />
@@ -543,6 +544,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
         title="Debug: stepping, slow motion and every block's output" onClick={openDebug}>
         <Bug aria-hidden="true" />
       </button>
+      </>)}
       <button aria-label="Write to the board" data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. On the Board profile tab: the board's profile, and the board restarts." title={state !== 'connected' ? 'Connect the board first' : boardEdit ? 'Write the board profile to the board (it restarts to create its devices)' : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
         className={ed.pending ? 'toolbar-pending' : undefined} disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.write}>
         <HardDriveUpload aria-hidden="true" />
