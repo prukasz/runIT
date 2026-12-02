@@ -121,7 +121,7 @@ All suites run on the board over the command link, with the IDF venv Python (`C:
 
 **`vm_suite.py`** drives GPIO 12 of device 0 (`VM_SUITE_PIN` changes it) and only reads the INA3221; it never starts a motor, servo or regulator block, and clears the retained values it made. Most tests step the VM one pass at a time (scan mode, ONCE) and read the result from the telemetry of that pass, so they don't depend on timing; the time blocks use wide margins and watch only objects that change rarely (an object that changes every pass floods the link).
 
-**One build for every board.** `sdkconfig` is for 16 MB of flash (the PCB, an N16R8 devkit): `idf.py -p <PORT> flash`. A devkit in the app is a board profile (`runit-app/profiles/esp32s3-devkit.runit-board.json`) opened in its Board profile tab.
+**One build for every board.** `sdkconfig` is for 16 MB of flash (the PCB, an N16R8 devkit): `idf.py -p <PORT> flash`. A devkit in the app is a board profile (`runit-app/profiles/esp32s3-devkit.runit-board.json`) chosen in its Board profile tab.
 
 **Two boards on a cable.** Both run the same build. The link is a UART device (`device_esp32s3_uart`, FRAMED) bridged by `provider_uart`, with a session attached over it: all of it frames of the board's record (SYS_BOARD.MD, SYS_SESSION.MD). The root flashing the child and OTA through the root are not moved into the rework yet. Not run on hardware yet; `tree_tests.py` and `remote_tests.py` belong to the former session and do not run.
 

@@ -350,9 +350,9 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       const stored = await readBoardProfile(link, catalog)
       if (!stored) return 'The board keeps no profile: nothing read.'
       const read = withBoard(stored, profile!.base)
-      edit(() => read)
+      profile!.load(read)
       setSynced(serializeProject(read))
-      return 'Read the profile from the board.'
+      return `Read the profile from the board: ${read.name}.`
     }
     const result = await readFromBoard()
     const read = result.project
@@ -361,14 +361,15 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       setSynced(serializeProject(read))
     }
     return result.notes.join(' ')
-  }, userAction), [run, scope, link, catalog, edit])
+  }, userAction), [run, scope, link, catalog, edit, profile])
 
   // A board that connects gives the app its profile (SYS_BOARD.MD): what the board is comes from the board, so the editor and the
-  // Devices view show it with no click. Not over edits of the profile that are not written yet (Read does it by hand, Undo goes
-  // back). A board that keeps none gets the app's and restarts (only a boot creates its devices), once per run of the app. The
-  // board editor's instance does it: its project is the profile, and what it loads is what the board holds.
-  const profileLatest = useRef({ project: project.project, pending, snapshot, board: profile?.board, boot, edit, explain })
-  profileLatest.current = { project: project.project, pending, snapshot, board: profile?.board, boot, edit, explain }
+  // Devices view show it with no click: the library's entry that is that profile, else a new one of the user's (useBoardProfile
+  // `load`; the profile edited before keeps its edits in its entry). A board that keeps none gets the app's and restarts (only a
+  // boot creates its devices), once per run of the app. The board editor's instance does it: its project is the profile, and what
+  // it loads is what the board holds.
+  const profileLatest = useRef({ project: project.project, snapshot, board: profile?.board, boot, load: profile?.load, explain })
+  profileLatest.current = { project: project.project, snapshot, board: profile?.board, boot, load: profile?.load, explain }
   const profileProvisioned = useRef(false)
   useEffect(() => {
     if (!connected || scope !== 'board') return
@@ -383,8 +384,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
           const loaded = withBoard(stored, profile!.base)
           const text = serializeProject(loaded)
           if (text === serializeProject(now.project)) return setSynced(text)
-          if (now.pending) return setNote({ tone: 'info', text: 'Not loaded from the board: the profile has changes that are not written yet. Read does it by hand (Undo goes back).' })
-          now.edit(() => loaded)
+          now.load!(loaded)
           setSynced(text)
           setNote({ tone: 'info', text: `Loaded the board's profile: ${loaded.name}.` })
           return

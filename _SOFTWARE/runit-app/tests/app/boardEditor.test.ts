@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog } from '../../src/backend'
 import { boardProfileFrames } from '../../src/app/devices/boardProfile'
-import { boardFromProfile, bootSteps, platformsOf, profileFromBoard, switchPlatform, withBoard } from '../../src/app/devices/boardEditor'
+import { boardFromProfile, bootSteps, profileFromBoard, withBoard } from '../../src/app/devices/boardEditor'
 import { parseProject, serializeProject } from '../../src/app/project/projectFile'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import type { BoardKind } from '../../src/app/devices/boardDescriptor'
@@ -118,22 +118,7 @@ describe('the pins the board sets up at start', () => {
     expect(lcdAt).toBeGreaterThan(spiAt)
   })
 
-  it('discovers MCU platforms from descriptors and switches platform-specific builtin/controller devices automatically', () => {
-    expect(platformsOf(catalog)).toEqual(['esp32', 'esp32s3'])
-    const toEsp32 = switchPlatform(profile, 'esp32', catalog)
-    expect(toEsp32.platform).toBe('esp32')
-    expect(toEsp32.devices.find((d) => d.id === 0)?.type).toBe('esp32_gpio')
-    expect(toEsp32.devices.filter((d) => d.type === 'esp32_i2c').length).toBeGreaterThanOrEqual(2)
-    expect(toEsp32.devices.some((d) => d.type === 'esp32_spi')).toBe(true)
-    // External chips (e.g. TCA6424A, TPS55289) are preserved unchanged when switching MCU platform.
-    expect(toEsp32.devices.some((d) => d.type === 'tca6424a')).toBe(true)
-    // Switching back to esp32s3 restores S3 SoC device types.
-    const backToS3 = switchPlatform(toEsp32, 'esp32s3', catalog)
-    expect(backToS3.platform).toBe('esp32s3')
-    expect(backToS3.devices.find((d) => d.id === 0)?.type).toBe('esp32s3_gpio')
-    expect(backToS3.devices.some((d) => d.type === 'esp32s3_i2c')).toBe(true)
-    expect(backToS3.devices.some((d) => d.type === 'esp32s3_spi')).toBe(true)
-    // Bundled ESP32 WROOM DevKit preset loads cleanly with esp32 platform.
+  it('has the bundled ESP32 WROOM DevKit on the esp32 platform', () => {
     const esp32Board = bundledBoard('esp32_devkit')
     expect(esp32Board.platform).toBe('esp32')
     expect(esp32Board.devices.find((d) => d.id === 0)?.descriptor).toBe('device_esp32_gpio')

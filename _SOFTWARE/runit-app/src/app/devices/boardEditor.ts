@@ -3,7 +3,7 @@ import { emptyProject } from '../project/projectFile'
 import type { ProfileReservedPin, ProjectDevice, ProjectFile, Step } from '../project/projectFile'
 import { createConfig } from './boardProfile'
 import { boardType } from './devices'
-import type { BoardDescriptor, BoardDevice, BoardKind } from './boardDescriptor'
+import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
 
 /*
  * The board's profile as the app edits and keeps it, pure. The board is a list of devices, each its install (type and config, its
@@ -16,11 +16,8 @@ import type { BoardDescriptor, BoardDevice, BoardKind } from './boardDescriptor'
  *                      profile's devices, each after the devices whose pins it uses (the board can only create in that order)
  *   bootSteps          the boot package of each device, by id
  *
- * The profile is kept by the app (`useBoardProfile`) and by the board (SYS_BOARD.MD, as the JSON of the project file).
+ * The profile is kept by the app (`useBoardProfile`, one entry of its library: profileLibrary.ts) and by the board (SYS_BOARD.MD, as the JSON of the project file).
  */
-
-/** Where the app keeps the profile of a kind of board. */
-export const profileKey = (kind: BoardKind): string => `runit.board.${kind}`
 
 /** The config fields a device's `i2c` is kept in (`createConfig` writes them). */
 const I2C_BUS = 'i2c_bus'
@@ -124,51 +121,6 @@ const inCreationOrder = (devices: readonly BoardDevice[], catalog: ServiceCatalo
   }
   devices.forEach((d) => place(d, new Set()))
   return out
-}
-
-/** Every MCU platform published by SoC device descriptors in the catalog, sorted. */
-export const platformsOf = (catalog: ServiceCatalog): string[] =>
-  [...new Set([...catalog.devices.values()].flatMap((d) => (d.platform ? [d.platform] : [])))].sort()
-
-/**
- * Switches a board profile to another MCU platform: replaces platform-specific builtin and controller devices with the
- * matching descriptors of `platform` (by builtin flag or controller kind), while preserving external/platform-independent chips.
- */
-export const switchPlatform = (profile: ProjectFile, platform: string, catalog: ServiceCatalog): ProjectFile => {
-  const forPlatform = [...catalog.devices.values()].filter((d) => d.platform === platform)
-  const nextBuiltin = forPlatform.find((d) => d.builtin)
-  const nextController = (kind: string) => forPlatform.find((d) => d.controller?.kind === kind)
-  const devices: ProjectDevice[] = []
-  let hasBuiltin = false
-  for (const dev of profile.devices) {
-    const oldType = catalog.devices.get(dev.type)
-    if (!oldType?.platform || oldType.platform === platform) {
-      if (oldType?.builtin) hasBuiltin = true
-      devices.push(dev)
-      continue
-    }
-    if (oldType.builtin && nextBuiltin) {
-      hasBuiltin = true
-      devices.push({ ...dev, type: nextBuiltin.id, name: nextBuiltin.label, config: {} })
-      continue
-    }
-    if (oldType.controller) {
-      const replacement = nextController(oldType.controller.kind)
-      if (replacement) {
-        const portVal = dev.config?.[oldType.controller.portField]
-        const nextPortField = replacement.controller!.portField
-        const nextConfig: FieldValues = { ...dev.config }
-        if (oldType.controller.portField !== nextPortField) delete (nextConfig as Record<string, unknown>)[oldType.controller.portField]
-        if (portVal !== undefined) (nextConfig as Record<string, unknown>)[nextPortField] = portVal
-        devices.push({ ...dev, type: replacement.id, config: nextConfig })
-      }
-      continue
-    }
-  }
-  if (!hasBuiltin && nextBuiltin) {
-    devices.unshift({ id: 0, type: nextBuiltin.id, name: nextBuiltin.label, config: {}, defaults: [] })
-  }
-  return { ...profile, devices, platform }
 }
 
 /** The board the profile makes: `base`'s static parts and the profile's devices (a device whose type no descriptor describes is left out). */

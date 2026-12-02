@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import { bundledServiceCatalog } from '../../src/backend'
+import { bundledId, bundledProfiles, entriesOf, parseLibrary, selectedOf, serializeLibrary, withAdded, withEdited, withLoaded } from '../../src/app/devices/profileLibrary'
+import type { ProfileLibrary } from '../../src/app/devices/profileLibrary'
+
+const catalog = bundledServiceCatalog()
+const bundled = bundledProfiles(catalog)
+const start: ProfileLibrary = { selected: bundledId('pcb'), own: [] }
+
+describe('profile library', () => {
+  it('lists the bundled boards first, locked', () => {
+    expect(bundled.map((e) => e.id)).toEqual(['bundled:pcb', 'bundled:devkit', 'bundled:esp32_devkit'])
+    expect(bundled.every((e) => e.locked && e.bundled)).toBe(true)
+    expect(selectedOf(start, bundled).id).toBe('bundled:pcb')
+  })
+
+  it('adds a profile as the user\'s own, unlocked and chosen, and keeps its edits', () => {
+    const added = withAdded(start, { ...bundled[1]!.project, name: 'My devkit' })
+    const own = selectedOf(added, bundled)
+    expect(own).toMatchObject({ bundled: false, locked: false })
+    expect(own.project.name).toBe('My devkit')
+    const edited = withEdited(added, { ...own.project, name: 'Bench devkit' })
+    expect(selectedOf(edited, bundled).project.name).toBe('Bench devkit')
+    // An edit never reaches a bundled profile.
+    expect(withEdited(start, { ...own.project, name: 'x' })).toEqual(start)
+  })
+
+  it('chooses the entry a board\'s profile is, else adds it', () => {
+    expect(withLoaded(start, bundled, bundled[2]!.project)).toEqual({ ...start, selected: 'bundled:esp32_devkit' })
+    const other = { ...bundled[1]!.project, name: 'From the board' }
+    const loaded = withLoaded(start, bundled, other)
+    expect(entriesOf(loaded, bundled)).toHaveLength(bundled.length + 1)
+    expect(selectedOf(loaded, bundled).project.name).toBe('From the board')
+    // The same profile again is that entry, not another.
+    expect(withLoaded(loaded, bundled, other)).toEqual(loaded)
+  })
+
+  it('reads back what it stores, a stale choice falls back to the first bundled', () => {
+    const library = { ...withAdded(start, bundled[1]!.project), own: withAdded(start, bundled[1]!.project).own.map((e) => ({ ...e, locked: true })) }
+    expect(parseLibrary(serializeLibrary(library))).toEqual(library)
+    expect(selectedOf({ selected: 'own:9', own: [] }, bundled).id).toBe('bundled:pcb')
+  })
+})
