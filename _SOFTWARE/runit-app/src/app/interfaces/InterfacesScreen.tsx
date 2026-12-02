@@ -179,8 +179,8 @@ function ControllerActions({ device, props, install, on = [], lock }: {
           onClick={() => { if (free()) ownerOf(device, props).removeDevice(device.id) }}>
           <Power aria-hidden="true" />Remove
         </Button>
-        <Button size="sm" className="interfaces-lock-btn"
-          title={lock.locked ? 'Unlock onboard controller settings' : 'Lock onboard controller settings'}
+        <Button size="sm" className="interfaces-lock-btn" disabled={lock.locked && props.profile.locked}
+          title={lock.locked && props.profile.locked ? 'The board profile is locked: unlock it in Project: Board profile' : lock.locked ? 'Unlock onboard controller settings' : 'Lock onboard controller settings'}
           onClick={() => lock.set(!lock.locked)}>
           {lock.locked ? <><LockOpen aria-hidden="true" />Unlock</> : <><Lock aria-hidden="true" />Lock</>}
         </Button>

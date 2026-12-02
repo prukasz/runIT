@@ -583,7 +583,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               {boardEdit
                 ? (
                   <>
-                    <DevicesExplorer key="board-editor" state={boardEditor} onBack={() => setProjectTab(PROJECT_TAB)} onOpenInterface={openInterface} />
+                    <DevicesExplorer key="board-editor" state={boardEditor} onBack={() => setProjectTab(PROJECT_TAB)} onOpenInterface={openInterface} onOpenDisplay={() => setProjectTab(DISPLAY_TAB)} />
                   </>
                 )
                 : view === 'Project'

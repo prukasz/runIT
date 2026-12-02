@@ -143,9 +143,10 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
   }, [kind, actions])
 
   // The board editor (Project view): in the switch's place the way back to the project, then the profile itself (its page: the
-  // file, Read and Write) and the board's devices alone as the Board list here, no actions.
+  // file, Read and Write) and the board's devices alone as the Board list here, no actions; its controllers and displays apart,
+  // as in Devices: a click opens their tab, where the profile's are edited as the board's.
   if (state.scope === 'board') {
-    const boardAll = state.devices.filter(matches)
+    const boardAll = listed
     return (
       <div className="devices-explorer">
         <Button block title="Back to the project" onClick={onBack}><ArrowLeft aria-hidden="true" />Project</Button>
@@ -154,6 +155,8 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
           selected={state.selection === undefined} onClick={() => state.select(undefined)} />
         <PaletteSectionHeader label="Devices" count={boardAll.length} open={q ? true : open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
         {(q || open.board) && boardAll.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
+        {displayList}
+        {interfaceList}
         <Button variant="dashed" block onClick={() => state.select({ kind: 'add' })}>Add device</Button>
       </div>
     )
