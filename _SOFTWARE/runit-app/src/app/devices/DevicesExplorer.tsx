@@ -53,11 +53,11 @@ function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false }: { dev
 }
 
 /** A UART, I2C or SPI controller in a device list: only shown, it is set on its Interfaces tab (a click opens it). */
-function InterfaceRow({ device, state, onOpen, duplicate = false }: { device: DeviceInfo; state: DevicesState; onOpen?: (kind: ControllerKind) => void; duplicate?: boolean }) {
+function InterfaceRow({ device, state, onOpen, duplicate = false, selected = false }: { device: DeviceInfo; state: DevicesState; onOpen?: (kind: ControllerKind) => void; duplicate?: boolean; selected?: boolean }) {
   const kind = controllerKindOf(device.type)
   const canRemove = !device.system && !state.locked
   return (
-    <TreeSlab icon={<DeviceTile size="small" icon={Plug} />} label={device.name}
+    <TreeSlab icon={<DeviceTile size="small" icon={Plug} />} label={device.name} selected={selected}
       title={duplicate ? `${device.name} (project duplicate): remove or configure in Interfaces` : `${device.name}: set it in Project, Interfaces`}
       isError={duplicate}
       badges={<>{duplicate && <Badge tone="danger" size="compact">Duplicate</Badge>}<Badge tone="neutral" size="compact">{device.system ? 'Board' : 'Interfaces'}</Badge></>}
@@ -67,7 +67,7 @@ function InterfaceRow({ device, state, onOpen, duplicate = false }: { device: De
 }
 
 /** A DISPLAY device in the Devices explorer: managed on the dedicated Project → Display tab (a click opens it). */
-function DisplayRow({ device, state, onOpen }: { device: DeviceInfo; state: DevicesState; onOpen?: () => void }) {
+function DisplayRow({ device, state, onOpen, selected = false }: { device: DeviceInfo; state: DevicesState; onOpen?: () => void; selected?: boolean }) {
   const unread = useErrors()?.console.unread(`device:${device.id}`) ?? 0
   const live = state.live.get(device.id)
   const canRemove = !device.system && state.scope === 'app'
@@ -75,6 +75,7 @@ function DisplayRow({ device, state, onOpen }: { device: DeviceInfo; state: Devi
     <TreeSlab
       icon={<DeviceTile size="small" icon={Monitor} />}
       label={device.name}
+      selected={selected}
       title={`${device.name}: manage panel and LVGL in Project, Display`}
       refKey={`device:${device.id}`}
       isError={unread > 0}
@@ -89,7 +90,7 @@ function DisplayRow({ device, state, onOpen }: { device: DeviceInfo; state: Devi
  * The left panel of the Devices view: the devices (the board's own and the project's, with what the board answers about each)
  * and Add, the UART, I2C, SPI controllers and Display panels apart (managed on their Project tabs); or the actions and Add.
  */
-export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInterface, onOpenDisplay }: {
+export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInterface, onOpenDisplay, opened }: {
   state: DevicesState
   onBack?: () => void
   onOpenRemoteDevice?: (boardId: number, remoteDeviceId: number) => boolean
@@ -97,6 +98,8 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
   onOpenInterface?: (kind: ControllerKind) => void
   /** Opens the Project → Display tab. */
   onOpenDisplay?: () => void
+  /** The board editor: the Interfaces or Display tab open in the centre (from this list), its row chosen in place of the profile's. */
+  opened?: ControllerKind | 'display'
 }) {
   const [tab, setTab] = usePersistedChoice('runit.devices.tab', ['devices', 'actions'] as const, 'devices')
   const [open, setOpen] = useState({ board: state.scope === 'board', project: true, display: true, interfaces: true })
@@ -126,13 +129,13 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
   const displayList = displays.length > 0 && (
     <>
       <PaletteSectionHeader label="Display" count={displays.length} open={q ? true : open.display} onToggle={() => setOpen((o) => ({ ...o, display: !o.display }))} />
-      {(q || open.display) && displays.map((d) => <DisplayRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} {...(onOpenDisplay ? { onOpen: onOpenDisplay } : {})} />)}
+      {(q || open.display) && displays.map((d) => <DisplayRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} selected={opened === 'display'} {...(onOpenDisplay ? { onOpen: onOpenDisplay } : {})} />)}
     </>
   )
   const interfaceList = interfaces.length > 0 && (
     <>
       <PaletteSectionHeader label="Interfaces" count={interfaces.length} open={q ? true : open.interfaces} onToggle={() => setOpen((o) => ({ ...o, interfaces: !o.interfaces }))} />
-      {(q || open.interfaces) && interfaces.map((d) => <InterfaceRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} duplicate={isDuplicateInterface(d)} {...(onOpenInterface ? { onOpen: onOpenInterface } : {})} />)}
+      {(q || open.interfaces) && interfaces.map((d) => <InterfaceRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} duplicate={isDuplicateInterface(d)} selected={opened !== undefined && opened === controllerKindOf(d.type)} {...(onOpenInterface ? { onOpen: onOpenInterface } : {})} />)}
     </>
   )
   const actions = state.selection?.kind === 'action' ? state.selection.id : undefined
@@ -152,7 +155,7 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
         <Button block title="Back to the project" onClick={onBack}><ArrowLeft aria-hidden="true" />Project</Button>
         <PaletteSearch value={query} onChange={setQuery} placeholder="Filter devices…" label="Filter onboard devices" />
         <TreeSlab icon={<DeviceTile size="small" icon={FileCog} />} label="Profile" title="The profile as a file: presets, Open, Save, Read and Write"
-          selected={state.selection === undefined} onClick={() => state.select(undefined)} />
+          selected={state.selection === undefined && opened === undefined} onClick={() => state.select(undefined)} />
         <PaletteSectionHeader label="Devices" count={boardAll.length} open={q ? true : open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
         {(q || open.board) && boardAll.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
         {displayList}

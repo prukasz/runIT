@@ -353,6 +353,17 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const [projectTab, setProjectTab] = useState<string>(PROJECT_TAB)
   // The board editor (Project > Board profile) is the Devices view over the board's profile: the toolbar, the panels and the centre act on it.
   const boardEdit = view === 'Project' && projectTab === BOARD_TAB
+  // The board editor's left panel stays while one of its controllers or displays is open in the centre (its Interfaces or Display
+  // tab): entered with the Board profile tab, left with Project (its Back) or another view.
+  const [profileNav, setProfileNav] = useState(false)
+  useEffect(() => {
+    if (view !== 'Project' || projectTab === PROJECT_TAB) setProfileNav(false)
+    else if (projectTab === BOARD_TAB) setProfileNav(true)
+  }, [view, projectTab])
+  const inProfile = view === 'Project' && (boardEdit || profileNav)
+  // A choice in its list (the profile, a device, Add) brings the Board profile tab back.
+  const profileExplorer = useMemo(() => ({ ...boardEditor, select: (next: Parameters<typeof boardEditor.select>[0]) => { setProjectTab(BOARD_TAB); boardEditor.select(next) } }), [boardEditor])
+  const profileOpened = !inProfile || boardEdit ? undefined : projectTab === UART_TAB ? 'uart' as const : projectTab === I2C_TAB ? 'i2c' as const : projectTab === SPI_TAB ? 'spi' as const : projectTab === DISPLAY_TAB ? 'display' as const : undefined
   // The Interfaces tabs: the controller chosen on them (a click on its card) and its Remove (InterfacesScreen sets it), for the toolbar.
   const interfacesTab = view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB)
   const [interfaceChosen, setInterfaceChosen] = useState<number | undefined>()
@@ -592,10 +603,11 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
         {panels.leftOpen
           ? (
             <div className="side-panel-body">
-              {boardEdit
+              {inProfile
                 ? (
                   <>
-                    <DevicesExplorer key="board-editor" state={boardEditor} onBack={() => setProjectTab(PROJECT_TAB)} onOpenInterface={openInterface} onOpenDisplay={() => setProjectTab(DISPLAY_TAB)} />
+                    <DevicesExplorer key="board-editor" state={profileExplorer} onBack={() => setProjectTab(PROJECT_TAB)} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }}
+                      onOpenDisplay={() => { boardEditor.select(undefined); setProjectTab(DISPLAY_TAB) }} {...(profileOpened ? { opened: profileOpened } : {})} />
                   </>
                 )
                 : view === 'Project'
