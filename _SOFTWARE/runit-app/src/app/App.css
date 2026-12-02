@@ -120,7 +120,6 @@
 @media (max-width: 640px) { .i2c-params { grid-template-columns: minmax(0, 1fr); } }
 .i2c-mono-input { font-family: var(--font-mono); }
 .i2c-addr-group { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
-.i2c-reg-group { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; }
 .i2c-len-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
 .i2c-len-row > :first-child { width: 76px; flex: 0 0 auto; }
 .i2c-transfer-actions { justify-content: flex-start; margin-top: 2px; }

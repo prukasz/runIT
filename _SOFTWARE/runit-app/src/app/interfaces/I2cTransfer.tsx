@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { ArrowDownUp, Check, Copy, Download, Minus, Plus, Radar, Send } from 'lucide-react'
+import { ArrowDownUp, Check, Copy, Download, Radar, Send } from 'lucide-react'
 import type { Services } from '@backend'
 import { ActionRow, Badge, Button, ChoiceField, DisclosureSection, FormRow, LogLine, NumberField, SegmentedSwitch, TextField, ToggleChip, errorText, useErrorToast } from '@ui/components'
 import type { LogLevel } from '@ui/components'
@@ -12,7 +12,7 @@ import type { ByteOrder, I2cNumberType } from './i2c'
 /*
  * Unified I2C register workbench inside Bus tools:
  * - Section 1 (Scan): inline address chips from the last bus scan (zero foreign boxes).
- * - Section 2 (Transfer): clean 2x2 parameter grid (Address + Probe, Register stepper, Read length + 1B/2B/4B, Write payload)
+ * - Section 2 (Transfer): clean 2x2 parameter grid (Address + Probe, Register (↑/↓ step it), Read length + 1B/2B/4B, Write payload)
  *   with a single set of actions (Read, Write, Write + read) and an Advanced disclosure to switch Write between Hex and typed Number (BE/LE).
  * - Section 3 (Result & History): paired fixed-style surfaces for Last reading (with Copy) and Transaction log (with Clear).
  */
@@ -134,7 +134,6 @@ export function I2cTransfer({ services, bus, connected, address, nameAt, scanned
   }
 
   const off = !connected || busy
-  const regVal = parseByte(reg)
   const described = reading ? describeBytes(reading.bytes) : []
   const signed = reading ? signedBytes(reading.bytes) : []
   const dumpRows = reading && reading.bytes.length > 2 ? formatHexDump(reading.reg, reading.bytes) : undefined
@@ -194,26 +193,18 @@ export function I2cTransfer({ services, bus, connected, address, nameAt, scanned
           </FormRow>
 
           <FormRow label="Register" note="Hex byte (↑/↓ steps, Enter reads)">
-            <div className="i2c-reg-group">
-              <Button size="icon-sm" aria-label="Previous register" disabled={regVal === 0} title="Previous register (-1)" onClick={() => setReg((r) => stepByte(r, -1))}>
-                <Minus aria-hidden="true" />
-              </Button>
-              <TextField
-                className="i2c-mono-input"
-                aria-label="Register"
-                value={reg}
-                placeholder="0x00"
-                onChange={(e) => setReg(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowUp') { e.preventDefault(); setReg((r) => stepByte(r, 1)) }
-                  else if (e.key === 'ArrowDown') { e.preventDefault(); setReg((r) => stepByte(r, -1)) }
-                  else if (e.key === 'Enter' && !off) void read()
-                }}
-              />
-              <Button size="icon-sm" aria-label="Next register" disabled={regVal === 0xff} title="Next register (+1)" onClick={() => setReg((r) => stepByte(r, 1))}>
-                <Plus aria-hidden="true" />
-              </Button>
-            </div>
+            <TextField
+              className="i2c-mono-input"
+              aria-label="Register"
+              value={reg}
+              placeholder="0x00"
+              onChange={(e) => setReg(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp') { e.preventDefault(); setReg((r) => stepByte(r, 1)) }
+                else if (e.key === 'ArrowDown') { e.preventDefault(); setReg((r) => stepByte(r, -1)) }
+                else if (e.key === 'Enter' && !off) void read()
+              }}
+            />
           </FormRow>
 
           <FormRow label="Read length (B)">
