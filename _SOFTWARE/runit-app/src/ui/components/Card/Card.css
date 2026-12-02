@@ -8,3 +8,5 @@
 .ui-card-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .ui-card-title > :last-child { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0 0 0 auto; }
 .ui-card-title h3, .ui-card-title .ui-card-header { margin: 0; }
+/* A title that is a name field shrinks before its operations go under it. */
+.ui-card-title > h3:has(.editable-field-wrap) { display: flex; flex: 1 1 160px; min-width: 0; max-width: 600px; }

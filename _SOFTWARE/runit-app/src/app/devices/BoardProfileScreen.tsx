@@ -36,19 +36,6 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
               <Button size="sm" aria-pressed={locked} title={current.bundled && !builtInEdits ? 'Unlock: a copy of this built-in profile to change (App settings: Edit built-in profiles changes it in place)' : locked ? 'Unlock to change this profile' : 'Lock this profile against changes'} onClick={() => profile.setLocked(!locked)}>
                 {locked ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}{locked ? 'Locked' : 'Unlocked'}
               </Button>
-              <Button size="sm" aria-pressed={from !== undefined} title="A new profile, made from one of the profiles" onClick={() => setFrom(from === undefined ? current.id : undefined)}>
-                <Plus aria-hidden="true" />New profile
-              </Button>
-              <Button size="sm" title="Open a board profile file" onClick={profile.open}>
-                <FolderOpen aria-hidden="true" />Open…
-              </Button>
-              {current.bundled
-                ? <Button size="sm" disabled={locked || !profile.changed} title={!profile.changed ? 'The profile is as it ships' : locked ? 'Unlock it first' : 'Take back the changes: the profile as it ships'} onClick={profile.remove}>
-                    <RotateCcw aria-hidden="true" />Restore
-                  </Button>
-                : <Button size="sm" disabled={locked} title={locked ? 'Unlock it first' : 'Delete this profile'} onClick={profile.remove}>
-                    <Trash2 aria-hidden="true" />Delete
-                  </Button>}
             </ActionRow>
           )}
         >
@@ -61,6 +48,21 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
               onChange={(id) => id && profile.select(id)}
             />
           </FormRow>
+          <ActionRow>
+            <Button size="sm" aria-pressed={from !== undefined} title="A new profile, made from one of the profiles" onClick={() => setFrom(from === undefined ? current.id : undefined)}>
+              <Plus aria-hidden="true" />New profile
+            </Button>
+            <Button size="sm" title="Open a board profile file" onClick={profile.open}>
+              <FolderOpen aria-hidden="true" />Open…
+            </Button>
+            {current.bundled
+              ? <Button size="sm" disabled={locked || !profile.changed} title={!profile.changed ? 'The profile is as it ships' : locked ? 'Unlock it first' : 'Take back the changes: the profile as it ships'} onClick={profile.remove}>
+                  <RotateCcw aria-hidden="true" />Restore
+                </Button>
+              : <Button size="sm" disabled={locked} title={locked ? 'Unlock it first' : 'Delete this profile'} onClick={profile.remove}>
+                  <Trash2 aria-hidden="true" />Delete
+                </Button>}
+          </ActionRow>
           {from !== undefined && (
             <FormRow label="New profile from">
               <ActionRow inline>
