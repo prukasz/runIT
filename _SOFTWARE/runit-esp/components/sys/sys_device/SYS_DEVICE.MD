@@ -252,6 +252,15 @@ SYS_DEVICE_TYPE_DEFINE(PCA9685, pca9685_cfg_t, create, suspend, resume, k_ops)
 - `CONFIG_SYS_DEVICE_TYPES` types, `CONFIG_SYS_DEVICE_INTERCEPTORS` interceptors.
 - The lock timeout must be longer than the slowest op of a device that runs under its lock. An op longer than that is NOLOCK (an I2C bus's SCAN: 112 probes). Under `CONFIG_SYS_DEVICE_LOCK_TIMEOUT_MS` (500 ms), single locked ops stay well below the task WDT (5 s).
 
+## Open
+
+- **Types in a linker section.** `SYS_DEVICE_TYPE_DEFINE` registers a type with a constructor that copies it into a RAM table of `CONFIG_SYS_DEVICE_TYPES` entries. The plan: the macro puts a `const` entry (`id`, `type`) in a section named after the type ID (four hex digits, so `SORT` orders the types by ID), and the registry walks it from its start to its end symbol. The table, `sys_device_type_register` and `CONFIG_SYS_DEVICE_TYPES` go; the types are in flash, with no limit on their number.
+  - **ESP-IDF**: a linker fragment (`.lf`, `LDFRAGMENTS` of this component) puts the section into `flash_rodata` with `KEEP()`, `SORT(name)` and `SURROUND(sys_device_types)`, which defines the start and end symbols. To be checked in the build's map: whether a mapping of `archive: *` clashes with the default one, or `runit_device()` (`device.cmake`) has to give each driver's archive its own mapping.
+  - **Host tests** (MinGW, PE/COFF): there are no `__start_` / `__stop_` symbols and no fragments. The entries go into a grouped section (`.rdata$…`) that the default script sorts, between a first and a last entry in sections of their own. The section name and the end symbols are one macro per platform; the registry's code stays one.
+  - **`WHOLE_ARCHIVE` stays**: `KEEP()` only stops `--gc-sections`, and the linker still leaves out an object that nothing references.
+  - **The checks** of `sys_device_type_register` move: a taken ID already fails to link (`SYS_DEVICE_TYPE_DECLARE`), a missing hook to compile; a registry op in a type's table is checked by one walk of the section at boot.
+  - The same would serve `ROUTER_MODULE_REGISTER` (`router.h`), which also registers with a constructor.
+
 ## Tests
 
 Host tests in `host/` (`python test_host/run.py sys_device` from `runit-esp/`, `HOST_TESTS.MD`): the real slots, registry, call path and remote devices' slots (`remote/sys_device_remote_slot.c`) with the real `router`, `sys_event` and `errors` on the PC, the tasks run when the test lets them (`host_freertos.h`), a lock timeout of 200 ticks; a call that holds a lock while the test goes on runs in a task of the test's own. The devices are of a test type, `PROBE`, written as a driver is (own ops, own events, a test contract, two resources). `test_sys_device.c`:
