@@ -331,6 +331,11 @@ export const nearestFreeSpot = (wanted: Point, size: { readonly width: number; r
   return best ?? start
 }
 
+/** Where a new block of this size lands when put at `wanted`: the free spot nearest to it, clear of every block placed. */
+export const landingSpot = (wanted: Point, size: { readonly width: number; readonly height: number }, layout: CanvasLayout,
+  blocks: readonly BlockInstance[], sizeOf: (b: BlockInstance) => { readonly width: number; readonly height: number }): Point =>
+  nearestFreeSpot(wanted, size, blocks.map((b) => ({ ...positionOf(layout, blocks, b.id), ...sizeOf(b) })))
+
 /** The layout without these blocks. */
 export const withoutBlocks = (layout: CanvasLayout, ids: readonly string[]): CanvasLayout => ({
   ...layout,

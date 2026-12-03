@@ -8,7 +8,7 @@ import { useErrors } from '../../console/useConsole'
 import { blockDiagnostics, blockPinName, blockSource, chipLabel, connect, connectWithFlow, disconnect, fits, isBlockTarget, pinsOf, sameTarget, sentBy, sourceLabel } from '../blocks'
 import type { BlockPin, PinTarget, Sent, Wire } from '../blocks'
 import { BLOCK_DRAG_TYPE } from '../BlockPalette'
-import type { BlocksState } from '../useBlocks'
+import type { BlocksState, Placement } from '../useBlocks'
 import { decodePlacement } from '../useBlocks'
 import { VARIABLE_DRAG_TYPE } from '../VariablesExplorer'
 import { CanvasBlockView } from './CanvasBlockView'
@@ -16,7 +16,7 @@ import { pinLead } from '../PathEditor'
 import { CanvasScopes } from './CanvasScopes'
 import { CanvasWires } from './CanvasWires'
 import { FreeChip } from './FreeChip'
-import { blockShape, canvasToScreen, CHIP_HEIGHT, CHIP_WIDTH, chipFor, collides, GRID, nearestFreeSpot, positionOf, screenToCanvas, snapPoint, zoomAt } from './layout'
+import { blockShape, canvasToScreen, CHIP_HEIGHT, CHIP_WIDTH, chipFor, collides, GRID, landingSpot, nearestFreeSpot, positionOf, screenToCanvas, snapPoint, zoomAt } from './layout'
 import type { BlockShape, Point, Viewport } from './layout'
 import { LinkWindows } from './LinkWindows'
 import { scopesOf } from './scopes'
@@ -109,6 +109,12 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const shapes = useMemo(() => new Map(list.map((b) => [b.id, blockShape(ctx, b)])), [list, ctx])
   const shapeOf = (b: BlockInstance) => shapes.get(b.id) ?? blockShape(ctx, b)
   const place = (id: string) => positionOf(layout, list, id)
+  // A block from the palette lands at the free spot nearest to where it is put: never on another block.
+  const addAt = (placement: Placement, wanted: Point) => {
+    const type = ctx.catalog.get(placement.type)
+    const shape = type && blockShape(ctx, newBlock('', type.id, placement.variant ? { variant: placement.variant } : {}))
+    blocks.add(placement, shape ? landingSpot(wanted, shape, layout, list, shapeOf) : snapPoint(wanted))
+  }
   const scopes = useMemo(() => scopesOf(ctx.catalog, list, (b) => ({ ...positionOf(layout, list, b.id), ...shapes.get(b.id)! })), [ctx.catalog, list, layout, shapes])
   // The selected block, for the resize observer (it reads it when a panel opens, after this render).
   const latest = useRef<{ selected?: { at: Point; width: number } }>({})
@@ -422,7 +428,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
         // A block picked in the palette lands where the canvas is clicked (the pointer holds its header).
         if (blocks.armed) {
           const under = screenToCanvas(viewportRef.current, end)
-          blocks.add(blocks.armed, snapPoint({ x: under.x - GRAB.x, y: under.y - GRAB.y }))
+          addAt(blocks.armed, { x: under.x - GRAB.x, y: under.y - GRAB.y })
           blocks.arm(undefined)
         } else {
           // A click on the empty canvas clears the selection, and lets go of a variable picked in the tree.
@@ -602,7 +608,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
         event.preventDefault()
         const placement = decodePlacement(event.dataTransfer.getData(BLOCK_DRAG_TYPE))
         blocks.paletteDrag.current = undefined
-        if (placement.type) blocks.add(placement, dropPoint(event))
+        if (placement.type) addAt(placement, dropPoint(event))
       }}
     >
       <div className="canvas-world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>

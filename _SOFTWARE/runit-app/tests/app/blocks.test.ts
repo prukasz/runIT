@@ -4,7 +4,7 @@ import type { BlockInstance, Project, Variable } from '@engine'
 import { blockName, chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, formulaText, groupCount, headline, headlineText, newBlockId, pinsOf, removeBlocks, sentBy, sourceLabel, wiresOf, withGroupCount } from '../../src/app/code/blocks'
 import type { BlockContext } from '../../src/app/code/blocks'
 import { scopesOf } from '../../src/app/code/canvas/scopes'
-import { blockShape, collides, flowY, pinViews, FORMULA_ROW, freeSpot, nearestFreeSpot, GRID, HEADER, pinAnchor, positionOf, readLayout, screenToCanvas, zoomAt } from '../../src/app/code/canvas/layout'
+import { blockShape, collides, flowY, pinViews, FORMULA_ROW, freeSpot, landingSpot, nearestFreeSpot, GRID, HEADER, pinAnchor, positionOf, readLayout, screenToCanvas, zoomAt } from '../../src/app/code/canvas/layout'
 
 const engine = createEngine()
 const variables: Variable[] = [
@@ -240,5 +240,14 @@ describe('canvas scopes and collisions', () => {
     const spot = nearestFreeSpot({ x: 20, y: 20 }, { width: 100, height: 60 }, taken)
     expect(collides([{ ...spot, width: 100, height: 60 }], taken)).toBe(false)
     expect(nearestFreeSpot({ x: 400, y: 0 }, { width: 100, height: 60 }, taken)).toEqual({ x: 400, y: 0 })
+  })
+
+  it('a block put from the palette onto a placed one lands clear of it, and where it was put on an empty spot', () => {
+    const placed = [newBlock('p1', 'periodic'), newBlock('p2', 'periodic')]
+    const layout = { blocks: { p1: { x: 0, y: 0 }, p2: { x: 400, y: 0 } }, chips: [] }
+    const size = { width: 200, height: 100 }
+    const spot = landingSpot({ x: 20, y: 20 }, size, layout, placed, () => size)
+    expect(collides([{ ...spot, ...size }], [{ x: 0, y: 0, ...size }, { x: 400, y: 0, ...size }])).toBe(false)
+    expect(landingSpot({ x: 0, y: 300 }, size, layout, placed, () => size)).toEqual({ x: 0, y: 300 })
   })
 })
