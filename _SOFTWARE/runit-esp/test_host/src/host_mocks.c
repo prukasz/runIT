@@ -5,6 +5,7 @@
 #include "host_mocks.h"
 #include "board_time.h"
 #include "esp_err.h"
+#include "esp_random.h"
 
 static uint64_t s_now_ms;
 void host_time_set(uint64_t ms) { s_now_ms = ms; }
@@ -27,6 +28,10 @@ static uint32_t s_restarts;
 void esp_restart(void) { s_restarts++; }
 uint32_t host_restart_count(void) { return s_restarts; }
 void host_restart_reset(void) { s_restarts = 0; }
+
+static uint32_t s_random;
+uint32_t esp_random(void) { return s_random; }
+void host_random_set(uint32_t value) { s_random = value; }
 
 static vprintf_like_t s_vprintf;
 static esp_log_level_t s_global_level = ESP_LOG_INFO;

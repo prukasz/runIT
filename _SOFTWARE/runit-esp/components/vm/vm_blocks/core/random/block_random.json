@@ -1,0 +1,90 @@
+{
+  "$schema": "../../../../../../templates/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "random",
+  "wire_id": 17,
+  "alias": "Random",
+  "description": "Gives a new random value on every pass, from Min to Max: with decimals (37.82) or whole numbers only (1, 2, 3).",
+  "category": "data",
+  "order": 17,
+  "tags": [
+    "random",
+    "dice",
+    "chance",
+    "noise",
+    "shuffle",
+    "integer",
+    "whole number"
+  ],
+  "integration": "core",
+  "state_len": 12,
+  "activation": {
+    "kind": "enabled",
+    "text": "Draws a new value on every pass while enabled; gate it with Every for a new one at a steady rate. Not enabled, Y keeps its last value."
+  },
+  "eno": {
+    "alias": "Done",
+    "description": "On every pass Y was written."
+  },
+  "header": {
+    "subtitle": "{min}..{max} {whole}"
+  },
+  "body": [
+    "{min}..{max}",
+    "{whole}"
+  ],
+  "outputs": [
+    {
+      "id": "y",
+      "alias": "Y",
+      "description": "The random value.",
+      "value": "float",
+      "required": true
+    }
+  ],
+  "fields": [
+    {
+      "id": "min",
+      "alias": "Min",
+      "description": "The lowest value Y takes.",
+      "type": "number",
+      "raw_type": "float",
+      "offset": 0,
+      "size": 4,
+      "default": 0
+    },
+    {
+      "id": "max",
+      "alias": "Max",
+      "description": "The highest value Y takes. With decimals Y comes as close to it as it likes but never quite reaches it; whole numbers include it. Not below Min.",
+      "type": "number",
+      "raw_type": "float",
+      "offset": 4,
+      "size": 4,
+      "default": 100
+    },
+    {
+      "id": "whole",
+      "alias": "Values",
+      "description": "With decimals (37.82) or whole numbers only (1, 2, 3). Min 1, Max 6 with whole numbers is a die.",
+      "type": "enum",
+      "raw_type": "u8",
+      "offset": 8,
+      "size": 1,
+      "options": [
+        {
+          "value": 0,
+          "alias": "With decimals",
+          "description": "Any value from Min up to Max, such as 37.82; Max itself never quite reached."
+        },
+        {
+          "value": 1,
+          "alias": "Whole numbers",
+          "description": "Only whole numbers from Min to Max, both included, each as likely, such as 1, 2, 3; there must be one between them."
+        }
+      ],
+      "default": 0
+    }
+  ]
+}

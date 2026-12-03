@@ -3,6 +3,7 @@
  * when a test runs a pass. The device blocks need a device behind them and are tested on the board. */
 #include <math.h>
 
+#include "esp_random.h"
 #include "nvs.h"
 #include "sys_event.h"
 #include "vm_block_action.h"
@@ -12,6 +13,7 @@
 #include "vm_block_map.h"
 #include "vm_block_on_event.h"
 #include "vm_block_periodic.h"
+#include "vm_block_random.h"
 #include "vm_block_set.h"
 #include "vm_block_timer.h"
 #include "vm_blocks.h"
@@ -525,6 +527,58 @@ static void test_map_with_an_empty_input_range_rejects_the_program(void) {
   TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
 }
 
+/* ---- RANDOM ---- */
+
+static uint16_t random_block(vmh_prog_t* p, const vm_block_random_data_t* d, uint16_t y) {
+  const vmh_blk_t b = {.type = VM_BLK_RANDOM, .nout = 1, .out = {y}, .state = d, .state_len = sizeof(*d)};
+  return vmh_block(p, &b);
+}
+
+static void test_random_spreads_the_generator_word_over_its_range(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t num = vmh_f(&p, 0.0f), die = vmh_f(&p, 0.0f);
+  static const vm_block_random_data_t d_num = {.min = -1.0f, .max = 1.0f};
+  static const vm_block_random_data_t d_die = {.min = 0.5f, .max = 6.0f, .whole = 1};  // 1..6, ends included
+  random_block(&p, &d_num, num);
+  random_block(&p, &d_die, die);
+  vmh_start_scan(&p);
+
+  host_random_set(0);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(-1.0f, vmh_get_f(num, 0));
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(die, 0));
+
+  host_random_set(0x80000000u);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, vmh_get_f(num, 0));
+  TEST_ASSERT_EQUAL_FLOAT(3.0f, vmh_get_f(die, 0));  // 0x80000000 % 6 is 2
+
+  host_random_set(0xFFFFFFFFu);
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_f(num, 0) < 1.0f);  // the top is never quite reached
+  TEST_ASSERT_EQUAL_FLOAT(4.0f, vmh_get_f(die, 0));  // 0xFFFFFFFF % 6 is 3
+
+  host_random_set(5);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(6.0f, vmh_get_f(die, 0));
+}
+
+static void test_random_with_no_value_in_its_range_rejects_the_program(void) {
+  static const vm_block_random_data_t bad[] = {
+      {.min = 2.0f, .max = 1.0f},                // upside down
+      {.min = 0.2f, .max = 0.8f, .whole = 1},    // no whole number between
+      {.min = 0.0f, .max = 1e9f, .whole = 1},    // more whole numbers than a float holds
+  };
+  for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+    vmh_prog_t p;
+    vmh_init(&p);
+    random_block(&p, &bad[i], vmh_f(&p, 0.0f));
+    TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+    vmh_clean();
+  }
+}
+
 /* ---- ACTION, ON_EVENT ---- */
 
 static void test_action_runs_its_record_once_per_rising_enable(void) {
@@ -627,6 +681,8 @@ int main(void) {
   RUN_TEST(test_for_over_its_turn_budget_stops_and_reports_once);
   RUN_TEST(test_map_scales_along_its_curve_and_clamps_when_asked);
   RUN_TEST(test_map_with_an_empty_input_range_rejects_the_program);
+  RUN_TEST(test_random_spreads_the_generator_word_over_its_range);
+  RUN_TEST(test_random_with_no_value_in_its_range_rejects_the_program);
   RUN_TEST(test_action_runs_its_record_once_per_rising_enable);
   RUN_TEST(test_action_with_no_enable_runs_once_at_the_start);
   RUN_TEST(test_action_with_no_record_rejects_the_program);

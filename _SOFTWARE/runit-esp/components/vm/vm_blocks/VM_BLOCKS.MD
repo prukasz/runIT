@@ -6,7 +6,7 @@ Component `components/vm/vm_blocks/`. The block types the VM can run. The core (
 
 ```
 core/                  the logic blocks: expr_core/ and branch_core/ (shared), expr, expr_bit, if, switch, for, set,
-                       clone, edge, timer, latch, periodic, action, on_event
+                       clone, edge, timer, latch, periodic, action, on_event, map, random
 device-contract/       one block per device contract (io, hbridge, power_monitor, power_vreg, power_supply,
                        power_usb_pd) and the engine they share (vm_block_device.h/.c)
 device-custom-block/   a block for the own operations of one device type (servo, drv8962, tps55289, dc_motor), on the same engine
@@ -32,6 +32,7 @@ Every block folder holds `vm_block_<name>.h/.c`, `block_<name>.json` (the descri
 | ACTION | 14 | 0..1 / 0 / – | on the enable's rising edge queues a record of the store by its u32 ID (`sys_actions_request`); the ID from the pin or the state |
 | ON_EVENT | 15 | 0 / 0..1 / – | ENO pulses and VALUE is set when this pass holds an event matching its filter, a `sys_event_key_t` (tag, source, channel), by the rule of a subscription (`vm_event_matches`: `sys_event_match`; the tag exact, any, or any of a module) |
 | MAP | 16 | 1 / 1 / – | X from [in_min, in_max] onto [out_min, out_max] along a curve (linear, log / exp, square / square root, S), the four ends constants of the state; `clamp` holds X to its range |
+| RANDOM | 17 | 0 / 1 / – | a new random Y on every enabled pass from the hardware generator (`esp_random`): any number in [min, max), or with `whole` a whole number in [min, max], ends included; the ends constants of the state |
 | IO | 32 | 0..2 / 0..1 / – | the IO contract (SYS_IO_CONTRACT.MD): pins. Device blocks below |
 | HBRIDGE | 33 | 0..2 / 0..1 / – | the HBRIDGE contract: motor channels |
 | POWER_MONITOR | 34 | 0..3 / 0..1 / – | the POWER_MONITOR contract: voltage, current, power of a channel, alerts |
@@ -43,7 +44,7 @@ Every block folder holds `vm_block_<name>.h/.c`, `block_<name>.json` (the descri
 | TPS55289 | 41 | 0..4 / 0..4 / – | the TPS55289's own ops: set / read the protection (four values) |
 | DC_MOTOR | 42 | 0..1 / 0..1 / – | the DC motor device's own ops: speed, stop, brake, coast, read the speed it runs at, its current, a stall |
 
-Numbers are in `vm_core/block/vm_block_ids.h` and never change. 0, 10, 11, 17–31 and 38 are unused. For a device block the pin counts are those of its largest operation; the load check holds each block to the operation it was given (below).
+Numbers are in `vm_core/block/vm_block_ids.h` and never change. 0, 10, 11, 18–31 and 38 are unused. For a device block the pin counts are those of its largest operation; the load check holds each block to the operation it was given (below).
 
 ### Device blocks (`device-contract/`, `device-custom-block/`)
 
@@ -79,6 +80,6 @@ The headers carry no annotations. Each block is described by a `block_<name>.jso
 
 ## Tests
 
-**Host** (`host/test_vm_blocks.c`, no board: `python test_host/run.py vm_blocks` from `runit-esp/`, on `vm_core`'s `vm_host.h`): every logic block in a loaded program, one pass at a time, program time moving 10 ms a pass: EXPR (a formula, division by zero once, bad code refused), EXPR_BIT, IF, SWITCH, SET (copy, constant converted, a non-finite constant refused), CLONE (built once, refilled in place), EDGE, LATCH, TIMER (TON, TOF, TP), PERIODIC (rate, overrun once), FOR (its span a turn, the budget), MAP (curves, held or not, an empty range refused), ACTION (rising enable, no enable, no record refused), ON_EVENT (match, last value, one pass). The device blocks need a device: board only.
+**Host** (`host/test_vm_blocks.c`, no board: `python test_host/run.py vm_blocks` from `runit-esp/`, on `vm_core`'s `vm_host.h`): every logic block in a loaded program, one pass at a time, program time moving 10 ms a pass: EXPR (a formula, division by zero once, bad code refused), EXPR_BIT, IF, SWITCH, SET (copy, constant converted, a non-finite constant refused), CLONE (built once, refilled in place), EDGE, LATCH, TIMER (TON, TOF, TP), PERIODIC (rate, overrun once), FOR (its span a turn, the budget), MAP (curves, held or not, an empty range refused), RANDOM (the generator's word over the range, a number and whole numbers; an upside-down range, no whole number, too many refused: the host's `esp_random` gives the word the test sets), ACTION (rising enable, no enable, no record refused), ON_EVENT (match, last value, one pass). The device blocks need a device: board only.
 
 **Board**: `.claude/skills/runit-esp/scripts/vm_suite.py` (PCB), see VM_CORE.MD "Tests". Per block: every shape rule at load, and the behaviour in scan mode (one pass per step): all EXPR and EXPR_BIT operations with their faults, IF / SWITCH (types, rounding, 16 cases, enables ANY / ALL), FOR (all operations and comparisons, pins, budget, nesting depth, bad spans, non-finite bounds), SET (all types, arrays, trees, constant mode with saturation, refusals), CLONE (heap object, refill, reshape), MAP (ranges up and down, held or not, every curve and log / exp back, refusals), EDGE, LATCH, TIMER (six modes, units, pin preset, a pause is not counted), PERIODIC (rate, pin, restart, overrun), ACTION (records, id pin, no enable), ON_EVENT (wildcards, one pass, missed while disabled), and the IO and POWER_MONITOR blocks on real chips. The motor, servo and regulator blocks are only loaded (shape), never started.

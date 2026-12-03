@@ -129,6 +129,14 @@ describe('a device block', () => {
     expect(view(log.ir!.blocks[0]!.state).getUint8(17)).toBe(1)
   })
 
+  it('a random block keeps its range as floats and whether it gives whole numbers', () => {
+    const r = build(project([num('y')], [blk('r', 'random', { outputs: [{ path: { root: 'y', steps: [] } }], values: { min: 1, max: 6, whole: 1 } })]))
+    const state = view(r.ir!.blocks[0]!.state)
+    expect([0, 4].map((at) => state.getFloat32(at, true))).toEqual([1, 6])
+    expect(state.getUint8(8)).toBe(1)
+    expect(r.ir!.blocks[0]!.state.length).toBe(12)
+  })
+
   it('a scaled argument is bounded in the shown unit, not in wire steps', () => {
     const at = (drive: number) => engine.compile(project([], [blk('hb', 'hbridge', { variant: 'set_drive', device: 2, values: { channel: 0, drive } })])).ok
     expect(at(100)).toBe(true)

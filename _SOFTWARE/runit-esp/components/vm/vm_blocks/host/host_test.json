@@ -14,7 +14,8 @@
     "core/timer/vm_block_timer.c",
     "core/latch/vm_block_latch.c",
     "core/periodic/vm_block_periodic.c",
-    "core/map/vm_block_map.c"
+    "core/map/vm_block_map.c",
+    "core/random/vm_block_random.c"
   ],
   "tests": [
     "host/test_vm_blocks.c"
@@ -35,7 +36,8 @@
     "core/timer",
     "core/latch",
     "core/periodic",
-    "core/map"
+    "core/map",
+    "core/random"
   ],
   "deps": [
     "vm_core"
