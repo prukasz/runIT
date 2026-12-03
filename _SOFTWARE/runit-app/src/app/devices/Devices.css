@@ -83,8 +83,8 @@
 /* A pin's live value (PinLive.tsx): in its row beside its past, and large at the top of its panel. */
 .devices-live { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; overflow: hidden; }
 .devices-live-value { flex: none; min-width: 56px; font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--active); }
-.devices-live-now { display: flex; align-items: center; min-height: 34px; margin-bottom: 6px; }
-.devices-live-now .devices-live-value { font-size: var(--text-xl); }
+/* The panel's card: the live value in its title row, beside the name. */
+.devices-live-card .ui-card-title .devices-live-value { font-size: var(--text-xl); line-height: 1; }
 
 /* A remote device alias (ghost): its real settings live on its own board. */
 .devices-explorer .devices-remote-ghost .tree-slab-item { border: 1px dashed var(--divider); opacity: 0.78; }

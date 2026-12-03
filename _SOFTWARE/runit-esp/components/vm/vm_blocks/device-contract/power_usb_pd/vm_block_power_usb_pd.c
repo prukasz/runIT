@@ -1,4 +1,24 @@
-#include "vm_block_power_usb_pd.h"
+#include "vm_block_device.h"
+
+VM_BLOCK_TYPE_DECLARE(VM_BLK_POWER_USB_PD, 37)  // POWER_USB_PD contract: a USB-PD sink
+
+/*
+ *             ----------------
+ *  ->EN       |              | ->ENO
+ *  (->ARG0)   | POWER_USB_PD | ->RESULT0 (voltage)
+ *  (->ARG1)   |              | ->RESULT1 (current)
+ *             ----------------
+ *
+ *  VM_BLK_POWER_USB_PD -- the POWER_USB_PD contract (SYS_POWER_CONTRACT.MD): a USB-PD sink (AP33772S). The operation is in the
+ *  state (`op`, PD_OP_*). The engine, the kinds of operation and ENO are in vm_block_device.h.
+ *
+ *  Operation (op)        Inputs                             Results                      Kind
+ *  SET_SETTINGS          voltage mV, current mA             -                            CHANGE
+ *  GET_LIMITS            -                                  0: voltage mV, 1: current mA READ
+ *
+ *  GET_LIMITS is the highest-voltage offer of the source. Not here: LIST_OPTIONS (it answers an array).
+ */
+
 #include "sys_power_usb_pd_contract.h"
 #include "vm_blocks.h"
 
@@ -20,11 +40,11 @@ static const vm_dev_op_t k_ops[] = {
 };
 static const vm_dev_contract_t k_contract = {.ops = k_ops, .count = ARRAY_LEN(k_ops), .naddr = 0};
 
-bool vm_verify_power_usb_pd(vm_block_h b) {
+static bool vm_verify_power_usb_pd(vm_block_h b) {
   return vm_device_check(b, &k_contract);
 }
 
-void vm_blk_power_usb_pd(vm_block_h b) {
+static void vm_blk_power_usb_pd(vm_block_h b) {
   vm_device_run(b, &k_contract);
 }
 

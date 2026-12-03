@@ -1,4 +1,33 @@
-#include "vm_block_io.h"
+#include "vm_block_device.h"
+
+VM_BLOCK_TYPE_DECLARE(VM_BLK_IO, 32)  // IO contract: pins
+
+/*
+ *            ---------------
+ *  ->EN      |             | ->ENO
+ *  (->PIN)   |     IO      | ->RESULT
+ *  (->ARG1)  |             |
+ *            ---------------
+ *
+ *  VM_BLK_IO -- the IO contract (SYS_IO_CONTRACT.MD): the pins of a device (ESP GPIO, an expander, a PWM chip). The
+ *  operation is in the state (`op`, IO_OP_*); its argument fields are the inputs, the first is the pin. The engine,
+ *  the kinds of operation (CHANGE / EDGE / READ), the idle operation and ENO are in vm_block_device.h.
+ *
+ *  Operation (op)        Inputs               Result   Kind
+ *  LEVEL write           pin, level (0 / 1)   -        CHANGE
+ *  TOGGLE                pin                  -        EDGE
+ *  LEVEL read            pin                  u8       READ
+ *  PWM_DUTY              pin, duty (0..4095)  -        CHANGE
+ *  PWM_FREQ              pin, Hz              -        CHANGE
+ *  MODE                  pin, mode            -        CHANGE
+ *  RESET                 pin                  -        EDGE
+ *  VOLTAGE read          pin                  V        READ
+ *  VOLTAGE write         pin, V               -        CHANGE
+ *
+ *  Not here: INTR (a setup struct), the pins' state (AVAILABLE, LOCKED, LOCK, UNLOCK) and the reads of many pins
+ *  (LEVELS, VOLTAGES).
+ */
+
 #include "sys_io_contract.h"
 #include "vm_blocks.h"
 
@@ -33,11 +62,11 @@ static const vm_dev_op_t k_ops[] = {
 };
 static const vm_dev_contract_t k_contract = {.ops = k_ops, .count = ARRAY_LEN(k_ops), .naddr = 1};
 
-bool vm_verify_io(vm_block_h b) {
+static bool vm_verify_io(vm_block_h b) {
   return vm_device_check(b, &k_contract);
 }
 
-void vm_blk_io(vm_block_h b) {
+static void vm_blk_io(vm_block_h b) {
   vm_device_run(b, &k_contract);
 }
 

@@ -2,11 +2,14 @@
 .sparkline path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .sparkline.is-row { flex: 0 1 96px; width: 96px; min-width: 0; height: 22px; }
 .sparkline.is-panel { width: 100%; height: 96px; padding: 4px 0; border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); }
-/* A panel drawing with its marks: a dashed line at each moment in its kind's colour, a legend of the kinds under it. */
+/* A panel drawing with its marks: a dashed line at each moment in its kind's colour; under it the time axis, its ends at
+   the sides and the legend of the kinds between them. */
 .sparkline-marked { width: 100%; }
 .sparkline-drawing { position: relative; }
 .sparkline-mark { position: absolute; top: 5px; bottom: 5px; width: 0; border-left: 1px dashed currentColor; }
-.sparkline-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; min-height: 1.4em; margin-top: 6px; font-size: var(--text-xs); color: var(--muted); }
+.sparkline-axis { display: flex; align-items: flex-start; gap: 12px; min-height: 1.4em; margin-top: 4px; font-size: var(--text-xs); color: var(--muted); }
+.sparkline-axis > span:first-child, .sparkline-axis > span:last-child { flex: none; font-variant-numeric: tabular-nums; }
+.sparkline-legend { display: flex; flex: 1; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
 .sparkline-legend-item { display: inline-flex; align-items: center; gap: 6px; }
 .sparkline-legend-item::before { content: ""; width: 0; height: 12px; border-left: 2px dashed currentColor; }
 .sparkline-marked .is-tone-0 { color: var(--status-warn); }

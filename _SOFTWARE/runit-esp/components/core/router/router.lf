@@ -1,0 +1,16 @@
+# The root table: the module routers (ROUTER_MODULE_REGISTER) of every archive, gathered into flash between
+# _router_modules_start and _router_modules_end (linker_set.h).
+
+[sections:router_modules]
+entries:
+    .router_modules
+
+[scheme:router_modules_default]
+entries:
+    router_modules -> flash_rodata
+
+[mapping:router_modules]
+archive: *
+entries:
+    * (router_modules_default);
+        router_modules -> flash_rodata KEEP() ALIGN(4) SURROUND(router_modules)

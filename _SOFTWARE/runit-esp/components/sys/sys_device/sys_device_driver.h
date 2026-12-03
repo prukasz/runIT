@@ -1,5 +1,6 @@
 #pragma once
 
+#include "linker_set.h"  // SYS_DEVICE_TYPE_DEFINE: the set sys_device_types
 #include "sys_device.h"
 #include "sys_event.h"  // SYS_DEVICE_OWN_EVENTS
 
@@ -123,12 +124,12 @@ typedef struct {
 /** @brief The first type ID a driver may take: the IDs below are reserved. */
 #define SYS_DEVICE_TYPE_FIRST 0x0040u
 
-/**
- * @brief Adds a type. Called by SYS_DEVICE_TYPE_DEFINE before app_main; asserts on a misdefined type or a taken ID.
- * @param[in] id   The type's ID (CREATE, INFO), at least SYS_DEVICE_TYPE_FIRST
- * @param[in] type The driver's type, kept (not copied)
- */
-void sys_device_type_register(uint16_t id, const sys_device_type_t* type);
+/** @brief A type and its ID (CREATE, INFO) in the linker set `sys_device_types` (linker_set.h): SYS_DEVICE_TYPE_DEFINE
+ *  adds one; the registry walks the set. */
+typedef struct {
+  uint16_t id;
+  const sys_device_type_t* type;
+} sys_device_type_entry_t;
 
 /**
  * @brief Gives the driver with prefix NAME its type ID, once, at the top of its source: NAME_TYPE, for everything that
@@ -169,20 +170,21 @@ void sys_device_type_register(uint16_t id, const sys_device_type_t* type);
       .op_count = sizeof(k_ops) / sizeof((k_ops)[0]),                                                         \
       .has_op   = (has_op_ptr),                                                                               \
   };                                                                                                          \
-  __attribute__((constructor)) static void sys_device__type_register(void) {                                  \
-    sys_device_type_register(NAME##_TYPE, &sys_device__type);                                                 \
-  }
+  LINKER_SET_ITEM(sys_device_types) static const sys_device_type_entry_t sys_device__type_entry = {          \
+      .id   = NAME##_TYPE,                                                                                    \
+      .type = &sys_device__type,                                                                              \
+  };
 
 /**
- * @brief Defines the type of the driver with prefix NAME and registers it under NAME_TYPE before app_main (a
- * constructor): the last line of the driver's source. The sizes come from the types (cfg_t, SYS_DEVICE_CTX), the op
+ * @brief Defines the type of the driver with prefix NAME and adds it under NAME_TYPE to the linker set
+ * `sys_device_types` (linker_set.h; nothing runs before app_main): the last line of the driver's source. The sizes come from the types (cfg_t, SYS_DEVICE_CTX), the op
  * count from the table. The hooks are the driver's, typed:
  *   err_h create(uint8_t id, SYS_DEVICE_CTX* c, const cfg_t* cfg)  builds the device (sys_device_type_t.create);
  *                                                                  `cfg` is the frame's bytes, read in place
  *   err_h suspend(SYS_DEVICE_CTX* c)                               the safe state, and the device's last state
  *   err_h resume(SYS_DEVICE_CTX* c)                                back to work
  * All three are required. The component must be linked as WHOLE_ARCHIVE: nothing references it, and the linker would
- * drop the registration.
+ * leave its entry out.
  * @usage SYS_DEVICE_TYPE_DEFINE(PCA9685, pca9685_cfg_t, create, suspend, resume, k_ops)
  */
 #define SYS_DEVICE_TYPE_DEFINE(NAME, cfg_t, create_fn, suspend_fn, resume_fn, k_ops) \

@@ -1,4 +1,28 @@
-#include "vm_block_drv8962.h"
+#include "vm_block_device.h"
+
+VM_BLOCK_TYPE_DECLARE(VM_BLK_DRV8962, 40)  // the DRV8962's own ops: current limit, fault
+
+/*
+ *            ---------------
+ *  ->EN      |             | ->ENO
+ *  (->CH)    |   DRV8962   | ->FAULT
+ *  (->ARG1)  |             | ->REASON
+ *            ---------------
+ *
+ *  VM_BLK_DRV8962 -- the DRV8962 motor driver's own operations (device_drv8962, DEVICE_DRV8962.MD). Driving the
+ *  channels is the HBRIDGE block; this one is what only this chip has. Same engine as the contract blocks
+ *  (vm_block_device.h), the table of its ops. The operation is in the state (`op`, DRV8962_OP_*); `device_id` is the
+ *  driver; the first input is the channel.
+ *
+ *  Operation (op)        Inputs                    Outputs                          Kind
+ *  SET_CURRENT_LIMIT     channel, limit mA (0 = none)   -                           CHANGE
+ *  CLEAR_FAULT           channel                   -                                EDGE   (nSLEEP pulse; the channel brakes)
+ *  GET_FAULT             channel                   0: fault (0 / 1), 1: reason      READ
+ *
+ *  The reason is sys_hbridge_fault_reason_e (1 overcurrent, 2 thermal / undervoltage, 3 external). Faults are also
+ *  events of the HBRIDGE contract (NOTIFY): an ON_EVENT block reacts to them without asking.
+ */
+
 #include "sys_hbridge_contract.h"
 #include "vm_blocks.h"
 
@@ -20,11 +44,11 @@ static const vm_dev_op_t k_ops[] = {
 };
 static const vm_dev_contract_t k_contract = {.ops = k_ops, .count = ARRAY_LEN(k_ops), .naddr = 1};
 
-bool vm_verify_drv8962(vm_block_h b) {
+static bool vm_verify_drv8962(vm_block_h b) {
   return vm_device_check(b, &k_contract);
 }
 
-void vm_blk_drv8962(vm_block_h b) {
+static void vm_blk_drv8962(vm_block_h b) {
   vm_device_run(b, &k_contract);
 }
 

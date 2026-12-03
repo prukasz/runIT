@@ -146,7 +146,7 @@ export interface Signal {
 export interface BlockType {
   /** The descriptor's id (`if`, `io`). */
   readonly id: string
-  /** `block_type` of the ADD_BLOCK record (`vm_block_ids.h`). */
+  /** `block_type` of the ADD_BLOCK record (the number its block declares, `VM_BLOCK_TYPE_DECLARE`). */
   readonly wireId: number
   readonly alias: string
   readonly description: string

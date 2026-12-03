@@ -448,7 +448,6 @@ static inline void vmh_boot_step(const char* what, err_h e) {
 }
 
 static inline void vmh_boot(void) {
-  vmh_boot_step("router_root_init", router_root_init());
   err_set_sink(vmh_sink);
   vmh_boot_step("vm_init", vm_init());
   vmh_boot_step("data_matrix_register", data_matrix_register(&vmh_port));

@@ -106,7 +106,7 @@ export function PinLiveCell({ device, pin, state }: { device: DeviceInfo; pin: n
   )
 }
 
-/** A pin's live value at the top of its panel, with its last 30 s. */
+/** A pin's live value at the top of its panel, beside its name, over its drawing of the last 30 s (the time on its axis). */
 export function PinLiveCard({ device, pin, state }: { device: DeviceInfo; pin: number; state: DevicesState }) {
   const { read, history, now } = useLivePin(device, pin, state)
   // Its events are followed and marked while it has an interrupt (its start settings, which the panel also sets on the board).
@@ -117,9 +117,8 @@ export function PinLiveCard({ device, pin, state }: { device: DeviceInfo; pin: n
   const { points, range, low, high, any, value } = drawn(read, history, now)
   const marks: SparkMark[] | undefined = armed ? events.map((e) => ({ x: (e.at - (now - LIVE_WINDOW_MS)) / LIVE_WINDOW_MS, label: e.label })) : undefined
   return (
-    <Card title={read === 'level' ? 'Level' : 'Voltage'} subhead="Live, the last 30 s.">
-      <div className="devices-live-now"><LiveValue read={read} value={value} {...(history.failed ? { failed: history.failed } : {})} /></div>
-      <Sparkline points={points} {...range} size="panel" label="The pin in the last 30 s" {...(marks ? { marks, noMarks: 'No event in the last 30 s.' } : {})} />
+    <Card className="devices-live-card" title={read === 'level' ? 'Level' : 'Voltage'} actions={<LiveValue read={read} value={value} {...(history.failed ? { failed: history.failed } : {})} />}>
+      <Sparkline points={points} {...range} size="panel" label="The pin in the last 30 s" axis={{ start: `−${LIVE_WINDOW_MS / 1000} s`, end: 'now' }} {...(marks ? { marks } : {})} />
       {read === 'voltage' && <p className="devices-hint">{any ? `Lowest ${volts(low)} · highest ${volts(high)}` : 'No reading yet.'}</p>}
       {value === undefined && history.samples.length > 0 && <p className="devices-hint">{UNREAD}</p>}
       {history.failed && <p className="devices-hint">{history.failed}</p>}

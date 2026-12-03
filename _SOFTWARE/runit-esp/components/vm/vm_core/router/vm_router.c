@@ -2,6 +2,7 @@
 #include <string.h>
 #include "vm_errors.h"
 
+#include "vm_blocks.h"
 #include "vm_clock.h"
 #include "vm_event.h"
 #include "vm_exec.h"
@@ -238,6 +239,7 @@ static err_h on_safe(const sys_event_t* event, void* ctx) {
 
 err_h vm_init(void) {
   uint16_t handle;
+  vm_block_types_init();
   ERR_TRY(vm_event_init());
   ERR_TRY(sys_event_subscribe(SYS_SAFE_FILTER, on_safe, NULL, SYS_EVENT_RUN_INLINE, &handle));
   ERR_TRY(vm_sub_init());

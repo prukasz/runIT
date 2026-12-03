@@ -8,7 +8,6 @@
   "includes": [
     "errors"
   ],
-  "config": "host/router_host_config.h",
   "deps": [
     "cmd",
     "errors"

@@ -1,5 +1,5 @@
 # Common registration for every driver under components/devices/{soc,chips,virtual}/.
-# Every driver is linked WHOLE_ARCHIVE (self-registered via SYS_DEVICE_TYPE_DEFINE), has no public
+# Every driver is linked WHOLE_ARCHIVE (its type an entry of a linker set via SYS_DEVICE_TYPE_DEFINE), has no public
 # headers or REQUIRES, never depends on another driver (device_*), and only drivers under
 # devices/soc/ may require ESP-IDF peripheral drivers.
 macro(runit_device)

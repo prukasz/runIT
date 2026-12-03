@@ -19,7 +19,7 @@ A plug-and-play board for hobbyists. The board exposes what it has (devices, con
 
 Rules:
 - A lower layer never includes a higher one. Where it must call up, the higher layer **registers** a function or a port at boot (§5), from `runit`.
-- Self-registration by constructor exists only for tables of types and the routers: device types (`SYS_DEVICE_TYPE_DEFINE`), provider types (`SYS_DATA_PROVIDER_TYPE_DEFINE`), module routers (`ROUTER_MODULE_REGISTER`), error tag maps (`ERR_MODULE_DEFINE`). Those components are linked `WHOLE_ARCHIVE`.
+- Self-registration exists only for tables of types and the routers. A linker set (`core/utils/linker_set.h`: const entries the linker gathers into flash through the owner's `.lf` fragment, nothing run before `app_main`, no table size) holds the device types (`SYS_DEVICE_TYPE_DEFINE`, `sys_device.lf`), the module routers (`ROUTER_MODULE_REGISTER`, `router.lf`) and the VM's block types (`VM_BLOCK_TYPE_DEFINE`, `vm_core.lf`); a constructor still registers the provider types (`SYS_DATA_PROVIDER_TYPE_DEFINE`) and the error tag maps (`ERR_MODULE_DEFINE`). Those components are linked `WHOLE_ARCHIVE`.
 - Declare only real dependencies in CMake (`REQUIRES` / `PRIV_REQUIRES`).
 
 ## 3. Boot

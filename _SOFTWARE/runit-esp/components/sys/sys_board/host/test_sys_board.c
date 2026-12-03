@@ -142,7 +142,6 @@ static void test_router_json_append_info_read_and_erase(void) {
 }
 
 int main(void) {
-  TEST_ASSERT_NULL(router_root_init());
   UNITY_BEGIN();
   RUN_TEST(test_boot_skips_when_no_profile_and_injects_run_all_when_present);
   RUN_TEST(test_router_json_append_info_read_and_erase);

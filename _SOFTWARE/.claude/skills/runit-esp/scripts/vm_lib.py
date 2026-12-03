@@ -36,9 +36,10 @@ FRAME_BUDGET = 400  # bytes of payload per load frame (the router takes 512)
 
 # ---- firmware headers --------------------------------------------------------------------------------------------
 
-_BLOCKS = ESP / "components/vm/vm_core/block/vm_block_ids.h"
-BLK = {m.group(1): int(m.group(2)) for m in re.finditer(r"#define\s+VM_BLK_(\w+)\s+(\d+)", _BLOCKS.read_text())}
-BLK.pop("NONE", None)
+# The block numbers: each block declares its own in its source (VM_BLOCK_TYPE_DECLARE).
+BLK = {m.group(1): int(m.group(2))
+       for path in (ESP / "components/vm/vm_blocks").rglob("*.c")
+       for m in re.finditer(r"VM_BLOCK_TYPE_DECLARE\(VM_BLK_(\w+),\s*(\d+)\)", path.read_text(encoding="utf-8"))}
 
 
 def _enum(text: str, name: str) -> dict[str, int]:

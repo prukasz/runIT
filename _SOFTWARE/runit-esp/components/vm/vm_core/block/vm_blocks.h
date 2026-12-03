@@ -1,39 +1,49 @@
 #pragma once
 
 /*
-The palette: every block type this firmware can run, as a table of pointers indexed by block type (vm_block_ids.h).
-A block type declares itself with VM_BLOCK_TYPE_DEFINE in its own file and registers before app_main, the way a device
-driver does (SYS_DEVICE_TYPE_REGISTER); nothing central lists the blocks. The component that holds the block files is
-linked WHOLE_ARCHIVE, because nothing references a block and the linker would drop the registration.
+The palette: every block type this firmware can run, as a table of pointers indexed by block type (its number,
+VM_BLOCK_TYPE_DECLARE in the block's header, vm_block.h). A block type defines itself with VM_BLOCK_TYPE_DEFINE in its
+own file, an entry of the linker set `vm_block_types` (linker_set.h), the way a device driver does
+(SYS_DEVICE_TYPE_DEFINE): nothing central lists the blocks or their numbers, and nothing runs before app_main. vm_init
+fills the table from the set, so a pass finds a body by its index. The component that holds the block files is linked
+WHOLE_ARCHIVE, because nothing references a block and the linker would leave its entry out.
 */
 
+#include "linker_set.h"
 #include "vm_block_helpers.h"
-#include "vm_block_ids.h"
 
 /* ========================================================================= */
 /* Registry & lookups                                                        */
 /* ========================================================================= */
 
-/* One pointer per block type, indexed by block_type; NULL = not in the palette. Written only before app_main. */
+/* One pointer per block type, indexed by block_type; NULL = not in the palette. Filled by vm_block_types_init only. */
 extern const vm_block_type_t* g_vm_block_types[VM_BLOCK_TYPES_MAX];
 
-/** @brief Adds a type under @p id. A bad or taken id is a programming error: it aborts at boot. */
-void vm_block_type_register(uint8_t id, const vm_block_type_t* type);
+/** @brief A block type and its ID in the linker set `vm_block_types`: VM_BLOCK_TYPE_DEFINE adds one. */
+typedef struct {
+  uint8_t id;
+  const vm_block_type_t* type;
+} vm_block_type_entry_t;
 
-/** @brief How many block types are registered. */
+/** @brief Fills the palette (g_vm_block_types) from the set `vm_block_types`. Called by vm_init, before a program loads. */
+void vm_block_types_init(void);
+
+/** @brief How many block types the firmware has. */
 uint16_t vm_block_types_count(void);
 
 /**
- * @brief Defines a block type and registers it before app_main. `ID` is the VM_BLK_ name: it names the statics, so a
- * file may define several types.
+ * @brief Defines a block type: an entry of the linker set `vm_block_types`. `ID` is the VM_BLK_ name its source
+ * declared (VM_BLOCK_TYPE_DECLARE): it names the statics, so a file may define several types, and the entry is the
+ * global symbol vm_block__type_<ID>, so a type defined twice fails to link.
  * @usage VM_BLOCK_TYPE_DEFINE(VM_BLK_SET, .run = vm_blk_set, .check = vm_verify_set, .min_in = 2, .max_in = 2,
  *                             .required_in = 0x2u, .state_len = sizeof(vm_block_set_data_t));
  */
-#define VM_BLOCK_TYPE_DEFINE(ID, ...)                                            \
-  static const vm_block_type_t s_vm_block_type_##ID = {__VA_ARGS__};             \
-  __attribute__((constructor)) static void s_vm_block_type_register_##ID(void) { \
-    vm_block_type_register((ID), &s_vm_block_type_##ID);                         \
-  }
+#define VM_BLOCK_TYPE_DEFINE(ID, ...)                                                                   \
+  static const vm_block_type_t s_vm_block_type_##ID = {__VA_ARGS__};                                    \
+  LINKER_SET_ITEM(vm_block_types) const vm_block_type_entry_t vm_block__type_##ID = {                   \
+      .id   = (ID),                                                                                     \
+      .type = &s_vm_block_type_##ID,                                                                    \
+  };
 
 /** @brief Palette entry for @p block_type; NULL if no block type has that id. */
 static inline const vm_block_type_t* vm_block_type_of(uint8_t block_type) {

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { Sparkline } from '../../src/ui/components/Sparkline/Sparkline'
 
 const draw = (marks?: Parameters<typeof Sparkline>[0]['marks']) =>
-  renderToStaticMarkup(createElement(Sparkline, { points: [{ x: 0, y: 1 }], min: 0, max: 1, label: 'pin', size: 'panel', ...(marks ? { marks, noMarks: 'No event.' } : {}) }))
+  renderToStaticMarkup(createElement(Sparkline, { points: [{ x: 0, y: 1 }], min: 0, max: 1, label: 'pin', size: 'panel', axis: { start: '−30 s', end: 'now' }, ...(marks ? { marks } : {}) }))
 
 describe('a drawing with marks', () => {
   it('draws a line per mark in its kind\'s colour and a legend of the kinds with their counts, no text on the drawing', () => {
@@ -15,8 +15,10 @@ describe('a drawing with marks', () => {
     expect(html).toMatch(/sparkline-legend-item is-tone-0">Falling edge/)
   })
 
-  it('keeps the legend\'s line with no mark, and has none when not given marks', () => {
-    expect(draw([])).toContain('No event.')
-    expect(draw()).not.toContain('sparkline-legend')
+  it('has the time axis under the drawing, with or without marks, and no legend item with no mark', () => {
+    for (const html of [draw([]), draw()]) {
+      expect(html).toMatch(/sparkline-axis"><span>−30 s<\/span>.*<span>now<\/span>/)
+      expect(html).not.toContain('sparkline-legend-item')
+    }
   })
 })

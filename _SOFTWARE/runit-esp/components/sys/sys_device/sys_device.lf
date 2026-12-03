@@ -1,0 +1,16 @@
+# The device types (SYS_DEVICE_TYPE_DEFINE) of every archive, gathered into flash between _sys_device_types_start and
+# _sys_device_types_end (linker_set.h).
+
+[sections:sys_device_types]
+entries:
+    .sys_device_types
+
+[scheme:sys_device_types_default]
+entries:
+    sys_device_types -> flash_rodata
+
+[mapping:sys_device_types]
+archive: *
+entries:
+    * (sys_device_types_default);
+        sys_device_types -> flash_rodata KEEP() ALIGN(4) SURROUND(sys_device_types)

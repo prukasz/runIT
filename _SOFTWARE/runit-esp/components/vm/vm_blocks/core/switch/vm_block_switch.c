@@ -1,8 +1,28 @@
-#include "vm_block_switch.h"
+#include "vm_block_helpers.h"
+
+VM_BLOCK_TYPE_DECLARE(VM_BLK_SWITCH, 4)  // Switch
+
+/*
+ *           -------------
+ *  ->EN     |  SWITCH   | ->ENO
+ *  ->SEL    |           | ->CASE0..n
+ *           -------------
+ *
+ *  VM_BLK_SWITCH -- up to 16-way flow router. Enable-driven and stateless (custom_len = 0).
+ */
+
+typedef enum vm_in_switch_e {
+  VM_IN_SWITCH_SELECTOR = 0,
+} vm_in_switch_e;
+
+typedef enum vm_out_switch_e {
+  VM_OUT_SWITCH_BRANCH_ANY = 0,  // One per case, 0..15.
+} vm_out_switch_e;
+
 #include "vm_blocks.h"
 #include "vm_branch_core.h"
 
-void vm_blk_switch(vm_block_h b) {
+static void vm_blk_switch(vm_block_h b) {
   const vm_accessor_t* in0 = vm_block_get_inputs(b)[VM_IN_SWITCH_SELECTOR];
   uint8_t taken = VM_BRANCH_NONE;
 

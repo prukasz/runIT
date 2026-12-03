@@ -1,4 +1,25 @@
-#include "vm_block_power_supply.h"
+#include "vm_block_device.h"
+
+VM_BLOCK_TYPE_DECLARE(VM_BLK_POWER_SUPPLY, 36)  // POWER_SUPPLY contract: a power mux
+
+/*
+ *             ---------------
+ *  ->EN       |             | ->ENO
+ *  (->SOURCE) | POWER_SUPPLY| ->RESULT
+ *             ---------------
+ *
+ *  VM_BLK_POWER_SUPPLY -- the POWER_SUPPLY contract (SYS_POWER_CONTRACT.MD): a power mux, two switched sources into one load.
+ *  At most one source is on; a change switches the old one off first and the new one on after the device's delay.
+ *  The operation is in the state (`op`, SUPPLY_OP_*). The engine, the kinds of operation, the idle operation and
+ *  ENO are in vm_block_device.h.
+ *
+ *  Operation (op)        Input                              Result            Kind
+ *  SELECT                source: 0 off, 1 A, 2 B            -                 CHANGE
+ *  GET_SOURCE            -                                  u8 source on      READ
+ *
+ *  Idle: `idle_op` SELECT with `idle_k[0]` 0 switches the load off when the block is not enabled.
+ */
+
 #include "sys_power_supply_contract.h"
 #include "vm_blocks.h"
 
@@ -11,11 +32,11 @@ static const vm_dev_op_t k_ops[] = {
 };
 static const vm_dev_contract_t k_contract = {.ops = k_ops, .count = ARRAY_LEN(k_ops), .naddr = 0};
 
-bool vm_verify_power_supply(vm_block_h b) {
+static bool vm_verify_power_supply(vm_block_h b) {
   return vm_device_check(b, &k_contract);
 }
 
-void vm_blk_power_supply(vm_block_h b) {
+static void vm_blk_power_supply(vm_block_h b) {
   vm_device_run(b, &k_contract);
 }
 

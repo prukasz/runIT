@@ -1,4 +1,27 @@
-#include "vm_block_power_monitor.h"
+#include "vm_block_device.h"
+
+VM_BLOCK_TYPE_DECLARE(VM_BLK_POWER_MONITOR, 34)  // POWER_MONITOR contract: measured channels
+
+/*
+ *            ----------------
+ *  ->EN      |              | ->ENO
+ *  (->CH)    | POWER_MONITOR| ->RESULT
+ *  (->ARG1)  |              |
+ *            ----------------
+ *
+ *  VM_BLK_POWER_MONITOR -- the POWER_MONITOR contract (SYS_POWER_CONTRACT.MD): the measured channels of a monitor (INA3221).
+ *  The operation is in the state (`op`, PMON_OP_*); its argument fields are the inputs, the first is the channel. The
+ *  engine, the kinds of operation and ENO are in vm_block_device.h.
+ *
+ *  Operation (op)        Inputs                          Result   Kind
+ *  GET_VOLTAGE           channel                         i32 mV   READ
+ *  GET_CURRENT           channel                         i32 mA   READ
+ *  GET_POWER             channel                         i32 mW   READ
+ *  SET_ALERT             channel, alert, threshold mA    -        CHANGE
+ *
+ *  A reading is asked on every enabled pass: gate it with PERIODIC to ask less often.
+ */
+
 #include "sys_power_monitor_contract.h"
 #include "vm_blocks.h"
 
@@ -19,11 +42,11 @@ static const vm_dev_op_t k_ops[] = {
 };
 static const vm_dev_contract_t k_contract = {.ops = k_ops, .count = ARRAY_LEN(k_ops), .naddr = 1};
 
-bool vm_verify_power_monitor(vm_block_h b) {
+static bool vm_verify_power_monitor(vm_block_h b) {
   return vm_device_check(b, &k_contract);
 }
 
-void vm_blk_power_monitor(vm_block_h b) {
+static void vm_blk_power_monitor(vm_block_h b) {
   vm_device_run(b, &k_contract);
 }
 

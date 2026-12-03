@@ -9,7 +9,7 @@
  * MODULE_ID_<NAME>, and is written once: MODULE_ID_DECLARE in the module's own <module>_id.h. No list of modules exists and
  * no file includes them all. Two modules with one number fail to compile where both headers meet (the enumerator
  * MODULE_ID__0x20 declared twice), fail templates/sync.sh (generate_enums.py: the module_id group is unique) and fail at
- * start where both register (the error registry, the router's root table). The number is wire format (a router key,
+ * start where both register (the error registry). The number is wire format (a router key,
  * the high half of an error tag and of an event tag): never renumber it.
  *   0x00           no module (the core errors: MODULE_ID_CORE, errors/core_errors.h)
  *   0x01..0x1F     device contracts (IO, I2C, EVENT, PMON, VREG, PD, SUPPLY, HBRIDGE, ...)

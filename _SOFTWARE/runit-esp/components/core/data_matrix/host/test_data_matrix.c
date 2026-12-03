@@ -194,7 +194,6 @@ static void test_router_connect_disconnect_and_list(void) {
 }
 
 int main(void) {
-  TEST_ASSERT_NULL(router_root_init());
   UNITY_BEGIN();
   RUN_TEST(test_register_unregister_and_table_limits);
   RUN_TEST(test_connect_fanout_except_send_to_and_target_limit);

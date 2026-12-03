@@ -1,5 +1,6 @@
-# The VM palette: the block types (VM_BLOCKS.MD). Each block file declares its type with VM_BLOCK_TYPE_DEFINE and
-# registers before app_main; nothing references a block, so the component is linked WHOLE_ARCHIVE.
+# The VM palette: the block types (VM_BLOCKS.MD). A block is one source, as a device driver: its number
+# (VM_BLOCK_TYPE_DECLARE), its state and its VM_BLOCK_TYPE_DEFINE, an entry of a linker set; nothing references a
+# block, so the component is linked WHOLE_ARCHIVE. Only the parts blocks share have headers (the include dirs).
 #
 #   core/                 logic blocks (expressions, flow, state, actions, events)
 #   device-contract/      one block per device contract, on one engine (vm_block_device.c)
@@ -20,14 +21,7 @@ idf_component_register(
          "device-contract/power_vreg/vm_block_power_vreg.c"
          "device-custom-block/servo/vm_block_servo.c" "device-custom-block/dc_motor/vm_block_dc_motor.c"
          "device-custom-block/drv8962/vm_block_drv8962.c" "device-custom-block/tps55289/vm_block_tps55289.c"
-    INCLUDE_DIRS "core/expr_core" "core/branch_core"
-                 "core/expr" "core/expr_bit" "core/if" "core/switch" "core/for" "core/set" "core/clone" "core/action"
-                 "core/on_event" "core/edge" "core/timer" "core/latch" "core/periodic" "core/map"
-                 "core/random"
-                 "device-contract" "device-contract/io" "device-contract/hbridge" "device-contract/power_monitor"
-                 "device-contract/power_supply" "device-contract/power_usb_pd" "device-contract/power_vreg"
-                 "device-custom-block/servo" "device-custom-block/dc_motor" "device-custom-block/drv8962"
-                 "device-custom-block/tps55289"
+    INCLUDE_DIRS "core/expr_core" "core/branch_core" "core/time_core" "device-contract"
     REQUIRES vm_core errors utils sys_event sys_device sys_session sys_watch
              sys_io_contract sys_hbridge_contract sys_power_contract
     WHOLE_ARCHIVE

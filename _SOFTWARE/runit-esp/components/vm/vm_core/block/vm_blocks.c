@@ -1,24 +1,24 @@
 #include "vm_blocks.h"
 
-#include <stdlib.h>
-
-#include "esp_log.h"
+#include <assert.h>
+#include <string.h>
 
 const vm_block_type_t* g_vm_block_types[VM_BLOCK_TYPES_MAX];
 
-static uint16_t s_count;
+// Every VM_BLOCK_TYPE_DEFINE, gathered by the linker (vm_core.lf).
+LINKER_SET_DEFINE(vm_block_types, vm_block_type_entry_t);
 
-/* Runs from constructors, before app_main: the only failures are a type declared with a bad or repeated id or without
-   a body, all of them mistakes in the source, so they stop the boot with the id in the log. */
-void vm_block_type_register(uint8_t id, const vm_block_type_t* type) {
-  if (id == VM_BLK_NONE || id >= VM_BLOCK_TYPES_MAX || type == NULL || type->run == NULL || g_vm_block_types[id]) {
-    ESP_EARLY_LOGE("vm_blocks", "block type %u: bad id, no body or declared twice", id);
-    abort();
+/* A number's range is checked where a block declares it and a type defined twice fails to link: two blocks with one
+   number and a type without a body are left, mistakes in the source. */
+void vm_block_types_init(void) {
+  memset(g_vm_block_types, 0, sizeof(g_vm_block_types));
+  LINKER_SET_FOREACH(vm_block_types, vm_block_type_entry_t, it) {
+    assert(it->type->run != NULL && "a block type without a body");
+    assert(g_vm_block_types[it->id] == NULL && "two block types with one number (VM_BLOCK_TYPE_DECLARE)");
+    g_vm_block_types[it->id] = it->type;
   }
-  g_vm_block_types[id] = type;
-  s_count++;
 }
 
 uint16_t vm_block_types_count(void) {
-  return s_count;
+  return (uint16_t)LINKER_SET_COUNT(vm_block_types);
 }

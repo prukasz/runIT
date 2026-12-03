@@ -15,6 +15,7 @@ idf_component_register(
          "remote/sys_device_remote_slot.c"
     INCLUDE_DIRS "." "errors" "events"
     PRIV_INCLUDE_DIRS "slots" "registry" "remote"
-    REQUIRES errors cmd sys_event
-    PRIV_REQUIRES utils freertos
+    REQUIRES errors cmd sys_event utils
+    PRIV_REQUIRES freertos
+    LDFRAGMENTS "sys_device.lf"
 )

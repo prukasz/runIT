@@ -20,21 +20,21 @@ const INSET = 2
 const MARK_TONES = 4
 
 /**
- * A value over time as steps: each holds until the next, the last one until now. A panel one may carry `marks`: a line per
- * mark in its kind's colour, and under the drawing a legend of the kinds (label, how many in the window). No text on the
- * drawing itself: marks close together would cover each other.
+ * A value over time as steps: each holds until the next, the last one until now. A panel one has a time axis under the
+ * drawing (`axis`: the window's start at the left, now at the right) and may carry `marks`: a line per mark in its kind's
+ * colour, and between the axis' ends a legend of the kinds (label, how many in the window). No text on the drawing
+ * itself: marks close together would cover each other. The axis' line is always there, so a first mark moves nothing.
  */
-export function Sparkline({ points, min, max, label, size = 'row', marks, noMarks = 'None in this time.' }: {
+export function Sparkline({ points, min, max, label, size = 'row', marks, axis }: {
   points: readonly SparkPoint[]
   min: number
   max: number
   /** What it shows, for a reader that does not see it. */
   label: string
   size?: 'row' | 'panel'
-  /** Given (even empty): the legend is there, so the first mark does not move what is under the drawing. */
   marks?: readonly SparkMark[]
-  /** The legend's text while there is no mark. */
-  noMarks?: string
+  /** A panel's time axis: the labels of its ends (`−30 s`, `now`). */
+  axis?: { readonly start: string; readonly end: string }
 }) {
   const span = max - min || 1
   const at = (x: number) => Math.min(1, Math.max(0, x)) * WIDTH
@@ -55,8 +55,8 @@ export function Sparkline({ points, min, max, label, size = 'row', marks, noMark
       <path d={path.trim()} />
     </svg>
   )
-  if (size === 'row' || marks === undefined) return svg
-  const shown = marks.filter((m) => m.x >= 0 && m.x <= 1)
+  if (size === 'row' || (marks === undefined && axis === undefined)) return svg
+  const shown = (marks ?? []).filter((m) => m.x >= 0 && m.x <= 1)
   const kinds = [...new Set(shown.map((m) => m.label))].sort()
   const tone = (l: string) => kinds.indexOf(l) % MARK_TONES
   return (
@@ -65,10 +65,14 @@ export function Sparkline({ points, min, max, label, size = 'row', marks, noMark
         {svg}
         {shown.map((m, i) => <span key={i} className={`sparkline-mark is-tone-${tone(m.label)}`} style={{ left: `${m.x * 100}%` }} title={m.label} />)}
       </div>
-      <div className="sparkline-legend">
-        {kinds.length === 0 ? noMarks : kinds.map((k) => (
-          <span key={k} className={`sparkline-legend-item is-tone-${tone(k)}`}>{k} × {shown.filter((m) => m.label === k).length}</span>
-        ))}
+      <div className="sparkline-axis">
+        <span>{axis?.start}</span>
+        <span className="sparkline-legend">
+          {kinds.map((k) => (
+            <span key={k} className={`sparkline-legend-item is-tone-${tone(k)}`}>{k} × {shown.filter((m) => m.label === k).length}</span>
+          ))}
+        </span>
+        <span>{axis?.end}</span>
       </div>
     </div>
   )

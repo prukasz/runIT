@@ -218,7 +218,7 @@ SYS_DEVICE_TYPE_DEFINE(PCA9685, pca9685_cfg_t, create, suspend, resume, k_ops)
 - **Type ID**: the driver's own, four hex digits, at least `SYS_DEVICE_TYPE_FIRST`; wire format. `SYS_DEVICE_TYPE_DECLARE(NAME, 0x....)` at the top of the source writes it once: `NAME_TYPE`, for the definition at the end and for the module of the type's own events (`SYS_EVENT_MODULE_TYPE(NAME_TYPE)`). Two drivers with one ID fail to link. Drivers live under `components/devices/{soc,chips,virtual}/` and use `runit_device(...)` (`components/devices/device.cmake`, which enforces `WHOLE_ARCHIVE`, no `INCLUDE_DIRS`, no `REQUIRES`, no `device_*` deps, and SoC peripheral drivers under `devices/soc/` only).
 - **The struct**: named once, `#define SYS_DEVICE_CTX pca_t`, after the struct and before the first handler. Every handler's body and the hooks take it typed as `c`; no body casts `ctx` or marks a parameter unused.
 - **Hooks**: `create(id, c, cfg)`, `suspend(c)`, `resume(c)` are required and typed; a hook of another signature fails to compile in `SYS_DEVICE_TYPE_DEFINE`. `cfg` is the frame's bytes, read in place (a create struct is packed, asserted). `SYS_DEVICE_TYPE_DEFINE_HAS_OP` adds `has_op(c, op)` (an op of the table the device can't run as wired). There is no uninstall hook.
-- **The type**: `SYS_DEVICE_TYPE_DEFINE` is the last line. It fills the registry's `sys_device_type_t` (the sizes from the types, the op count from the table) and registers it before `app_main`; a driver never writes that struct.
+- **The type**: `SYS_DEVICE_TYPE_DEFINE` is the last line. It fills the registry's `sys_device_type_t` (the sizes from the types, the op count from the table) and adds it with its ID to the linker set `sys_device_types` (`linker_set.h`; `sys_device.lf` gathers the entries of every archive into flash): const, nothing runs before `app_main`, no limit on the number of types; a driver never writes that struct. A taken ID fails to link (`SYS_DEVICE_TYPE_DECLARE`), a missing or mistyped hook to compile; a registry op in a type's table is asserted where CREATE finds the type. The driver's component stays `WHOLE_ARCHIVE`: nothing references the entry.
 - **`suspend()`** is complete: after it the device may be removed, and REMOVE runs nothing else of the driver but its resources' releases.
 - **Op table**: the type's ops only; SUSPEND, RESUME, REMOVE, INFO and OPS are the registry's and never in it (asserted at boot). RESET is the type's.
 - **Own ops** (`0xFFxx`) are a table like a contract's, in the driver's source: `OWN_NAME_OPERATIONS(X, P)` of rows `X(P, OP_NAME, n, key_t, value_t, flags)` and `SYS_DEVICE_OWN_DECLARE(OWN_NAME)`. They get the same handlers, rows and answers (`OP_DECLARE_READ(OWN_DC_MOTOR, OP_SPEED)`, `OP_ENTRY(OWN_DC_MOTOR, OP_SPEED)`, `CMD_REPLY(OWN_DC_MOTOR, OP_SPEED, ...)`), and their flags come from the table: a timer's op is LOCAL there.
@@ -249,17 +249,8 @@ SYS_DEVICE_TYPE_DEFINE(PCA9685, pca9685_cfg_t, create, suspend, resume, k_ops)
 
 - 64 devices, counting buses, mux channels, virtual devices and remote ones: a use mask has one bit per device.
 - A slot is about 128 B of static RAM (its lock's storage included), 64 of them whether used or not; the driver's struct is on the heap.
-- `CONFIG_SYS_DEVICE_TYPES` types, `CONFIG_SYS_DEVICE_INTERCEPTORS` interceptors.
+- `CONFIG_SYS_DEVICE_INTERCEPTORS` interceptors.
 - The lock timeout must be longer than the slowest op of a device that runs under its lock. An op longer than that is NOLOCK (an I2C bus's SCAN: 112 probes). Under `CONFIG_SYS_DEVICE_LOCK_TIMEOUT_MS` (500 ms), single locked ops stay well below the task WDT (5 s).
-
-## Open
-
-- **Types in a linker section.** `SYS_DEVICE_TYPE_DEFINE` registers a type with a constructor that copies it into a RAM table of `CONFIG_SYS_DEVICE_TYPES` entries. The plan: the macro puts a `const` entry (`id`, `type`) in a section named after the type ID (four hex digits, so `SORT` orders the types by ID), and the registry walks it from its start to its end symbol. The table, `sys_device_type_register` and `CONFIG_SYS_DEVICE_TYPES` go; the types are in flash, with no limit on their number.
-  - **ESP-IDF**: a linker fragment (`.lf`, `LDFRAGMENTS` of this component) puts the section into `flash_rodata` with `KEEP()`, `SORT(name)` and `SURROUND(sys_device_types)`, which defines the start and end symbols. To be checked in the build's map: whether a mapping of `archive: *` clashes with the default one, or `runit_device()` (`device.cmake`) has to give each driver's archive its own mapping.
-  - **Host tests** (MinGW, PE/COFF): there are no `__start_` / `__stop_` symbols and no fragments. The entries go into a grouped section (`.rdata$…`) that the default script sorts, between a first and a last entry in sections of their own. The section name and the end symbols are one macro per platform; the registry's code stays one.
-  - **`WHOLE_ARCHIVE` stays**: `KEEP()` only stops `--gc-sections`, and the linker still leaves out an object that nothing references.
-  - **The checks** of `sys_device_type_register` move: a taken ID already fails to link (`SYS_DEVICE_TYPE_DECLARE`), a missing hook to compile; a registry op in a type's table is checked by one walk of the section at boot.
-  - The same would serve `ROUTER_MODULE_REGISTER` (`router.h`), which also registers with a constructor.
 
 ## Tests
 

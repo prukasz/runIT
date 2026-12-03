@@ -1,4 +1,85 @@
-#include "vm_block_timer.h"
+#include <string.h>
+#include "vm_block_helpers.h"
+#include "vm_time_unit.h"
+#include "vm_exec.h"
+
+VM_BLOCK_TYPE_DECLARE(VM_BLK_TIMER, 9)  // Timer
+
+/*
+ *           -------------
+ *  ->EN     |   TIMER   | ->ENO
+ *  ->PT     | (TON/TOF/ | ->ET
+ *           |    TP)    |
+ *           -------------
+ *
+ *  VM_BLK_TIMER -- IEC standard timer (TON, TOF, TP, plus inverted variants).
+ *  Computes the output Q (published as ENO) and elapsed time ET from the enable EN (the timer's input) and preset duration PT.
+ *  Time base is load-configurable: ms (0), s (1), min (2), hr (3).
+ */
+
+typedef enum {
+  VM_TIMER_TON      = 0,  // The output turns on after the preset time
+  VM_TIMER_TOF      = 1,  // The output turns off after the preset time
+  VM_TIMER_TP       = 2,  // The output is on for the preset time
+  VM_TIMER_TON_INV  = 3,  // On-delay with the output inverted
+  VM_TIMER_TOF_INV  = 4,  // Off-delay with the output inverted
+  VM_TIMER_TP_INV   = 5,  // Pulse with the output inverted
+  VM_TIMER_MODE_CNT = 6,
+} vm_timer_mode_e;
+
+#define VM_TIMER_F_INITIALIZED (1u << 0)
+#define VM_TIMER_F_RUNNING     (1u << 1)
+#define VM_TIMER_F_PREV_IN     (1u << 2)
+#define VM_TIMER_F_INVERTED    (1u << 3)
+
+typedef struct __attribute__((aligned(8))) {
+  uint8_t  mode;  // How the timer behaves: on-delay, off-delay or pulse, and their inverted versions
+  uint8_t  flags;  // Option bits: only the inverted-output bit (VM_TIMER_F_INVERTED, 0x08) is set by the app
+  uint8_t  time_base;  // Unit of the preset and of the elapsed time
+  uint8_t  _pad1;
+  uint32_t _pad2;
+  uint32_t pt;
+  uint64_t start_ms;
+  uint32_t elapsed;
+} vm_block_timer_data_t;
+
+_Static_assert(sizeof(vm_block_timer_data_t) == 32, "vm_block_timer_data_t must be 32 bytes");
+_Static_assert(offsetof(vm_block_timer_data_t, time_base) == 2, "time_base must be at offset 2");
+_Static_assert(offsetof(vm_block_timer_data_t, pt) == 8, "pt must be at offset 8");
+_Static_assert(offsetof(vm_block_timer_data_t, start_ms) == 16, "start_ms must be at offset 16");
+_Static_assert(offsetof(vm_block_timer_data_t, elapsed) == 24, "elapsed must be at offset 24");
+
+/**
+ * @brief Initialize timer configuration in block custom data.
+ */
+static inline void vm_block_timer_init_data(void* buffer, vm_timer_mode_e mode, uint32_t pt, bool inverted) {
+  const vm_block_timer_data_t data = {
+      .mode = (uint8_t)mode,
+      .time_base = (uint8_t)VM_TIMER_UNIT_MS,
+      .pt = pt,
+      .flags = inverted ? VM_TIMER_F_INVERTED : 0,
+  };
+  memcpy(buffer, &data, sizeof(data));
+}
+
+static inline void vm_block_timer_init_data_ex(void* buffer, vm_timer_mode_e mode, vm_timer_unit_e unit, uint32_t pt, bool inverted) {
+  const vm_block_timer_data_t data = {
+      .mode = (uint8_t)mode,
+      .time_base = (uint8_t)unit,
+      .pt = pt,
+      .flags = inverted ? VM_TIMER_F_INVERTED : 0,
+  };
+  memcpy(buffer, &data, sizeof(data));
+}
+
+typedef enum vm_in_timer_e {
+  VM_IN_TIMER_PT = 0,  // The preset time, in the chosen time unit.
+} vm_in_timer_e;
+
+typedef enum vm_out_timer_e {
+  VM_OUT_TIMER_ET = 0,  // Time elapsed, in the chosen time unit.
+} vm_out_timer_e;
+
 #include <string.h>
 #include "vm_blocks.h"
 
@@ -111,7 +192,7 @@ static bool vm_timer_step(vm_block_timer_data_t* d, bool in_val, uint32_t pt, ui
   return q;
 }
 
-bool vm_verify_timer(vm_block_h b) {
+static bool vm_verify_timer(vm_block_h b) {
   vm_block_timer_data_t d;
   memcpy(&d, vm_block_get_custom_data(b), sizeof(d));
   return d.mode < VM_TIMER_MODE_CNT && d.time_base < VM_TIMER_UNIT_CNT;
@@ -119,7 +200,7 @@ bool vm_verify_timer(vm_block_h b) {
 
 /* EN is the timer's input. A disabled pass still runs the step with a false signal, so TOF and TP finish on their own,
    while TON resets. Q is ENO, held as a level; ET is a value write. */
-void vm_blk_timer(vm_block_h b) {
+static void vm_blk_timer(vm_block_h b) {
   vm_block_timer_data_t state;
   memcpy(&state, vm_block_get_custom_data(b), sizeof(state));
   uint32_t pt = 0;

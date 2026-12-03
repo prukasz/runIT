@@ -52,16 +52,16 @@ const sys_device_op_t* sys_device_registry_op(uint16_t op);
 MUST_USE err_h sys_device_registry_create(uint8_t id, cmd_in_t in);
 
 /**
- * @brief A registered type.
+ * @brief A type of the firmware (the linker set sys_device_types).
  * @param[in] id Type ID, as its driver declared it (SYS_DEVICE_TYPE_DECLARE)
- * @return The type, NULL when no driver registered it
+ * @return The type, NULL when no driver defines it
  */
 const sys_device_type_t* sys_device_type_find(uint16_t id);
 
 /**
- * @brief The ID a type was registered with (INFO's type_id).
- * @param[in] type A registered type
- * @return Its ID, 0 for a type never registered
+ * @brief The ID of a type (INFO's type_id).
+ * @param[in] type A type of the firmware
+ * @return Its ID, 0 for a type not in the set
  */
 uint16_t sys_device_type_id(const sys_device_type_t* type);
 

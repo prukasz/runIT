@@ -1,0 +1,16 @@
+# The palette: the block types (VM_BLOCK_TYPE_DEFINE) of every archive, gathered into flash between
+# _vm_block_types_start and _vm_block_types_end (linker_set.h); vm_init indexes them by ID.
+
+[sections:vm_block_types]
+entries:
+    .vm_block_types
+
+[scheme:vm_block_types_default]
+entries:
+    vm_block_types -> flash_rodata
+
+[mapping:vm_block_types]
+archive: *
+entries:
+    * (vm_block_types_default);
+        vm_block_types -> flash_rodata KEEP() ALIGN(4) SURROUND(vm_block_types)

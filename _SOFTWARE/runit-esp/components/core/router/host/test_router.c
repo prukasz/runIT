@@ -124,15 +124,9 @@ static err_h root_handler(CMD_F_PARAMS) {
 
 ROUTER_MODULE_REGISTER(MODULE_ID_TEST_ROOT, root_handler)
 
-static int s_registered;  /* keys of the root table so far (it cannot be emptied) */
-
 void setUp(void) {
   host_log_clear();
   memset(&g, 0, sizeof(g));
-  if (s_registered == 0) {
-    TEST_ASSERT_NULL(router_root_init());
-    s_registered = 2;
-  }
 }
 void tearDown(void) {}
 
@@ -397,57 +391,6 @@ static void test_route_unknown_root_key_and_no_key(void) {
   err_free(e);
 }
 
-/* ---- router_register / router_root_init ---------------------------------------------------------------- */
-
-static void test_register_refuses_key_zero_and_no_handler(void) {
-  router_register(0, root_handler);
-  err_h e = router_root_init();
-  TEST_ASSERT_ERR_TAG(ERR_BAD_ARG, e);
-  err_free(e);
-  router_register(0x50, NULL);
-  e = router_root_init();
-  TEST_ASSERT_ERR_TAG(ERR_BAD_ARG, e);
-  err_free(e);
-  const uint8_t req[] = {0x50, 0};  /* and nothing was bound */
-  uint8_t buf[4];
-  cmd_out_t out = make_out(buf, sizeof(buf));
-  e = router_route((cmd_in_t){req, sizeof(req)}, &out);
-  TEST_ASSERT_ERR_TAG(ERR_ROUTER_UNKNOWN_KEY, e);
-  err_free(e);
-}
-
-static void test_register_refuses_a_key_taken(void) {
-  router_register(KEY_MOD, root_handler);
-  err_h e = router_root_init();
-  TEST_ASSERT_ERR_TAG(ERR_ROUTER_KEY_TAKEN, e);
-  TEST_ASSERT_EQUAL_UINT8(KEY_MOD, ERR_DATA(e, ERR_ROUTER_KEY_TAKEN)->key);
-  err_free(e);
-  const uint8_t req[] = {KEY_MOD, CMD_DIR_READ, TEST_OP_PING};  /* the first binding is kept */
-  uint8_t buf[4];
-  cmd_out_t out = make_out(buf, sizeof(buf));
-  TEST_ASSERT_NULL(router_route((cmd_in_t){req, sizeof(req)}, &out));
-  TEST_ASSERT_EQUAL_HEX8(0x55, buf[0]);
-}
-
-static void test_register_a_full_table_refuses_one_more_and_keeps_the_rest(void) {
-  uint8_t key = 0x40;
-  err_h e = NULL;
-  while (s_registered < CONFIG_ROUTER_MAX_KEYS) {
-    router_register(key++, root_handler);
-    TEST_ASSERT_NULL(router_root_init());
-    s_registered++;
-  }
-  router_register(key, root_handler);
-  e = router_root_init();
-  TEST_ASSERT_ERR_TAG(ERR_ROUTER_TABLE_FULL, e);
-  TEST_ASSERT_EQUAL_UINT8(key, ERR_DATA(e, ERR_ROUTER_TABLE_FULL)->key);
-  err_free(e);
-  const uint8_t req[] = {KEY_ROOT, 0x01};  /* what was bound still routes */
-  uint8_t buf[4];
-  cmd_out_t out = make_out(buf, sizeof(buf));
-  TEST_ASSERT_NULL(router_route((cmd_in_t){req, sizeof(req)}, &out));
-}
-
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_handler_gets_exactly_its_args);
@@ -467,8 +410,5 @@ int main(void) {
   RUN_TEST(test_route_a_failure_is_a_chain_of_the_steps_taken);
   RUN_TEST(test_route_the_answer_is_empty_when_a_handler_fails_after_replying);
   RUN_TEST(test_route_unknown_root_key_and_no_key);
-  RUN_TEST(test_register_refuses_key_zero_and_no_handler);
-  RUN_TEST(test_register_refuses_a_key_taken);
-  RUN_TEST(test_register_a_full_table_refuses_one_more_and_keeps_the_rest);  /* last: it fills the table */
   return UNITY_END();
 }

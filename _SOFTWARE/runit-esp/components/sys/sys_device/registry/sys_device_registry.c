@@ -182,49 +182,42 @@ const sys_device_op_t* sys_device_registry_op(uint16_t op) {
 }
 
 /* ----------------------------------------------------------------------------
- * Types: registered before app_main (SYS_DEVICE_TYPE_DEFINE), read without a lock afterwards
+ * Types: the linker set sys_device_types (SYS_DEVICE_TYPE_DEFINE, linker_set.h), const, in flash
+ *
+ * What the old checks of a type were hold already: a taken ID fails to link (SYS_DEVICE_TYPE_DECLARE), a missing or
+ * mistyped hook to compile, an ID under SYS_DEVICE_TYPE_FIRST at its _Static_assert. Only a registry op in a type's
+ * table is left, asserted where a type is found (CREATE).
  * ------------------------------------------------------------------------- */
 
-/** @brief A registered type and its ID: the ID is the driver's (SYS_DEVICE_TYPE_DECLARE), not a field of the type. */
-typedef struct {
-  uint16_t id;
-  const sys_device_type_t* type;
-} type_entry_t;
+LINKER_SET_DEFINE(sys_device_types, sys_device_type_entry_t);
 
-static type_entry_t s_types[CONFIG_SYS_DEVICE_TYPES];
-static uint32_t s_type_count;
+static bool has_registry_op(const sys_device_type_t* type) {
+  for (uint32_t i = 0; i < ARRAY_LEN(k_registry_ops); i++) {
+    if (find_row(type->ops, type->op_count, k_registry_ops[i].op) != NULL) {
+      return true;
+    }
+  }
+  return false;
+}
 
 const sys_device_type_t* sys_device_type_find(uint16_t id) {
-  for (uint32_t i = 0; i < s_type_count; i++) {
-    if (s_types[i].id == id) {
-      return s_types[i].type;
+  LINKER_SET_FOREACH(sys_device_types, sys_device_type_entry_t, it) {
+    if (it->id == id) {
+      assert(!has_registry_op(it->type) &&
+             "a registry op in a type's table (SUSPEND / RESUME are the type's hooks, the rest the registry's)");
+      return it->type;
     }
   }
   return NULL;
 }
 
 uint16_t sys_device_type_id(const sys_device_type_t* type) {
-  for (uint32_t i = 0; i < s_type_count; i++) {
-    if (s_types[i].type == type) {
-      return s_types[i].id;
+  LINKER_SET_FOREACH(sys_device_types, sys_device_type_entry_t, it) {
+    if (it->type == type) {
+      return it->id;
     }
   }
   return 0;
-}
-
-void sys_device_type_register(uint16_t id, const sys_device_type_t* type) {
-  assert(id >= SYS_DEVICE_TYPE_FIRST && "a driver's type ID starts at SYS_DEVICE_TYPE_FIRST");
-  assert(type != NULL && type->create != NULL);
-  assert(type->suspend != NULL && type->resume != NULL && "a device type must have a SUSPEND and a RESUME hook");
-  for (uint32_t i = 0; i < ARRAY_LEN(k_registry_ops); i++) {
-    assert(find_row(type->ops, type->op_count, k_registry_ops[i].op) == NULL &&
-           "a registry op in a type's table (SUSPEND / RESUME are the type's hooks, the rest the registry's)");
-  }
-  assert(sys_device_type_find(id) == NULL && "device type registered twice");
-  assert(s_type_count < CONFIG_SYS_DEVICE_TYPES && "more device types than SYS_DEVICE_TYPES");
-  if (s_type_count < CONFIG_SYS_DEVICE_TYPES) {
-    s_types[s_type_count++] = (type_entry_t){.id = id, .type = type};
-  }
 }
 
 /* ----------------------------------------------------------------------------

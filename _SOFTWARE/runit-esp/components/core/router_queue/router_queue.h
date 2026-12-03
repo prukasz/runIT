@@ -47,10 +47,9 @@ _Static_assert(ROUTER_STATUS_ERROR << 2 == CMD_TYPE_STATUS, "the type byte's sta
 #define ROUTER_PORT DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_ROUTER)
 
 /**
- * @brief Binds every module router queued via ROUTER_MODULE_REGISTER (router_root_init), registers the router's port
- * (ROUTER_PORT), starts the calls' timer and the urgent and work tasks. After data_matrix's start.
- * @return ERR_BAD_ARG / ERR_ROUTER_KEY_TAKEN / ERR_ROUTER_TABLE_FULL of a registered router, the port's
- *         registration error, or the error of the task start
+ * @brief Registers the router's port (ROUTER_PORT), starts the calls' timer and the urgent and work tasks. After
+ * data_matrix's start.
+ * @return The port's registration error, or the error of the task start
  */
 MUST_USE err_h router_init(void);
 

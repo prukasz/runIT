@@ -261,7 +261,6 @@ __attribute__((constructor)) static void tasks_start(void) {
 }
 
 err_h router_init(void) {
-  ERR_TRY(router_root_init());
   ERR_TRY(data_matrix_register(&router_port));
   router_request_init();
   return NULL;

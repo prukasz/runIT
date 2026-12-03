@@ -179,7 +179,6 @@ static void test_error_history_wraparound_push_and_relay_except_sender(void) {
 }
 
 int main(void) {
-  TEST_ASSERT_NULL(router_root_init());
   TEST_ASSERT_NULL(data_matrix_register(&s_log_sink.port));
   TEST_ASSERT_NULL(data_matrix_register(&s_err_sink_a.port));
   TEST_ASSERT_NULL(data_matrix_register(&s_err_sink_b.port));

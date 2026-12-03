@@ -19,10 +19,11 @@ Each `sys_*` module with a remote interface has its own `*_router.c` and depends
 
 | File | Role |
 |---|---|
-| `router.h` | Module routing and root dispatch (`router_op_t`, `router_call`, `router_call_op`, `ROUTER_MODULE_DECLARE`, `ROUTER_MODULE`, `router_entry_t`, `router_register`, `ROUTER_MODULE_REGISTER`, `router_root_init`, `router_route`); includes `cmd.h` (`components/core/cmd/`) |
+| `router.h` | Module routing and root dispatch (`router_op_t`, `router_call`, `router_call_op`, `ROUTER_MODULE_DECLARE`, `ROUTER_MODULE`, `router_entry_t`, `ROUTER_MODULE_REGISTER`, `router_route`); includes `cmd.h` (`components/core/cmd/`) and `linker_set.h` (`components/core/utils/`) |
 | `router_table.h` | A module's router written from its op table, the one way to write a module's commands: `ROUTER_READ` / `ROUTER_WRITE` / `ROUTER_WRITE_TAIL`, `ROUTER_GETTER` / `ROUTER_SETTER`, `ROUTER_ENTRY*` |
 | `errors/router_errors.h`, `errors/errors_router.json` | `ERR_ROUTER_MAP` (`MODULE_ID_ROUTER`, the route) and the messages |
-| `router.c` | the root table (`root_register`), `router_route`, `router_call` / `router_call_op`, `router_register`, `router_root_init` |
+| `router.c` | the root table (the linker set `router_modules`), `router_route`, `router_call` / `router_call_op` |
+| `router.lf` | the linker fragment that gathers the root table of every archive into flash |
 | `Kconfig` | The size of the root table |
 | `host/` | Host tests (`test_router.c`, `host_test.json`; see Tests); not part of the firmware build |
 | `AGENTS.md` | Rules for changing this folder |
@@ -78,7 +79,7 @@ Every request names the side of its command it runs: the `cmd_dir_e` byte right 
   - `ROUTER_WRITE_TAIL(P, OP_NAME) { … }`: a write whose payload is its value (the head, packed) and then bytes of any number (a name, data); the body sees `args` (the head, in place), `tail` and `tail_len`, and checks what the tail must be.
   - The rows: `ROUTER_ENTRY(P, OP_NAME)` (both sides), `ROUTER_ENTRY_R`, `ROUTER_ENTRY_W`, in a `router_op_t k_ops[]`; `ROUTER_MODULE(fn, k_ops)` writes the module's `cmd_f` over it (`router_call_op`; prefix `static` for a file-local one), `ROUTER_MODULE_DECLARE(fn);` declares it in the module's `*_router.h`.
   - The length check (`ERR_CMD_BAD_LEN{got, need}`, the payload's bytes) is done before the body runs. A frame of no fixed shape (the power manager's MATRIX: rows, as many as the board has) is a hand-written `cmd_f` named `P_w_<OP_NAME>` / `P_r_<OP_NAME>`, so its row is still `ROUTER_ENTRY*`. Remote-only policy belongs in the body, not in the native API.
-- Root: modules register exclusively via `ROUTER_MODULE_REGISTER(MODULE_ID_<NAME>, fn)` (the key is the module's number, `MODULE_ID_<NAME>`, `module_id.h`) in their `.c`: a constructor queues the pair (`router_register`, no check and no error made before `app_main`), and `router_root_init` (called by `router_init`) binds them into the root table and returns `ERR_ROUTER_KEY_TAKEN` / `ERR_ROUTER_TABLE_FULL` / `ERR_CMD_BAD_ARG`. Two modules cannot have one number (`module_id.h`); nothing references such a module, so its component is linked `WHOLE_ARCHIVE`. A module's router header is also the list of its ops: the frames, then the op table; the module's own header only forward-declares a frame its API needs.
+- Root: modules register exclusively via `ROUTER_MODULE_REGISTER(MODULE_ID_<NAME>, fn)` (the key is the module's number, `MODULE_ID_<NAME>`, `module_id.h`) in their `.c`: an entry (`router_entry_t`) of the linker set `router_modules` (`linker_set.h`, `router.lf`), so the root table is const, in flash, with no limit and nothing run before `app_main`; `router_route` walks it. The entry is the global symbol `router__module_<MODULE_ID_NAME>`, so a module registered twice fails to link; two modules cannot have one number (`module_id.h`). Nothing references such a module, so its component is linked `WHOLE_ARCHIVE`. A module's router header is also the list of its ops: the frames, then the op table; the module's own header only forward-declares a frame its API needs.
 - `out->cap` is `CMD_DATA_MAX` for every command; answers use `cmd_reply` (`ERR_CMD_OUT_FULL` when too big). A command answers once: data longer than that is paged by the command (ROUTER.MD "The handler").
 - `router_route(in, out)` is also the entry point for replaying stored frames (actions), on the calling task.
 - **Concurrency**: urgent and normal commands run concurrently on two tasks, so module routers must be thread-safe.
@@ -98,8 +99,6 @@ A tag about a command carries its `src`.
 | `ERR_ROUTER_NO_KEY` | HIGH | – | The command ended where its key or its op code was expected |
 | `ERR_ROUTER_UNKNOWN_KEY` | HIGH | `u8 key` | No module under the root key |
 | `ERR_ROUTER_UNKNOWN_OP` | HIGH | `u8 code` | No command of the module has the code |
-| `ERR_ROUTER_KEY_TAKEN` | HIGH | `u8 key` | Root key already registered |
-| `ERR_ROUTER_TABLE_FULL` | HIGH | `u8 key` | Root table capacity (`CONFIG_ROUTER_MAX_KEYS`) reached |
 
 The handler's errors (`ERR_CMD_BAD_LEN`, `ERR_CMD_OUT_FULL`, `ERR_CMD_BAD_ARG`, `ERR_CMD_DIRECTION`) are `MODULE_ID_CMD` (`components/core/cmd/CMD.MD`).
 The queue's errors (`ERR_ROUTER_QUEUE_FULL`, `_FRAME_LEN`, `_BUSY`) are `MODULE_ID_ROUTER_QUEUE` (ROUTER_QUEUE.MD).
@@ -107,11 +106,11 @@ The queue's errors (`ERR_ROUTER_QUEUE_FULL`, `_FRAME_LEN`, `_BUSY`) are `MODULE_
 ## Limits
 
 - `CMD_FRAME_MAX` (`cmd.h`): the largest frame; `CMD_DATA_MAX` the largest request and answer. The router has no frame limit of its own.
-- `CONFIG_ROUTER_MAX_KEYS` (default 24): maximum registered root keys.
+- The root table has no limit: it is as long as the modules that register.
 
 ## Tests
 
 Host tests in `host/` (`python test_host/run.py router` from the firmware project, `HOST_TESTS.MD`): the real `router.c` with the real `cmd` and `errors`, on the PC:
-- `test_router.c`, the routing, on a test module written from its table (`TEST_OPERATIONS`): the handlers (`CMD_HANDLER`: exactly the args, one byte short or long, no payload, a byte after an op without args; `ROUTER_WRITE_TAIL`: the head and the tail, an empty tail, no head), `router_call_op` (the side a direction asks for, `[dir][code]` too short, unknown code, a side the command lacks wrapped in `ERR_ROUTER_OP`, a bad payload), `router_call` (key, ctx and the whole input passed, unknown key, `ERR_ROUTER_KEY` wrapping), the whole route root key to module to op (the chain KEY, OP, cause; the answer empty after a failure), `router_register` (key 0, no handler, taken, full table keeping what is bound).
+- `test_router.c`, the routing, on a test module written from its table (`TEST_OPERATIONS`): the handlers (`CMD_HANDLER`: exactly the args, one byte short or long, no payload, a byte after an op without args; `ROUTER_WRITE_TAIL`: the head and the tail, an empty tail, no head), `router_call_op` (the side a direction asks for, `[dir][code]` too short, unknown code, a side the command lacks wrapped in `ERR_ROUTER_OP`, a bad payload), `router_call` (key, ctx and the whole input passed, unknown key, `ERR_ROUTER_KEY` wrapping), the whole route root key to module to op (the chain KEY, OP, cause; the answer empty after a failure), the root table from the test's `ROUTER_MODULE_REGISTER` entries (the host's linker set).
 
 `test_cmd.c` lives in `components/core/cmd/host/` (`python test_host/run.py cmd`).

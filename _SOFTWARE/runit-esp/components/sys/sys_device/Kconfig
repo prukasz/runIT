@@ -1,12 +1,5 @@
 menu "sys_device"
 
-    config SYS_DEVICE_TYPES
-        int "Device types"
-        default 32
-        range 1 64
-        help
-          Driver types this firmware registers (SYS_DEVICE_TYPE_DEFINE).
-
     config SYS_DEVICE_INTERCEPTORS
         int "Interceptors"
         default 2

@@ -1,6 +1,6 @@
 # vm_core — the program runtime (for agents)
 
-Component `components/vm/vm_core/`. The VM runs a program that the app compiles off-device and uploads: objects (typed data), accessors (paths to values), blocks (behaviour), executed as scan passes. This component is the **core** only: store, objects, accessors, the block layer, the supervisor, the loader, telemetry and retained values. The block types (the palette) are the separate component `vm_blocks` (VM_BLOCKS.MD): each block registers itself, and the core runs whatever is registered.
+Component `components/vm/vm_core/`. The VM runs a program that the app compiles off-device and uploads: objects (typed data), accessors (paths to values), blocks (behaviour), executed as scan passes. This component is the **core** only: store, objects, accessors, the block layer, the supervisor, the loader, telemetry and retained values. The block types (the palette) are the separate component `vm_blocks` (VM_BLOCKS.MD): each block adds itself to the palette, and the core runs whatever is there.
 
 ## Layout
 
@@ -13,8 +13,8 @@ vm/events/   the VM's own events, on vm_core's include path: vm_events.h (VM_EVE
 vm_core/
   store/     arena + the three registries
   obj/       objects, accessors, dynamic objects, copy / clone / link
-  block/     block layout and API (vm_block.h), build + verify, helpers, vm_block_ids.h (the type numbers),
-             vm_blocks.h/.c (the palette registry: VM_BLOCK_TYPE_DEFINE, lookups)
+  block/     block layout and API (vm_block.h: VM_BLOCK_TYPE_DECLARE, a block's number), build + verify, helpers,
+             vm_blocks.h/.c (the palette: VM_BLOCK_TYPE_DEFINE, its index, lookups)
   exec/      supervisor (vm_exec.c), program clock, pass statistics, events, runtime overrides
   loader/    load state machine, vm_wire.h (every wire record)
   sub/       telemetry subscriptions (vm_sub.c)
@@ -98,7 +98,7 @@ Sending: only objects whose value changed since last sent (value hash), everythi
 | Own events | `vm/events/vm_events.h` (module `MODULE_ID_VM`, lane SYS, all deferred; `contract_vm.json` "events"). **STATE** {cause}: the VM task compares the mode before each pass and each idle tick with the one it told last (`publish_state`: a STEP is SCAN, a BLOCK_STEP BLOCK) and publishes the new one, channel the mode; the cause is the last one noted (`vm_exec_note_cause`: EXEC notes COMMAND, a fault latch FAULT, the loader LOAD, SAFE SAFE), back to COMMAND once told. **LOADED** {gen}: after every OPEN and RESET (the loader, also a failed OPEN: the old program is gone). **HUNG** {block}: the watchdog's report of a block (`wd_sample`, beside `ERR_VM_EXEC_BLOCK_HUNG`); **RECOVERED** {block}: that block's next call within the limit (the pass) |
 | Telemetry | `data_matrix_push` out of the port `VM_STREAM`; data `[op][count]{records}` (above) |
 | Retained values | One NVS blob `vm/retain` in the default partition (`vm_retain.c`). Kept by name (a retentive object must be named), type and size; saved every `CONFIG_VM_RETAIN_PERIOD_S` off the VM task, on teardown (RESET, OPEN) and in the safe state (SAFE, below); restored on the first start after a load; `EXEC` RETAIN_CLEAR forgets them. A program retaining more than `CONFIG_VM_RETAIN_MAX_BYTES` is refused at load |
-| Palette | A registry of pointers, `g_vm_block_types[VM_BLOCK_TYPES_MAX]`, filled before `app_main` by `VM_BLOCK_TYPE_DEFINE` in each block file (like `SYS_DEVICE_TYPE_REGISTER`). The numbers are in `block/vm_block_ids.h`. The blocks are in `vm_blocks` |
+| Palette | `VM_BLOCK_TYPE_DEFINE` in each block file adds an entry (ID, type) to the linker set `vm_block_types` (`linker_set.h`, `vm_core.lf`), like `SYS_DEVICE_TYPE_DEFINE`: a type defined twice fails to link. Each block declares its number in its own header (`VM_BLOCK_TYPE_DECLARE`, `vm_block.h`: one outside the palette fails to compile); no list of the numbers exists, and the core names no block (`.events` says a type reads the board's events, which the loader then queues). `vm_init` indexes the set by number into `g_vm_block_types[VM_BLOCK_TYPES_MAX]` (`vm_block_types_init`, which asserts no two share one), which a pass reads. The blocks are in `vm_blocks` |
 
 ## Boot and safe state (RUNIT.MD, SYS_SYSTEM.MD)
 

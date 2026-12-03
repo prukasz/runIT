@@ -101,6 +101,23 @@ typedef void (*vm_block_fn)(vm_block_h);
  */
 typedef bool (*vm_block_verify_fn)(vm_block_h);
 
+/* The block type numbers: the `block_type` byte of VM_OP_ADD_BLOCK and the index into the palette. A block states its
+ * own number in its source with VM_BLOCK_TYPE_DECLARE: no list of the numbers exists. They are part of the program
+ * format: a number is never reused for another block and never changes. The logic blocks take numbers under 32, the
+ * device blocks (one per contract, then one per device's own ops) from 32. templates/sync.sh checks that no two blocks
+ * share a number (crosscheck.py: a descriptor's wire_id against the block's declaration), and vm_init asserts it. */
+#define VM_BLK_NONE        0   // reserved: a block_type nobody set is zero and resolves to no block
+#define VM_BLOCK_TYPES_MAX 64  // the palette holds numbers below this
+
+/**
+ * @brief Gives a block type its number, once, in the block's header: the enumerator `ID` (VM_BLK_<NAME>), which its
+ * VM_BLOCK_TYPE_DEFINE and the tests name. A number outside 1..VM_BLOCK_TYPES_MAX - 1 fails to compile.
+ * @usage VM_BLOCK_TYPE_DECLARE(VM_BLK_SET, 6)  // Set
+ */
+#define VM_BLOCK_TYPE_DECLARE(ID, number) \
+  enum { ID = (number) };                 \
+  _Static_assert((number) > VM_BLK_NONE && (number) < VM_BLOCK_TYPES_MAX, #ID ": not a number of the palette");
+
 /**
  * @brief One palette entry: everything the VM knows about a block type.
  *
@@ -112,6 +129,7 @@ typedef bool (*vm_block_verify_fn)(vm_block_h);
 typedef struct vm_block_type_t {
   vm_block_fn run;           // Body, called every pass (NULL: type not in the palette)
   vm_block_verify_fn check;  // Extra private-state check at load; NULL = none
+  bool events;               // Reads the board's events: a program with one has them queued (vm_event_listen)
   uint8_t min_in;            // in_cnt >= min_in
   uint8_t max_in;            // in_cnt <= max_in
   uint8_t min_q;             // q_cnt >= min_q

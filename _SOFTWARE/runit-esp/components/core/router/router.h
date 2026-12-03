@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cmd.h"
+#include "linker_set.h"  // ROUTER_MODULE_REGISTER: the set router_modules
 #include "router_errors.h"
 
 #ifdef __cplusplus
@@ -72,34 +73,15 @@ typedef struct {
 MUST_USE err_h router_call(const router_entry_t* table, uint32_t count, void* ctx, cmd_in_t in, cmd_out_t* out);
 
 /**
- * @brief Queues a module router for router_root_init() to bind (used by ROUTER_MODULE_REGISTER before app_main).
- * Nothing is checked and no error is made here; router_root_init() binds each entry into the root table and
- * returns any error.
- * @param[in] key A root key (MODULE_ID_<NAME>)
- * @param[in] fn  The module router
- */
-void router_register(uint8_t key, cmd_f fn);
-
-/* The module registers its router itself, before app_main: no other component names it. The root key is the
- * module's number (MODULE_ID_<NAME>, module_id.h), which no other module has; the module's component is linked as
- * WHOLE_ARCHIVE (nothing references it). */
-#define ROUTER__REGISTER(tag, id, fn)                                \
-  __attribute__((constructor)) static void router__reg_##tag(void) { \
-    router_register((uint8_t)(id), (fn));                            \
-  }
-
-/**
- * @brief Registers the module router `fn` under the module's number `id` (its MODULE_ID_<NAME>) by itself.
+ * @brief Puts the module router `router` at the root under the module's number `id` (its MODULE_ID_<NAME>): an entry of
+ * the linker set `router_modules` (linker_set.h), the root table, const, in flash; nothing runs before app_main and no
+ * other component names the module. The entry is the global symbol router__module_<id>, so a module that registers
+ * twice fails to link; two modules with one number fail where MODULE_ID_DECLARE says. The module's component is linked
+ * as WHOLE_ARCHIVE (nothing references the entry).
  * @usage ROUTER_MODULE_REGISTER(MODULE_ID_SYS_DEVICE, sys_device_router)
  */
-#define ROUTER_MODULE_REGISTER(id, fn) ROUTER__REGISTER(id, id, fn)
-
-/**
- * @brief Binds every module router queued via ROUTER_MODULE_REGISTER / router_register() into the root table. Boot,
- * once, called by router_init (router_queue.h).
- * @return ERR_BAD_ARG, ERR_ROUTER_KEY_TAKEN, or ERR_ROUTER_TABLE_FULL
- */
-MUST_USE err_h router_root_init(void);
+#define ROUTER_MODULE_REGISTER(id, router) \
+  LINKER_SET_ITEM(router_modules) const router_entry_t router__module_##id = {.key = (uint8_t)(id), .fn = (router)};
 
 /**
  * @brief Routes one command (`in` starts at the root key) on the calling task: the router tasks, and the replay of

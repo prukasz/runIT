@@ -36,12 +36,13 @@ describe('the catalog from generated/', () => {
 })
 
 describe('held against the firmware source', () => {
-  it('wire ids equal vm_block_ids.h', () => {
-    const ids = new Map([...read('vm_core/block/vm_block_ids.h').matchAll(/^#define\s+VM_BLK_([A-Z0-9_]+)\s+(\d+)/gm)].map((m) => [m[1]!.toLowerCase(), Number(m[2])]))
+  it('wire ids equal the numbers the blocks declare (VM_BLOCK_TYPE_DECLARE in their sources)', () => {
+    const ids = new Map(filesUnder('vm_blocks', '.c').flatMap((file) =>
+      [...read(file).matchAll(/VM_BLOCK_TYPE_DECLARE\(VM_BLK_([A-Z0-9_]+),\s*(\d+)\)/g)].map((m) => [m[1]!.toLowerCase(), Number(m[2])] as const)))
     for (const block of catalog.blocks) expect(ids.get(block.id), `VM_BLK_${block.id.toUpperCase()}`).toBe(block.wireId)
-    // every block of the header with a descriptor, and no descriptor without a block
+    // every declared block with a descriptor, and no descriptor without a block
     const described = new Set(catalog.blocks.map((b) => b.id))
-    for (const id of ids.keys()) if (id !== 'none') expect(described.has(id), `${id} has no descriptor`).toBe(true)
+    for (const id of ids.keys()) expect(described.has(id), `${id} has no descriptor`).toBe(true)
   })
 
   /** `VM_BLOCK_TYPE_DEFINE(VM_BLK_X, .min_in = 0, ...)` of every block file, as numbers. */

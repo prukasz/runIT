@@ -14,4 +14,4 @@ Spec: `ROUTER_QUEUE.MD` (this folder).
 - The board's own commands: `router_inject` submits with src `CMD_SRC_SELF`, seq from the queue's counter.
 - Origin: `router_origin()` returns the command currently executing on the calling router task (a module reads its `src`); `router_is_task()` tells a router task.
 - The queue runs urgent work (`router_run_urgent`); what it means (the safe state) lives in `sys_system` (SYS_SYSTEM.MD), whether a peer is alive in `sys_session`. Keep both out of the queue.
-- The two tasks start in a constructor (static, before `app_main`); `router_init` calls `router_root_init` (router.h), registers the port and starts the calls' timer.
+- The two tasks start in a constructor (static, before `app_main`); `router_init` registers the port and starts the calls' timer (the root table is the linker's, router.h).

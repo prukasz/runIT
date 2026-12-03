@@ -1,4 +1,29 @@
-#include "vm_block_dc_motor.h"
+#include "vm_block_device.h"
+
+VM_BLOCK_TYPE_DECLARE(VM_BLK_DC_MOTOR, 42)  // the DC motor device's own ops: speed, stop, brake, coast, readings
+
+/*
+ *            ----------------
+ *  ->EN      |              | ->ENO
+ *  (->SPEED) |   DC MOTOR   | (->RESULT)
+ *            ----------------
+ *
+ *  VM_BLK_DC_MOTOR -- the DC motor device's own operations (device_dc_motor). The motor's behaviour (ramps, dead zone,
+ *  start and top speed, trim, reversing through stop, stall) is the device's: the block only tells it what to do. The
+ *  same engine as the contract blocks (vm_block_device.h), the table of the motor's ops; `device_id` is the motor.
+ *
+ *  Operation (op)   Input / output                         Kind
+ *  SPEED            speed in % (float, -100..100)          CHANGE  (tenths on the wire; past +-100 is held to it)
+ *  STOP             -                                      EDGE    (to stop along the ramp)
+ *  BRAKE            -                                      EDGE    (at once)
+ *  COAST            -                                      EDGE    (at once)
+ *  OUTPUT           -> the speed it runs at now, %         READ
+ *  CURRENT          -> mA                                  READ
+ *  STALLED          -> 1 = a stall stopped it              READ
+ *
+ *  Idle: `idle_op` STOP, BRAKE or COAST (0 = keep running), sent once when the block is not enabled.
+ */
+
 #include "vm_blocks.h"
 
 /* The DC motor's own ops: its driver is one source nothing includes, so the numbers are its table's
@@ -30,11 +55,11 @@ static const vm_dev_op_t k_ops[] = {
 };
 static const vm_dev_contract_t k_contract = {.ops = k_ops, .count = ARRAY_LEN(k_ops), .naddr = 0};
 
-bool vm_verify_dc_motor(vm_block_h b) {
+static bool vm_verify_dc_motor(vm_block_h b) {
   return vm_device_check(b, &k_contract);
 }
 
-void vm_blk_dc_motor(vm_block_h b) {
+static void vm_blk_dc_motor(vm_block_h b) {
   vm_device_run(b, &k_contract);
 }
 
