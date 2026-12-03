@@ -1,0 +1,13 @@
+menu "sys_event_stream"
+
+    #@limit @alias Followed events
+    config SYS_EVENT_STREAM_FOLLOW_MAX
+        int "Maximum event keys peers follow"
+        default 8
+        range 1 64
+        help
+          Event filters the peers follow (FOLLOW), of every owner: the
+          events matching one go out of the port EVENTS as well as the
+          notify ones.
+
+endmenu

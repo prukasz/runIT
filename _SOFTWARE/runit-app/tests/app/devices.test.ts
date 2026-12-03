@@ -6,7 +6,7 @@ import type { ProjectFile } from '../../src/app/project/projectFile'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import {
   showPinMask,
-  actionRecordOf, admittedSeverities, pinModeLabel, POLICY, stepCall, deviceChannels, devicePins, offersMember, pinReady, pinStateOf, baseConfig, changesPin, decodeOps, OPS_SIDE_BIT, GPIO_MODE_MEMBER, renumberDevice, isReserved, pinStartOf, withPinStart, commandGroups, DEVICE_EVENTS, describeStep, pinChoiceLabel, pinHint, pinNamer, pinNumber, showValue, DEVICE_COMMANDS, deviceList, deviceProblems, deviceRecordOf, deviceSections, lifecycleOf, nextActionId, nextDeviceId, stepFrame, usedBy,
+  actionRecordOf, admittedSeverities, pinModeLabel, POLICY, stepCall, deviceChannels, devicePins, offersMember, pinReady, pinStateOf, baseConfig, changesPin, decodeOps, OPS_SIDE_BIT, GPIO_MODE_MEMBER, renumberDevice, isReserved, pinLiveSteps, pinStartOf, withPinStart, commandGroups, DEVICE_EVENTS, describeStep, pinChoiceLabel, pinHint, pinNamer, pinNumber, showValue, DEVICE_COMMANDS, deviceList, deviceProblems, deviceRecordOf, deviceSections, lifecycleOf, nextActionId, nextDeviceId, stepFrame, usedBy,
 } from '../../src/app/devices/devices'
 
 const defs = bundledLinkDefinitions()
@@ -436,5 +436,31 @@ describe('project boot record and extra device settings', () => {
     expect(extraSettingCommands(catalog.device('tps55289')).map((c) => c.id)).toEqual(['protection'])
     expect(extraSettingCommands(catalog.device('drv8962'))).toEqual([])
     expect(extraSettingCommands(catalog.device('dc_motor'))).toEqual([])
+  })
+})
+
+describe('a pin set on the board as its card changes', () => {
+  const mode = (name: string) => bundledEnums().sys_io_mode_e!.members.find((m) => m.name === name)!.value
+  const intr = (name: string) => bundledEnums().sys_io_intr_mode_e!.members.find((m) => m.name === name)!.value
+  const input = mode('SYS_IO_MODE_INPUT_PULLDOWN')
+  const rising = { mode: intr('SYS_IO_INTR_MODE_RISING_EDGE'), debounce: false, upMv: 0, downMv: 0, hysteresisMv: 0, count: 0 }
+  const sent = (before: Parameters<typeof pinLiveSteps>[2], after: Parameters<typeof pinLiveSteps>[3]) =>
+    pinLiveSteps(0, 5, before, after).map((s) => [s.command, s.args?.mode])
+
+  it('sends the new mode, and the interrupt again after it', () => {
+    expect(sent({}, { mode: input })).toEqual([['MODE', input]])
+    expect(sent({ mode: input, interrupt: rising }, { mode: mode('SYS_IO_MODE_INPUT'), interrupt: rising })).toEqual([['MODE', mode('SYS_IO_MODE_INPUT')], ['INTR', rising.mode]])
+  })
+
+  it('sends only the interrupt when only it changed', () => {
+    expect(sent({ mode: input, interrupt: rising }, { mode: input, interrupt: { ...rising, debounce: true } })).toEqual([['INTR', rising.mode]])
+    expect(pinLiveSteps(0, 5, { mode: input, interrupt: rising }, { mode: input, interrupt: { ...rising, debounce: true } })[0]!.args).toMatchObject({ pin: 5, debounce: true })
+  })
+
+  it('disarms an interrupt turned off, puts the pin back when its mode is gone, and sends nothing for no change', () => {
+    const off = intr('SYS_IO_INTR_DISABLE')
+    expect(sent({ mode: input, interrupt: rising }, { mode: input, interrupt: { ...rising, mode: off } })).toEqual([['INTR', off]])
+    expect(sent({ mode: input, interrupt: rising }, {})).toEqual([['RESET', undefined]])
+    expect(sent({ mode: input }, { mode: input })).toEqual([])
   })
 })

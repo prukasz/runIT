@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { newBlock, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Engine, ObjectPath } from '@engine'
 import { onboardActions } from '@backend'
-import { boardDeviceId, changesPin, devicePins, isReserved, pinReady, pinStateOf, usedBy } from '../devices/devices'
+import { boardDeviceId, changesPin, devicePins, isReserved, pinIoEvents, pinReady, pinStateOf, usedBy } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { DevicesState } from '../devices/useDevices'
 import type { ProjectFile } from '../project/projectFile'
@@ -49,6 +49,39 @@ export const deviceChoicesFor = (state: Pick<DevicesState, 'catalog' | 'board' |
   return state.devices
     .filter((d) => (type.device?.contract ? d.type?.contracts.includes(type.device.contract) : type.device?.deviceType ? d.type?.id === type.device.deviceType : false))
     .filter((d) => !pinField || blockPinChoices(state, type, variant, pinField.id, d).length > 0)
+}
+
+/** An event an event field offers: its code, name and what it means, under its contract. */
+export interface EventChoice {
+  readonly code: number
+  readonly label: string
+  readonly description?: string
+  readonly group?: string
+}
+
+/**
+ * The events an event setting offers for `device` (undefined: any device, every contract's events) and the pin or channel
+ * chosen beside it (undefined: any). An IO event is offered only where a pin can raise it, by the interrupt in its start settings
+ * (`pinIoEvents`): that pin's, or any pin's of the device; the other contracts' events are all offered.
+ */
+export const eventChoicesFor = (state: Pick<DevicesState, 'catalog' | 'devices'>, device: number | undefined, channel: number | undefined): EventChoice[] => {
+  const info = device === undefined ? undefined : state.devices.find((d) => d.id === device)
+  const contracts = device === undefined ? [...state.catalog.contracts.keys()] : info?.type?.contracts ?? []
+  const pins = channel !== undefined ? [channel] : Array.from({ length: devicePins(info)?.count ?? 0 }, (_, pin) => pin)
+  const raised = info ? new Set(pins.flatMap((pin) => pinIoEvents(info, pin))) : undefined
+  return contracts.flatMap((c) => {
+    const entry = state.catalog.contracts.get(c)
+    return (entry?.events ?? [])
+      .filter((e) => e.code !== undefined && (c !== 'IO' || !raised || raised.has(e.id)))
+      .map((e) => ({ code: e.code!, label: e.label, ...(e.description ? { description: e.description } : {}), ...(entry?.label ? { group: entry.label } : {}) }))
+  })
+}
+
+/** The pins an event's pin setting offers on `device`: for an IO event the pins whose interrupt raises it, else every pin. */
+export const eventPinChoices = (state: Pick<DevicesState, 'catalog'>, device: DeviceInfo, event: number | undefined): number[] => {
+  const pins = Array.from({ length: devicePins(device)?.count ?? 0 }, (_, pin) => pin)
+  const io = state.catalog.contracts.get('IO')?.events.find((e) => e.code === event)
+  return io ? pins.filter((pin) => pinIoEvents(device, pin).includes(io.id)) : pins
 }
 
 /**

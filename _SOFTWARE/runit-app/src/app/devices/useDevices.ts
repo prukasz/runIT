@@ -201,18 +201,20 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
   const selectedDevice = selection?.kind === 'device' ? devices.find((d) => d.id === selection.id) : undefined
   /** OPS of the selected device: which commands it answers, and their sides. */
   const selectedId = selectedDevice?.id
+  // By the ID and the type only: an edit of the device (a pin's start settings) does not ask again, nor clear what the view shows.
+  const selectedTypeId = selectedDevice?.type?.typeId
   const refreshOps = useCallback(async () => {
     setOps(undefined)
     // The board's OPS answer is the device's own only when the board has this type under the ID (else it is another device's).
     const known = selectedId === undefined ? undefined : live.get(selectedId)
-    if (!connected || selectedId === undefined || known?.state !== 'present' || (selectedDevice?.type && known.typeId !== selectedDevice.type.typeId)) return
+    if (!connected || selectedId === undefined || known?.state !== 'present' || (selectedTypeId !== undefined && known.typeId !== selectedTypeId)) return
     try {
       const { value } = await services.device(selectedId, lifecycle.id, DEVICE_COMMANDS.ops)
       setOps(decodeOps(value))
     } catch {
       setOps(undefined)
     }
-  }, [connected, selectedId, selectedDevice, live, services, lifecycle])
+  }, [connected, selectedId, selectedTypeId, live, services, lifecycle])
   useEffect(() => void refreshOps(), [refreshOps])
 
   /* ---- edits of the project ---- */

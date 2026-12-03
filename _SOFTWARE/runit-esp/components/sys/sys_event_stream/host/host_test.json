@@ -1,0 +1,7 @@
+{
+  "sources": ["sys_event_stream.c"],
+  "tests": ["host/test_sys_event_stream.c"],
+  "includes": ["router", "../sys_session", "../sys_session/errors"],
+  "config": "host/sys_event_stream_host_config.h",
+  "deps": ["sys_event", "data_matrix"]
+}

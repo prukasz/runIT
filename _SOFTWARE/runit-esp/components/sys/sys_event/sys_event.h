@@ -75,12 +75,13 @@ typedef enum { SYS_EVENT_LANES(SYS_EVENT__LANE_ENUM) SYS_EVENT_LANE_COUNT } sys_
 
 _Static_assert(SYS_EVENT_LANE_COUNT <= 16, "a lane is 4 bits of the flags");
 
-/* "Any" values of a key used as a filter. */
-#define SYS_EVENT_ANY_SOURCE  0xFFFFu      // any source
-#define SYS_EVENT_ANY_CHANNEL 0xFFFFu      // any channel
-#define SYS_EVENT_ANY_CODE    0xFFFFu      // code of a tag: any event of that module (the code is never used)
-#define SYS_EVENT_ANY_TAG     0xFFFFFFFFu  // any event
-#define SYS_EVENT_ANY_NOTIFY  0xFFFF0000u  // any event with SYS_EVENT_NOTIFY in its flags (module 0xFFFF, code 0)
+/* "Any" values of a key used as a filter (the app follows events with them: SYS_EVENT_STREAM.MD "Follow"). */
+//#ref-defines event_any @alias Event filter any @prefix SYS_EVENT_ANY_ @duplicates
+#define SYS_EVENT_ANY_SOURCE  0xFFFFu      //@alias Any source @description Any source
+#define SYS_EVENT_ANY_CHANNEL 0xFFFFu      //@alias Any channel @description Any channel
+#define SYS_EVENT_ANY_CODE    0xFFFFu      //@alias Any code @description Code of a tag: any event of that module (the code is never used)
+#define SYS_EVENT_ANY_TAG     0xFFFFFFFFu  //@alias Any event @description Any event
+#define SYS_EVENT_ANY_NOTIFY  0xFFFF0000u  //@alias Any notify @description Any event with SYS_EVENT_NOTIFY in its flags (module 0xFFFF, code 0)
 
 /* The most bytes of a tag's payload. */
 #define SYS_EVENT_DATA_MAX CONFIG_SYS_EVENT_DATA_MAX
@@ -288,7 +289,7 @@ void sys_event_release(sys_event_hold_t* hold);
 /**
  * @brief Publishes event NAME of a table: its tag, its flags, and its payload (evt_data_<NAME>_t) from the fields
  * given, nothing for an event without one. The listeners inline run here (sys_event_publish).
- * @usage ERR_TRY(SYS_EVENT_PUBLISH(IO_EV_FALLING, c->id, pin));
+ * @usage ERR_TRY(SYS_EVENT_PUBLISH(IO_EV_FALLING, c->id, pin, .level = 0));
  */
 #define SYS_EVENT_PUBLISH(NAME, src, ch, ...) SYS_EVENT__PUBLISH(NAME, 0u, src, ch, __VA_ARGS__)
 

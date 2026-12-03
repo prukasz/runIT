@@ -10,7 +10,7 @@ import { I2cScanResult } from './I2cScanResult'
 import { I2C_SCAN, scanAddresses, scanBitmap } from './i2cScan'
 import { PinLiveCard } from './PinLive'
 import { bundledEnums, withRanges } from '@backend'
-import { answers, boardDeviceId, changesPin, commandGroups, DEVICE_COMMANDS, devicePins, GPIO_MODE_MEMBER, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
+import { answers, boardDeviceId, changesPin, commandGroups, DEVICE_COMMANDS, devicePins, GPIO_MODE_MEMBER, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinLiveSteps, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
 import type { DeviceInfo, PinInterrupt, PinStart } from './devices'
 import type { DevicesState } from './useDevices'
 
@@ -261,10 +261,27 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
   // An interrupt watches a configured input: with no mode set (or a push-pull output) the board refuses it, so none is kept then.
   const pushPullMode = members.sys_io_mode_e?.members.find((m) => m.name === 'SYS_IO_MODE_OUTPUT_PUSH_PULL')?.value
   const needsMode = gpio && (start.mode === undefined || start.mode === pushPullMode)
+  const { showError } = useErrorToast()
+  const live = state.live.get(device.id)
+  // The pin is set on the board at once (when the device is there) as well as in its start settings, so what the card shows is what the pin does.
+  const onBoard = state.connected && live !== undefined && live.state !== 'missing'
   const set = (next: PinStart) => {
     const blocked = gpio && (next.mode === undefined || next.mode === pushPullMode)
     const { interrupt: _, ...rest } = next
-    state.setDefaults(device, (steps) => withPinStart(steps, device.id, pin, blocked ? rest : next))
+    const after = blocked ? rest : next
+    state.setDefaults(device, (steps) => withPinStart(steps, device.id, pin, after))
+    if (!onBoard) return
+    void (async () => {
+      try {
+        for (const step of pinLiveSteps(device.id, pin, start, after)) {
+          await state.services.device(device.id, step.contract, step.command, step.args, { side: 'write' })
+          if (step.command === PIN_START_COMMANDS.mode) state.setPinKind(device.id, pin, kindOfModeValue(step.args?.mode) ?? null)
+          else if (step.command === 'RESET') state.setPinKind(device.id, pin, null)
+        }
+      } catch (failure) {
+        showError(state.explain(failure))
+      }
+    })()
   }
   const setInterrupt = (change: Partial<PinInterrupt>) => {
     const current: PinInterrupt = start.interrupt ?? { mode: 0, debounce: false, upMv: 0, downMv: 0, hysteresisMv: 0, count: 0 }

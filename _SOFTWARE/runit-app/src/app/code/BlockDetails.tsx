@@ -13,7 +13,7 @@ import { ExpressionEditor } from './ExpressionEditor'
 import type { FormulaVariable } from './ExpressionEditor'
 import { pathOf } from './variables'
 import { PathEditor, pinLead } from './PathEditor'
-import { blockPinChoices, deviceChoicesFor } from './useBlocks'
+import { blockPinChoices, deviceChoicesFor, eventChoicesFor, eventPinChoices } from './useBlocks'
 import type { BlocksState } from './useBlocks'
 import type { CodeState } from './useCode'
 import { VARIABLE_DRAG_TYPE } from './VariablesExplorer'
@@ -46,6 +46,12 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
     return typeof v === 'number' ? v : undefined
   }
   const { devices } = blocks
+  // The setting beside this one that names the same device (an event's pin, a pin's event): a number when one is chosen, not Any.
+  const sibling = (type: string): number | undefined => {
+    const other = blocks.catalog.get(block.type)?.fields.find((f) => f.type === type && f.deviceField === field.deviceField)
+    const v = other ? block.values?.[other.id] : undefined
+    return typeof v === 'number' ? v : undefined
+  }
   switch (field.type) {
     case 'enum':
       return choose([...anyChoice, ...(field.options ?? []).map((o) => ({ value: String(o.value), label: o.alias, description: o.description }))])
@@ -59,16 +65,16 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
       const count = devicePins(info)?.count
       if (info === undefined || count === undefined) break
       // The pins this block's command may take on that device, as the device's test panel offers them.
-      const offered = field.deviceField ? Array.from({ length: count }, (_, pin) => pin) : blockPinChoices(devices, blocks.catalog.get(block.type)!, block.variant, field.id, info)
+      // An event's pin: the pins that can raise the chosen event; a command's pin: those the device's test panel offers for it.
+      const offered = field.deviceField ? eventPinChoices(devices, info, sibling('event')) : blockPinChoices(devices, blocks.catalog.get(block.type)!, block.variant, field.id, info)
       return choose([...anyChoice, ...offered.map((pin) => {
         const hint = pinHint(info, pin)
         return { value: String(pin), label: pinChoiceLabel(devices.devices, info.id, pin), ...(hint ? { description: hint } : {}) }
       })])
     }
     case 'event': {
-      const device = deviceOf()
-      const contracts = device === undefined ? [...devices.catalog.contracts.keys()] : devices.devices.find((d) => d.id === device)?.type?.contracts ?? []
-      const events = contracts.flatMap((c) => (devices.catalog.contracts.get(c)?.events ?? []).filter((e) => e.code !== undefined).map((e) => ({ value: String(e.code), label: e.label, description: e.description, group: devices.catalog.contracts.get(c)?.label })))
+      // Only what can happen there: an IO event where a pin's interrupt raises it (that pin's, when one is chosen).
+      const events = eventChoicesFor(devices, deviceOf(), sibling('pin')).map((e) => ({ value: String(e.code), label: e.label, ...(e.description ? { description: e.description } : {}), ...(e.group ? { group: e.group } : {}) }))
       return choose([...anyChoice, ...events])
     }
     case 'action':

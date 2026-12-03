@@ -1,0 +1,95 @@
+{
+  "$schema": "../../../../../templates/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "service-definition",
+  "scope": "system",
+  "id": "EVENT_STREAM",
+  "router_key": 46,
+  "alias": "Event stream",
+  "description": "The events that go out of the port EVENTS to the app: the notify ones always, and the ones a peer follows (FOLLOW) until it unfollows them or its session ends.",
+  "category": "system",
+  "commands": [
+    {
+      "id": "FOLLOW",
+      "op": 1,
+      "symbol": "EVENT_STREAM_OP_FOLLOW",
+      "label": "Follow events",
+      "description": "Sends the events matching a filter out of EVENTS as well, for the caller, until it unfollows the filter or its session ends; a filter it follows already is not added again.",
+      "write": {
+        "args": {
+          "struct": "sys_event_key_t",
+          "fields": [
+            {
+              "id": "tag",
+              "label": "Tag",
+              "type": "integer",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 0,
+              "description": "EVT_TAG(module, code); or the module with code 0xFFFF (any event of it), or 0xFFFFFFFF (any event)"
+            },
+            {
+              "id": "source",
+              "label": "Source",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 4,
+              "description": "The source (a device, ...), or 0xFFFF for any"
+            },
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 6,
+              "description": "The channel (a pin, ...), or 0xFFFF for any"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "UNFOLLOW",
+      "op": 2,
+      "symbol": "EVENT_STREAM_OP_UNFOLLOW",
+      "label": "Unfollow events",
+      "description": "Stops following a filter for the caller; nothing when it does not follow it.",
+      "write": {
+        "args": {
+          "struct": "sys_event_key_t",
+          "fields": [
+            {
+              "id": "tag",
+              "label": "Tag",
+              "type": "integer",
+              "raw_type": "u32",
+              "size": 4,
+              "offset": 0,
+              "description": "The filter's tag, as given to FOLLOW"
+            },
+            {
+              "id": "source",
+              "label": "Source",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 4,
+              "description": "The filter's source, as given to FOLLOW"
+            },
+            {
+              "id": "channel",
+              "label": "Channel",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 6,
+              "description": "The filter's channel, as given to FOLLOW"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

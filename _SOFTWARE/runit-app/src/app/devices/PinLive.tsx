@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
+import { decodeEvent } from '@backend'
 import { Badge, Card, Sparkline } from '@ui/components'
-import type { SparkPoint } from '@ui/components'
+import type { SparkMark, SparkPoint } from '@ui/components'
 import { LIVE_WINDOW_MS, LivePins, NO_HISTORY, trimSamples } from './livePins'
 import type { LiveKind, PinHistory } from './livePins'
-import { livePinRead, pinStateOf, PIN_START_COMMANDS, answers } from './devices'
+import { isDisabledIntrMode, livePinRead, pinStartOf, pinStateOf, PIN_START_COMMANDS, answers } from './devices'
+import { EVENT_FOLLOW, pinEventFilter, pinEventMark } from './pinEvents'
+import type { PinEventMark } from './pinEvents'
 import type { DeviceInfo } from './devices'
 import type { DevicesState } from './useDevices'
 
@@ -39,6 +42,33 @@ const useLivePin = (device: DeviceInfo, pin: number, state: DevicesState): { rea
     }
   }, [link, catalog, device.id, read, pin])
   return { ...(read ? { read } : {}), history, now }
+}
+
+/** The pin's events of the last 30 s while `on` (the panel shows the pin live): followed on the board, then marked as they come. */
+const usePinEvents = (device: DeviceInfo, pin: number, state: DevicesState, on: boolean): readonly PinEventMark[] => {
+  const [marks, setMarks] = useState<readonly PinEventMark[]>([])
+  const services = state.services
+  const catalog = state.catalog
+  useEffect(() => {
+    setMarks([])
+    const filter = on ? pinEventFilter(catalog, device.id, pin) : undefined
+    if (!filter) return
+    const link = services.link
+    const off = link.on('events', (data, frame) => {
+      if (link.session && frame.src !== link.session.boardId) return
+      const event = decodeEvent(catalog, data)
+      const now = Date.now()
+      const mark = event && pinEventMark(event, device.id, pin, now)
+      if (mark) setMarks((kept) => [...kept.filter((m) => m.at >= now - LIVE_WINDOW_MS), mark])
+    })
+    // The marks are extra: a board that does not follow (it refused) still shows the pin.
+    void services.call(EVENT_FOLLOW.service, EVENT_FOLLOW.follow, filter, { side: 'write' }).catch(() => undefined)
+    return () => {
+      off()
+      void services.call(EVENT_FOLLOW.service, EVENT_FOLLOW.unfollow, filter, { side: 'write' }).catch(() => undefined)
+    }
+  }, [on, services, catalog, device.id, pin])
+  return marks
 }
 
 const volts = (v: number): string => `${v.toFixed(3)} V`
@@ -79,12 +109,17 @@ export function PinLiveCell({ device, pin, state }: { device: DeviceInfo; pin: n
 /** A pin's live value at the top of its panel, with its last 30 s. */
 export function PinLiveCard({ device, pin, state }: { device: DeviceInfo; pin: number; state: DevicesState }) {
   const { read, history, now } = useLivePin(device, pin, state)
+  // Its events are followed and marked while it has an interrupt (its start settings, which the panel also sets on the board).
+  const interrupt = pinStartOf(device.defaults, device.id, pin).interrupt
+  const armed = interrupt !== undefined && !isDisabledIntrMode(interrupt.mode)
+  const events = usePinEvents(device, pin, state, read !== undefined && armed)
   if (!read) return null
   const { points, range, low, high, any, value } = drawn(read, history, now)
+  const marks: SparkMark[] | undefined = armed ? events.map((e) => ({ x: (e.at - (now - LIVE_WINDOW_MS)) / LIVE_WINDOW_MS, label: e.label })) : undefined
   return (
     <Card title={read === 'level' ? 'Level' : 'Voltage'} subhead="Live, the last 30 s.">
       <div className="devices-live-now"><LiveValue read={read} value={value} {...(history.failed ? { failed: history.failed } : {})} /></div>
-      <Sparkline points={points} {...range} size="panel" label="The pin in the last 30 s" />
+      <Sparkline points={points} {...range} size="panel" label="The pin in the last 30 s" {...(marks ? { marks, noMarks: 'No event in the last 30 s.' } : {})} />
       {read === 'voltage' && <p className="devices-hint">{any ? `Lowest ${volts(low)} · highest ${volts(high)}` : 'No reading yet.'}</p>}
       {value === undefined && history.samples.length > 0 && <p className="devices-hint">{UNREAD}</p>}
       {history.failed && <p className="devices-hint">{history.failed}</p>}

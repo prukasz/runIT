@@ -352,6 +352,42 @@ export const withPinStart = (steps: readonly Step[], device: number, pin: number
   return [...steps.filter((step) => !isPinStart(step, device, pin)), ...made]
 }
 
+/**
+ * What to send a pin on the board now that its start settings go from `before` to `after`, so the pin is set as it will start:
+ * an interrupt turned off is disarmed first (INTR with the disabled mode), a mode gone puts the pin back (RESET), a new mode is
+ * set (MODE), and the interrupt is armed again whenever it or the mode changed. Nothing when nothing changed.
+ */
+export const pinLiveSteps = (device: number, pin: number, before: PinStart, after: PinStart): Extract<Step, { kind: 'device' }>[] => {
+  type DeviceStep = Extract<Step, { kind: 'device' }>
+  const of = (start: PinStart, command: string) => withPinStart([], device, pin, start).find((s): s is DeviceStep => s.kind === 'device' && s.command === command)
+  const modeBefore = of(before, PIN_START_COMMANDS.mode), modeAfter = of(after, PIN_START_COMMANDS.mode)
+  const intrBefore = of(before, PIN_START_COMMANDS.interrupt), intrAfter = of(after, PIN_START_COMMANDS.interrupt)
+  const same = (a: DeviceStep | undefined, b: DeviceStep | undefined) => JSON.stringify(a?.args) === JSON.stringify(b?.args)
+  const steps: DeviceStep[] = []
+  const reset = modeBefore !== undefined && modeAfter === undefined
+  if (intrBefore && !intrAfter && !reset) {
+    const off = bundledEnums().sys_io_intr_mode_e?.members.find((m) => isDisabledIntrMode(m.value))?.value ?? 0
+    steps.push({ ...intrBefore, args: { ...intrBefore.args, mode: off } })
+  }
+  if (reset) steps.push({ kind: 'device', device, contract: 'IO', command: 'RESET', args: { pin } })
+  else if (modeAfter && !same(modeBefore, modeAfter)) steps.push(modeAfter)
+  if (intrAfter && (steps.length > 0 || !same(intrBefore, intrAfter))) steps.push(intrAfter)
+  return steps
+}
+
+/** The IO events (their ids in the IO contract) an interrupt mode makes a pin raise, by the `sys_io_intr_mode_e` member. */
+const INTR_EVENTS: readonly (readonly [RegExp, readonly string[]])[] = [
+  [/RISING_EDGE$/, ['RISING']], [/FALLING_EDGE$/, ['FALLING']], [/BOTH_EDGES$/, ['RISING', 'FALLING']],
+  [/WINDOW_OUTSIDE$/, ['ADC_OUTSIDE']], [/WINDOW_INSIDE$/, ['ADC_INSIDE']],
+]
+
+/** The IO events `pin` of `device` raises: those of the interrupt in its start settings (none without one). */
+export const pinIoEvents = (device: DeviceInfo, pin: number): readonly string[] => {
+  const mode = pinStartOf(device.defaults, device.id, pin).interrupt?.mode
+  const member = mode === undefined ? undefined : bundledEnums().sys_io_intr_mode_e?.members.find((m) => m.value === mode)?.name
+  return member === undefined ? [] : INTR_EVENTS.find(([pattern]) => pattern.test(member))?.[1] ?? []
+}
+
 /* ---- the state a pin is in: which commands it can take ---- */
 
 /** The kind of state a `sys_io_mode_e` member puts a pin in (the `pin_state` words of the IO descriptor): input, output, pwm, adc, dac. */
