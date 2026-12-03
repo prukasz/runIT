@@ -77,12 +77,16 @@ typedef struct vm_block_data_t {
     uint16_t custom_len;  // [8..9]   Private custom_data byte length
     uint8_t  rt;          // [10]     Runtime status bits (VM_BLK_RT_*)
     uint8_t  err_key;     // [11]     Runtime: the root tag of the error last reported, folded to a byte
-    vm_obj_h eno;         // [12..15] Output ENO object (NULL if none)
+    vm_obj_h eno;         // [12..15] Output ENO object (NULL if none); [16..23] on a 64-bit PC
   } cfg;
   uint8_t data[];
 } vm_block_data_t;
 
-_Static_assert(sizeof(struct vm_block_data_t) == 16, "custom_len, rt and err_key must stay inside alignment padding before eno");
+_Static_assert(offsetof(struct vm_block_data_t, cfg.eno) == (VM_PTR_32 ? 12 : 16),
+               "custom_len, rt and err_key must stay inside alignment padding before eno");
+#if VM_PTR_32
+_Static_assert(sizeof(struct vm_block_data_t) == 16, "the block header feeds the arena size");
+#endif
 
 typedef vm_block_data_t* vm_block_h;
 

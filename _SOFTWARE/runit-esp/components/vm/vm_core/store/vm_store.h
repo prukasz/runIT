@@ -49,7 +49,7 @@ void vm_store_reset(void);
 MUST_USE err_h vm_store_open(uint32_t total_size, const uint16_t counts[VM_REG_CNT]);
 
 /**
- * @brief Carve a zeroed, 4-aligned chunk from arena and bind to registry ID.
+ * @brief Carve a zeroed chunk, aligned to a pointer (4 bytes on the board), from arena and bind to registry ID.
  * @param out Receives allocated pointer.
  * @param r Target registry (ignored if id == VM_ID_NONE).
  * @param id Registry ID or VM_ID_NONE.

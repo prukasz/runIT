@@ -58,7 +58,7 @@ typedef enum vm_obj_t_e {
  * compiler lays out vm_obj_head_t. */
 #define VM_OBJ_HEAD_WIRE_SIZE 4u
 
-/* A PTR element is a 4-byte pointer in memory and its child's u16 object ID
+/* A PTR element is a pointer in memory (4 bytes on the board) and its child's u16 object ID
  * on the wire (SET_DATA records, both directions). */
 #define VM_OBJ_PTR_WIRE_SIZE 2u
 
@@ -106,15 +106,19 @@ _Static_assert(offsetof(vm_obj_t, payload) == 4, "payload must follow the head w
 // 2. Helpers (Type Shifts, Widths & Validation)
 // ===========================================================================
 
+/* A pointer is 4 bytes on the board (VM_PTR_32: the asserts under it pin the sizes the app's arena size counts on) and
+   8 on a 64-bit PC, where the host tests run the VM. */
+#define VM_PTR_32    (UINTPTR_MAX == UINT32_MAX)
+#define VM_PTR_SHIFT (VM_PTR_32 ? 2u : 3u)  // log2 of a pointer's width
+_Static_assert(sizeof(void*) == (1u << VM_PTR_SHIFT), "a pointer is 4 or 8 bytes");
+
 /* log2 of an element's width in memory, indexed by the whole 4-bit obj_t field (NONE and unused encodings: 0). */
 static const uint8_t vm_obj_type_shifts[16] = {
-    [VM_OBJ_PTR] = 2,  // a pointer
+    [VM_OBJ_PTR] = VM_PTR_SHIFT,  // a pointer
     [VM_OBJ_U32] = 2,
     [VM_OBJ_I32] = 2,
     [VM_OBJ_F]   = 2,
 };
-
-_Static_assert(sizeof(void*) == 4, "vm_obj_type_shifts assumes 4-byte pointers");
 
 // A real type: PTR to STR.
 static inline bool vm_type_ok(uint8_t t) {

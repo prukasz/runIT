@@ -1,5 +1,7 @@
 #include "vm_blocks.h"
 
+#include <stdlib.h>
+
 #include "esp_log.h"
 
 const vm_block_type_t* g_vm_block_types[VM_BLOCK_TYPES_MAX];

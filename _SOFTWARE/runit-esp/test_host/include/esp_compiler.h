@@ -10,3 +10,6 @@
 #ifndef __packed
 #define __packed __attribute__((packed))
 #endif
+#ifndef __always_inline
+#define __always_inline inline __attribute__((always_inline))
+#endif

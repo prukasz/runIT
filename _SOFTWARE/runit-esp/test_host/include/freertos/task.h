@@ -12,3 +12,8 @@
 uint32_t host_notify_take(BaseType_t clear_on_exit, TickType_t ticks);
 #undef ulTaskNotifyTake
 #define ulTaskNotifyTake(clear_on_exit, ticks) host_notify_take((clear_on_exit), (ticks))
+
+/* A delay is a wait for the tick (host_freertos.c): a task gives its turn back until the tick reaches it; the test
+ * runs the tasks and lets time pass, as at any wait of its own. */
+void host_task_delay(TickType_t ticks);
+#define vTaskDelay(ticks) host_task_delay(ticks)

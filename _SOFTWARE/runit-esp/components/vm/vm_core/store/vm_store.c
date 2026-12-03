@@ -19,11 +19,11 @@ static void arena_init(vm_alloc_t* a, void* mem, uint32_t capacity) {
   a->offset = 0;
 }
 
-// Bump-carve `size` bytes at 4-byte alignment. Bound is written as
+// Bump-carve `size` bytes at a pointer's alignment (4 bytes on the board). Bound is written as
 // `aligned > capacity - size` (not `aligned + size > capacity`) so it can't
 // overflow for a size that came off the wire.
 static void* arena_carve(vm_alloc_t* a, uint32_t size) {
-  uint32_t aligned = (a->offset + 3u) & ~3u;
+  uint32_t aligned = (a->offset + (uint32_t)(sizeof(void*) - 1u)) & ~(uint32_t)(sizeof(void*) - 1u);
   if (size > a->capacity || aligned > a->capacity - size) {
     return NULL;
   }

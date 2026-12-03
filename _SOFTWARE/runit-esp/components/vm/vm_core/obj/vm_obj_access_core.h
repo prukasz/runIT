@@ -37,7 +37,9 @@ typedef struct vm_obj_payload_t {
   uint8_t  _pad;
 } vm_obj_payload_t;
 
+#if VM_PTR_32
 _Static_assert(sizeof(vm_obj_payload_t) == 12, "vm_obj_payload_t must be 12 bytes");
+#endif
 
 /** @brief Scratch value wide enough for any scalar vm_obj_t_e. */
 typedef union {
@@ -68,7 +70,9 @@ typedef struct {
   };
 } vm_index_t;
 
+#if VM_PTR_32
 _Static_assert(sizeof(vm_index_t) == 8, "index step size feeds the arena size (OPEN's total_size)");
+#endif
 
 /* An accessor, in memory. Its wire form is vm_wire_acc_t (vm_wire.h). */
 struct vm_accessor_t {
@@ -79,7 +83,9 @@ struct vm_accessor_t {
   vm_obj_payload_t  c_payload;  // VM_ACC_F_CACHED: the fixed path, resolved at load (never changes: arena objects stay put)
 };
 
+#if VM_PTR_32
 _Static_assert(sizeof(struct vm_accessor_t) == 20, "accessor header size feeds the RAM budget");
+#endif
 
 // ===========================================================================
 // 2. Helpers (Lookups, Resolution, Conversions, Store Engine)

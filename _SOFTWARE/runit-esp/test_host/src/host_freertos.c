@@ -201,6 +201,15 @@ BaseType_t host_semaphore_take(SemaphoreHandle_t sem, TickType_t ticks) {
   return wait_until(taken, sem, ticks) ? pdTRUE : pdFALSE;
 }
 
+static bool tick_reached(void* p) {
+  return (TickType_t)(xTaskGetTickCount() - *(const TickType_t*)p) < ((TickType_t)1 << 31);
+}
+
+void host_task_delay(TickType_t ticks) {
+  TickType_t deadline = xTaskGetTickCount() + (ticks ? ticks : 1);  // a yield waits for the next tick
+  (void)wait_until(tick_reached, &deadline, s_self != NULL ? portMAX_DELAY : ticks + 1u);
+}
+
 /* ---- ring buffer ---------------------------------------------------------------------------------------------- */
 
 typedef struct rb_item {

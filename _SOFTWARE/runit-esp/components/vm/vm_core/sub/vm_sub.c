@@ -357,7 +357,7 @@ static void emit_value(track_t* t, vm_obj_h o, uint16_t from) {
     }
 
     size_t room = (SUB_FRAME_CAP - s_frames.value.len - SUB_VALUE_HDR_LEN) / elem;
-    uint16_t n = (uint16_t)((items - start) < room ? (items - start) : room);
+    uint16_t n = (uint16_t)((size_t)(items - start) < room ? (size_t)(items - start) : room);
     uint16_t byte_len = (uint16_t)(n * elem);
 
     vm_wire_data_t rec = {.id = id, .start_idx = start, .byte_len = byte_len};

@@ -1,0 +1,46 @@
+{
+  "sources": [
+    "core/expr_core/vm_expr_core.c",
+    "core/expr/vm_block_expr.c",
+    "core/expr_bit/vm_block_expr_bit.c",
+    "core/if/vm_block_if.c",
+    "core/switch/vm_block_switch.c",
+    "core/for/vm_block_for.c",
+    "core/set/vm_block_set.c",
+    "core/clone/vm_block_clone.c",
+    "core/action/vm_block_action.c",
+    "core/on_event/vm_block_on_event.c",
+    "core/edge/vm_block_edge.c",
+    "core/timer/vm_block_timer.c",
+    "core/latch/vm_block_latch.c",
+    "core/periodic/vm_block_periodic.c",
+    "core/map/vm_block_map.c"
+  ],
+  "tests": [
+    "host/test_vm_blocks.c"
+  ],
+  "includes": [
+    "core/expr_core",
+    "core/branch_core",
+    "core/expr",
+    "core/expr_bit",
+    "core/if",
+    "core/switch",
+    "core/for",
+    "core/set",
+    "core/clone",
+    "core/action",
+    "core/on_event",
+    "core/edge",
+    "core/timer",
+    "core/latch",
+    "core/periodic",
+    "core/map"
+  ],
+  "deps": [
+    "vm_core"
+  ],
+  "variants": {
+    "default": ["-DCONFIG_ERRORS_POOL_BLOCK_SIZE=40"]
+  }
+}

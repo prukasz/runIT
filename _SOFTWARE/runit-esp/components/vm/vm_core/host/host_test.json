@@ -1,0 +1,52 @@
+{
+  "sources": [
+    "../errors/vm_errors.c",
+    "store/vm_store.c",
+    "obj/vm_obj_build.c",
+    "obj/vm_obj_access.c",
+    "obj/vm_obj_access_internal.c",
+    "obj/vm_obj_dyn.c",
+    "block/vm_block_build.c",
+    "block/vm_block_run.c",
+    "block/vm_block_helpers.c",
+    "block/vm_blocks.c",
+    "exec/vm_event.c",
+    "exec/vm_exec.c",
+    "exec/vm_clock.c",
+    "exec/vm_stats.c",
+    "exec/vm_override.c",
+    "loader/vm_loader.c",
+    "sub/vm_sub.c",
+    "retain/vm_retain.c",
+    "router/vm_router.c"
+  ],
+  "tests": [
+    "host/test_vm_core.c"
+  ],
+  "includes": [
+    "../errors",
+    "../events",
+    "store",
+    "obj",
+    "block",
+    "exec",
+    "loader",
+    "sub",
+    "retain",
+    "router",
+    "host",
+    "../../sys/sys_actions",
+    "../../sys/sys_actions/errors",
+    "../../sys/sys_system",
+    "../../sys/sys_system/errors"
+  ],
+  "config": "host/vm_core_host_config.h",
+  "deps": [
+    "router",
+    "data_matrix",
+    "sys_device"
+  ],
+  "variants": {
+    "default": ["-DCONFIG_ERRORS_POOL_BLOCK_SIZE=40"]
+  }
+}
