@@ -97,7 +97,7 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
               </Button>
             </ActionRow>
           ) : (
-          <ActionRow>
+          <ActionRow className="devices-command-actions">
             <Button size="sm" variant="primary" disabled={!state.connected || sending || !readyNow || missingFields.length > 0} title={!state.connected ? 'Connect the board first' : !readyNow ? 'The pin is not in a state this command needs: choose another pin' : missingNote ?? 'Send it to the board now'} onClick={() => void send()}>
               <Send aria-hidden="true" />Send
             </Button>

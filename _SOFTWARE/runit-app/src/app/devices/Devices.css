@@ -15,6 +15,9 @@
 .devices-group { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
 .devices-group h4 { margin: 4px 0; font-size: var(--text-sm); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .devices-command { display: flex; flex-direction: column; gap: 8px; padding: 6px 4px 10px; }
+/* Send and Run at start half and half, Add to action the whole width under them. */
+.devices-command-actions { display: grid; grid-template-columns: 1fr 1fr; }
+.devices-command-actions > .listable-field-wrap { grid-column: 1 / -1; }
 /* A bus scan: how many answered, then one row per address */
 .devices-scan-count { margin: 0 0 6px; font-weight: 600; }
 .devices-scan-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; }
