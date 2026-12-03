@@ -64,7 +64,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"COMMIT FIRST: before anything else with this prompt, commit the step finished in the previous turn (if it left uncommitted work that is yours). Run git status, then git add only the files you changed in that step (never git add -A, never the files the user had modified or staged that are not yours), and commit in the repo message style with the attribution lines. Nothing finished or nothing of yours uncommitted: skip silently.\"}}'"
+            "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"COMMIT PER TASK, NOT PER PROMPT: commit only when a task is finished: this prompt starts a new, different task, or says the current one is done. A prompt that corrects or extends the task of the previous turns (a fix, a tweak, a follow-up on the same screen or feature) continues it: do not commit, keep working on the same uncommitted change. When committing: git status, git add only the files you changed in that task (never git add -A, never the files the user had modified or staged that are not yours), one commit in the repo message style with the attribution lines. Nothing finished or nothing of yours uncommitted: skip silently.\"}}'"
           }
         ]
       }
