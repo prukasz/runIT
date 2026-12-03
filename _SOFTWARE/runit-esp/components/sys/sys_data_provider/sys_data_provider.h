@@ -21,10 +21,11 @@ extern "C" {
 /** @brief Provider driver types (u8 wire identifier in CREATE / LIST). */
 //#ref-enum @alias Provider Type
 typedef enum {
-  SYS_DATA_PROVIDER_TYPE_UART    = 1,  //@alias UART @description UART bridge provider
-  SYS_DATA_PROVIDER_TYPE_BLE     = 2,  //@alias Bluetooth LE @description BLE link provider
-  SYS_DATA_PROVIDER_TYPE_MQTT    = 3,  //@alias MQTT @description MQTT topic provider
-  SYS_DATA_PROVIDER_TYPE_CONSOLE = 4,  //@alias Console @description Board UART/USB-JTAG console
+  SYS_DATA_PROVIDER_TYPE_UART        = 1,  //@alias UART @description UART bridge provider
+  SYS_DATA_PROVIDER_TYPE_BLE         = 2,  //@alias Bluetooth LE @description BLE link provider
+  SYS_DATA_PROVIDER_TYPE_MQTT        = 3,  //@alias MQTT @description MQTT topic provider
+  SYS_DATA_PROVIDER_TYPE_CONSOLE     = 4,  //@alias Console @description Board UART/USB-JTAG console
+  SYS_DATA_PROVIDER_TYPE_BLE_CENTRAL = 5,  //@alias Bluetooth LE (central) @description Outgoing BLE link to another board
 } sys_data_provider_type_e;
 
 /* No provider (the id of a call that names none, e.g. LIST). */

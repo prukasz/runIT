@@ -1,13 +1,14 @@
-# sys_ble — the board's BLE peripheral
+# sys_ble — the board's BLE peripheral and central
 
-Component `runit-esp/components/sys/wireless/sys_ble/`. NimBLE as a peripheral (one client, no pairing) with a GATT table of 16-bit services and characteristics that changes at run time through its router. A characteristic is a way out (notify / indicate, with a TX buffer) and in (the client writes it); one hook per characteristic hears its writes and the link's state. The module knows no providers: `provider_ble` (PROVIDER_BLE.MD) makes one of a characteristic, or of a pair. The board is not a central.
+Component `runit-esp/components/sys/wireless/sys_ble/`. NimBLE as a concurrent peripheral (one app client, no pairing) and central (one outgoing link to a slave runIT board, plus non-blocking scanning for nearby runIT boards), with a GATT table of 16-bit services and characteristics that changes at run time through its router. A characteristic is a way out (notify / indicate, with a TX buffer) and in (the client writes it); one hook per characteristic hears its writes and the link's state. The module knows no providers: `provider_ble` and `provider_ble_central` (PROVIDER_BLE.MD) wrap them as providers.
 
 | File | Role |
 |---|---|
-| `sys_ble.h` | `sys_ble_start`, `sys_ble_disconnect`, the table's calls, `sys_ble_hook`, `sys_ble_send`; the service and characteristic flags and the fragment header bits |
-| `internal/sys_ble_internal.h` | The nodes, the lock, what the sources share (the table's calls for the router) |
-| `sys_ble.c` | The table (staged), the sync to NimBLE, the hooks, TX (the BLE task), RX and the framing, the connection |
-| `sys_ble_stack.c` | NimBLE: init, advertising, GAP events, GATT access, the table's definitions, notify |
+| `sys_ble.h` | `sys_ble_start`, `sys_ble_disconnect`, the table's calls, `sys_ble_hook`, `sys_ble_send`, and the central calls (`sys_ble_central_open`, `sys_ble_central_close`, `sys_ble_central_send`); the service and characteristic flags and the fragment header bits |
+| `internal/sys_ble_internal.h` | The nodes, the lock, what the sources share (the table's calls, framing, scan and central hooks) |
+| `sys_ble.c` | The table (staged), the sync to NimBLE, the hooks, TX (the BLE task), RX and the framing, the peripheral connection |
+| `sys_ble_stack.c` | NimBLE: init, advertising, peripheral GAP events, GATT access, the table's definitions, notify |
+| `sys_ble_central.c` | NimBLE central + scanner: `BLE_OP_SCAN` / `BLE_OP_SCAN_RESULTS`, outgoing connection with automatic reconnect, MTU exchange, GATT discovery (`svc` / `chr` / optional `telem`), CCCD subscribe, framed TX and framed/raw RX |
 | `router/sys_ble_router.h` / `.c` | The remote interface (root key `MODULE_ID_BLE`): the frames and flags, then `BLE_OPERATIONS`; registers itself |
 | `router/contract_ble.json` | The router's descriptor |
 | `sys_ble_id.h`, `errors/` | `MODULE_ID_DECLARE(MODULE_ID_BLE, 0x..)` (`sys_ble_id.h`), `ERR_SYS_BLE_MAP`, `errors_sys_ble.json` |
@@ -59,7 +60,7 @@ Changes are **staged** and applied by APPLY on the BLE task: at once with no cli
 
 ## Connection
 
-- The board asks for the connection parameters only (interval 7.5 ms, latency 0, supervision timeout 2 s; the central may refuse or round them up). The MTU exchange, the PHY and the packet length are the central's: a request from the board collides with the central's and can leave a link-layer procedure unanswered, and the link drops exactly 40 s after connecting (reason `0x222`). The board offers `CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU` (527) when the client asks; a PC negotiates 527.
+- The board asks for the connection parameters only (interval 15 ms, latency 0, supervision timeout 2 s; the central may refuse or round them up — 15 ms keeps latency low while leaving ESP32-S3 controller scheduling room for a concurrent central link). The MTU exchange, the PHY and the packet length are the central's: a request from the board collides with the central's and can leave a link-layer procedure unanswered, and the link drops exactly 40 s after connecting (reason `0x222`). The board offers `CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU` (527) when the client asks; a PC negotiates 527.
 - On connect the MTU is the link's current one (a client may finish the exchange before the connect event).
 - On disconnect: TX buffers emptied, subscriptions and half-joined frames dropped, advertising restarts, the hooks hear down.
 - **A central that writes nothing** within `CONFIG_SYS_BLE_FIRST_WRITE_MS` (3 s) of connecting is dropped by the BLE task: a PC's Bluetooth connects again on its own for an app that is gone, and the board, connected, does not advertise, so the app started again could not find it. A client writes at once (the app's session HELLO).
@@ -68,12 +69,15 @@ Changes are **staged** and applied by APPLY on the BLE task: at once with no cli
 
 ## Remote (`sys_ble_router`, root key `MODULE_ID_BLE`)
 
-Reads only. The table is changed by the providers (PROVIDER_BLE.MD): one way to make a service or a characteristic. What the module itself will be set with (a password, pairing) goes through this router.
+The GATT table is read-only here (changed by `provider_ble`); central scanning is started and read here.
 
 | Op | Side | Args | Answer |
 |---|---|---|---|
 | `0x01` STATUS | R | – | `sys_ble_status_t` `{u8 connected, u16 mtu}` |
 | `0x02` LIST | R | – | `u8 count`, per service `{u16 uuid, u8 flags (bit 0 primary, bit 1 locked), u8 n}`, then n × `{u16 uuid, u8 flags, u16 tx, name NUL-ended}`: the table as the next `sys_ble_apply` leaves it |
+| `0x03` SCAN | W | `sys_ble_scan_args_t` `{u16 duration_ms}` | – (starts non-blocking scan for boards advertising `adv_service`) |
+| `0x04` SCAN_RESULTS | R | – | `u8 scanning, u8 count`, then count × `{u8 addr_type, u8 addr[6] LE, i8 rssi, char name[16]}` |
+| `0x05` NAME | R / W | `sys_ble_name_t` `{char name[16]}` | `sys_ble_name_t` (persisted in NVS `sys_ble/name`, up to 15 chars; empty resets to default; updates GAP advertising immediately) |
 
 A characteristic's flags: bit 0 WRITE, 1 INDICATE, 2 NOTIFY, 3 FRAMED (`SYS_BLE_CHR_*`). A TX buffer needs NOTIFY or INDICATE (`ERR_CMD_BAD_ARG`); it holds about half its bytes as one item.
 

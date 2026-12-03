@@ -102,7 +102,11 @@ export class ErrorLog {
 
   /** Takes the link's errors stream; returns a function that stops it. */
   attach(link: RunitLink): () => void {
-    const off = link.on('errors', (data) => void this.addBytes(data))
+    const off = link.on('errors', (data, frame) => {
+      // Ignore errors relayed from another board (ProxyPlatform delivers them to that board's own workspace).
+      if (link.session && frame.src !== link.session.boardId) return
+      void this.addBytes(data)
+    })
     this.detach.push(off)
     return off
   }

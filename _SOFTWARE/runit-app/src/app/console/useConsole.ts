@@ -72,9 +72,9 @@ export const parseLogLine = (text: string): Pick<ConsoleLine, 'level' | 'source'
 
 const decoder = new TextDecoder()
 
-export function useConsole(link: RunitLink, state: LinkState, interpreter: ErrorInterpreter) {
+export function useConsole(link: RunitLink, state: LinkState, interpreter: ErrorInterpreter, seenKey = 'runit.errors.seen') {
   // The log keeps the records; they are read for display with `interpreter` (the app's names now).
-  const log = useMemo(() => new ErrorLog(new ErrorInterpreter({ services: interpreter.services }), { capacity: 300, seen: seenRecords(globalThis.localStorage) }), [link])
+  const log = useMemo(() => new ErrorLog(new ErrorInterpreter({ services: interpreter.services }), { capacity: 300, seen: seenRecords(globalThis.localStorage, seenKey) }), [link, seenKey])
   const [entries, setEntries] = useState<readonly ErrorEntry[]>([])
   const [lines, setLines] = useState<readonly ConsoleLine[]>([])
   const nextId = useRef(1)

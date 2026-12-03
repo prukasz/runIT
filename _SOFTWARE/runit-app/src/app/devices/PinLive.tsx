@@ -4,7 +4,7 @@ import { Badge, Card, Sparkline } from '@ui/components'
 import type { SparkMark, SparkPoint } from '@ui/components'
 import { LIVE_WINDOW_MS, LivePins, NO_HISTORY, trimSamples } from './livePins'
 import type { LiveKind, PinHistory } from './livePins'
-import { isDisabledIntrMode, livePinRead, pinStartOf, pinStateOf, PIN_START_COMMANDS, answers } from './devices'
+import { defaultsDeviceId, isDisabledIntrMode, livePinRead, pinStartOf, pinStateOf, PIN_START_COMMANDS, answers } from './devices'
 import { EVENT_FOLLOW, pinEventFilter, pinEventMark } from './pinEvents'
 import type { PinEventMark } from './pinEvents'
 import type { DeviceInfo } from './devices'
@@ -110,7 +110,7 @@ export function PinLiveCell({ device, pin, state }: { device: DeviceInfo; pin: n
 export function PinLiveCard({ device, pin, state }: { device: DeviceInfo; pin: number; state: DevicesState }) {
   const { read, history, now } = useLivePin(device, pin, state)
   // Its events are followed and marked while it has an interrupt (its start settings, which the panel also sets on the board).
-  const interrupt = pinStartOf(device.defaults, device.id, pin).interrupt
+  const interrupt = pinStartOf(device.defaults, defaultsDeviceId(device), pin).interrupt
   const armed = interrupt !== undefined && !isDisabledIntrMode(interrupt.mode)
   const events = usePinEvents(device, pin, state, read !== undefined && armed)
   if (!read) return null

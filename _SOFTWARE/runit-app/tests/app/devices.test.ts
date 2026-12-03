@@ -443,6 +443,50 @@ describe('project boot record and extra device settings', () => {
     expect(extraSettingCommands(catalog.device('drv8962'))).toEqual([])
     expect(extraSettingCommands(catalog.device('dc_motor'))).toEqual([])
   })
+
+  it('encodes compiled VM program boot records (0x03000001..) with RESET, load frames, SPEED and EXEC normal', async () => {
+    const { newBlock } = await import('@engine')
+    const { ACTIONS_COMMANDS, bundledLinkDefinitions, frameImage } = await import('../../src/backend')
+    const { parseProject, serializeProject } = await import('../../src/app/project/projectFile')
+    const { PROJECT_PROGRAM_RECORD_BASE, programBootSections, projectBootFrames } = await import('../../src/app/devices/boardSync')
+    const defs = bundledLinkDefinitions()
+    const withProg: ProjectFile = {
+      ...emptyProject('Autorun'),
+      program: { variables: [], blocks: [newBlock('p1', 'periodic', { values: { period: 100 } })] },
+    }
+    expect(PROJECT_PROGRAM_RECORD_BASE).toBe(0x03000001)
+    const built = programBootSections(defs, catalog, board, withProg)
+    expect(built.kind).toBe('ok')
+    expect(built.sections.length).toBeGreaterThanOrEqual(1)
+    expect(built.sections[0]!.id).toBe(0x03000001)
+    expect(frameImage(built.sections[0]!.frames).length).toBeLessThanOrEqual(3584)
+    // First frame is VM RESET, last frame is VM EXEC normal.
+    expect(built.sections[0]!.frames[0]![0]).toBe(defs.keys.vm)
+    const lastSection = built.sections[built.sections.length - 1]!
+    const lastFrame = lastSection.frames[lastSection.frames.length - 1]!
+    expect(lastFrame[0]).toBe(defs.keys.vm)
+
+    // Boot list puts RUN_ALL for settings/devices, then RUN for VM program sections.
+    const bootFrames = projectBootFrames(catalog, [{ id: 0x0200000a, frames: [Uint8Array.of(1)] }], built.sections)
+    const runAllOp = catalog.service(ACTIONS_COMMANDS.service).commands.get(ACTIONS_COMMANDS.runAll)!.op
+    const runOp = catalog.service(ACTIONS_COMMANDS.service).commands.get(ACTIONS_COMMANDS.run)!.op
+    expect(bootFrames[0]![2]).toBe(runAllOp)
+    expect(bootFrames[1]![2]).toBe(runOp)
+    expect(new DataView(bootFrames[1]!.buffer, bootFrames[1]!.byteOffset).getUint32(3, true)).toBe(0x03000001)
+
+    // autorun: false disables boot program record and round-trips through project JSON.
+    const disabled: ProjectFile = { ...withProg, autorun: false }
+    expect(programBootSections(defs, catalog, board, disabled)).toEqual({ kind: 'disabled', sections: [] })
+    const parsed = parseProject(serializeProject(disabled))
+    expect(parsed.ok && parsed.project.autorun).toBe(false)
+
+    // Unknown device in program prevents storing a broken VM boot image.
+    const broken: ProjectFile = {
+      ...emptyProject('Broken'),
+      program: { variables: [], blocks: [newBlock('s1', 'servo', { variant: 'angle', device: 99 })] },
+    }
+    expect(programBootSections(defs, catalog, board, broken).kind).toBe('invalid')
+  })
 })
 
 describe('a pin set on the board as its card changes', () => {
@@ -476,5 +520,16 @@ describe('a pin set on the board as its card changes', () => {
     expect(sent({ mode: input, interrupt: rising }, { mode: input, interrupt: { ...rising, mode: off } })).toEqual([['INTR', off]])
     expect(sent({ mode: input, interrupt: rising }, {})).toEqual([['RESET', undefined]])
     expect(sent({ mode: input }, { mode: input })).toEqual([])
+  })
+
+  it('ESP GPIO offers ADC and PWM modes in addition to digital modes', async () => {
+    const { offersMember, PIN_MODE_MEMBER } = await import('../../src/app/devices/devices')
+    const gpio = deviceList(emptyProject('ESP'), catalog, board).find((d) => d.type?.id === 'esp32s3_gpio')!
+    expect(gpio.type?.pins?.modes).toContain('adc')
+    expect(gpio.type?.pins?.modes).toContain('pwm')
+    expect(PIN_MODE_MEMBER.adc).toBe('SYS_IO_MODE_ADC')
+    expect(PIN_MODE_MEMBER.pwm).toBe('SYS_IO_MODE_PWM')
+    expect(offersMember(gpio, 'sys_io_mode_e', mode('SYS_IO_MODE_ADC'))).toBe(true)
+    expect(offersMember(gpio, 'sys_io_mode_e', mode('SYS_IO_MODE_PWM'))).toBe(true)
   })
 })

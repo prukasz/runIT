@@ -119,6 +119,9 @@ export interface InterpreterOptions {
 
 const hex = (n: number) => `0x${n.toString(16).toUpperCase()}`
 
+/** Instance kinds numbered per board: after a remote-board context (`On <board>`), these belong to that board. */
+const BOARD_SCOPED_KINDS = new Set(['device', 'action', 'vm_object', 'vm_accessor', 'vm_block'])
+
 /** Reads error records for a user, from the bundled descriptors and the app's names. */
 export class ErrorInterpreter {
   readonly defs: LinkDefinitions
@@ -150,9 +153,14 @@ export class ErrorInterpreter {
   interpret(record: ErrorRecord): ErrorReport {
     const command = record.command ? this.command(record.command.request) : undefined
     const seen: Ref[] = [...(command?.refs ?? [])]
+    let remoteBoard: Ref | undefined
     const chain = record.chain.map((node) => {
-      const report = this.node(node, seen)
+      const report = this.node(node, seen, remoteBoard)
       seen.push(...report.refs)
+      if (report.context) {
+        const board = report.refs.find((r) => r.kind === 'board')
+        if (board) remoteBoard = board
+      }
       return report
     })
     const cause = chain.at(-1)
@@ -290,7 +298,7 @@ export class ErrorInterpreter {
     return { label: command ? `${entry!.label}: ${command.label}` : this.label(target), refs: [target] }
   }
 
-  private node(node: ErrorNode, before: readonly Ref[]): NodeReport {
+  private node(node: ErrorNode, before: readonly Ref[], remoteBoard?: Ref): NodeReport {
     const info = node.info
     if (!info) {
       // a tag is `module << 16 | code` (ERRORS.MD): the module still has its name when errors.json does not have the tag
@@ -310,20 +318,23 @@ export class ErrorInterpreter {
     // unscoped references first, so a scoped one can find its instance in the same node
     const refs = new Map<string, Ref>()
     const sets: Ref[] = []
+    const withBoard = (kind: string, id: number): Ref =>
+      remoteBoard && BOARD_SCOPED_KINDS.has(kind) ? { kind, id, scope: remoteBoard } : { kind, id }
     const own = (field: ErrorField, kind: string): Ref | undefined => {
       const value = values[field.name]
       if (typeof value !== 'number') return undefined
       const scope = this.kinds.get(kind)?.scope
-      if (!scope) return { kind, id: value }
+      if (!scope) return withBoard(kind, value)
       const holder = field.of ? byName.get(field.of) : info.fields.find((f) => f !== field && kindOf(f) === scope && typeof values[f.name] === 'number')
       const inNode = holder && refs.get(holder.name)
-      const outer = inNode ?? [...before].reverse().find((r) => r.kind === scope)
+      const matchesBoard = (r: Ref) => !remoteBoard || !BOARD_SCOPED_KINDS.has(scope) || (r.scope?.kind === 'board' && r.scope.id === remoteBoard.id)
+      const outer = inNode ?? [...before].reverse().find((r) => r.kind === scope && matchesBoard(r))
       return outer ? { kind, id: value, scope: outer } : { kind, id: value }
     }
     const kinds = info.fields.map((f) => [f, kindOf(f)] as const)
     for (const [field, kind] of kinds) {
       const of = kind && this.kinds.get(kind)?.set_of
-      if (of) sets.push(...bits(values[field.name]).map((id) => ({ kind: of, id })))
+      if (of) sets.push(...bits(values[field.name]).map((id) => withBoard(of, id)))
       else if (kind && !this.kinds.get(kind)?.scope) set(refs, field, own(field, kind))
     }
     for (const [field, kind] of kinds) if (kind && this.kinds.get(kind)?.scope) set(refs, field, own(field, kind))
@@ -333,7 +344,7 @@ export class ErrorInterpreter {
       if (value === undefined) return []
       const ref = refs.get(field.name)
       const of = field.id_kind && this.kinds.get(field.id_kind)?.set_of
-      const text = of ? bits(value).map((id) => this.label({ kind: of, id })).join(', ') : this.text(field, value, ref)
+      const text = of ? bits(value).map((id) => this.label(withBoard(of, id))).join(', ') : this.text(field, value, ref)
       return [{ name: field.name, value, text, ...(ref ? { ref } : {}) }]
     })
     const texts = new Map(fields.map((f) => [f.name, f.text]))

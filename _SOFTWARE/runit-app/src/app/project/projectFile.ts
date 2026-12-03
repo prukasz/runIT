@@ -1,7 +1,7 @@
 import { checkVariables, flattenVariables } from '@engine'
 import type { PowerReading } from '../power/powerDisplay'
 import type { Project } from '@engine'
-import type { BridgeWire, FieldValues } from '@backend'
+import type { BleBoardLink, BridgeWire, FieldValues } from '@backend'
 import { EMPTY_LAYOUT, readLayout } from '../code/canvas/layout'
 import type { CanvasLayout } from '../code/canvas/layout'
 import type { BoardPower } from '../devices/boardDescriptor'
@@ -76,13 +76,16 @@ export interface KnownBoardDevice {
 }
 
 /**
- * Another board of the project, wired to this board by its UART (`ProjectFile.uart`) and remembered once detected. On this board
- * its devices are aliases (DEVICE CREATE_REMOTE); what the project does on that board itself is its own `project`.
+ * Another board of the project, linked to this board over BLE (`ProjectBoard.ble` / `ProjectFile.bleLink`) or UART
+ * (`ProjectFile.uart`) and remembered once detected. On this board its devices are aliases (DEVICE CREATE_REMOTE);
+ * what the project does on that board itself is its own `project`.
  */
 export interface ProjectBoard {
   /** Its board id (`SYS_SESSION_ID`), as the board says it: other than this board's. */
   readonly id: number
   readonly name: string
+  /** Remembered BLE link identity (MAC address, address type, advertising name) so the project can reconnect without rescanning. */
+  readonly ble?: BleBoardLink
   /** Summary of the board's profile when last detected (e.g. `runIT devkit, 3 devices`). */
   readonly profile?: string
   /** Devices of the board's profile when last detected, so they can be added on this board. */
@@ -151,10 +154,18 @@ export interface ProjectFile {
   readonly canvas: CanvasLayout
   /** What the Live power display reads (`power/powerDisplay.ts`); unset: the board's default. The app's own, like the canvas. */
   readonly powerDisplay?: readonly PowerReading[]
+  /** Whether Write saves the compiled VM program to start automatically at boot (default: true). */
+  readonly autorun?: boolean
   /** This board's id (`SYS_SESSION_ID`): read from the board when it connects, written to it when the user gives another. */
   readonly boardId?: number
+  /** This board's BLE MAC address (`AA:BB:CC:DD:EE:FF`), remembered when connected. */
+  readonly bleAddress?: string
+  /** This board's BLE advertising name (`BLE NAME`), remembered when connected or changed. */
+  readonly bleName?: string
   /** The UART to the wired board: set, the app keeps the wired board linked whenever this board is connected. */
   readonly uart?: BridgeWire
+  /** The BLE central link to a wireless slave board: persisted on master (`SYS_ACTIONS_ID_LINKS`) for automatic reconnect across resets. */
+  readonly bleLink?: BleBoardLink
   /** The other boards of the project (wired to this one). Absent: none. */
   readonly boards?: readonly ProjectBoard[]
   /** The board's profile only: the pins nothing may take (strapping pins, USB), with why. A bus's or a port's pins are its device's. */
@@ -193,6 +204,13 @@ export const parseProject = (text: string): ParseResult => {
 const isWire = (w: unknown): w is BridgeWire => isObject(w) && ['uart', 'tx', 'rx', 'baud'].every((k) => Number.isInteger(w[k]))
   && (w.deadmanMs === undefined || Number.isInteger(w.deadmanMs)) && (w.safety === undefined || typeof w.safety === 'boolean')
 
+const BLE_MAC_RE = /^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/
+
+const isBleLink = (l: unknown): l is BleBoardLink => isObject(l)
+  && typeof l.addr === 'string' && BLE_MAC_RE.test(l.addr.trim())
+  && Number.isInteger(l.addrType) && (l.name === undefined || typeof l.name === 'string')
+  && (l.deadmanMs === undefined || Number.isInteger(l.deadmanMs)) && (l.safety === undefined || typeof l.safety === 'boolean')
+
 /** A project's contents (the file's, or a board's `project` inside it). */
 const readProject = (data: Record<string, unknown>): ParseResult => {
   const program = data.program
@@ -224,12 +242,21 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
   if (!Array.isArray(rawBoards) || !rawBoards.every((b) => isObject(b) && Number.isInteger(b.id) && typeof b.name === 'string')) {
     return { ok: false, error: 'The other boards of the project are not readable (each needs an id and a name).' }
   }
+  if (data.autorun !== undefined && typeof data.autorun !== 'boolean') return { ok: false, error: 'The autorun setting in the project is not a boolean.' }
   if (data.boardId !== undefined && !Number.isInteger(data.boardId)) return { ok: false, error: "This board's id in the project is not a number." }
+  if (data.bleAddress !== undefined && (typeof data.bleAddress !== 'string' || !BLE_MAC_RE.test(data.bleAddress.trim()))) {
+    return { ok: false, error: "This board's BLE address in the project is not a valid MAC address." }
+  }
+  if (data.bleName !== undefined && typeof data.bleName !== 'string') {
+    return { ok: false, error: "This board's BLE name in the project is not text." }
+  }
   if (data.uart !== undefined && !isWire(data.uart)) return { ok: false, error: 'The UART to the wired board is not readable (its UART, TX, RX and rate).' }
+  if (data.bleLink !== undefined && !isBleLink(data.bleLink)) return { ok: false, error: 'The BLE link to the slave board is not readable (its address and address type).' }
   // A board's own project is read like the file's: its mistakes are the project's, named after the board.
   const nested: string[] = []
   const boards: ProjectBoard[] = []
   for (const b of rawBoards as Record<string, unknown>[]) {
+    if (b.ble !== undefined && !isBleLink(b.ble)) return { ok: false, error: `${String(b.name)}: BLE link address is not readable.` }
     if (!isObject(b.project)) { boards.push(b as unknown as ProjectBoard); continue }
     const read = readProject(b.project)
     if (!read.ok) return { ok: false, error: `${String(b.name)}: ${read.error}` }
@@ -248,8 +275,12 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
     ...(isObject(data.providerNames) && Object.values(data.providerNames).every((n) => typeof n === 'string') ? { providerNames: data.providerNames as Record<string, string> } : {}),
     // A display that is not readable is left out: the board's default stands in.
     ...(Array.isArray(data.powerDisplay) && data.powerDisplay.every((r) => isObject(r) && typeof r.name === 'string' && isObject(r.read)) ? { powerDisplay: data.powerDisplay as unknown as PowerReading[] } : {}),
+    ...(typeof data.autorun === 'boolean' ? { autorun: data.autorun } : {}),
     ...(data.boardId !== undefined ? { boardId: data.boardId as number } : {}),
+    ...(typeof data.bleAddress === 'string' ? { bleAddress: data.bleAddress.trim().toUpperCase().replace(/-/g, ':') } : {}),
+    ...(typeof data.bleName === 'string' && data.bleName.trim() ? { bleName: data.bleName.trim() } : {}),
     ...(data.uart !== undefined ? { uart: data.uart as BridgeWire } : {}),
+    ...(data.bleLink !== undefined ? { bleLink: data.bleLink as BleBoardLink } : {}),
     ...(boards.length > 0 ? { boards } : {}),
     ...(Array.isArray(data.reservedPins) && data.reservedPins.every((r) => isObject(r) && Number.isInteger(r.device) && Number.isInteger(r.pin) && typeof r.label === 'string') ? { reservedPins: data.reservedPins as unknown as ProfileReservedPin[] } : {}),
     ...(isObject(data.power) && isObject(data.power.limits) && Array.isArray(data.power.rails) ? { power: data.power as unknown as BoardPower } : {}),

@@ -1,12 +1,14 @@
 import type { ServiceCatalog } from '../catalog/services'
 import { bundledEnums, bundledServiceCatalog } from '../definitions'
-import { createDeviceCall } from '../protocol/calls'
-import { decodeFrame, encodeFrame, encodeHello } from '../protocol/frame'
+import type { LinkDefinitions } from '../definitions'
+import { createDeviceCall, createProviderCall, PROVIDER_COMMANDS, serviceCall } from '../protocol/calls'
+import { decodeFrame, encodeFrame, encodeHello, requestFrame } from '../protocol/frame'
 import { fragment, Reassembler } from '../transport/framing'
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } from '../transport/types'
 import { CommandError } from './commands'
 import { ATT_VALUE_MAX } from './link'
 import type { RunitLink } from './link'
+import { removeRecord, storeRecord } from './records'
 import { Services } from './services'
 import { Sessions } from './sessions'
 
@@ -33,6 +35,111 @@ const UART_PROVIDER_BASE = 0x40
 export const BRIDGE_UART_PROVIDER = UART_PROVIDER_BASE + BRIDGE_DEVICE
 /** The master's provider of the bridge characteristic (`RUNIT_PROVIDER_BLE_BRIDGE`, runit_ids.h). */
 export const BRIDGE_PROVIDER = 0x06
+/** The provider id of the master's outgoing BLE central link to a slave board (below FIRST_WAY_PROVIDER 0x10). */
+export const BRIDGE_BLE_PROVIDER = 0x07
+
+/** The master's outgoing BLE central link to a slave board: persisted in `SYS_ACTIONS_ID_LINKS` so master reconnects after reset. */
+export interface BleBoardLink {
+  /** Peer BLE MAC address as `AA:BB:CC:DD:EE:FF` (human MSB-first order). */
+  readonly addr: string
+  /** NimBLE address type (0 = public, 1 = random). */
+  readonly addrType: number
+  /** Advertising name seen during scan, optional. */
+  readonly name?: string
+  /** The slave session's dead-man (`deadman_ms`, SYS_SESSION.MD); absent or 0: none. */
+  readonly deadmanMs?: number
+  /** Its end is a safety event (`SYS_SESSION_SAFETY`). */
+  readonly safety?: boolean
+}
+
+/** Which transport links the master to its slave board. */
+export type RemoteTarget =
+  | { readonly kind: 'uart'; readonly wire: BridgeWire }
+  | { readonly kind: 'ble'; readonly link: BleBoardLink }
+
+/** One runIT board discovered by the master's BLE central scanner (`BLE SCAN_RESULTS`). */
+export interface ScannedBleBoard {
+  readonly addr: string
+  readonly addrType: number
+  readonly rssi: number
+  readonly name: string
+}
+
+/** Formats 6 little-endian NimBLE MAC bytes as human-readable `AA:BB:CC:DD:EE:FF`. */
+export const formatBleAddr = (le: Uint8Array): string => {
+  if (le.length !== 6) throw new RangeError(`BLE address needs 6 bytes, got ${le.length}`)
+  const parts: string[] = []
+  for (let i = 5; i >= 0; i--) parts.push(le[i]!.toString(16).toUpperCase().padStart(2, '0'))
+  return parts.join(':')
+}
+
+/** Parses `AA:BB:CC:DD:EE:FF` into 6 little-endian NimBLE MAC bytes. */
+export const parseBleAddr = (mac: string): Uint8Array => {
+  const parts = mac.trim().split(/[:-]/)
+  if (parts.length !== 6 || parts.some((p) => !/^[0-9a-fA-F]{2}$/.test(p))) {
+    throw new RangeError(`Invalid BLE address: ${mac}`)
+  }
+  const out = new Uint8Array(6)
+  for (let i = 0; i < 6; i++) out[5 - i] = parseInt(parts[i]!, 16)
+  return out
+}
+
+const SCAN_ROW_BYTES = 24
+const textDecoder = new TextDecoder()
+
+/** Decodes `BLE SCAN_RESULTS`: `[u8 scanning][u8 count]` + `count * 24 B` (`addr_type, addr[6] LE, rssi i8, name[16]`). */
+export const decodeBleScan = (data: Uint8Array): { readonly scanning: boolean; readonly devices: readonly ScannedBleBoard[] } => {
+  if (data.length < 2) return { scanning: false, devices: [] }
+  const scanning = data[0]! !== 0
+  const count = data[1]!
+  const devices: ScannedBleBoard[] = []
+  for (let i = 0; i < count && 2 + (i + 1) * SCAN_ROW_BYTES <= data.length; i++) {
+    const off = 2 + i * SCAN_ROW_BYTES
+    const addrType = data[off]!
+    const addr = formatBleAddr(data.subarray(off + 1, off + 7))
+    const rawRssi = data[off + 7]!
+    const rssi = rawRssi > 127 ? rawRssi - 256 : rawRssi
+    const nameBytes = data.subarray(off + 8, off + 24)
+    const nul = nameBytes.indexOf(0)
+    const name = textDecoder.decode(nul >= 0 ? nameBytes.subarray(0, nul) : nameBytes).trim()
+    devices.push({ addr, addrType, rssi, name: name || 'runit' })
+  }
+  devices.sort((a, b) => b.rssi - a.rssi)
+  return { scanning, devices }
+}
+
+/** Starts a non-blocking BLE scan on the board for nearby runIT boards. */
+export const bleScanStart = async (services: Services, durationMs = 3000): Promise<void> => {
+  await services.call('BLE', 'SCAN', { duration_ms: durationMs }, { side: 'write', label: 'BLE SCAN' })
+}
+
+/** Reads the current BLE scan state and discovered runIT boards. */
+export const bleScanRead = async (services: Services): Promise<{ readonly scanning: boolean; readonly devices: readonly ScannedBleBoard[] }> => {
+  const { data } = await services.call('BLE', 'SCAN_RESULTS', undefined, { side: 'read', label: 'BLE SCAN_RESULTS' })
+  return decodeBleScan(data)
+}
+
+/** Settings record ID storing the master's BLE central link (`SYS_ACTIONS_ID_LINKS`). */
+export const linksRecordId = (): number => enumValue('settings_record', 'SYS_ACTIONS_ID_LINKS')
+
+/** The frames stored in `SYS_ACTIONS_ID_LINKS` to restore a BLE slave link automatically at every master boot. */
+export const bleLinkFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, link: BleBoardLink): Uint8Array[] => {
+  const create = createProviderCall(catalog, BRIDGE_BLE_PROVIDER, 'ble_central', {
+    addr_type: link.addrType,
+    addr: parseBleAddr(link.addr),
+    svc: defs.gatt.service,
+    chr: defs.gatt.session,
+    telem: defs.gatt.telemetry,
+    rx_flags: enumValue('cmd_send_flag', 'CMD_SEND_NOWAIT'),
+  })
+  const attach = serviceCall(catalog, 'SESSION', 'ATTACH', {
+    provider: BRIDGE_BLE_PROVIDER,
+    flags: enumValue('session_flag', 'SYS_SESSION_SLAVE') | (link.safety ? enumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
+    deadman_ms: link.deadmanMs ?? 0,
+    modules: new Uint8Array(0),
+  }, 'write')
+  return [requestFrame(create.request), requestFrame(attach.request)]
+}
 
 /** Resolves the UART controller device entry in `catalog` (all ESP models share wire type_id 0x004D and 16 B config). */
 const uartDeviceType = (catalog: ServiceCatalog) =>
@@ -181,24 +288,42 @@ const WATCH_OP_REMOVE = 2
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
+const normalizeTarget = (raw: RemoteTarget | BridgeWire): RemoteTarget =>
+  'kind' in raw ? raw : { kind: 'uart', wire: raw }
+
 /**
- * Proxies a `RunitLink` session to the wired slave board through the master's already-open `SYS_SESSION_SLAVE` session
- * using `SESSION FORWARD` (and relayed `errors`/`events`/`watches`/`vm` streams). Master's slave session is never
- * torn down when switching perspectives, so master's VM keeps calling the slave's devices with zero interruption.
+ * Proxies a `RunitLink` session to the slave board (wired over UART or wireless over BLE central) through the master's
+ * already-open `SYS_SESSION_SLAVE` session using `SESSION FORWARD` (and relayed `errors`/`events`/`watches`/`vm` streams).
+ * Master's slave session is never torn down when switching perspectives, so master's VM keeps calling the slave's devices
+ * with zero interruption.
  */
 export class ProxyPlatform implements BlePlatform {
   readonly available = true
   private readonly bridge: BridgePlatform
+  private readonly services: Services
   private readonly sessions: Sessions
+  private readonly catalog: ServiceCatalog
+  private readonly target: () => RemoteTarget
   private packets = 0
 
   constructor(
     private readonly master: RunitLink,
-    wire: () => BridgeWire,
+    target: () => RemoteTarget | BridgeWire,
     catalog: ServiceCatalog = bundledServiceCatalog(),
   ) {
-    this.bridge = new BridgePlatform(master, wire, catalog)
-    this.sessions = new Sessions(master, new Services(master, catalog))
+    this.catalog = catalog
+    this.target = () => normalizeTarget(target())
+    this.bridge = new BridgePlatform(master, () => {
+      const t = this.target()
+      return t.kind === 'uart' ? t.wire : DEFAULT_WIRE
+    }, catalog)
+    this.services = new Services(master, catalog)
+    this.sessions = new Sessions(master, this.services)
+  }
+
+  /** Provider id of the active slave transport (`BRIDGE_BLE_PROVIDER` or `BRIDGE_UART_PROVIDER`). */
+  activeProvider(): number {
+    return this.target().kind === 'ble' ? BRIDGE_BLE_PROVIDER : BRIDGE_UART_PROVIDER
   }
 
   get heard(): number {
@@ -217,22 +342,60 @@ export class ProxyPlatform implements BlePlatform {
     return Promise.resolve()
   }
 
-  /** Ensures master has UART 63 attached as `SYS_SESSION_SLAVE` without disturbing an already-attached session. */
+  /** Ensures master has its slave transport attached as `SYS_SESSION_SLAVE` without disturbing an already-attached session. */
   async ensureSlave(): Promise<void> {
     if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
+    const provider = this.activeProvider()
     const list = await this.sessions.peers({ timeoutMs: 1500 })
-    const existing = list.find((p) => p.provider === BRIDGE_UART_PROVIDER)
+    const existing = list.find((p) => p.provider === provider)
     if (existing) return
-    await this.bridge.attachSlave()
+    await this.attachSlave()
   }
 
-  /** Forces a fresh `SYS_SESSION_SLAVE` attach (e.g. after a master Write swept devices). */
+  /** Forces a fresh `SYS_SESSION_SLAVE` attach (for BLE, also stores `SYS_ACTIONS_ID_LINKS` so master reconnects on boot). */
   async attachSlave(): Promise<void> {
-    await this.bridge.attachSlave()
+    const t = this.target()
+    if (t.kind === 'uart') {
+      await this.bridge.attachSlave()
+      return
+    }
+    if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
+    await this.releaseBle(false)
+    const create = createProviderCall(this.catalog, BRIDGE_BLE_PROVIDER, 'ble_central', {
+      addr_type: t.link.addrType,
+      addr: parseBleAddr(t.link.addr),
+      svc: this.master.defs.gatt.service,
+      chr: this.master.defs.gatt.session,
+      telem: this.master.defs.gatt.telemetry,
+      rx_flags: enumValue('cmd_send_flag', 'CMD_SEND_NOWAIT'),
+    })
+    await this.services.send(create)
+    await this.services.call('SESSION', 'ATTACH', {
+      provider: BRIDGE_BLE_PROVIDER,
+      flags: enumValue('session_flag', 'SYS_SESSION_SLAVE') | (t.link.safety ? enumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
+      deadman_ms: t.link.deadmanMs ?? 0,
+      modules: new Uint8Array(0),
+    }, { side: 'write', label: 'BLE slave SESSION ATTACH' })
+    // Persist in SYS_ACTIONS_ID_LINKS so master restores the BLE central link and slave session on every boot.
+    await storeRecord(this.master, this.catalog, linksRecordId(), bleLinkFrames(this.master.defs, this.catalog, t.link))
   }
 
-  /** Releases the slave session and UART 63 on master. */
-  async release(): Promise<void> {
+  private async releaseBle(dropRecord: boolean): Promise<void> {
+    await this.services.call('SESSION', 'DETACH', { provider: BRIDGE_BLE_PROVIDER }, { side: 'write', timeoutMs: 1000, label: 'BLE slave SESSION DETACH' }).catch(() => undefined)
+    const remove = serviceCall(this.catalog, PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.remove, undefined, 'write', BRIDGE_BLE_PROVIDER)
+    await this.services.send(remove, { timeoutMs: 1000, label: 'BLE central PROVIDER REMOVE' }).catch(() => undefined)
+    if (dropRecord) {
+      await removeRecord(this.master, this.catalog, linksRecordId()).catch(() => undefined)
+    }
+  }
+
+  /** Releases the active slave session and its transport on master (for BLE, also drops `SYS_ACTIONS_ID_LINKS`). */
+  async release(kind?: 'uart' | 'ble'): Promise<void> {
+    const which = kind ?? this.target().kind
+    if (which === 'ble') {
+      await this.releaseBle(true)
+      return
+    }
     await this.bridge.release()
   }
 
@@ -241,14 +404,18 @@ export class ProxyPlatform implements BlePlatform {
     if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
     await this.ensureSlave()
 
-    // Wait for master's UART slave session to complete its HELLO handshake with the board behind it.
-    let peer = (await this.sessions.peers({ timeoutMs: 1500 })).find((p) => p.provider === BRIDGE_UART_PROVIDER && p.open && p.peerId !== undefined && p.peerId > 0)
-    const deadline = Date.now() + 6000
+    const t = this.target()
+    const provider = this.activeProvider()
+    // Wait for master's slave session to complete its HELLO handshake with the board behind it.
+    let peer = (await this.sessions.peers({ timeoutMs: 1500 })).find((p) => p.provider === provider && p.open && p.peerId !== undefined && p.peerId > 0)
+    const deadline = Date.now() + (t.kind === 'ble' ? 8000 : 6000)
     while (!peer && Date.now() < deadline && this.master.state === 'connected') {
       await sleep(250)
-      peer = (await this.sessions.peers({ timeoutMs: 1500 }).catch(() => [])).find((p) => p.provider === BRIDGE_UART_PROVIDER && p.open && p.peerId !== undefined && p.peerId > 0)
+      peer = (await this.sessions.peers({ timeoutMs: 1500 }).catch(() => [])).find((p) => p.provider === provider && p.open && p.peerId !== undefined && p.peerId > 0)
     }
-    if (!peer || peer.peerId === undefined) throw new Error('No wired board answered on the master UART session.')
+    if (!peer || peer.peerId === undefined) {
+      throw new Error(t.kind === 'ble' ? 'No BLE slave board answered on the master BLE session.' : 'No wired board answered on the master UART session.')
+    }
 
     const boardId = peer.peerId
     const buildId = peer.buildId

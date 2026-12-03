@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createEngine } from '@engine'
-import type { CompileResult, ExecCommand, LoadFrame, Project, TelemetryReader, WatchPlan } from '@engine'
+import type { CompileResult, Diagnostic, ExecCommand, LoadFrame, Project, TelemetryReader, WatchPlan } from '@engine'
 import { Services, Watches, bundledEnums, serviceCall } from '@backend'
 import type { LinkState, RunitLink } from '@backend'
 import { errorText } from '@ui/components'
@@ -71,7 +71,7 @@ const safeReasons = () => bundledEnums().sys_safe_reason_e?.members ?? []
  * when. `leaveSafe` is the way out (`SYS SAFE_LEAVE`: the devices resumed, the program started again when one is ready), `ackFault`
  * clears a latched device fault (`EXEC ackFault`) that refuses every start.
  */
-export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void) {
+export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void, validate?: () => readonly Diagnostic[]) {
   const engine = useMemo(() => createEngine(), [])
   const services = useMemo(() => new Services(link), [link])
   const names = useMemo(runModeNames, [])
@@ -245,7 +245,9 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     if (real && board.mode === 'VM_RUN_FROZEN' && loaded?.program === program && (mode === 'run' || (loaded.mode === mode && loaded.slow === slow))) return act(() => exec('resume'))
     return act(async () => {
       if (program.blocks.length === 0 && program.variables.length === 0) throw new Error('The program is empty: add a block or a variable first.')
-      const result = engine.compile(program, { allEnableOuts: true })
+      const base = engine.compile(program, { allEnableOuts: true })
+      const extra = validate?.() ?? []
+      const result = extra.length === 0 ? base : { ...base, ok: base.ok && !extra.some((d) => d.severity === 'error'), diagnostics: [...base.diagnostics, ...extra] }
       if (!result.ok) throw new Error(refusal(result))
       // Nothing from an earlier program may be read as this one's.
       stopWatching()
@@ -268,7 +270,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       setSelected(mode === 'debug' ? how : 'continuous')
       setLoaded({ program, mode, slow })
     })
-  }, [connected, real, board, loaded, program, act, exec, engine, send, services, stopWatching])
+  }, [connected, real, board, loaded, program, act, exec, engine, send, services, stopWatching, validate])
   /**
    * The eye. On the running program this session loaded, unchanged since: watch it as it runs, by asking for its telemetry
    * (`SUBSCRIBE`), nothing loaded again; pressed again, stop watching (an empty subscription) and let it run. Otherwise (nothing
@@ -282,14 +284,16 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     }
     if (!(running && loaded !== undefined && loaded.program === program && real)) return run('live')
     return act(async () => {
-      const result = engine.compile(program, { allEnableOuts: true })
+      const base = engine.compile(program, { allEnableOuts: true })
+      const extra = validate?.() ?? []
+      const result = extra.length === 0 ? base : { ...base, ok: base.ok && !extra.some((d) => d.severity === 'error'), diagnostics: [...base.diagnostics, ...extra] }
       if (!result.ok) throw new Error(refusal(result))
       stopWatching()
       const plan = engine.watch(result, 'flow')
       watch.current = { result, reader: engine.telemetry(result), plan, mode: 'live' }
       await send(engine.subscribe(plan.ids), 'VM SUBSCRIBE')
     })
-  }, [connected, running, loaded, program, real, run, act, engine, send, stopWatching])
+  }, [connected, running, loaded, program, real, run, act, engine, send, stopWatching, validate])
   /** Debug controls on the started program: change how it steps (`normal`, `scan`, `block`), go on by one pass (`once`) or one block (`next`), back to the start (`restart`). */
   const control = useCallback((command: Extract<ExecCommand, 'normal' | 'scan' | 'block' | 'once' | 'next' | 'restart'>) => (real ? act(async () => {
     // The VM is still on its way to the next stop when the command is answered: ask again shortly for which block it parks before.

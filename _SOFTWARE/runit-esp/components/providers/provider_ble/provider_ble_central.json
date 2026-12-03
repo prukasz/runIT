@@ -1,0 +1,72 @@
+{
+  "$schema": "../../../../templates/provider.schema.json",
+  "schemaVersion": 1,
+  "kind": "provider-definition",
+  "id": "ble_central",
+  "alias": "BLE central link",
+  "description": "Outgoing BLE central connection to another runIT board: connects and reconnects automatically, carries framed session frames and optional raw telemetry.",
+  "type": "SYS_DATA_PROVIDER_TYPE_BLE_CENTRAL",
+  "config": {
+    "struct": "provider_ble_central_cfg_t",
+    "size": 14,
+    "fields": [
+      {
+        "id": "addr_type",
+        "label": "Address type",
+        "type": "integer",
+        "raw_type": "u8",
+        "size": 1,
+        "offset": 0,
+        "default": 0,
+        "description": "BLE address type (0 = public, 1 = random)"
+      },
+      {
+        "id": "addr",
+        "label": "Peer address",
+        "type": "string",
+        "raw_type": "bytes",
+        "size": 6,
+        "offset": 1,
+        "description": "Peer BLE MAC address (6 bytes LE, as BLE SCAN reports)"
+      },
+      {
+        "id": "svc",
+        "label": "Service",
+        "type": "integer",
+        "raw_type": "u16",
+        "size": 2,
+        "offset": 7,
+        "description": "Target runIT GATT service UUID"
+      },
+      {
+        "id": "chr",
+        "label": "Session characteristic",
+        "type": "integer",
+        "raw_type": "u16",
+        "size": 2,
+        "offset": 9,
+        "description": "Framed session characteristic UUID"
+      },
+      {
+        "id": "telem",
+        "label": "Telemetry characteristic",
+        "type": "integer",
+        "raw_type": "u16",
+        "size": 2,
+        "offset": 11,
+        "default": 0,
+        "description": "Optional raw telemetry characteristic UUID (0 = none)"
+      },
+      {
+        "id": "rx_flags",
+        "label": "RX flags",
+        "type": "bitmask",
+        "raw_type": "u8",
+        "size": 1,
+        "offset": 13,
+        "default": 0,
+        "description": "cmd_send_flag of each received frame out of the port"
+      }
+    ]
+  }
+}

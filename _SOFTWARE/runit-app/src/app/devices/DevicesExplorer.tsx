@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowLeft, FileCog, ListChecks, Monitor, Plug } from 'lucide-react'
 import { Badge, Button, DeviceTile, PaletteSearch, PaletteSectionHeader, SegmentedSwitch, TreeAction, TreeSlab, matchesSearch } from '@ui/components'
@@ -6,7 +6,7 @@ import { usePersistedChoice } from '@ui/hooks/useStorage'
 import { boardDeviceId, isBuiltinType } from './devices'
 import type { DeviceInfo } from './devices'
 import type { DevicesState, LiveDevice } from './useDevices'
-import { boardNameOf } from '../boards/boards'
+import { boardNameOf, isKnownRemoteDevice, remoteBoardGroups, remoteDeviceLabel } from '../boards/boards'
 import { useErrors } from '../console/useConsole'
 import { controllerKindOf, isInterfaceType } from '../interfaces/interfaces'
 import type { ControllerKind } from '../interfaces/interfaces'
@@ -22,29 +22,31 @@ export function LiveBadge({ device, live, connected }: { device: DeviceInfo; liv
   return <Badge tone="success" title="On the board">on board</Badge>
 }
 
-function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false }: { device: DeviceInfo; state: DevicesState; onOpenRemoteDevice?: (boardId: number, remoteDeviceId: number) => boolean; idClash?: boolean }) {
+function DeviceRow({ device, state, onOpenRemoteDevice, idClash = false, sectionBoardName }: { device: DeviceInfo; state: DevicesState; onOpenRemoteDevice?: (boardId: number, remoteDeviceId: number) => boolean; idClash?: boolean; sectionBoardName?: string }) {
   const selected = state.selection?.kind === 'device' && state.selection.id === device.id
   // The board's errors about the device or a pin of it, not read yet: the row is red and counts them.
   const unread = useErrors()?.console.unread(`device:${device.id}`) ?? 0
   const isRemote = device.board !== undefined
-  const boardName = isRemote ? (boardNameOf(state.project, device.board) ?? `Board ${device.board}`) : undefined
+  const boardName = isRemote ? (sectionBoardName ?? boardNameOf(state.project, device.board) ?? `Board ${device.board}`) : undefined
+  const label = isRemote && sectionBoardName ? remoteDeviceLabel(device.name, sectionBoardName) : device.name
   const live = state.live.get(device.id)
   const installedOnMaster = !state.connected || live?.state === 'present'
+  const canRemove = !state.locked && !device.system && (isRemote ? !isKnownRemoteDevice(state.project, device) : !isBuiltinType(device.type))
   return (
     <TreeSlab
       twoRow
       className={isRemote ? 'devices-remote-ghost' : undefined}
       isReference={isRemote}
       icon={<DeviceTile size="small" tags={device.type?.tags} />}
-      label={device.name}
+      label={label}
       title={idClash ? `${device.name} · ID #${device.id} conflicts with a board device — remove this project duplicate` : isRemote ? `${device.name} · remote device on ${boardName} (${installedOnMaster ? 'click to open on that board' : 'not installed on this board yet'})` : `${device.name} · ${device.type?.label ?? 'unknown type'}`}
       selected={selected}
       refKey={`device:${device.id}`}
       isError={unread > 0 || idClash}
       badges={isRemote
-        ? <><Badge tone="neutral" size="compact" title={`Lives on ${boardName}`}>on {boardName}</Badge><LiveBadge device={device} live={live} connected={state.connected} />{unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}</>
+        ? <>{!sectionBoardName && <Badge tone="neutral" size="compact" title={`Lives on ${boardName}`}>on {boardName}</Badge>}<LiveBadge device={device} live={live} connected={state.connected} />{unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}</>
         : <>{idClash && <Badge tone="danger" size="compact" title={`ID #${device.id} is already used by the board profile`}>ID #{device.id} clash</Badge>}<LiveBadge device={device} live={live} connected={state.connected} />{unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}</>}
-      actions={!state.locked && (isRemote || (!device.system && !isBuiltinType(device.type))) ? <TreeAction label={`Remove ${device.name}`} onClick={() => state.removeDevice(device.id)} /> : undefined}
+      actions={canRemove ? <TreeAction label={`Remove ${device.name}`} onClick={() => state.removeDevice(device.id)} /> : undefined}
       onClick={() => {
         if (isRemote && installedOnMaster && onOpenRemoteDevice?.(device.board!, boardDeviceId(device))) return
         state.select({ kind: 'device', id: device.id })
@@ -106,16 +108,23 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
 }) {
   const [tab, setTab] = usePersistedChoice('runit.devices.tab', ['devices', 'actions'] as const, 'devices')
   const [open, setOpen] = useState({ board: state.scope === 'board', project: true, display: true, interfaces: true })
+  const [openBoards, setOpenBoards] = useState<Readonly<Record<number, boolean>>>({})
   const [query, setQuery] = useState('')
   const q = query.trim()
   const matches = (d: DeviceInfo) => !q || matchesSearch(d.name, q) || (d.type?.label !== undefined && matchesSearch(d.type.label, q))
   const isInterface = (d: DeviceInfo) => isInterfaceType(d.type)
   const isDisplay = (d: DeviceInfo) => Boolean(d.type?.contracts?.includes('DISPLAY'))
-  const displays = state.devices.filter((d) => isDisplay(d) && matches(d))
-  const interfaces = state.devices.filter((d) => isInterface(d) && matches(d))
-  const listed = state.devices.filter((d) => !isInterface(d) && !isDisplay(d) && matches(d))
+  const displays = state.devices.filter((d) => d.board === undefined && isDisplay(d) && matches(d))
+  const interfaces = state.devices.filter((d) => d.board === undefined && isInterface(d) && matches(d))
+  const listed = state.devices.filter((d) => d.board === undefined && !isInterface(d) && !isDisplay(d) && matches(d))
   const system = listed.filter((d) => d.system)
   const own = listed.filter((d) => !d.system)
+  const remoteAll = state.devices.filter((d) => !d.system && d.board !== undefined)
+  const remoteGroups = remoteBoardGroups(state.project, remoteAll).flatMap((group) => {
+    if (!q || matchesSearch(group.name, q)) return [group]
+    const matched = group.devices.filter(matches)
+    return matched.length > 0 ? [{ ...group, devices: matched }] : []
+  })
   const systemIds = new Set(state.devices.filter((d) => d.system).map((d) => d.id))
   const systemPorts = new Set(state.devices.filter((d) => d.system && isInterface(d)).map((d) => {
     const kind = controllerKindOf(d.type)
@@ -178,7 +187,19 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
             <PaletteSectionHeader label="Board" count={system.length} open={q ? true : open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
             {(q || open.board) && system.map((d) => <DeviceRow key={`b:${d.id}`} device={d} state={state} />)}
             <PaletteSectionHeader label="Project" count={own.length} open={q ? true : open.project} onToggle={() => setOpen((o) => ({ ...o, project: !o.project }))} />
-            {(q || open.project) && own.map((d) => <DeviceRow key={`p:${d.id}`} device={d} state={state} idClash={systemIds.has(d.id)} onOpenRemoteDevice={onOpenRemoteDevice} />)}
+            {(q || open.project) && own.map((d) => <DeviceRow key={`p:${d.id}`} device={d} state={state} idClash={systemIds.has(d.id)} />)}
+            {remoteGroups.map((group) => {
+              const isOpen = q ? true : (openBoards[group.id] ?? true)
+              return (
+                <Fragment key={`board:${group.id}`}>
+                  <PaletteSectionHeader label={group.name} count={group.devices.length} open={isOpen}
+                    onToggle={() => setOpenBoards((o) => ({ ...o, [group.id]: !(o[group.id] ?? true) }))} />
+                  {isOpen && group.devices.map((d) => (
+                    <DeviceRow key={`p:${d.id}`} device={d} state={state} sectionBoardName={group.name} idClash={systemIds.has(d.id)} onOpenRemoteDevice={onOpenRemoteDevice} />
+                  ))}
+                </Fragment>
+              )
+            })}
             {displayList}
             {interfaceList}
             <Button variant="dashed" block onClick={() => state.select({ kind: 'add' })}>Add device</Button>

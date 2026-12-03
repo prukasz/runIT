@@ -90,18 +90,42 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     return result.ok ? programRefs(parsed.project.program, result) : undefined
   }, [synced, engine])
   // The board's errors name pins as the user does: an alias first, then the devices' names, the project's boards and actions,
-  // then the program's variables and blocks.
+  // then the program's variables and blocks. Remote-board refs (`board:<id>/device:<id>`) resolve against that board's own devices.
   const { boards, actions } = project.project
-  const interpreter = useMemo(() => new ErrorInterpreter({
-    services: catalog,
-    resolve: combineResolvers((ref) => {
-      const alias = (ref.kind === 'pin' || ref.kind === 'channel') && ref.scope?.kind === 'device' ? devices.find((d) => d.id === ref.scope!.id)?.pinAliases.get(ref.id) : undefined
-      return alias === undefined ? undefined : { label: `#${ref.id} ${alias}`, target: { kind: ref.kind, device: ref.scope!.id, [ref.kind]: ref.id } }
-    }, deviceRefs(names), (ref) => {
-      const name = ref.kind === 'board' ? boards?.find((b) => b.id === ref.id)?.name : ref.kind === 'action' ? actions.find((a) => a.id === ref.id)?.name : undefined
-      return name ? { label: name } : undefined
-    }, boardRefs),
-  }), [catalog, names, devices, boards, actions, boardRefs])
+  const interpreter = useMemo(() => {
+    const remoteDevice = (boardId: number, devId: number): { name: string; pinAliases?: ReadonlyMap<number, string> } | undefined => {
+      if (remoteContext?.boardId === boardId) {
+        const found = remoteContext.devices.find((d) => d.id === devId)
+        if (found) return found
+      }
+      const known = boards?.find((b) => b.id === boardId)?.knownDevices?.find((k) => k.id === devId)
+      if (known) return { name: known.name }
+      const alias = devices.find((d) => d.board === boardId && boardDeviceId(d) === devId)
+      return alias ? { name: alias.name, pinAliases: alias.pinAliases } : undefined
+    }
+    return new ErrorInterpreter({
+      services: catalog,
+      resolve: combineResolvers((ref) => {
+        if (ref.kind === 'device' && ref.scope?.kind === 'board') {
+          const d = remoteDevice(ref.scope.id, ref.id)
+          return d ? { label: d.name } : undefined
+        }
+        if ((ref.kind === 'pin' || ref.kind === 'channel') && ref.scope?.kind === 'device') {
+          if (ref.scope.scope?.kind === 'board') {
+            const alias = remoteDevice(ref.scope.scope.id, ref.scope.id)?.pinAliases?.get(ref.id)
+            return alias === undefined ? undefined : { label: `#${ref.id} ${alias}` }
+          }
+          const alias = devices.find((d) => d.id === ref.scope!.id)?.pinAliases.get(ref.id)
+          return alias === undefined ? undefined : { label: `#${ref.id} ${alias}`, target: { kind: ref.kind, device: ref.scope.id, [ref.kind]: ref.id } }
+        }
+        return undefined
+      }, deviceRefs(names), (ref) => {
+        if (ref.scope?.kind === 'board') return undefined
+        const name = ref.kind === 'board' ? boards?.find((b) => b.id === ref.id)?.name : ref.kind === 'action' ? actions.find((a) => a.id === ref.id)?.name : undefined
+        return name ? { label: name } : undefined
+      }, boardRefs),
+    })
+  }, [catalog, names, devices, remoteContext, boards, actions, boardRefs])
 
   /** A failure as a user reads it: the root cause of the board's error record, and where. */
   const explain = useCallback((failure: unknown): string => {
@@ -150,21 +174,23 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     if (!connected || scope !== 'app' || busy !== undefined) return
     const wiredBoards = new Set((project.project.boards ?? []).map((b) => b.id))
     if (wiredBoards.size === 0) return
+    const hasBleBoard = project.project.boards?.some((b) => !!b.ble) ?? false
+    const linkKind: 'wired' | 'wireless' = (project.project.bleLink || hasBleBoard) && !project.project.uart ? 'wireless' : 'wired'
     const missing = project.project.devices.filter((d) => {
       if (d.board === undefined || !wiredBoards.has(d.board)) return false
       const known = live.get(d.id)
-      const key = `${d.id}:${d.board}:${boardDeviceId(d)}:${d.type}`
+      const key = `${d.id}:${d.board}:${boardDeviceId(d)}:${d.type}:${linkKind}`
       return known?.state === 'missing' && !remoteTried.current.has(key)
     })
     if (missing.length === 0) return
-    for (const d of missing) remoteTried.current.add(`${d.id}:${d.board}:${boardDeviceId(d)}:${d.type}`)
+    for (const d of missing) remoteTried.current.add(`${d.id}:${d.board}:${boardDeviceId(d)}:${d.type}:${linkKind}`)
     let alive = true
     void (async () => {
       let installed = false
       for (const d of missing) {
         if (!alive) return
         try {
-          await services.createRemote(d.id, d.type, d.board!, boardDeviceId(d), 'wired')
+          await services.createRemote(d.id, d.type, d.board!, boardDeviceId(d), linkKind)
           installed = true
         } catch {
           // Leave in remoteTried until reconnect so we do not loop on a refusal.
@@ -173,7 +199,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       if (alive && installed) void probe()
     })()
     return () => { alive = false }
-  }, [connected, scope, busy, project.project.boards, project.project.devices, live, services, probe])
+  }, [connected, scope, busy, project.project.boards, project.project.devices, project.project.bleLink, project.project.uart, live, services, probe])
 
   // The board says when a device is suspended or resumed (the DEVICE events, SYS_DEVICE.MD): the view follows it without
   // asking. A sweep (the safe state, a critical fault, every device at once) comes as one event from SYS_DEVICE_ID_NONE: then

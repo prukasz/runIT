@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BRIDGE_DEVICE, BRIDGE_PROVIDER, BridgePlatform, bundledServiceCatalog, DEFAULT_WIRE, REMOTE_BOARD, RunitLink, serviceCall } from '@backend'
+import { bleLinkFrames, BRIDGE_BLE_PROVIDER, BRIDGE_DEVICE, BRIDGE_PROVIDER, BridgePlatform, bundledServiceCatalog, decodeBleScan, DEFAULT_WIRE, formatBleAddr, linksRecordId, parseBleAddr, ProxyPlatform, readProviderFrame, REMOTE_BOARD, RunitLink, serviceCall } from '@backend'
 import { answer, defs, FakeBoard, until } from './fakes'
 
 /*
@@ -91,6 +91,70 @@ describe('the board behind the main one', () => {
     const expectedAttach = serviceCall(catalog, 'SESSION', 'ATTACH', { provider: 0x40 + BRIDGE_DEVICE, flags: 0x02, deadman_ms: 0, modules: Uint8Array.from([]) }, 'write').request
     const attach = main.requests.find((r) => r.key === expectedAttach.key && [...r.data].join(',') === [...expectedAttach.body].join(','))
     expect(attach).toBeDefined()
+    await master.close()
+  })
+
+  it('encodes BLE central link frames, parses/formats MAC addresses, and decodes BLE SCAN_RESULTS', () => {
+    const mac = 'AA:BB:CC:DD:EE:FF'
+    const le = parseBleAddr(mac)
+    expect([...le]).toEqual([0xff, 0xee, 0xdd, 0xcc, 0xbb, 0xaa])
+    expect(formatBleAddr(le)).toBe(mac)
+
+    // Decode two scan rows (sorted by strongest RSSI first).
+    const row = (addrType: number, addr: string, rssi: number, name: string): number[] => {
+      const nameBuf = new Uint8Array(16)
+      nameBuf.set(new TextEncoder().encode(name).subarray(0, 15))
+      return [addrType, ...parseBleAddr(addr), rssi & 0xff, ...nameBuf]
+    }
+    const raw = Uint8Array.from([
+      1, 2,
+      ...row(0, '11:22:33:44:55:66', -78, 'slave-far'),
+      ...row(1, 'AA:BB:CC:DD:EE:FF', -42, 'slave-near'),
+    ])
+    expect(decodeBleScan(raw)).toEqual({
+      scanning: true,
+      devices: [
+        { addr: 'AA:BB:CC:DD:EE:FF', addrType: 1, rssi: -42, name: 'slave-near' },
+        { addr: '11:22:33:44:55:66', addrType: 0, rssi: -78, name: 'slave-far' },
+      ],
+    })
+
+    // bleLinkFrames produces PROVIDER CREATE (ble_central) + SESSION ATTACH (SYS_SESSION_SLAVE).
+    const frames = bleLinkFrames(defs, catalog, { addr: mac, addrType: 0, deadmanMs: 3000, safety: true })
+    expect(frames).toHaveLength(2)
+    const prov = readProviderFrame(catalog, frames[0]!)!
+    expect(prov.id).toBe(BRIDGE_BLE_PROVIDER)
+    expect(prov.type.id).toBe('ble_central')
+    expect(prov.config.svc).toBe(defs.gatt.service)
+    expect(prov.config.chr).toBe(defs.gatt.session)
+    expect(prov.config.telem).toBe(defs.gatt.telemetry)
+    expect([...(prov.config.addr as Uint8Array)]).toEqual([...le])
+  })
+
+  it('ProxyPlatform with BLE target creates ble_central provider, attaches SYS_SESSION_SLAVE, and persists SYS_ACTIONS_ID_LINKS', async () => {
+    const { main } = boards()
+    const master = new RunitLink(main, OPTIONS)
+    await master.connect(main.device)
+    const link = { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0, name: 'runit' }
+    const proxy = new ProxyPlatform(master, () => ({ kind: 'ble', link }), catalog)
+    await proxy.attachSlave()
+    // PROVIDER CREATE under BRIDGE_BLE_PROVIDER
+    const provCreate = main.requests.find((r) => r.key === defs.keys.provider && r.data[0] === defs.dir.write && r.data[1] === BRIDGE_BLE_PROVIDER)
+    expect(provCreate).toBeDefined()
+    // SESSION ATTACH with SYS_SESSION_SLAVE
+    const expectedAttach = serviceCall(catalog, 'SESSION', 'ATTACH', { provider: BRIDGE_BLE_PROVIDER, flags: 0x02, deadman_ms: 0, modules: Uint8Array.from([]) }, 'write').request
+    const attach = main.requests.find((r) => r.key === expectedAttach.key && [...r.data].join(',') === [...expectedAttach.body].join(','))
+    expect(attach).toBeDefined()
+    // SYS_ACTIONS_ID_LINKS stored (BEGIN + WRITE + COMMIT)
+    const actionsReqs = main.requests.filter((r) => r.key === defs.keys.actions)
+    expect(actionsReqs.length).toBeGreaterThanOrEqual(3)
+    expect(linksRecordId()).toBeGreaterThan(0)
+    // release('ble') detaches session, removes provider BRIDGE_BLE_PROVIDER, and removes SYS_ACTIONS_ID_LINKS.
+    const beforeRelease = main.requests.length
+    await proxy.release('ble')
+    const afterRelease = main.requests.slice(beforeRelease)
+    expect(afterRelease.some((r) => r.key === defs.keys.provider && r.data[1] === BRIDGE_BLE_PROVIDER)).toBe(true)
+    expect(afterRelease.some((r) => r.key === defs.keys.actions)).toBe(true)
     await master.close()
   })
 })

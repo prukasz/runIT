@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bundledEnums, bundledServiceCatalog, CommandError, deviceRefs, ErrorInterpreter, ErrorLog, errorCatalog, errorIdKinds, espErrorNames, programRefs, refKey, RunitLink } from '@backend'
 import type { ErrorReport } from '@backend'
 import type { Project } from '@engine/model'
-import { defs, FakeBoard, until } from './fakes'
+import { defs, elapse, FakeBoard, until } from './fakes'
 import { record, tagOf, u16, u32 } from './records'
 
 const catalog = errorCatalog()
@@ -138,6 +138,46 @@ describe('reading an error', () => {
     expect(wrong).toEqual([])
   })
 
+  it('scopes device/pin references after ERR_REMOTE to that board so local device names never hijack forwarded errors', () => {
+    const localOnly = new ErrorInterpreter({
+      resolve: (ref) => {
+        if (ref.kind === 'board' && ref.id === 2) return { label: 'runit-slave' }
+        return deviceRefs(new Map([[0, 'ESP32-S3 GPIO'], [2, 'PWM expander'], [4, 'DAC'], [18, 'runit-slave GPIO']]))(ref)
+      },
+    })
+    const forwarded = record([
+      ['ERR_REMOTE', { board: 2, seq: 1 }],
+      ['ERR_DEV_ID', { id: 4 }],
+      ['ERR_DEV_PIN_LOCKED', { id: 0, pin: 1, owner: 2 }],
+    ])
+    const r1 = localOnly.read(forwarded)!
+    expect(r1.message).toBe('Pin 1 of Device 0 is held by Device 2')
+    expect(r1.message).not.toContain('PWM expander')
+    expect(r1.where).toContain('On runit-slave')
+    expect(r1.where).not.toContain('In DAC')
+    expect(r1.refs.map(refKey)).toEqual(expect.arrayContaining(['board:2', 'board:2/device:4', 'board:2/device:0', 'board:2/device:0/pin:1', 'board:2/device:2']))
+
+    // With a remote-board resolver, the forwarded chain resolves against board 2's own devices.
+    const withRemote = new ErrorInterpreter({
+      resolve: (ref) => {
+        if (ref.kind === 'board' && ref.id === 2) return { label: 'runit-slave' }
+        if (ref.kind === 'device' && ref.scope?.kind === 'board' && ref.scope.id === 2) {
+          const remoteNames = new Map([[0, 'ESP32-S3 GPIO'], [2, 'User I2C'], [4, 'Servo 1']])
+          const label = remoteNames.get(ref.id)
+          return label ? { label } : undefined
+        }
+        return deviceRefs(new Map([[0, 'ESP32-S3 GPIO'], [2, 'PWM expander'], [4, 'DAC'], [18, 'runit-slave GPIO']]))(ref)
+      },
+    })
+    const r2 = withRemote.read(forwarded)!
+    expect(r2.message).toBe('Pin 1 of ESP32-S3 GPIO is held by User I2C')
+    expect(r2.where).toContain('In Servo 1')
+
+    // A local leaf error naming a board (ERR_DEV_REMOTE_DOWN) still resolves its local alias ID against Master's devices.
+    const down = localOnly.read(record([['ERR_DEV_REMOTE_DOWN', { id: 18, board: 2 }]]))!
+    expect(down.message).toBe('runit-slave GPIO is on runit-slave, which cannot be reached')
+  })
+
   it('programRefs numbers unnamed blocks within their own type, matching the editor', () => {
     const project: Project = {
       variables: [],
@@ -265,6 +305,10 @@ describe('the error log', () => {
     log.attach(link)
     board.push(defs.streams.errors, pinError(4))
     await until(() => log.entries().length === 1)
+    // Errors relayed from another board (different frame.src) are ignored by this board's log.
+    board.push(defs.streams.errors, pinError(5, 9), { src: board.boardId + 1 })
+    await elapse(20)
+    expect(log.entries()).toHaveLength(1)
     const failed = new CommandError('refused', 'device-error', { record: interpreter.read(record([['ERR_DEV_SUSPENDED', { id: 3 }]]))!.record })
     expect(log.addCommandError(failed)!.report.message).toBe('Left motor is suspended')
     expect(log.addCommandError(new CommandError('late', 'timeout'))).toBeUndefined()

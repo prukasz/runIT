@@ -1,6 +1,6 @@
 import { ArrowLeftRight, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow } from 'lucide-react'
 import { bundledServiceCatalog } from '@backend'
-import type { BridgeWire, LinkState } from '@backend'
+import type { BleBoardLink, BridgeWire, LinkState } from '@backend'
 import { Badge, ErrorToastProvider, HelpOverlay, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { DetailsPanel, ExplorerPanel, MainScreen, PanelToggle, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
@@ -40,6 +40,7 @@ import { buildProviderRegistry } from './routing/providerRegistry'
 import { ConnectionsScreen } from './routing/ConnectionsScreen'
 import { uartProviderNames } from './routing/routing'
 import { BoardsScreen } from './boards/BoardsScreen'
+import { isKnownRemoteDevice, withWiredAliases } from './boards/boards'
 import { InterfacesScreen } from './interfaces/InterfacesScreen'
 import { freeCount } from './interfaces/interfaces'
 import type { ControllerKind } from './interfaces/interfaces'
@@ -54,7 +55,7 @@ import { useCode } from './code/useCode'
 import { pathOf } from './code/variables'
 import { VariableDetails, VariablesEditor } from './code/VariableScreen'
 import { VariablesExplorer } from './code/VariablesExplorer'
-import { useBlocks } from './code/useBlocks'
+import { programDeviceDiagnostics, useBlocks } from './code/useBlocks'
 import { BlockPalette } from './code/BlockPalette'
 import { BlockDetails } from './code/BlockDetails'
 import { BlocksList } from './code/BlocksList'
@@ -157,11 +158,21 @@ function AppContent() {
     const { uart: _old, ...rest } = p
     return uart ? { ...rest, uart } : rest
   }), [edit])
-  const [picked, setPerspective] = useState<Perspective>('main')
+  const setBleLink = useCallback((bleLink: BleBoardLink | undefined) => edit((p) => {
+    const { bleLink: _old, ...rest } = p
+    return bleLink ? { ...rest, bleLink } : rest
+  }), [edit])
+  const [picked, setPicked] = useState<Perspective>('main')
+  const [wiredRefresh, setWiredRefresh] = useState(0)
+  const setPerspective = useCallback((next: Perspective) => {
+    setPicked(next)
+    if (next === 'main') setWiredRefresh((n) => n + 1)
+  }, [])
+  const refreshWired = useCallback(() => setWiredRefresh((n) => n + 1), [])
   const [pendingRemoteDevice, setPendingRemoteDevice] = useState<number | undefined>()
-  const remote = useRemote(main.link, main.state, project.project.uart, setUart)
+  const remote = useRemote(main.link, main.state, project.project.uart, setUart, project.project.bleLink, setBleLink)
   const catalog = useMemo(bundledServiceCatalog, [])
-  const { profile: wiredProfile } = useBoards(project, main.link, main.state, remote, catalog)
+  const { profile: wiredProfile } = useBoards(project, main.link, main.state, remote, catalog, wiredRefresh, main.board)
   // The wired board's view is there once the board is detected (remembered in the project) and while its UART is set.
   const wired = remote.on ? project.project.boards?.[0] : undefined
   const remoteProject = useBoardView(project, wired?.id ?? -1)
@@ -197,6 +208,7 @@ function AppContent() {
           onTheme={setTheme}
           onPerspective={setPerspective}
           onOpenRemoteDevice={(remoteId) => { setPendingRemoteDevice(remoteId); setPerspective('remote') }}
+          onRemoteWritten={refreshWired}
           initialDevice={pendingRemoteDevice}
           onConsumeInitialDevice={() => setPendingRemoteDevice(undefined)}
           main={main}
@@ -210,7 +222,7 @@ function AppContent() {
 }
 
 /** The screens over one board: the main one, or (`perspective` remote) the board behind it, by that board's own link. */
-function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName, switchable, active, theme, onTheme, onPerspective, onOpenRemoteDevice, initialDevice, onConsumeInitialDevice, main, remote, auto, onAuto }: {
+function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName, switchable, active, theme, onTheme, onPerspective, onOpenRemoteDevice, onRemoteWritten, initialDevice, onConsumeInitialDevice, main, remote, auto, onAuto }: {
   perspective: Perspective
   /** The project as this board's view sees it: the whole one, or (remote) the wired board's part of it. */
   project: ProjectState
@@ -225,6 +237,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   onTheme: (next: 'dark' | 'light') => void
   onPerspective: (perspective: Perspective) => void
   onOpenRemoteDevice: (remoteId: number) => void
+  onRemoteWritten?: () => void
   initialDevice?: number
   onConsumeInitialDevice: () => void
   main: ReturnType<typeof useLink>
@@ -239,7 +252,6 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const { reason, board: myBoard, searching, bluetoothOff, available, scan, choose, cancelScan, connect, disconnect, forget } = main
   const panels = usePanels()
   const runSettings = useRunSettings()
-  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError)
   const code = useCode(project)
   const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Code', 'Console'], 'Project')
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
@@ -258,14 +270,26 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
     const remoteBoard = readStoredBoard('remote', catalog)
     const wiredBoard = project.project.boards?.[0]
     const remoteProject = wiredBoard ? boardProject(project.project, wiredBoard.id) : emptyProject()
-    return { board: remoteBoard, devices: deviceList(remoteProject, catalog, remoteBoard) }
+    return { ...(wiredBoard ? { boardId: wiredBoard.id } : {}), board: remoteBoard, devices: deviceList(remoteProject, catalog, remoteBoard) }
   }, [behind, active, remote.state, project.project.boards])
   const refreshSettingsRef = useRef<(() => Promise<boolean>) | undefined>(undefined)
   const afterProjectWrite = useCallback(async () => {
     if (!behind) await remote.reattachSlave()
+    else onRemoteWritten?.()
     await refreshSettingsRef.current?.()
-  }, [behind, remote.reattachSlave])
+  }, [behind, remote.reattachSlave, onRemoteWritten])
   const devices = useDevices(link, state, project, autoSync, boardProfile, 'app', remoteContext, !behind ? remote.beginMasterWrite : undefined, afterProjectWrite, showError)
+  const validateProgram = useCallback(
+    () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live),
+    [code.engine.catalog, project.project.program, devices.devices, devices.live],
+  )
+  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram)
+  // The wired board's devices are in the project by themselves, as aliases on this board (its section in Devices).
+  const wiredKnown = !behind ? JSON.stringify(project.project.boards?.[0]?.knownDevices ?? []) : undefined
+  const { edit: editProject } = project
+  useEffect(() => {
+    if (wiredKnown !== undefined) editProject((p) => withWiredAliases(p, devices.services.catalog, devices.board) ?? p, 'wired-board')
+  }, [wiredKnown, editProject, devices.services.catalog, devices.board])
   // When switching to the remote board by clicking a ghost device on the master, open that device right away.
   useEffect(() => {
     if (initialDevice === undefined) return
@@ -419,7 +443,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   // What the Live power display reads: the project's, else the board's default.
   const powerReadings = useMemo(() => project.project.powerDisplay ?? defaultReadings(devices.board), [project.project.powerDisplay, devices.board])
   // The board's logs and errors (Console view); the errors are also shown on what they are about (devices, pins, settings tabs).
-  const board = useConsole(link, state, devices.interpreter)
+  const board = useConsole(link, state, devices.interpreter, behind ? 'runit.errors.seen.remote' : 'runit.errors.seen')
   const [consoleShow, setConsoleShow] = usePersistedChoice<ConsoleShow>('runit.console.show', CONSOLE_SHOWS, 'all')
   const [consoleSubject, setConsoleSubject] = useState<string | undefined>()
   const jumps: ConsoleJumps = {
@@ -436,12 +460,37 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
         const id = block.block
         return { kind: 'other', name: blocks.nameOf(id), open: () => { setView('Code'); blocks.select(id) } }
       }
+      const remoteTarget = (boardId: number, devId: number) => {
+        const boardEntry = project.project.boards?.find((b) => b.id === boardId)
+        const boardLabel = boardEntry?.name ?? `Board ${boardId}`
+        const remoteDev = remoteContext?.boardId === boardId ? remoteContext.devices.find((d) => d.id === devId) : undefined
+        const known = boardEntry?.knownDevices?.find((k) => k.id === devId)
+        const alias = devices.devices.find((d) => d.board === boardId && boardDeviceId(d) === devId)
+        const devLabel = remoteDev?.name ?? known?.name ?? alias?.name ?? `Device ${devId}`
+        const name = devLabel.startsWith(boardLabel) ? devLabel : `${boardLabel}: ${devLabel}`
+        const open = () => {
+          if (openRemoteDevice(boardId, devId)) return
+          if (alias) { setView('Devices'); devices.select({ kind: 'device', id: alias.id }) }
+        }
+        return { name, remoteDev, alias, open }
+      }
       const device = (id: number) => devices.devices.find((d) => d.id === id)
       if (ref.kind === 'device') {
+        if (ref.scope?.kind === 'board') {
+          const { name, open } = remoteTarget(ref.scope.id, ref.id)
+          return { kind: 'device', name, open }
+        }
         const d = device(ref.id)
         return d && { kind: 'device', name: d.name, open: () => { setView('Devices'); devices.select({ kind: 'device', id: d.id }) } }
       }
       if ((ref.kind === 'pin' || ref.kind === 'channel') && ref.scope?.kind === 'device') {
+        if (ref.scope.scope?.kind === 'board') {
+          const { name, remoteDev, alias, open } = remoteTarget(ref.scope.scope.id, ref.scope.id)
+          const pinAlias = remoteDev?.pinAliases.get(ref.id) ?? alias?.pinAliases.get(ref.id)
+          return ref.kind === 'pin'
+            ? { kind: 'device', name, detail: pinAlias ? `#${ref.id} ${pinAlias}` : `#${ref.id}`, open }
+            : { kind: 'device', name, detail: `Channel ${ref.id}`, open }
+        }
         const d = device(ref.scope.id)
         if (!d) return undefined
         return ref.kind === 'pin'
@@ -508,16 +557,17 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
     setConnectionOpen(false); setDebugOpen(false)
     panels.setRightOpen(false)
   }
-  // A press outside the open right panel closes it, except in Devices and the board profile (the chosen device's test stays beside it); a menu,
-  // a dialog or a grip is not outside.
+  // A click outside the open right panel closes it, except in Devices and the board profile (the chosen device's test stays beside it); a menu,
+  // a dialog or a grip is not outside. Listening on `click` (not `pointerdown`) ensures right-aligned buttons like Console's Clear / Remove
+  // are never shifted out from under the pointer before `pointerup`.
   useEffect(() => {
-    if (!panels.rightOpen || view === 'Devices' || boardEdit) return
-    const press = (event: PointerEvent) => {
+    if (!active || !panels.rightOpen || view === 'Devices' || boardEdit) return
+    const press = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest('.right-panel, .panel-resize-handle, .dd-menu, [role="dialog"], [role="menu"], [role="listbox"]')) return
       closeDetails()
     }
-    document.addEventListener('pointerdown', press, true)
-    return () => document.removeEventListener('pointerdown', press, true)
+    document.addEventListener('click', press, true)
+    return () => document.removeEventListener('click', press, true)
   })
   const openConnection = () => {
     // Open over the test panel: closing it goes back to the test panel.
@@ -681,8 +731,8 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                     </button>
                   )}
                   {(view === 'Devices' || boardEdit) && (
-                    <button className="toolbar-danger" aria-label="Remove the device from the project" data-help="Removes the selected device from the project. It leaves the board at the next write." title={ed.locked ? 'The profile is locked: unlock it to remove a device' : boardEdit ? 'Remove the selected device from the board profile (it leaves the board at the next write)' : 'Remove the selected device from the project (it leaves the board at the next write)'}
-                      disabled={!ed.selectedDevice || ed.selectedDevice.system || isBuiltinType(ed.selectedDevice.type) || ed.locked} onClick={() => ed.selectedDevice && ed.removeDevice(ed.selectedDevice.id)}>
+                    <button className="toolbar-danger" aria-label="Remove the device from the project" data-help="Removes the selected device from the project. It leaves the board at the next write." title={ed.locked ? 'The profile is locked: unlock it to remove a device' : ed.selectedDevice && isKnownRemoteDevice(ed.project, ed.selectedDevice) ? 'This device lives on its wired board: remove it there or forget the board' : boardEdit ? 'Remove the selected device from the board profile (it leaves the board at the next write)' : 'Remove the selected device from the project (it leaves the board at the next write)'}
+                      disabled={!ed.selectedDevice || ed.selectedDevice.system || isBuiltinType(ed.selectedDevice.type) || isKnownRemoteDevice(ed.project, ed.selectedDevice) || ed.locked} onClick={() => ed.selectedDevice && ed.removeDevice(ed.selectedDevice.id)}>
                       <Trash2 aria-hidden="true" />
                     </button>
                   )}
@@ -783,8 +833,8 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                     project={project}
                     link={link}
                     services={devices.services}
-                    board={devices.board}
                     connected={state === 'connected'}
+                    bleAddress={behind ? (remote.bleLink?.addr ?? project.project.bleAddress) : (main.board?.address ?? project.project.bleAddress)}
                     {...(!behind ? { remote, wiredProfile, mainConnected: main.state === 'connected' } : {})}
                     onOpenDevice={(id) => {
                       setView('Devices')

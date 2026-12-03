@@ -323,7 +323,16 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
   // A command or an answer is the peer's own: one in another's name is dropped (a PUSH may be a board's behind it).
   const bool theirs = kind == CMD_PUSH || hdr.src == peer;
   if (kind != CMD_CONTROL && theirs && port != NULL) {
-    data_matrix_send(port, flags, data, len);
+    // A PUSH from a peer's raw telemetry characteristic (e.g. BLE 0xFFE4) arrives with src == CMD_SRC_NONE: tag it with the peer's id.
+    if (kind == CMD_PUSH && hdr.src == CMD_SRC_NONE && peer != CMD_SRC_NONE && len <= CMD_FRAME_MAX) {
+      uint8_t tagged[len];
+      memcpy(tagged, data, len);
+      hdr.src = peer;
+      memcpy(tagged, &hdr, CMD_HEAD);
+      data_matrix_send(port, flags, tagged, len);
+    } else {
+      data_matrix_send(port, flags, data, len);
+    }
   }
 }
 

@@ -22,7 +22,7 @@ The app (`runit-app/src/app/devices/boardProfile.ts`) encodes its board descript
 
 ## Boot
 
-`sys_board_boot` queues a RUN_ALL of the record (`router_inject`): a failing frame is reported and the next ones run. `app/runit` calls it once the router runs and the board's own devices exist (the ESP32-S3's GPIO, whose pins the record's buses and ports name). With no record the board has no devices of its own but its GPIO, and no way but its console and BLE: its ways to other boards (any number, of any kind) are the record's.
+`sys_board_boot` queues a RUN_ALL of the profile record (`SYS_ACTIONS_ID_BOARD`); `sys_board_boot_project` queues `SYS_ACTIONS_ID_LINKS` (outgoing BLE central link and slave session) followed by `SYS_ACTIONS_ID_PROJECT` (project settings, devices and remote aliases): a failing frame is reported and the next ones run. `app/runit` calls them once the router runs and the board's own devices exist (the ESP32-S3's GPIO, whose pins the record's buses and ports name). With no record the board has no devices of its own but its GPIO, and no way but its console and BLE.
 
 ## A device of the board
 

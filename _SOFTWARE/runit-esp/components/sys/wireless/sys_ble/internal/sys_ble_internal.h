@@ -58,13 +58,29 @@ typedef struct {
 } ble_t;
 
 extern ble_t g_ble;
-extern SemaphoreHandle_t g_ble_lock;  // the registry and g_ble; released around NimBLE calls that wait on the host
-extern SemaphoreHandle_t g_ble_wake;  // wakes the BLE task
+extern SemaphoreHandle_t g_ble_lock;   // the registry and g_ble; released around NimBLE calls that wait on the host
+extern SemaphoreHandle_t g_ble_calls;  // held while a hook is called, taken before g_ble_lock
+extern SemaphoreHandle_t g_ble_wake;   // wakes the BLE task
 
-/* sys_ble.c: the router's reads */
+/* sys_ble.c: the router's reads and shared helpers */
 MUST_USE err_h sys_ble_status(sys_ble_status_t* out);
 /** The LIST answer (sys_ble_router.h). */
 MUST_USE err_h sys_ble_list(cmd_out_t* out);
+/** Reassembles one fragment of a framed characteristic into `rx`; returns full frame length on LAST, else 0. */
+uint32_t sys_ble_frag_rx(ble_frag_t* rx, uint16_t uuid, const uint8_t* data, uint32_t len);
+/** Wakes the BLE task. */
+void sys_ble_wake(void);
+
+/* sys_ble_central.c: central link and scan */
+void sys_ble_central_on_sync(uint8_t own_addr_type, uint16_t adv_service);
+TickType_t sys_ble_central_wait(void);
+void sys_ble_central_step(void);
+MUST_USE err_h sys_ble_scan_start(uint16_t duration_ms);
+MUST_USE err_h sys_ble_scan_read(cmd_out_t* out);
+
+/* sys_ble_stack.c: persisted BLE advertising name */
+MUST_USE err_h sys_ble_name_get(sys_ble_name_t* out);
+MUST_USE err_h sys_ble_name_set(const sys_ble_name_t* in);
 
 /* sys_ble.c: NimBLE's events (host task) */
 void sys_ble_on_connect(uint16_t conn, uint16_t mtu);

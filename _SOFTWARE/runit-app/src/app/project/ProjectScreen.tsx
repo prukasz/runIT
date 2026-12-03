@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download, FilePlus2, FileUp, FolderOpen, Trash2, X } from 'lucide-react'
-import { ActionRow, Button, Card, CardStack, DisclosureSection, EditableField, FormGrid, FormRow, PageShell, TreeSlab } from '@ui/components'
+import { ActionRow, Button, Card, CardStack, DisclosureSection, EditableField, FormGrid, FormRow, PageShell, Switch, TreeSlab } from '@ui/components'
 import { projectCounts } from './projectFile'
 import { projectBytes } from './projectStore'
 import type { useProject } from './useProject'
@@ -39,6 +39,10 @@ export function ProjectScreen({ project }: { project: ProjectState }) {
         <Card title="Open project" actions={<Button size="sm" onClick={project.exportFile}><Download aria-hidden="true" />Export</Button>}>
           <FormRow label="Name">
             <EditableField value={project.project.name} maxLength={64} aria-label="Project name" onChange={(value) => project.rename(value)} />
+          </FormRow>
+          <FormRow label="Run at boot" note="Start the program automatically when the board powers on (saved by Write).">
+            <Switch label="Run program at boot" checked={project.project.autorun !== false}
+              onChange={(checked) => project.edit((p) => ({ ...p, autorun: checked }))} />
           </FormRow>
           <DisclosureSection label="Details">
             <Details project={project} />

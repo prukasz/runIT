@@ -8,7 +8,10 @@ Component `runit-esp/components/providers/provider_ble/`. The provider driver `S
 |---|---|
 | `provider_ble.h` | The CREATE cfg `provider_ble_cfg_t` (22 B) and `PROVIDER_BLE_FRAMED` (published: `provider_ble_flag`) |
 | `provider_ble.json` | The provider type's descriptor (`templates/provider.schema.json`): its type, the cfg's fields; the app builds a way's PROVIDER CREATE from it |
-| `provider_ble.c` | The driver: its struct, create, remove, the port's input, the hook; `SYS_DATA_PROVIDER_TYPE_DEFINE` |
+| `provider_ble.c` | The peripheral driver: its struct, create, remove, the port's input, the hook; `SYS_DATA_PROVIDER_TYPE_DEFINE` |
+| `provider_ble_central.h` | The CREATE cfg `provider_ble_central_cfg_t` (14 B): peer address (`addr_type`, `addr[6]`), target GATT UUIDs (`svc`, `chr`, optional `telem`), `rx_flags` |
+| `provider_ble_central.json` | The central provider descriptor (`SYS_DATA_PROVIDER_TYPE_BLE_CENTRAL`) |
+| `provider_ble_central.c` | The central driver: opens `sys_ble_central_open` (framed, wireless, auto-reconnect), sends via `sys_ble_central_send`, closes via `sys_ble_central_close` |
 | `Kconfig` | `CONFIG_PROVIDER_BLE_SEND_WAIT_MS` (default `100`), `CONFIG_PROVIDER_BLE_TX_ITEMS` (default `4`) |
 
 ## The driver

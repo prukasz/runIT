@@ -10,7 +10,7 @@ import { I2cScanResult } from './I2cScanResult'
 import { I2C_SCAN, scanAddresses, scanBitmap } from './i2cScan'
 import { PinLiveCard } from './PinLive'
 import { bundledEnums, withRanges } from '@backend'
-import { answers, boardDeviceId, changesPin, commandGroups, DEVICE_COMMANDS, devicePins, GPIO_MODE_MEMBER, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, offersIntrMode, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinLiveSteps, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
+import { answers, boardDeviceId, changesPin, commandGroups, defaultsDeviceId, DEVICE_COMMANDS, devicePins, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, offersIntrMode, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinLiveSteps, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
 import type { DeviceInfo, PinInterrupt, PinStart } from './devices'
 import type { DevicesState } from './useDevices'
 
@@ -257,23 +257,34 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
   const user = usedBy(state.devices, device.id).find((u) => u.use.pin.pin === pin)
   const free = !kept && !user
   const gpio = hasGpioModes(modes)
-  const start = pinStartOf(device.defaults, device.id, pin)
-  // An interrupt watches a configured input: with no mode set (or a push-pull output) the board refuses it, so none is kept then.
+  const start = pinStartOf(device.defaults, defaultsDeviceId(device), pin)
+  // An interrupt watches a configured input or ADC pin: with no mode set (or push-pull output / PWM) the board refuses it.
   const pushPullMode = members.sys_io_mode_e?.members.find((m) => m.name === 'SYS_IO_MODE_OUTPUT_PUSH_PULL')?.value
-  const needsMode = gpio && (start.mode === undefined || start.mode === pushPullMode)
+  const pwmMode = members.sys_io_mode_e?.members.find((m) => m.name === 'SYS_IO_MODE_PWM')?.value
+  const adcMode = members.sys_io_mode_e?.members.find((m) => m.name === 'SYS_IO_MODE_ADC')?.value
+  const noIntrMode = (mode: number | undefined) => gpio && (mode === undefined || mode === pushPullMode || mode === pwmMode)
+  const isAnalogMode = (mode: number | undefined) => !gpio || (adcMode !== undefined && mode === adcMode)
+  const analog = isAnalogMode(start.mode)
+  const needsMode = noIntrMode(start.mode)
   const { showError } = useErrorToast()
   const live = state.live.get(device.id)
   // The pin is set on the board at once (when the device is there) as well as in its start settings, so what the card shows is what the pin does.
   const onBoard = state.connected && live !== undefined && live.state !== 'missing'
   const set = (next: PinStart) => {
-    const blocked = gpio && (next.mode === undefined || next.mode === pushPullMode)
+    const nextAnalog = isAnalogMode(next.mode)
+    const blocked = noIntrMode(next.mode) || (!nextAnalog && next.interrupt !== undefined && isWindowIntrMode(next.interrupt.mode))
     const { interrupt: _, ...rest } = next
     const after = blocked ? rest : next
-    state.setDefaults(device, (steps) => withPinStart(steps, device.id, pin, after, !gpio))
+    state.setDefaults(device, (steps) => withPinStart(steps, device.id, pin, after, nextAnalog))
     if (!onBoard) return
     void (async () => {
       try {
-        for (const step of pinLiveSteps(device.id, pin, start, after, !gpio)) {
+        // ESP GPIO requires releasing an already-configured pin (IO RESET) before changing its mode live.
+        if (start.mode !== undefined && after.mode !== undefined && start.mode !== after.mode && offers('RESET')) {
+          await state.services.device(device.id, 'IO', 'RESET', { pin }, { side: 'write' })
+          state.setPinKind(device.id, pin, null)
+        }
+        for (const step of pinLiveSteps(device.id, pin, start, after, nextAnalog)) {
           await state.services.device(device.id, step.contract, step.command, step.args, { side: 'write' })
           if (step.command === PIN_START_COMMANDS.mode) state.setPinKind(device.id, pin, kindOfModeValue(step.args?.mode) ?? null)
           else if (step.command === 'RESET') state.setPinKind(device.id, pin, null)
@@ -290,19 +301,18 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
   const modeName = (mode: string) => members.sys_io_mode_e?.members.find((m) => m.name === PIN_MODE_MEMBER[mode])
   const modeChoices: Choice<number>[] = modes.flatMap((m) => {
     const member = modeName(m)
-    return member && m in GPIO_MODE_MEMBER ? [{ value: member.value, label: member.alias ?? member.name }] : []
+    return member ? [{ value: member.value, label: member.alias ?? member.name }] : []
   })
   const intrChoices: Choice<number>[] = (members.sys_io_intr_mode_e?.members ?? [])
-    .filter((m) => offersIntrMode(gpio, m.value))
+    .filter((m) => offersIntrMode(!analog, m.value))
     .map((m) => ({ value: m.value, label: m.alias ?? m.name }))
   const canMode = gpio && offers(PIN_START_COMMANDS.mode)
-  // An interrupt watches the pin's input: a push-pull output only sees its own drive, so it is not offered for one.
-  const pushPull = members.sys_io_mode_e?.members.find((m) => m.name === 'SYS_IO_MODE_OUTPUT_PUSH_PULL')?.value
-  const canInterrupt = offers(PIN_START_COMMANDS.interrupt) && !(gpio && start.mode !== undefined && start.mode === pushPull)
+  // An interrupt watches the pin's input or ADC: push-pull output and PWM cannot raise pin interrupts.
+  const canInterrupt = offers(PIN_START_COMMANDS.interrupt) && !(gpio && start.mode !== undefined && (start.mode === pushPullMode || start.mode === pwmMode))
   const intrMode = start.interrupt?.mode ?? 0
-  const windowMode = !gpio && isWindowIntrMode(intrMode)
+  const windowMode = analog && isWindowIntrMode(intrMode)
   // An analogue pin's edge: a digital input from its voltage, high from the threshold, low again the hysteresis under it.
-  const analogEdge = !gpio && !isDisabledIntrMode(intrMode) && !windowMode
+  const analogEdge = analog && !isDisabledIntrMode(intrMode) && !windowMode
   const intrFields = io?.commands.get(PIN_START_COMMANDS.interrupt)?.write?.args?.fields ?? []
   const intrField = (id: string, fallback: string) => numericFieldSpec(intrFields.find((f) => f.id === id), fallback)
   const upSpec = analogEdge ? { ...intrField('threshold_up_mV', 'Threshold'), label: 'Threshold (V)', ariaLabel: 'Threshold' } : intrField('threshold_up_mV', 'Upper threshold')
@@ -354,7 +364,7 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
                 <FormRow className="is-wide" label="Interrupt">
                   <ChoiceField<number> aria-label="Interrupt" value={start.interrupt?.mode ?? 0} choices={intrChoices} onChange={(mode) => setInterrupt({ mode: mode ?? 0 })} />
                 </FormRow>
-                {gpio && (
+                {!analog && (
                   <FormRow label="Debounce">
                     <Switch label={start.interrupt?.debounce ? 'On' : 'Off'} checked={start.interrupt?.debounce ?? false} onChange={(debounce) => setInterrupt({ debounce })} />
                   </FormRow>

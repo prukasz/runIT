@@ -4,6 +4,11 @@ import type { BlockInstance, Project, Variable } from '@engine'
 import { blockName, chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, formulaText, groupCount, headline, headlineText, newBlockId, pinsOf, removeBlocks, sentBy, sourceLabel, wiresOf, withGroupCount } from '../../src/app/code/blocks'
 import type { BlockContext } from '../../src/app/code/blocks'
 import { scopesOf } from '../../src/app/code/canvas/scopes'
+import { bundledServiceCatalog } from '../../src/backend'
+import { bundledBoard } from '../../src/app/devices/boardDescriptor'
+import { deviceList } from '../../src/app/devices/devices'
+import { emptyProject } from '../../src/app/project/projectFile'
+import { hasMatchingDevice, programDeviceDiagnostics } from '../../src/app/code/useBlocks'
 import { blockShape, collides, flowY, pinViews, FORMULA_ROW, freeSpot, landingSpot, nearestFreeSpot, GRID, HEADER, pinAnchor, positionOf, readLayout, screenToCanvas, zoomAt } from '../../src/app/code/canvas/layout'
 
 const engine = createEngine()
@@ -249,5 +254,47 @@ describe('canvas scopes and collisions', () => {
     const spot = landingSpot({ x: 20, y: 20 }, size, layout, placed, () => size)
     expect(collides([{ ...spot, ...size }], [{ x: 0, y: 0, ...size }, { x: 400, y: 0, ...size }])).toBe(false)
     expect(landingSpot({ x: 0, y: 300 }, size, layout, placed, () => size)).toEqual({ x: 0, y: 300 })
+  })
+})
+
+describe('device validation in Code', () => {
+  const svcCatalog = bundledServiceCatalog()
+  const board = bundledBoard('devkit')
+  const servoType = engine.catalog.require('servo')
+  const ioType = engine.catalog.require('io')
+
+  it('offers device blocks in the palette only when a matching device exists in the project', () => {
+    const bare = deviceList(emptyProject('Bare'), svcCatalog, board)
+    expect(hasMatchingDevice(bare, ioType)).toBe(true)
+    expect(hasMatchingDevice(bare, servoType)).toBe(false)
+
+    const withServo = deviceList({ ...emptyProject('WithServo'), devices: [{ id: 10, type: 'servo', name: 'Servo' }] }, svcCatalog, board)
+    expect(hasMatchingDevice(withServo, servoType)).toBe(true)
+  })
+
+  it('rejects unknown, incompatible, missing-on-board, and mismatched-type devices in program blocks', () => {
+    const devs = deviceList(emptyProject('Bare'), svcCatalog, board)
+    const gpio = devs.find((d) => d.type?.contracts.includes('IO'))!
+    const badProgram: Project = {
+      variables: [],
+      blocks: [
+        newBlock('s1', 'servo', { variant: 'angle', device: 99 }),
+        newBlock('s2', 'servo', { variant: 'angle', device: gpio.id }),
+        newBlock('e1', 'on_event', { values: { source: 77 } }),
+      ],
+    }
+    const diags = programDeviceDiagnostics(engine.catalog, badProgram, devs)
+    expect(diags.map((d) => ({ id: d.where.kind === 'block' ? d.where.id : '', code: d.code }))).toEqual([
+      { id: 's1', code: 'device-unknown' },
+      { id: 's2', code: 'device-incompatible' },
+      { id: 'e1', code: 'device-unknown' },
+    ])
+
+    const withServo = deviceList({ ...emptyProject('WithServo'), devices: [{ id: 10, type: 'servo', name: 'Arm servo' }] }, svcCatalog, board)
+    const servoProg: Project = { variables: [], blocks: [newBlock('s1', 'servo', { variant: 'angle', device: 10 })] }
+    expect(programDeviceDiagnostics(engine.catalog, servoProg, withServo)).toEqual([])
+    expect(programDeviceDiagnostics(engine.catalog, servoProg, withServo, new Map([[10, { state: 'missing' }]])).map((d) => d.code)).toEqual(['device-not-on-board'])
+    expect(programDeviceDiagnostics(engine.catalog, servoProg, withServo, new Map([[10, { state: 'present', typeId: gpio.type!.typeId!, suspended: false }]])).map((d) => d.code)).toEqual(['device-other-type'])
+    expect(programDeviceDiagnostics(engine.catalog, servoProg, withServo, new Map([[10, { state: 'present', typeId: svcCatalog.device('servo').typeId!, suspended: false }]]))).toEqual([])
   })
 })

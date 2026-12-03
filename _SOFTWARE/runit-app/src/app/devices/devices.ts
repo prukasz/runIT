@@ -77,6 +77,7 @@ export interface DeviceInfo {
 
 /** A remote board's own descriptor and devices, used on the master to filter pins and show pin names of its ghost aliases. */
 export interface RemoteBoardContext {
+  readonly boardId?: number
   readonly board: BoardDescriptor
   readonly devices: readonly DeviceInfo[]
 }
@@ -387,9 +388,13 @@ const INTR_EVENTS: readonly (readonly [RegExp, readonly string[]])[] = [
   [/WINDOW_OUTSIDE$/, ['ADC_OUTSIDE']], [/WINDOW_INSIDE$/, ['ADC_INSIDE']],
 ]
 
+/** The device id `device.defaults` steps are keyed by: the id on its own board when hydrated from a remote board, else `device.id`. */
+export const defaultsDeviceId = (device: Pick<DeviceInfo, 'id' | 'board' | 'remoteId' | 'remoteBoard'>): number =>
+  device.remoteBoard ? boardDeviceId(device) : device.id
+
 /** The IO events `pin` of `device` raises: those of the interrupt in its start settings (none without one). */
 export const pinIoEvents = (device: DeviceInfo, pin: number): readonly string[] => {
-  const mode = pinStartOf(device.defaults, device.id, pin).interrupt?.mode
+  const mode = pinStartOf(device.defaults, defaultsDeviceId(device), pin).interrupt?.mode
   const member = mode === undefined ? undefined : bundledEnums().sys_io_intr_mode_e?.members.find((m) => m.value === mode)?.name
   return member === undefined ? [] : INTR_EVENTS.find(([pattern]) => pattern.test(member))?.[1] ?? []
 }
@@ -711,8 +716,9 @@ export const remoteFrame = (
   defs: LinkDefinitions,
   catalog: ServiceCatalog,
   device: ProjectDevice & { readonly board: number },
+  link: 'wired' | 'wireless' = 'wired',
 ): Uint8Array =>
-  requestFrame(createRemoteDeviceCall(catalog, device.id, device.type, device.board, boardDeviceId(device), 'wired').request)
+  requestFrame(createRemoteDeviceCall(catalog, device.id, device.type, device.board, boardDeviceId(device), link).request)
 
 /**
  * The frames of a device's record on this board: CREATE for a project device, then its start commands; a device on another board
@@ -721,7 +727,9 @@ export const remoteFrame = (
 export const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, project: ProjectFile, device: DeviceInfo): Uint8Array[] => {
   const own = project.devices.find((d) => d.id === device.id)
   if (own?.board !== undefined) {
-    return [remoteFrame(defs, catalog, { ...own, board: own.board })]
+    const boardBle = project.boards?.find((b) => b.id === own.board)?.ble
+    const link: 'wired' | 'wireless' = (project.bleLink || boardBle) && !project.uart ? 'wireless' : 'wired'
+    return [remoteFrame(defs, catalog, { ...own, board: own.board }, link)]
   }
   const frames: Uint8Array[] = device.system || !own ? [] : [installFrame(defs, catalog, own)]
   // System devices survive the REMOVE sweep on re-Write: a pin configured on an earlier Write (or live) refuses a second

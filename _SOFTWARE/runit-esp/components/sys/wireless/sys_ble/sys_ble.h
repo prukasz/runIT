@@ -101,6 +101,29 @@ MUST_USE err_h sys_ble_hook(uint16_t uuid, sys_ble_rx_f cb, void* ctx, bool* fra
  */
 MUST_USE err_h sys_ble_send(uint16_t uuid, cmd_in_t data, uint8_t flags, uint32_t wait_ms);
 
+/**
+ * @brief Opens the board's outgoing BLE central link to another runIT board (one at a time). Connects automatically as
+ * soon as NimBLE is ready, discovers `svc` (`chr` framed session + optional `telem` raw telemetry), subscribes to
+ * notifications, and reconnects automatically after any disconnect or peer reset until `sys_ble_central_close`.
+ * `cb(ctx, NULL, 1)` fires once subscribed (UP), `cb(ctx, NULL, 0)` on disconnect (DOWN), `cb(ctx, data, len)` on each
+ * reassembled session frame or raw telemetry frame.
+ * @return ERR_BAD_ARG, ERR_BLE_HOOK (already open), ERR_NO_MEM
+ */
+MUST_USE err_h sys_ble_central_open(uint8_t addr_type, const uint8_t addr[6], uint16_t svc, uint16_t chr,
+                                    uint16_t telem, uint16_t tx_bytes, sys_ble_rx_f cb, void* ctx);
+
+/**
+ * @brief Closes the outgoing BLE central link (stops reconnecting, disconnects if connected, lets go of the hook and
+ * waits for any callback in flight). Never called from a hook.
+ */
+void sys_ble_central_close(void* ctx);
+
+/**
+ * @brief Queues one framed packet for the connected BLE central peer (split into ATT Write-Without-Response packets on
+ * the BLE task). Not connected / not subscribed: dropped, NULL.
+ */
+MUST_USE err_h sys_ble_central_send(cmd_in_t data, uint8_t flags, uint32_t wait_ms);
+
 #ifdef __cplusplus
 }
 #endif

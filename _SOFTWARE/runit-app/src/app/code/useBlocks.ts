@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { newBlock, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Engine, ObjectPath } from '@engine'
+import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, ObjectPath, Project } from '@engine'
 import { onboardActions } from '@backend'
 import { boardDeviceId, changesPin, devicePins, isReserved, pinIoEvents, pinReady, pinStateOf, usedBy } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
-import type { DevicesState } from '../devices/useDevices'
+import type { DevicesState, LiveDevice } from '../devices/useDevices'
 import type { ProjectFile } from '../project/projectFile'
 import type { useProject } from '../project/useProject'
 import { blockName, copyBlocks, newBlockId, removeBlocks } from './blocks'
@@ -43,12 +43,94 @@ export const blockPinChoices = (state: Pick<DevicesState, 'catalog' | 'board' | 
     .filter((pin) => pinReady(pinStateOf(device, ownerBoard, pin, !device.type?.pins?.fixedModes), wants))
 }
 
+/** Whether device `d` implements the contract or matches the device type required by block `type`. */
+export const deviceFitsBlock = (d: DeviceInfo, type: BlockType): boolean =>
+  type.device?.contract
+    ? !!d.type?.contracts.includes(type.device.contract)
+    : type.device?.deviceType
+      ? d.type?.id === type.device.deviceType
+      : false
+
+/** Whether at least one device in the project matches the block's required contract or device type. */
+export const hasMatchingDevice = (devices: readonly DeviceInfo[], type: BlockType): boolean =>
+  type.integration === 'core' || devices.some((d) => deviceFitsBlock(d, type))
+
 /** The devices a device block can work on: those that implement its contract, or are of its device type, and have a pin it may take when it takes one. */
 export const deviceChoicesFor = (state: Pick<DevicesState, 'catalog' | 'board' | 'devices'>, type: BlockType, variant?: string) => {
   const pinField = variantOf(type, variant)?.fields.find((f) => f.type === 'pin' && !f.deviceField)
   return state.devices
-    .filter((d) => (type.device?.contract ? d.type?.contracts.includes(type.device.contract) : type.device?.deviceType ? d.type?.id === type.device.deviceType : false))
+    .filter((d) => deviceFitsBlock(d, type))
     .filter((d) => !pinField || blockPinChoices(state, type, variant, pinField.id, d).length > 0)
+}
+
+/**
+ * Checks that every device referenced by a block in `program` exists in `devices`, matches the block's contract/type,
+ * and (when live board info is available) is installed on the board with the expected type.
+ */
+export const programDeviceDiagnostics = (
+  catalog: Catalog,
+  program: Project,
+  devices: readonly DeviceInfo[],
+  live?: ReadonlyMap<number, LiveDevice>,
+): Diagnostic[] => {
+  const byId = new Map(devices.map((d) => [d.id, d]))
+  const hasLive = !!live && live.size > 0
+  const diagnostics: Diagnostic[] = []
+  for (const block of program.blocks) {
+    const type = catalog.get(block.type)
+    if (!type) continue
+    const variant = variantOf(type, block.variant)
+    if (type.integration !== 'core' && typeof block.device === 'number') {
+      const info = byId.get(block.device)
+      if (!info) {
+        diagnostics.push({
+          severity: 'error',
+          code: 'device-unknown',
+          message: `Device ${block.device} is not in the project. Choose a device in this project.`,
+          where: { kind: 'block', id: block.id },
+        })
+      } else if (!deviceFitsBlock(info, type)) {
+        diagnostics.push({
+          severity: 'error',
+          code: 'device-incompatible',
+          message: `'${info.name}' (${info.type?.label ?? 'unknown type'}) cannot run '${type.alias}'. Choose a compatible device.`,
+          where: { kind: 'block', id: block.id },
+        })
+      } else if (hasLive) {
+        const boardDev = live!.get(block.device)
+        if (boardDev?.state === 'missing') {
+          diagnostics.push({
+            severity: 'error',
+            code: 'device-not-on-board',
+            message: `'${info.name}' is not installed on the board yet. Write the project to the board first.`,
+            where: { kind: 'block', id: block.id },
+          })
+        } else if (boardDev?.state === 'present' && info.type && boardDev.typeId !== info.type.typeId) {
+          diagnostics.push({
+            severity: 'error',
+            code: 'device-other-type',
+            message: `On the board, device ${block.device} is a different type than '${info.name}'. Write the project to the board first.`,
+            where: { kind: 'block', id: block.id },
+          })
+        }
+      }
+    }
+    const fields = [...type.fields, ...(variant?.fields ?? [])]
+    for (const field of fields) {
+      if (field.type !== 'device') continue
+      const raw = block.values?.[field.id]
+      if (typeof raw !== 'number' || raw === field.any) continue
+      if (!byId.has(raw)) {
+        diagnostics.push({
+          severity: 'error',
+          code: 'device-unknown',
+          message: `Device ${raw} is not in the project. Choose a device in this project.`,
+          where: { kind: 'block', id: block.id, field: field.id },
+        })
+      }
+    }
+  }
+  return diagnostics
 }
 
 /** An event an event field offers: its code, name and what it means, under its contract. */
@@ -105,7 +187,12 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
   /** The select tool (the toolbar): a drag on the canvas background draws a box, as with Shift, instead of panning. */
   const [selecting, setSelecting] = useState(false)
 
-  const compiled = useMemo(() => engine.compile(program), [engine, program])
+  const compiled = useMemo(() => {
+    const base = engine.compile(program)
+    const extra = programDeviceDiagnostics(catalog, program, devices.devices, devices.live)
+    if (extra.length === 0) return base
+    return { ...base, ok: false, diagnostics: [...base.diagnostics, ...extra] }
+  }, [engine, catalog, program, devices.devices, devices.live])
 
   /** What the blocks' names and headers are made of: the project, and the names the Devices view gives devices, pins and actions. */
   const ctx = useMemo((): BlockContext => {
@@ -153,6 +240,7 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
   const add = (placement: Placement, at?: Point) => {
     const type = catalog.get(placement.type)
     if (!type) return
+    if (!hasMatchingDevice(devices.devices, type)) return
     const id = newBlockId(program.blocks, type.id)
     const fitting = type.integration === 'core' ? [] : deviceChoicesFor(devices, type, placement.variant)
     const block = newBlock(id, type.id, {

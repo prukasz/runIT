@@ -14,7 +14,7 @@ import { LiveBadge } from './DevicesExplorer'
 import { StepList } from './StepList'
 import { boardNameOf } from '../boards/boards'
 import { PinLiveCell } from './PinLive'
-import { admittedSeverities, pinModeLabel, pinStartOf, baseConfig, DEVICE_COMMANDS, devicePins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, startSettings, stepCall, usedBy } from './devices'
+import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, DEVICE_COMMANDS, devicePins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, startSettings, stepCall, usedBy } from './devices'
 import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo } from './devices'
 import type { DevicesState } from './useDevices'
@@ -239,8 +239,9 @@ function PinsCard({ device, state }: { device: DeviceInfo; state: DevicesState }
     <Card title="Pins">
       <div className="devices-pins">
         {Array.from({ length: pins.count }, (_, pin) => {
-          const mode = pinModeLabel(device.defaults, device.id, pin)
-          const interrupt = pinStartOf(device.defaults, device.id, pin).interrupt
+          const stepDevice = defaultsDeviceId(device)
+          const mode = pinModeLabel(device.defaults, stepDevice, pin)
+          const interrupt = pinStartOf(device.defaults, stepDevice, pin).interrupt
           const user = users.filter((u) => u.use.pin.pin === pin)
           const note = notes.get(pin)
           const kept = state.board.reservedPins.find((r) => r.device === device.id && r.pin === pin)

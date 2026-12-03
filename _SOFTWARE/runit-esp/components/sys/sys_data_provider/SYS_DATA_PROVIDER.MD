@@ -16,7 +16,7 @@ Component `components/sys/sys_data_provider/`. Keeps the board's ways bytes leav
 
 ## Driver model
 
-Every provider is created via `CREATE` from a driver registered under `sys_data_provider_type_e` (`u8`: `UART = 1`, `BLE = 2`, `MQTT = 3`, `CONSOLE = 4`) using `SYS_DATA_PROVIDER_TYPE_DEFINE(prov_type, cfg_t, prov_t, create_fn, remove_fn, in_fn, ops_ptr, ops_cnt)`:
+Every provider is created via `CREATE` from a driver registered under `sys_data_provider_type_e` (`u8`: `UART = 1`, `BLE = 2`, `MQTT = 3`, `CONSOLE = 4`, `BLE_CENTRAL = 5`) using `SYS_DATA_PROVIDER_TYPE_DEFINE(prov_type, cfg_t, prov_t, create_fn, remove_fn, in_fn, ops_ptr, ops_cnt)`:
 
 - `prov_t` is the driver's own struct; its first field is the base `sys_data_provider_t base`: the port (`port`) and the state bits (`state`), nothing else (the id is the port's low byte, the type is the registry's). It lives in the registry's slot (`CONFIG_SYS_DATA_PROVIDER_SIZE` bytes, 64 by default; a larger struct fails to build), never freed: the registry zeroes it at CREATE (all but the port's input), names its port and sets its state (`STATE_SYSTEM`).
 - `create(sys_data_provider_t* p, const void* cfg)` makes the instance (its line) and sets capability flags on `p->state` (`WIRED`, `FRAMED`, initial `UP`).

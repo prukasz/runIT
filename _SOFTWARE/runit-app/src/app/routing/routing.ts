@@ -31,6 +31,7 @@ export const PROV_TYPE = {
   ble: enumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_BLE'),
   mqtt: enumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_MQTT'),
   console: enumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_CONSOLE'),
+  bleCentral: enumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_BLE_CENTRAL'),
 } as const
 
 export const SESSION_SAFETY_FLAG = enumValue('session_flag', 'SYS_SESSION_SAFETY')

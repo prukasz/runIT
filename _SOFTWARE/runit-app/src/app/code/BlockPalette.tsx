@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { BlockType, Category, Variant } from '@engine'
 import { bestMatch, matchesSearch, PaletteSearch, PaletteSectionHeader, TreeSlab } from '@ui/components'
-import { encodePlacement } from './useBlocks'
+import { encodePlacement, hasMatchingDevice } from './useBlocks'
 import type { BlocksState, Placement } from './useBlocks'
 import './Blocks.css'
 
@@ -41,7 +41,10 @@ export function BlockPalette({ blocks }: { blocks: BlocksState }) {
   }
   const groups = blocks.catalog.categories()
   const categories = CATEGORY_ORDER.filter((c) => groups.has(c))
-  const listed = (category: Category) => [...(groups.get(category) ?? [])].sort((a, b) => a.order - b.order || a.alias.localeCompare(b.alias)).filter((b) => blockMatches(query, b))
+  const listed = (category: Category) => [...(groups.get(category) ?? [])]
+    .filter((b) => hasMatchingDevice(blocks.devices.devices, b))
+    .sort((a, b) => a.order - b.order || a.alias.localeCompare(b.alias))
+    .filter((b) => blockMatches(query, b))
 
   // Every entry a search can pick, in the order shown: the best one is marked and Enter adds it.
   const entries = categories.flatMap((c) => listed(c).flatMap((b) => (b.variants.length && b.integration !== 'core'

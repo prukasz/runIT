@@ -31,8 +31,12 @@ static void unlock(void) {
   xSemaphoreGive(g_ble_lock);
 }
 
-static void wake(void) {
+void sys_ble_wake(void) {
   xSemaphoreGive(g_ble_wake);
+}
+
+static void wake(void) {
+  sys_ble_wake();
 }
 
 /* ----------------------------------------------------------------------------
@@ -540,7 +544,12 @@ void sys_ble_task(void* arg) {
     const TickType_t apply = until(g_ble.apply_pending, g_ble.apply_at);
     const TickType_t mute = until(g_ble.mute, g_ble.mute_until);
     unlock();
-    xSemaphoreTake(g_ble_wake, apply < mute ? apply : mute);
+    const TickType_t central = sys_ble_central_wait();
+    TickType_t wait = apply < mute ? apply : mute;
+    if (central < wait) {
+      wait = central;
+    }
+    xSemaphoreTake(g_ble_wake, wait);
 
     lock();
     const bool due = g_ble.apply_pending && until(true, g_ble.apply_at) == 0;
@@ -570,6 +579,8 @@ void sys_ble_task(void* arg) {
         }
       }
     } while (len > 0);
+
+    sys_ble_central_step();
   }
 }
 
@@ -578,7 +589,7 @@ void sys_ble_task(void* arg) {
  * ------------------------------------------------------------------------- */
 
 // One packet of a framed characteristic: the frame's length once it was the last, else 0 (SYS_BLE.MD "Framing").
-static uint32_t frag_rx(ble_frag_t* rx, uint16_t uuid, const uint8_t* data, uint32_t len) {
+uint32_t sys_ble_frag_rx(ble_frag_t* rx, uint16_t uuid, const uint8_t* data, uint32_t len) {
   const uint8_t hdr = data[0];
   if (hdr & SYS_BLE_FRAG_FIRST) {
     *rx = (ble_frag_t){.active = true};  // the frame's bytes are only written over
@@ -608,7 +619,7 @@ int sys_ble_on_write(ble_char_t* c, const uint8_t* data, uint32_t len) {
   void* ctx = c->ctx;
   unlock();
   if (taken && c->rx != NULL) {  // the host task only joins frames
-    len = frag_rx(c->rx, c->uuid, data, len);
+    len = sys_ble_frag_rx(c->rx, c->uuid, data, len);
     data = c->rx->buf;
   }
   if (taken && len > 0) {

@@ -203,7 +203,10 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
               {type.integration !== 'core' && (
                 <FormRow label="Device" hint={devices.length === 0 ? (deviceChoicesFor(blocks.devices, type).length > 0 ? "No device has a pin ready for this: set the pin's mode in its start commands (Devices) first." : 'No device of the project can do this: add one in Devices.') : undefined}>
                   <ChoiceField<number> aria-label="Device" value={block.device ?? undefined} placeholder="Choose the device" choices={devices.map((d) => ({ value: d.id, label: d.name, description: d.type?.label }))}
-                    unavailableLabel={() => 'A device not in the project'} onChange={(id) => change((b) => ({ ...b, device: id ?? null }))} />
+                    unavailableLabel={(id) => {
+                      const found = blocks.devices.devices.find((d) => d.id === id)
+                      return found ? `${found.name} (incompatible)` : `Device ${id} (not in project)`
+                    }} onChange={(id) => change((b) => ({ ...b, device: id ?? null }))} />
                   <FieldError>{diagnostics.filter((d) => d.code.startsWith('device')).map((d) => d.message).join(' ')}</FieldError>
                 </FormRow>
               )}

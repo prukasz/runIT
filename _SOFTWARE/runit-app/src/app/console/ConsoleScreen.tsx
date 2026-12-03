@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { CircuitBoard, Cpu, ScrollText, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { refKey } from '@backend'
 import type { ErrorEntry } from '@backend'
@@ -67,6 +67,10 @@ export function ConsoleScreen({ state, jumps, show, onShow, subject, onSubject }
   state: ConsoleState; jumps: ConsoleJumps; show: ConsoleShow; onShow: (show: ConsoleShow) => void; subject: string | undefined; onSubject: (key: string | undefined) => void
 }) {
   const entries = state.entries.filter((e) => subject === undefined || subjectOf(e, jumps).key === subject)
+  // If the filtered subject's entries were all cleared or removed, return to Everything instead of stranding on an empty filter.
+  useEffect(() => {
+    if (subject !== undefined && entries.length === 0) onSubject(undefined)
+  }, [subject, entries.length, onSubject])
   const items: FeedItem[] = [
     ...(show === 'errors' || subject !== undefined ? [] : state.lines.filter((line) => show === 'logs' || line.source !== ERROR_TRACE).map((line): FeedItem => ({ kind: 'line', at: line.at, line }))),
     ...(show === 'logs' ? [] : entries.map((entry): FeedItem => ({ kind: 'error', at: entry.last, entry }))),
@@ -87,7 +91,11 @@ export function ConsoleScreen({ state, jumps, show, onShow, subject, onSubject }
         <SegmentedSwitch label="What the console shows" value={show} options={[['all', 'All'], ['errors', 'Errors'], ['logs', 'Logs']]} onChange={onShow} />
         {subjectName && <Button size="sm" title="Show everything again" onClick={() => onSubject(undefined)}>Errors of {subjectName} ✕</Button>}
         <span className="console-bar-spacer" />
-        <Button size="sm" title="Remove what is shown" onClick={() => { if (show !== 'logs') state.clear({ ids: entries.map((e) => e.id) }); if (show !== 'errors' && subject === undefined) state.clearLines() }}><Trash2 aria-hidden="true" />Clear</Button>
+        <Button size="sm" title="Remove what is shown" onClick={() => {
+          if (show !== 'logs') state.clear({ ids: entries.map((e) => e.id) })
+          if (show !== 'errors' && subject === undefined) state.clearLines()
+          if (subject !== undefined && show !== 'logs') onSubject(undefined)
+        }}><Trash2 aria-hidden="true" />Clear</Button>
       </div>
       <div className="console-feed" ref={feed} onScroll={(event) => { const el = event.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24 }}>
         {items.length === 0 && <ScreenNote>{show === 'logs' ? 'No log lines yet. Connect the board and enable logging in Project → Logs and errors.' : 'No logs or errors yet.'}</ScreenNote>}

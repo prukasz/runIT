@@ -18,6 +18,14 @@ export type AppTarget =
   | { readonly kind: 'variable'; readonly variable: string }
   | { readonly kind: 'block'; readonly block: string; readonly pin?: { readonly kind: 'input' | 'output' | 'enable' | 'eno'; readonly index: number } }
 
+/** True when a reference lives on another board (scoped under `board:<id>`). */
+const isRemoteRef = (ref: Ref): boolean => {
+  for (let cur: Ref | undefined = ref.scope; cur; cur = cur.scope) {
+    if (cur.kind === 'board') return true
+  }
+  return false
+}
+
 /** The program's references: `result` is the compile result of `project` that is loaded on the board. */
 export const programRefs = (project: Project, result: Pick<CompileResult, 'ids' | 'ir'>, blockTypes: ReadonlyMap<number, string> = bundledBlockTypes()): RefResolver => {
   // variable paths: the names from the top folder down
@@ -89,6 +97,7 @@ export const programRefs = (project: Project, result: Pick<CompileResult, 'ids' 
   }
 
   return (ref) => {
+    if (isRemoteRef(ref)) return undefined
     switch (ref.kind) {
       case 'vm_object': return object(ref.id)
       case 'vm_accessor': return accessor(ref.id)
@@ -110,6 +119,7 @@ const NO_DEVICE = bundledEnums().device_id?.members.find((m) => m.name === 'SYS_
  */
 export const deviceRefs = (devices: ReadonlyMap<number, string>): RefResolver => (ref) => {
   if (ref.kind === 'device' && ref.id === NO_DEVICE) return { label: 'the board' }
+  if (isRemoteRef(ref)) return undefined
   if (ref.kind === 'device') {
     const name = devices.get(ref.id)
     return name === undefined ? undefined : { label: name, target: { kind: 'device', device: ref.id } satisfies AppTarget }
