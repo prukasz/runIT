@@ -244,6 +244,12 @@ describe('the devices of the view', () => {
     expect(field.type).toBe('bitmask')
     expect(field.bits?.map((b) => b.bit)).toEqual([0, 1, 2])
   })
+
+  it('a bitmask answer reads as the names of the bits set', () => {
+    const field = catalog.devices.get('ina3221')!.config!.fields.find((f) => f.id === 'inverted_mask')!
+    expect(showValue(field, 0b101, () => undefined, pinNumber)).toBe('Channel 1, Channel 3')
+    expect(showValue(field, 0, () => undefined, pinNumber)).toBe('None')
+  })
 })
 
 describe('the pins a command is offered', () => {

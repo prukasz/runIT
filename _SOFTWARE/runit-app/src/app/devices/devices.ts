@@ -777,6 +777,8 @@ export const showValue = (field: WireField, value: unknown, nameOf: (device: num
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (field.display === 'hex' && typeof value === 'number' && Number.isInteger(value) && value >= 0) return hexText(value, field.max)
   if (field.display === 'pin_mask' && (typeof value === 'number' || typeof value === 'bigint')) return showPinMask(value, pinName, own)
+  // A bitmask with named bits: the names of the bits set (`None` when none is).
+  if (field.bits && typeof value === 'number') return field.bits.filter((b) => ((value >> b.bit) & 1) === 1).map((b) => b.label).join(', ') || 'None'
   return `${String(value)}${field.unit ? ` ${field.unit}` : ''}`
 }
 
