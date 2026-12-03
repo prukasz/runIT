@@ -80,7 +80,7 @@ def build_and_run(name, comps, variant, flags, test_filter):
         incs.append(comps[p][0])
         incs += [comps[p][0] / d for d in comps[p][1].get("includes", [])]
     incs = [rel(i) for i in incs]
-    srcs = [ROOT / "src" / "host_mocks.c", ROOT / "src" / "host_freertos.c", UNITY / "unity.c"]
+    srcs = sorted((ROOT / "src").glob("*.c")) + [UNITY / "unity.c"]
     srcs += sorted((FAKE_RTOS / "stubs").glob("*.c"))
     for p in parts:
         srcs += [comps[p][0] / s for s in comps[p][1]["sources"]]

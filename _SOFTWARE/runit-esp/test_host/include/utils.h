@@ -14,6 +14,7 @@
 #define MUST_USE     __attribute__((warn_unused_result))
 
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/ringbuf.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -59,6 +60,21 @@
   do {                                                                                                 \
     name = host_task_create((task_func), #name, (param), (priority), _##name##_stack, &_##name##_tcb); \
   } while (0)
+
+// The core is the board's to pick; one thread runs here.
+#define U_TASK_START_ON_CORE(name, task_func, param, priority, core_id) \
+  do {                                                                  \
+    (void)(core_id);                                                    \
+    U_TASK_START(name, task_func, param, priority);                     \
+  } while (0)
+
+#define U_QUEUE_DEFINE(name, length, item_size)                                             \
+  static uint8_t _##name##_storage[(length) * (item_size)] __attribute__((aligned(4)));     \
+  static StaticQueue_t _##name##_buffer;                                                    \
+  QueueHandle_t name = NULL;                                                                \
+  __attribute__((constructor)) static void _init_##name(void) {                             \
+    name = xQueueCreateStatic((length), (item_size), _##name##_storage, &_##name##_buffer); \
+  }
 
 #define NO_WAIT  0  // a timeout of 0 ticks; forever is portMAX_DELAY
 #define MSEC(ms) ((TickType_t)(ms))  // a tick is a millisecond here
