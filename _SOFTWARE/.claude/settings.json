@@ -11,7 +11,8 @@
       "Bash(graphify query:*)",
       "Bash(graphify explain:*)",
       "Bash(graphify path:*)",
-      "Bash(graphify affected:*)"
+      "Bash(graphify affected:*)",
+      "Edit(.claude/settings.json)"
     ]
   },
   "env": {
@@ -24,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python tools/agent_hint.py"
+            "command": "python \"$CLAUDE_PROJECT_DIR/tools/agent_hint.py\""
           }
         ]
       }
@@ -35,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cat .claude/skills/runit-root/SKILL.md"
+            "command": "cat \"$CLAUDE_PROJECT_DIR/.claude/skills/runit-root/SKILL.md\""
           }
         ]
       },
@@ -53,7 +54,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python tools/agent_hint.py --session-start"
+            "command": "python \"$CLAUDE_PROJECT_DIR/tools/agent_hint.py\" --session-start"
           }
         ]
       }
@@ -74,7 +75,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node runit-app/tools/check-ui.mjs --hook"
+            "command": "node \"$CLAUDE_PROJECT_DIR/runit-app/tools/check-ui.mjs\" --hook"
           }
         ]
       }

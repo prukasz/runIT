@@ -68,8 +68,8 @@ import type { CodeState } from './code/useCode'
 /** The screens, as tabs along the top of the left panel (the Console's on the right). */
 const VIEWS = [
   { name: 'Project', icon: FolderOpen, title: 'Project', note: 'The projects, what the board is made of and its settings.' },
-  { name: 'Code', icon: Code2, title: 'Code', note: 'Variables, blocks and the canvas.' },
   { name: 'Devices', icon: Cpu, title: 'Devices', note: 'The board\'s devices, their pins and commands.' },
+  { name: 'Code', icon: Code2, title: 'Code', note: 'Variables, blocks and the canvas.' },
   { name: 'Console', icon: ScrollText, title: 'Console', note: 'The logs and errors of the board.' },
 ] as const
 type ViewName = (typeof VIEWS)[number]['name']
@@ -241,7 +241,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const runSettings = useRunSettings()
   const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError)
   const code = useCode(project)
-  const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Code', 'Devices', 'Console'], 'Project')
+  const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Code', 'Console'], 'Project')
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
   const [connectionOpen, setConnectionOpen] = useState(false)
   // The bug button's panel (debug) takes the right panel the way the connection does; one covers the other.
@@ -508,6 +508,17 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
     setConnectionOpen(false); setDebugOpen(false)
     panels.setRightOpen(false)
   }
+  // A press outside the open right panel closes it, except in Devices and the board profile (the chosen device's test stays beside it); a menu,
+  // a dialog or a grip is not outside.
+  useEffect(() => {
+    if (!panels.rightOpen || view === 'Devices' || boardEdit) return
+    const press = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('.right-panel, .panel-resize-handle, .dd-menu, [role="dialog"], [role="menu"], [role="listbox"]')) return
+      closeDetails()
+    }
+    document.addEventListener('pointerdown', press, true)
+    return () => document.removeEventListener('pointerdown', press, true)
+  })
   const openConnection = () => {
     // Open over the test panel: closing it goes back to the test panel.
     if (connectionOpen && panels.rightOpen) return detailsKey !== undefined ? setConnectionOpen(false) : closeDetails()
