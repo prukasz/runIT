@@ -79,9 +79,8 @@ def t_wire_dir(vm: Vm) -> None:
 
 @test("wire/truncated frames")
 def t_wire_short(vm: Vm) -> None:
+    # Records cut short inside the tail: the load op fails, and the program is discarded (fail closed).
     cases = [
-        ("OPEN with 2 bytes", OP_OPEN, b"\x01\x00"),
-        ("ADD_OBJECTS with no count", OP_ADD_OBJECTS, b""),
         ("ADD_OBJECTS: count 2, one record", OP_ADD_OBJECTS, batch(obj_rec(0, T_B, 1)).replace(b"\x01", b"\x02", 1)),
         ("ADD_OBJECTS: record cut inside the head", OP_ADD_OBJECTS, b"\x01\x00\x00\x01"),
         ("ADD_OBJECTS: name longer than the frame", OP_ADD_OBJECTS, b"\x01" + struct.pack("<HHBB", 0, 1, T_B | (5 << 4), F_MUT) + b"ab"),
@@ -89,24 +88,26 @@ def t_wire_short(vm: Vm) -> None:
         ("DATA: data shorter than byte_len", OP_DATA, b"\x01" + struct.pack("<HHH", 0, 0, 4) + b"\x01"),
         ("ADD_ACCESSORS: head cut", OP_ADD_ACCESSORS, b"\x01\x00\x00\x00"),
         ("ADD_ACCESSORS: steps shorter than idx_len", OP_ADD_ACCESSORS, b"\x01" + struct.pack("<HHBB", 0, 0, 1, 9) + b"\x00\x01"),
-        ("ADD_BLOCK with 5 bytes", OP_ADD_BLOCK, b"\x00\x00\x00\x00\x06"),
         ("ADD_BLOCK: pins cut", OP_ADD_BLOCK, blk_head(ci=2) + b"\x00\x00"),
         ("ADD_BLOCK: state shorter than custom_len", OP_ADD_BLOCK, blk_head(clen=8) + b"\x00\x00"),
     ]
     for name, op, payload in cases:
         tiny(vm, 4, 2, 2)
-        t = vm.link.mark()
         r = vm.op(op, payload)
-        check(f"{name} -> ERR_VM_LOAD_SHORT_RECORD", cause(r) == "ERR_VM_LOAD_SHORT_RECORD", str(r))
+        check(f"{name} -> ERR_CMD_BAD_LEN", cause(r) == "ERR_CMD_BAD_LEN", str(r))
         check("... and the failed load discards the program (fail closed)", "ERR_VM_LOAD_ABORTED" in chain(r), str(chain(r)))
         r2 = vm.op(OP_ADD_OBJECTS, batch(obj_rec(0, T_B, 1)))
         check("... the next load op -> ERR_VM_LOAD_BAD_STATE", cause(r2) == "ERR_VM_LOAD_BAD_STATE", str(r2))
-    for name, op, payload in (("EXEC with no body", OP_EXEC, b""), ("EXEC with 2 bytes", OP_EXEC, b"\x05\x00"),
+    # A frame shorter than its head (or not the size of a fixed one) is refused by the table before the VM sees it.
+    for name, op, payload in (("OPEN with 2 bytes", OP_OPEN, b"\x01\x00"),
+                              ("ADD_OBJECTS with no count", OP_ADD_OBJECTS, b""),
+                              ("ADD_BLOCK with 5 bytes", OP_ADD_BLOCK, b"\x00\x00\x00\x00\x06"),
+                              ("EXEC with no body", OP_EXEC, b""), ("EXEC with 2 bytes", OP_EXEC, b"\x05\x00"),
                               ("SPEED with 1 byte", OP_SPEED, b"\x02"), ("SPEED with 3 bytes", OP_SPEED, b"\x02\x00\x00"),
                               ("SUBSCRIBE with no count", OP_SUBSCRIBE, b""),
                               ("SUBSCRIBE: count 2, one id", OP_SUBSCRIBE, b"\x02\x00\x00")):
         r = vm.op(op, payload)
-        check(f"{name} -> ERR_VM_LOAD_SHORT_RECORD", cause(r) == "ERR_VM_LOAD_SHORT_RECORD", str(r))
+        check(f"{name} -> ERR_CMD_BAD_LEN", cause(r) == "ERR_CMD_BAD_LEN", str(r))
     r = vm.op(0x20)
     check("an op the VM does not have (0x20) is refused", r is not None and not r.ok, str(r))
     r = vm.op(0x00)
@@ -236,9 +237,9 @@ def t_wire_acc(vm: Vm) -> None:
         ("a reference to itself", (0, 0, 1, struct.pack("<BH", 1, 0)), "ERR_VM_REG_OOB"),
         ("a name longer than 15", (0, 1, 1, struct.pack("<BB", 2, 16) + b"x" * 16), "ERR_VM_OBJ_NAME_TOO_LONG"),
         ("an id above OPEN's count", (9, 0, 0, b""), "ERR_VM_REG_OOB"),
-        ("a step count that the bytes do not cover", (0, 0, 2, struct.pack("<BI", 0, 3)), "ERR_VM_LOAD_SHORT_RECORD"),
-        ("trailing bytes after the steps", (0, 0, 1, struct.pack("<BI", 0, 3) + b"\x00"), "ERR_VM_LOAD_SHORT_RECORD"),
-        ("a literal step cut short", (0, 0, 1, b"\x00\x01\x00"), "ERR_VM_LOAD_SHORT_RECORD"),
+        ("a step count that the bytes do not cover", (0, 0, 2, struct.pack("<BI", 0, 3)), "ERR_CMD_BAD_LEN"),
+        ("trailing bytes after the steps", (0, 0, 1, struct.pack("<BI", 0, 3) + b"\x00"), "ERR_CMD_BAD_LEN"),
+        ("a literal step cut short", (0, 0, 1, b"\x00\x01\x00"), "ERR_CMD_BAD_LEN"),
         ("a root object that does not exist", (0, 77, 0, b""), "ERR_VM_ACC_UNKNOWN_ID"),
         ("a literal step past the end of its root", (0, 0, 1, struct.pack("<BI", 0, 4)), "ERR_VM_ACC_OOB"),
     ):

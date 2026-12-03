@@ -241,10 +241,6 @@
         }
       }
     },
-    "ERR_VM_LOAD_SHORT_RECORD": {
-      "message": "{packet} is cut short ({got} of {need} bytes)",
-      "hint": "Load the program again (Run): part of it was lost on the way."
-    },
     "ERR_VM_LOAD_RUNNING": {
       "message": "The program cannot be changed while it runs ({mode})",
       "hint": "Stop the program first.",

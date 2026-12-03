@@ -99,19 +99,19 @@ def t_modes(vm: Vm) -> None:
     vm.sub([])
 
     # speed
-    r = vm.op(OP_SPEED, struct.pack("<H", 8))
+    r = vm.op(OP_SPEED, struct.pack("<HH", 8, 10))
     check("SPEED 8 (slow motion)", ok(r), str(r))
     r8 = pass_rate(vm, c)
-    r = vm.op(OP_SPEED, struct.pack("<H", 1))
+    r = vm.op(OP_SPEED, struct.pack("<HH", 1, 10))
     check("SPEED 1 (normal)", ok(r), str(r))
     r1b = pass_rate(vm, c)
     check("slow motion stretches a pass: at factor 8 the program runs at less than half the speed", 0 <= r8 < 0.5 * r1b, f"{r8:.0f}/s vs {r1b:.0f}/s")
     for bad in (0,):
-        r = vm.op(OP_SPEED, struct.pack("<H", bad))
+        r = vm.op(OP_SPEED, struct.pack("<HH", bad, 10))
         check(f"SPEED {bad} is refused", r is not None and not r.ok, str(r))
-    r = vm.op(OP_SPEED, struct.pack("<H", 65535))
+    r = vm.op(OP_SPEED, struct.pack("<HH", 65535, 10))
     check("SPEED 65535 is accepted or refused cleanly (no hang)", r is not None, str(r))
-    vm.op(OP_SPEED, struct.pack("<H", 1))
+    vm.op(OP_SPEED, struct.pack("<HH", 1, 10))
 
     # command validity
     for cmd in (11, 12, 99, 255):
@@ -257,7 +257,7 @@ def t_step_time(vm: Vm) -> None:
     r = vm.op(OP_SPEED, struct.pack("<HH", 1, 60001))
     check("a step past 60000 ms is refused", cause(r) == "ERR_RANGE", str(r))
     r = vm.op(OP_SPEED, struct.pack("<H", 1))
-    check("the factor alone (2 bytes) is still taken", ok(r), str(r))
+    check("the factor alone (2 bytes) -> ERR_CMD_BAD_LEN", cause(r) == "ERR_CMD_BAD_LEN", str(r))
     vm.op(OP_SPEED, struct.pack("<HH", 1, 10))
     vm.reset()
 

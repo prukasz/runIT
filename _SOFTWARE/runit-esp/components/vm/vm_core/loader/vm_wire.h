@@ -8,18 +8,20 @@
  * read and write records through these.
  *
  * A struct is the fixed part of a record; any variable arrays follow it, in order. A batch
- * packet body is `u8 count` followed by that many records.
+ * packet body is its head, vm_wire_count_t, followed by that many records.
  */
 
 #include "vm_obj.h"
 
 // ===========================================================================
-// RESET, OPEN
+// OPEN, the head of a batch
 // ===========================================================================
 
+/* The head of a batch (ADD_OBJECTS, DATA, ADD_ACCESSORS, SUBSCRIBE): the number of records after it. */
 typedef struct __packed {
-} vm_wire_reset_t;
-_Static_assert(sizeof(vm_wire_reset_t) == 0, "RESET has no body");
+  uint8_t n;
+} vm_wire_count_t;
+_Static_assert(sizeof(vm_wire_count_t) == 1, "batch head");
 
 typedef struct __packed {
   uint16_t obj_cnt;     /**< Object slots */
@@ -152,7 +154,7 @@ _Static_assert(sizeof(vm_wire_exec_t) == 1, "EXEC body");
 
 typedef struct __packed {
   uint16_t factor;   /**< Slow-motion factor (1 is normal speed) */
-  uint16_t step_ms;  /**< Program time a stepped pass adds, ms (0: time stands still while stepping); a 2-byte body (the factor only) leaves it as it is */
+  uint16_t step_ms;  /**< Program time a stepped pass adds, ms (0: time stands still while stepping) */
 } vm_wire_speed_t;
 _Static_assert(sizeof(vm_wire_speed_t) == 4, "SPEED body");
 

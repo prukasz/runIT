@@ -103,7 +103,7 @@ Three things are published and checked at the source, not held in the engine: `s
 
 ## Not done yet
 
-A watch list from the variables marked `subscribed` (which the compiler ignores; the app's live view follows every variable), the settings / BLE side. The wire layer has `subscribeFrame`, `execFrame`, `speedFrame` (the slow-motion factor and, when given, `step_ms`: the program time a stepped pass adds), `resetFrame`.
+A watch list from the variables marked `subscribed` (which the compiler ignores; the app's live view follows every variable), the settings / BLE side. The wire layer has `subscribeFrame`, `execFrame`, `speedFrame` (the slow-motion factor and `step_ms`, always both: the program time a stepped pass adds), `resetFrame`.
 
 ## Tests
 

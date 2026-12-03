@@ -49,24 +49,24 @@ Rules everything else follows:
 
 ## Remote (`MODULE_ID_VM`, `vm_router.h`)
 
-A request is `[MODULE_ID_VM][dir][op][payload]`: `dir` (`cmd_dir_e`, read 0 / write 1) picks the side of the op (a side the op does not have: `ERR_CMD_DIRECTION`). Ops never renumber.
+A request is `[MODULE_ID_VM][dir][op][payload]`: `dir` (`cmd_dir_e`, read 0 / write 1) picks the side of the op (a side the op does not have: `ERR_CMD_DIRECTION`). Ops never renumber. The ops are one table, `VM_OPERATIONS(X, P)` in `vm_router.h` (`cmd_table.h`), its handlers `ROUTER_WRITE` / `ROUTER_WRITE_TAIL` / `ROUTER_READ` (`router_table.h`). The table checks the size: a fixed payload of another size, or one shorter than its head, is `ERR_CMD_BAD_LEN {got, need}` and never reaches the VM. The records of a tail are read in `vm_router.c`, each bounds-checked; one cut short is `ERR_CMD_BAD_LEN` too.
 
 | Op | Dir | Payload | Effect |
 |---|---|---|---|
-| `0x01` RESET | W | – | Unload everything; leaves the VM stopped |
+| `0x01` RESET | W | `cmd_none_t` | Unload everything; leaves the VM stopped |
 | `0x02` OPEN | W | `vm_wire_open_t` | Replace the program with an empty one of this size (fail closed) |
-| `0x03` ADD_OBJECTS | W | `u8 n`, n × (`vm_wire_obj_t`, name) | Create + bind objects |
-| `0x04` DATA | W | `u8 n`, n × (`vm_wire_data_t`, data) | Stopped: load values and PTR links. Running: a runtime write, applied at the next pass start |
-| `0x05` ADD_ACCESSORS | W | `u8 n`, n × (`vm_wire_acc_t`, steps) | Create + bind + pre-resolve |
+| `0x03` ADD_OBJECTS | W | `vm_wire_count_t` n, n × (`vm_wire_obj_t`, name) | Create + bind objects |
+| `0x04` DATA | W | `vm_wire_count_t` n, n × (`vm_wire_data_t`, data) | Stopped: load values and PTR links. Running: a runtime write, applied at the next pass start |
+| `0x05` ADD_ACCESSORS | W | `vm_wire_count_t` n, n × (`vm_wire_acc_t`, steps) | Create + bind + pre-resolve |
 | `0x06` ADD_BLOCK | W | `vm_wire_block_t`, pins, state | One block per frame, in execution order |
-| `0x07` SUBSCRIBE | W | `u8 n`, n × `vm_wire_sub_t` | Telemetry for those objects; 0 clears |
+| `0x07` SUBSCRIBE | W | `vm_wire_count_t` n, n × `vm_wire_sub_t` | Telemetry for those objects; 0 clears, more than `CONFIG_VM_SUB_MAX_SUBSCRIBERS` is `ERR_RANGE` |
 | `0x08` EXEC | W | `vm_wire_exec_t` | `vm_exec_command_e` (scan, once, block, next, rewind, normal, pause, resume, reset, ack fault, forget retained) |
-| `0x09` SPEED | W | `vm_wire_speed_t` | Slow motion (debugging aid): `factor`, and the `step_ms` of stepping (a 2-byte body is the factor alone) |
-| `0x0A` STATUS | R | – | Answers `vm_wire_status_t`: run mode (`vm_run_mode_e`), load state, `ready` (loaded and complete: EXEC can start it), the latched fault (device and root tag, meaningful only while latched), slow-down, pass count, last pass time, arena bytes used, `next_block` (the block the next `NEXT` runs in block mode, `0xFFFF` otherwise). At any time |
+| `0x09` SPEED | W | `vm_wire_speed_t` | Slow motion (debugging aid): `factor` and the `step_ms` of stepping, both always sent |
+| `0x0A` STATUS | R | `cmd_none_t` | Answers `vm_wire_status_t`: run mode (`vm_run_mode_e`), load state, `ready` (loaded and complete: EXEC can start it), the latched fault (device and root tag, meaningful only while latched), slow-down, pass count, last pass time, arena bytes used, `next_block` (the block the next `NEXT` runs in block mode, `0xFFFF` otherwise). At any time |
 
 **Load order**: RESET or OPEN, ADD_OBJECTS, DATA (initial values, PTR links), ADD_ACCESSORS, ADD_BLOCK one by one, then EXEC. The first start checks the program is complete (`vm_loader_verify_complete`).
 
-**Fail closed**: any failing load op (OPEN to ADD_BLOCK, and the first start) discards the whole program (`vm_loader_abort`): the cause comes back wrapped in `ERR_VM_LOAD_ABORTED {packet = the op}` and the upload restarts at OPEN. Nothing is rolled back piecemeal.
+**Fail closed**: any failing load op (OPEN to ADD_BLOCK, and the first start) discards the whole program (`vm_loader_abort`): the cause comes back wrapped in `ERR_VM_LOAD_ABORTED {packet = the op}` and the upload restarts at OPEN. Nothing is rolled back piecemeal. A frame shorter than its head is refused by the table before the loader sees it: the program stays, the slot it would fill stays empty, and the first start discards the program (`ERR_VM_LOAD_INCOMPLETE`).
 
 **While running**: ADD_OBJECTS, ADD_ACCESSORS and ADD_BLOCK are refused and leave the program as it is; DATA is a runtime write (`vm_override`, a ring of `CONFIG_VM_OVERRIDE_BUF_SIZE` bytes) applied at the next pass start, refused for a `usr_protected` object; OPEN replaces the running program.
 
@@ -114,7 +114,6 @@ Boot step `vm` (`vm_init`: the event subscriptions, telemetry, retained values, 
 - **Start with no program:** `EXEC` normal on an empty VM succeeds (`vm_loader_verify_complete` checks only an open program) and runs zero blocks. Undecided whether this should be an error.
 - **Data in:** the port of `MODULE_ID_VM` is output only (no `in`): nothing reaches the program from the data matrix, only `DATA` commands through the router. No general input (a provider's bytes, another board's values, a watch) for a block yet; the port is not among a board session's sub-ports either (`k_slave_subs` / `k_master_subs` in `app/runit`), so a slave's telemetry does not go up the tree.
 - **Telemetry per session:** one subscription list for the board: a SUBSCRIBE from one session replaces another's, and every linked session gets the same stream (`sys_watch` sends to the session that added the watch). The telemetry goes in the BLE session, not on the raw telemetry characteristic (which carries the watches): undecided.
-- **Router format:** `vm_router.h` still has `#define VM_OP_*` and `vm_router.c` an `router_op_t` table (`ROUTER_W` / `ROUTER_R`) and its own length check (`need`, `ERR_VM_LOAD_SHORT_RECORD`); the rework's form is the frames, then `VM_OPERATIONS(X, P)` and `CMD_TABLE_DECLARE` (as `sys_watch_router.h`), with the frame size checked by `cmd`.
 - **Retained values on `nvs_store`:** `vm_retain.c` calls `nvs_flash` (`nvs_open`, `nvs_set_blob`) directly instead of `core/nvs_store`.
 - **Two tags for one case:** `ERR_VM_OBJ_NOT_PTR` (object layer) and `ERR_VM_ACC_TYPE_MISMATCH` with `expected` PTR (accessor layer) say the same; the NULL checks of internal C calls (`ERR_NULL_PTR`) are many, against "validate once" (conventions.md).
 - **Fault latch:** the latch at SAFE (reason FAULT) has root tag 0 (`ERR_VM_EXEC_FAULT_LATCHED` names no cause): SAFE carries no error.

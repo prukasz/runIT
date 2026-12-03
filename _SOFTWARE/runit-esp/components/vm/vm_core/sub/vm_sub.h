@@ -46,19 +46,6 @@ MUST_USE err_h vm_sub_init(void);
 MUST_USE err_h vm_sub_subscribe(const uint16_t* ids, uint16_t count);
 
 /**
- * @brief Process the payload of VM_OP_SUBSCRIBE (after the root key and the op).
- *
- * Wire format:
- *   [0]     u8 count
- *   [1..]   count * u16 obj_id (little-endian)
- *
- * @param body Pointer to the payload.
- * @param len Length of the payload in bytes.
- * @return err_h NULL on success, or error code.
- */
-MUST_USE err_h vm_sub_handle_packet(const uint8_t* body, size_t len);
-
-/**
  * @brief Take over a new subscription list, then send what changed since the
  *        last sample (ADD_OBJECTS / SET_DATA frames). Called by vm_exec's sample hook at
  *        the end of every completed pass; must not run concurrently with a pass.

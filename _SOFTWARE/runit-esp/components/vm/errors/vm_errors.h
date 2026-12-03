@@ -44,7 +44,6 @@
   X(M, ERR_VM_LOAD_BAD_STATE,           30, ERR_SEV_LOW,      { uint8_t state; uint8_t expected; })                                                                                                     \
   X(M, ERR_VM_LOAD_TOO_BIG,             31, ERR_SEV_LOW,      { uint32_t requested; uint32_t available; }) /* OPEN: more than the pool */                                                               \
   X(M, ERR_VM_LOAD_DATA_RANGE,          32, ERR_SEV_LOW,      { uint16_t id; uint16_t start_idx; uint16_t len; uint16_t items; })                                                                       \
-  X(M, ERR_VM_LOAD_SHORT_RECORD,        33, ERR_SEV_LOW,      { uint8_t packet; uint16_t need; uint16_t got; })                                                                                         \
   X(M, ERR_VM_LOAD_RUNNING,             34, ERR_SEV_LOW,      { uint8_t mode; })                                                                                                                        \
   X(M, ERR_VM_LOAD_EMPTY,               35, ERR_SEV_LOW,      {})                                                                                                                                       \
   X(M, ERR_VM_LOAD_ABORTED,             36, ERR_SEV_MEDIUM,   { uint8_t packet; }) /* context: the failed load op (fail closed) */                                                                      \

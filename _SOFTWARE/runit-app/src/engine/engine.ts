@@ -125,7 +125,7 @@ export class Engine {
   }
 
   /** Slow motion, and the program time a stepped pass adds (`speedFrame`). */
-  speed(factor: number, stepMs?: number): LoadFrame {
+  speed(factor: number, stepMs: number): LoadFrame {
     return speedFrame(this.vm, factor, stepMs)
   }
 

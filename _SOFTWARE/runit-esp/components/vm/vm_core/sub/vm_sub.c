@@ -499,28 +499,6 @@ err_h vm_sub_subscribe(const uint16_t* ids, uint16_t count) {
   return NULL;
 }
 
-err_h vm_sub_handle_packet(const uint8_t* body, size_t len) {
-  ERR_CHECK(body != NULL, ERR_NULL_PTR);
-  if (len < 1) {
-    return ERR_NEW(ERR_VM_LOAD_SHORT_RECORD, .packet = VM_OP_SUBSCRIBE, .need = 1, .got = (uint16_t)len);
-  }
-
-  uint8_t count = body[0];
-  ERR_CHECK_RANGE(count, 0, CONFIG_VM_SUB_MAX_SUBSCRIBERS);
-  size_t need = 1u + (size_t)count * sizeof(vm_wire_sub_t);
-  if (len < need) {
-    return ERR_NEW(ERR_VM_LOAD_SHORT_RECORD, .packet = VM_OP_SUBSCRIBE, .need = (uint16_t)need, .got = (uint16_t)len);
-  }
-
-  uint16_t ids[CONFIG_VM_SUB_MAX_SUBSCRIBERS];
-  for (uint16_t i = 0; i < count; i++) {
-    vm_wire_sub_t rec;
-    memcpy(&rec, body + 1 + (size_t)i * sizeof(rec), sizeof(rec));
-    ids[i] = rec.id;
-  }
-  return vm_sub_subscribe(ids, count);
-}
-
 void vm_sub_scan(void) {
   take_pending();
   sample();

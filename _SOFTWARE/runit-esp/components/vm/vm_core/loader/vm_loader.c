@@ -219,7 +219,7 @@ static MUST_USE err_h add_accessor_unlocked(uint16_t acc_id, uint16_t root_obj_i
 #define NEED(n)                                                                                           \
   do {                                                                                                    \
     if (off + (n) > idx_len) {                                                                            \
-      return ERR_NEW(ERR_VM_LOAD_SHORT_RECORD, .packet = VM_OP_ADD_ACCESSORS, .need = (uint16_t)(n), .got = (uint16_t)(idx_len - off)); \
+      return ERR_NEW(ERR_CMD_BAD_LEN, .got = (uint16_t)(idx_len - off), .need = (uint16_t)(n));           \
     }                                                                                                     \
   } while (0)
   for (uint8_t i = 0; i < idx_count; i++) {
@@ -263,7 +263,7 @@ static MUST_USE err_h add_accessor_unlocked(uint16_t acc_id, uint16_t root_obj_i
   }
 #undef NEED
   if (off != idx_len) {
-    return ERR_NEW(ERR_VM_LOAD_SHORT_RECORD, .packet = VM_OP_ADD_ACCESSORS, .need = (uint16_t)off, .got = idx_len);
+    return ERR_NEW(ERR_CMD_BAD_LEN, .got = idx_len, .need = (uint16_t)off);
   }
 
   return vm_accessor_bind(acc);  // the root exists; a fixed path is resolved now or refused
