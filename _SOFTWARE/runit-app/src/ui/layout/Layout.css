@@ -49,7 +49,7 @@ html { font-family: var(--font-sans); line-height: 1.5; -webkit-text-size-adjust
 .main-surface { flex: 1; min-height: 0; overflow: hidden; background: var(--background); }
 .toolbar-spacer { flex: 1; }
 
-.shell :is(.main-action-bar, .side-panel-header, .side-panel-icons) button { width: var(--bar-button); height: var(--bar-button); border-radius: var(--bar-radius); }
+.shell :is(.main-action-bar, .side-panel-header, .side-panel-icons) button { flex: none; width: var(--bar-button); height: var(--bar-button); border-radius: var(--bar-radius); }
 .shell :is(.main-action-bar, .side-panel-header, .side-panel-icons) svg { width: var(--bar-icon); height: var(--bar-icon); stroke-width: var(--bar-stroke); }
 
 /* The resize handle: a zero-width item of the flex row at the panel's edge, its hit area reaching over the whole gap, three dots in

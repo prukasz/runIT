@@ -34,8 +34,11 @@
 .devices-type .device-tile { grid-area: tile; align-self: start; }
 .devices-type-label { grid-area: label; font-weight: 600; }
 .devices-type-note { grid-area: note; color: var(--muted); font-size: var(--text-sm); }
-/* The name in the header: wide enough for a type's name. */
-.devices-screen .panel-header .devices-title { flex: 1 1 200px; min-width: 140px; max-width: 600px; }
+/* The name in the header: wide enough for a type's name, and it gives way so the badges and buttons beside it stay in its row. */
+.devices-screen .panel-header:has(> h2 > .devices-title) { flex-wrap: nowrap; }
+.devices-screen .panel-header > h2:has(> .devices-title) { flex: 1 1 200px; min-width: 140px; max-width: 600px; }
+.devices-screen .panel-header .devices-title { width: 100%; }
+.devices-screen .panel-header:has(> h2 > .devices-title) > :not(h2) { flex: none; }
 /* A pin reference: the device, and beside it its pin (greyed until a device is chosen). */
 .form-grid > .form-row.is-wide { grid-column: 1 / -1; }
 .fields-pinref { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; width: 100%; min-width: 0; }

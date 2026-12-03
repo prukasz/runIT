@@ -17,8 +17,9 @@ describe('the width of a side panel', () => {
     expect(clampWidth(900, COLLAPSED_WIDTH, 1920, MAX_RIGHT_PANEL)).toBe(MAX_RIGHT_PANEL)
   })
 
-  it('leaves the centre column its minimum, given the other panel and the window', () => {
-    const view = 1000
+  it("leaves the centre column its minimum, given the other panel and the window: its action bar's nine buttons", () => {
+    expect(MIN_CENTER).toBe(9 * 44 + 8 * 10 + 16 + 2)
+    const view = 1200
     const other = 300
     expect(clampWidth(500, other, view)).toBe(view - other - MIN_CENTER - FRAME_SPACE)
   })
