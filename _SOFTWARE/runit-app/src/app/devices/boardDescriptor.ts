@@ -54,9 +54,8 @@ export interface PowerProbe {
   readonly channel: number
 }
 
+/** The board's power hardware (board.json `power`): what a project's power manager works with (`ProjectFile.powerManager`). */
 export interface BoardPower {
-  /** Whether the optional power manager starts at boot (`LAYOUT` + `RAIL` frames in the board profile); defaults to true when omitted. */
-  readonly enabled?: boolean
   /** The limits of the board's input (`power.limits` of board.json), which its profile gives the power manager. */
   readonly limits: { readonly max_mV: number; readonly max_mA: number; readonly reserve_mW: number; readonly unknown_source_mA: number; readonly vreg_efficiency_pct: number }
   readonly input?: PowerProbe & { readonly description?: string }
@@ -83,7 +82,6 @@ export const bundledBoard = (kind: BoardKind = 'pcb'): BoardDescriptor => {
     pin_setup?: { device: number; pin: number; mode: string; level?: boolean; label: string; description?: string }[]
     reserved_pins?: { device: number; pin: number; label: string; reason?: string }[]
     power: {
-      enabled?: boolean
       limits: BoardPower['limits']
       sources?: { usb_pd?: { device?: number; ok_pin?: BoardPin }; external?: { ok_pin?: BoardPin } }
       input_monitor?: { device: number; channel: number; description?: string }
@@ -101,7 +99,6 @@ export const bundledBoard = (kind: BoardKind = 'pcb'): BoardDescriptor => {
     pinSetup: json.pin_setup ?? [],
     reservedPins: json.reserved_pins ?? [],
     power: {
-      ...(json.power.enabled !== undefined ? { enabled: json.power.enabled } : {}),
       limits: json.power.limits,
       ...(json.power.input_monitor ? { input: json.power.input_monitor } : {}),
       ...(usbPd !== undefined ? { usbPd } : {}),

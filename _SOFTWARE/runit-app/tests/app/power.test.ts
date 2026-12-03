@@ -21,16 +21,15 @@ describe('the power readings', () => {
     expect(power.rails.map((r) => [r.name, r.regulator, r.monitor?.channel])).toEqual([['Rail A', 10, 2], ['Rail B', 11, 0]])
   })
 
-  it('by default: the input in short (source, voltage, power), each rail with More (voltage, current)', () => {
-    const readings = defaultReadings(bundledBoard())
+  it('by default, with the power manager turned on: the input in short (source, voltage, power), each rail with More (voltage, current)', () => {
+    const readings = defaultReadings(bundledBoard(), true)
     expect(readings.filter((r) => r.main).map((r) => [r.read.command, r.field])).toEqual([['STATUS', 'source'], ['STATUS', 'input_mV'], ['POWER', undefined]])
     expect(readings.filter((r) => !r.main).map((r) => [r.name, r.read.command])).toEqual([['Rail A', 'VOLTAGE'], ['Rail A', 'CURRENT'], ['Rail B', 'VOLTAGE'], ['Rail B', 'CURRENT']])
     expect(readings.find((r) => r.name === 'Rail B')).toMatchObject({ read: { kind: 'device', device: 12, contract: 'POWER_MONITOR', command: 'VOLTAGE' }, args: { channel: 0 } })
   })
 
-  it('omits POWER_MANAGER STATUS readings when board.power.enabled is false', () => {
-    const disabled = { ...bundledBoard('devkit'), power: { ...bundledBoard('devkit').power, enabled: false } }
-    expect(defaultReadings(disabled)).toEqual([])
+  it('has no POWER_MANAGER STATUS readings until the user turns the power manager on', () => {
+    expect(defaultReadings(bundledBoard('devkit'), false)).toEqual([])
   })
 })
 
@@ -75,7 +74,7 @@ describe('a devkit board (board_devkit.json)', () => {
     expect(board.pinSetup).toEqual([])
     expect(board.power.rails).toEqual([])
     expect(board.power.input).toBeUndefined()
-    expect(defaultReadings(board).map((r) => [r.read.command, r.field])).toEqual([['STATUS', 'source'], ['STATUS', 'input_mV']])
+    expect(defaultReadings(board, true).map((r) => [r.read.command, r.field])).toEqual([['STATUS', 'source'], ['STATUS', 'input_mV']])
     expect(deviceList(emptyProject(), bundledServiceCatalog(), board).map((d) => d.id)).toEqual([0, 1, 2])
   })
 
@@ -88,7 +87,7 @@ describe('a devkit board (board_devkit.json)', () => {
 describe('USB-PD negotiation encoding and ranges', () => {
   it('encodes POWER_MANAGER PD 12 V / 12.5 V and POWER_USB_PD SETTINGS into millivolts/milliamps on the wire', async () => {
     const { bundledLinkDefinitions, bundledServiceCatalog, deviceCall, serviceCall } = await import('@backend')
-    const { boardProfileFrames } = await import('../../src/app/devices/boardProfile')
+    const { powerManagerSection } = await import('../../src/app/devices/boardProfile')
     const catalog = bundledServiceCatalog()
     const defs = bundledLinkDefinitions()
     const board = bundledBoard('pcb')
@@ -109,8 +108,8 @@ describe('USB-PD negotiation encoding and ranges', () => {
     expect(usbView.getUint32(4, true)).toBe(12500)
     expect(usbView.getUint32(8, true)).toBe(3000)
 
-    // Board profile LAYOUT writes max_mV = 20000 mV on wire
-    const frames = boardProfileFrames(defs, catalog, board)
+    // The power manager's LAYOUT writes max_mV = 20000 mV on wire
+    const { frames } = powerManagerSection(catalog, board)
     // requestFrame = [key u8, dir u8, op u8, max_mV u32 LE, ...]
     const layoutView = new DataView(frames[0]!.buffer, frames[0]!.byteOffset)
     expect(layoutView.getUint32(3, true)).toBe(20000)

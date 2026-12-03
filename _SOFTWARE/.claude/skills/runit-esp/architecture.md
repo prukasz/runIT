@@ -48,7 +48,7 @@ Rules:
 | The modules' ports | registered by `router_init` and `sys_log_init`, the others by a constructor of their module (before `app_main`) |
 | The board's providers, sessions and links (console, runIT BLE session, raw logs and telemetry) | `connectivity/data_matrix_setup.c` (`k_providers`, `k_sessions`, `runit_data_matrix_setup`) |
 | The error sink | `error_sink` in `runit.c` |
-| Power layout and limits for the power manager | the board's profile (`SYS_BOARD.MD`, LAYOUT and RAIL of `SYS_POWER_MANAGER.MD`); the manager is not started in `runit_start` yet |
+| Power layout and limits for the power manager | the project that turns it on (record `SYS_ACTIONS_ID_POWER_LAYOUT`: LAYOUT and RAIL of `SYS_POWER_MANAGER.MD`, the values of the board's profile); `runit_start` never starts it |
 | Onboard devices, their IDs and the I2C buses and UART ports | the ESP32-S3's GPIO in `runit.c`; the rest the board's profile (`SYS_BOARD.MD`), `runit-app/boards/` |
 | The firmware's own actions (resume / suspend / reset all, hard reset) | `k_onboard` in `sys_actions.c` (`SYS_ACTIONS_ONBOARD_*`) |
 | Safe state: the VM stopped, every device suspended | `sys_system_enter_safe_state(reason, device)`, the one way in (STOP, the dead-man, the power manager's SAFE_STATE, the device policy's critical error): it publishes SAFE inline, whose listener in the VM asks the program to stop, then sweeps SUSPEND |

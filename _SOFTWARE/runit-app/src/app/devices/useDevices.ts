@@ -248,8 +248,10 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
   const { edit } = project
 
   // A project device whose ID the board gives to another type (a device left there by an earlier project) moves to a free ID:
-  // the board keeps the other device, and the project's references follow.
+  // the board keeps the other device, and the project's references follow. A profile's devices never move: the profile says what
+  // the board is, and the board connected may run another profile.
   useEffect(() => {
+    if (scope !== 'app') return
     const clash = devices.find((d) => {
       const known = live.get(d.id)
       return !d.system && d.type !== undefined && known?.state === 'present' && known.typeId !== d.type.typeId
@@ -260,7 +262,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     edit((p) => renumberDevice(p, clash.id, to))
     setSelection((s) => (s?.kind === 'device' && s.id === clash.id ? { kind: 'device', id: to } : s))
     setNote({ tone: 'info', text: `${clash.name} is ID ${to} now: ID ${clash.id} is another device on the board.` })
-  }, [live, devices, board, project.project, edit])
+  }, [scope, live, devices, board, project.project, edit])
   const updateDevice = useCallback((id: number, change: (d: ProjectDevice) => ProjectDevice, key?: string) =>
     edit((p) => ({ ...p, devices: p.devices.map((d) => (d.id === id ? change(d) : d)) }), key), [edit])
 

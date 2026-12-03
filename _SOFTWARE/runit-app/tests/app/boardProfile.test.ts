@@ -1,7 +1,7 @@
 import { profileFromBoard } from '../../src/app/devices/boardEditor'
 import { describe, expect, it } from 'vitest'
 import { bundledLinkDefinitions, bundledServiceCatalog, frameImage, parseImage, readDeviceFrame } from '../../src/backend'
-import { boardProfileFrames, boardProfileJson } from '../../src/app/devices/boardProfile'
+import { boardProfileFrames, boardProfileJson, powerManagerSection } from '../../src/app/devices/boardProfile'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 
 const defs = bundledLinkDefinitions()
@@ -33,14 +33,13 @@ describe('the board\'s profile', () => {
     expect(pins[14]).toEqual({ device: 4, pin: 0 }) // VREF
   })
 
-  it('the layout comes first, the buses after the ESP pins and before the chips on them, the expander\'s pins right after it', () => {
+  it('the buses come after the ESP pins and before the chips on them, the expander\'s pins right after it', () => {
     const read = frames.map((f) => readDeviceFrame(catalog, f))
-    expect(frames[0]![0]).toBe(catalog.service('POWER_MANAGER').key)
     const tca = read.findIndex((r) => r?.create && r.device === 1)
     const buses = read.flatMap((r, i) => (r?.create?.type.controller?.kind === 'i2c' ? [i] : []))
     expect(read.some((r) => r?.create && r.device === 0)).toBe(false)
     expect(buses).toHaveLength(2)
-    expect(buses.every((i) => i > 0 && i < tca)).toBe(true)
+    expect(buses.every((i) => i >= 0 && i < tca)).toBe(true)
     expect(read[tca + 1]).toMatchObject({ device: 1, side: 'write' })
   })
 
@@ -55,7 +54,7 @@ describe('the board\'s profile', () => {
     expect(parseImage(image)).toHaveLength(frames.length)
     expect(hex(frameImage(boardProfileFrames(defs, catalog, pcb)))).toBe(hex(image))
     const profile = profileFromBoard(pcb, catalog)
-    expect(hex(boardProfileJson(profile))).toBe(hex(boardProfileJson(profileFromBoard(bundledBoard('pcb'), catalog))))
+    expect(hex(boardProfileJson(profile))).toBe(hex(boardProfileJson(profileFromBoard(pcb, catalog))))
   })
 
   it('a devkit: the ESP pins and its two bus devices, no rails, no monitor', () => {
@@ -64,15 +63,15 @@ describe('the board\'s profile', () => {
     const made = own.map((f) => readDeviceFrame(catalog, f)).filter((r) => r?.create).map((r) => r!.device)
     expect(devkit.devices.filter((d) => d.descriptor === 'device_esp32s3_i2c').map((d) => made.includes(d.id))).toEqual([true, true])
     expect(made).not.toContain(0) // its GPIO is the chip's: the firmware makes it
-    expect(own.filter((f) => f[0] === catalog.service('POWER_MANAGER').key)).toHaveLength(1)
   })
 
-  it('omits POWER_MANAGER LAYOUT and RAIL frames when power.enabled is false', () => {
-    const disabled = { ...pcb, power: { ...pcb.power, enabled: false } }
-    const disabledFrames = boardProfileFrames(defs, catalog, disabled)
-    expect(disabledFrames.filter((f) => f[0] === catalog.service('POWER_MANAGER').key)).toHaveLength(0)
-    // Devices are still created in the same order
-    const disabledCreates = disabledFrames.map((f) => readDeviceFrame(catalog, f)).filter((f) => f?.create)
-    expect(disabledCreates.map((c) => c!.device)).toEqual(creates.map((c) => c!.device))
+  it('never starts the power manager: a project does (its record), with the limits and rails of the profile', () => {
+    const key = catalog.service('POWER_MANAGER').key
+    expect(frames.filter((f) => f[0] === key)).toHaveLength(0)
+    const pm = powerManagerSection(catalog, pcb)
+    expect(pm.frames.every((f) => f[0] === key)).toBe(true)
+    expect(pm.frames).toHaveLength(1 + pcb.power.rails.length) // LAYOUT, a RAIL per rail
+    expect(powerManagerSection(catalog, bundledBoard('devkit')).frames).toHaveLength(1) // a devkit: its LAYOUT, no rails
+    expect(pm.id >>> 24).toBe(1) // a settings record
   })
 })

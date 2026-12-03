@@ -7,8 +7,8 @@ import type { TrackedHistory } from '../project/history'
 import type { GattService, ProjectSettings, SettingsRow } from '../project/projectFile'
 import type { useProject } from '../project/useProject'
 import { bleProviders, gattApply, gattProblems, sameGatt } from './gatt'
-import { groupValues, sameRows, sameValues, settingSections, tableArgs, tableRows } from './settings'
-import type { SettingGroup, SettingSection, SettingTable } from './settings'
+import { boardSettingSections, groupValues, sameRows, sameValues, tableArgs, tableRows } from './settings'
+import type { BoardPowerSettings, SettingGroup, SettingSection, SettingTable } from './settings'
 
 /*
  * The board's settings: what the board has now (read when the link comes up, and again on demand) and what the project keeps.
@@ -17,6 +17,9 @@ import type { SettingGroup, SettingSection, SettingTable } from './settings'
  *                             toolbar's Write, so it is applied at every start). Until the project changes it, the form shows
  *                             the board's. Apply sends it to the board at once; Revert drops it from the project.
  *   a setting without         the board's own (it keeps it itself): changed in the form, then written at once (Apply).
+ *
+ * Only the settings the board has are read and shown (`boardSettingSections`: no power manager's while its profile turns it off,
+ * no USB-PD request without a USB-PD sink); Write leaves the others out too (devices/boardSync.ts).
  */
 
 type ProjectState = ReturnType<typeof useProject>
@@ -33,9 +36,9 @@ export interface LiveSettings {
 /** Where a setting's values come from: the project, the board (the project keeps none), or nowhere yet. */
 export type SettingSource = 'project' | 'board' | 'none'
 
-export function useBoardSettings(link: RunitLink, connected: boolean, project: ProjectState, onError?: (text: string) => void) {
+export function useBoardSettings(link: RunitLink, connected: boolean, project: ProjectState, power: BoardPowerSettings, onError?: (text: string) => void) {
   const services = useMemo(() => new Services(link), [link])
-  const sections: readonly SettingSection[] = useMemo(() => settingSections(services.catalog), [services])
+  const sections: readonly SettingSection[] = useMemo(() => boardSettingSections(services.catalog, power), [services, power.manager, power.usbPd])
   const [live, setLive] = useState<LiveSettings>({ values: {}, tables: {} })
   /** Changes to the board's own settings (no record), not written yet — kept in undo history. */
   const [editsState, setEditsState] = useState<TrackedHistory<Readonly<Record<string, FieldValues>>>>(() => startTracked({}))

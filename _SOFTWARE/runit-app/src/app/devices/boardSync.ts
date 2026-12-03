@@ -6,6 +6,8 @@ import type { ProjectFile } from '../project/projectFile'
 import { programDeviceDiagnostics } from '../code/useBlocks'
 import { bleProviders, gattProblems, gattRemoves } from '../settings/gatt'
 import { settingsRecords } from '../settings/settingsRecords'
+import { powerManagerSection } from './boardProfile'
+import { powerSettingsOf } from '../settings/settings'
 import { STEP_MS_BOARD } from '../useVm'
 import { actionRecordOf, DEVICE_CLASS, DEVICE_COMMANDS, deviceList, deviceProblems, deviceSections, lifecycleOf, PROJECT_CLASS, PROJECT_RECORD_ID, recordClass, SETTINGS_CLASS, stepFrame, USER_CLASS } from './devices'
 import type { Section } from './devices'
@@ -15,8 +17,9 @@ import type { BoardDescriptor } from './boardDescriptor'
 /*
  * The project's settings, devices, VM program (autorun at boot) and actions on the board (SYS_ACTIONS.MD):
  *
- *   write   the VM is reset first (stopping any running program before devices change), then the devices the project made
- *           before go (the registry's REMOVE sweep leaves the board's own), then the settings the project keeps as their
+ *   write   the VM is reset first (stopping any running program before devices change) and the power manager stopped, then the devices the project made
+ *           before go (the registry's REMOVE sweep leaves the board's own), then the project's power manager when it has one
+ *           (`powerManagerSection`: its start, `SYS_ACTIONS_ID_POWER_LAYOUT`), the settings the project keeps as their
  *           records (settings/settingsRecords.ts), every device record (the board's devices with start commands, then the
  *           project's devices in creation order), the BLE central link (`SYS_ACTIONS_ID_LINKS`), and (when `autorun !== false`
  *           and the program compiles cleanly) the VM program load + `VM EXEC normal` records (`0x03000001..`) are stored. A
@@ -103,12 +106,11 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   const problems = [...deviceProblems(project, catalog, board), ...boardProblems(project, link.session?.boardId, catalog),
     ...gattProblems(project.settings.gatt ?? [])]
   if (problems.length > 0) throw new Error(problems[0])
-  const settings = settingsRecords(
-    catalog,
-    project.settings,
-    defs,
-    board.power.enabled === false ? { excludeServices: new Set(['POWER_MANAGER']) } : undefined,
-  )
+  // The project's power manager is started first (its record), then its settings can be taken; without it the board has none.
+  const settings = [
+    ...(project.powerManager ? [powerManagerSection(catalog, board)] : []),
+    ...settingsRecords(catalog, project.settings, defs, powerSettingsOf(project, board.power)),
+  ]
   const sections = [...settings, ...deviceSections(defs, catalog, project, board)]
   const program = programBootSections(defs, catalog, board, project)
 
@@ -117,6 +119,9 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
     const reset = createEngine().reset()
     await link.request({ key: defs.keys.vm, body: Uint8Array.of(defs.dir.write, reset.op, ...reset.payload) }, { label: 'VM RESET' }).catch(() => undefined)
   }
+
+  // The power manager of the last Write stops: this project starts it again (its record runs below) or has none.
+  await link.request(serviceCall(catalog, 'POWER_MANAGER', 'STOP', undefined, 'write').request, { label: 'POWER_MANAGER STOP' }).catch(() => undefined)
 
   // The devices of the last Write go first: its CREATEs would find them there. The board's own stay (SYS_DEVICE_CREATE_SYSTEM).
   onProgress?.({ step: 'Devices', done: 0, total: sections.length })

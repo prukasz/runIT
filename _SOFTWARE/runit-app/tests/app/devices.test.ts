@@ -150,9 +150,24 @@ describe('the devices of the view', () => {
   it('a new device takes an ID above the board\'s; a device is created after the devices whose pins it uses, listed or not', () => {
     expect(nextDeviceId(emptyProject(), board)).toBe(Math.max(...board.devices.map((d) => d.id)) + 1)
     expect(deviceProblems(project, catalog, board)).toEqual([])
-    const listed: ProjectFile = { ...project, devices: [{ id: 30, type: 'servo', name: 'B', config: { pwm_pin: { device: 31, pin: 0 } } }, { id: 31, type: 'pca9685', name: 'Second PWM' }] }
+    const listed: ProjectFile = { ...project, actions: [], devices: [{ id: 30, type: 'servo', name: 'B', config: { pwm_pin: { device: 31, pin: 0 } } }, { id: 31, type: 'pca9685', name: 'Second PWM' }] }
     expect(deviceProblems(listed, catalog, board)).toEqual([])
     expect(deviceList(listed, catalog, board).slice(-2).map((d) => d.id)).toEqual([31, 30])
+  })
+
+  it('a start command or an action step made for another board is a problem: on the devkit device 1 is the I2C bus, not the expander', () => {
+    const level = { kind: 'device', device: expander.id, contract: 'IO', command: 'LEVEL', args: { pin: 23, level: 1 } } as const
+    const made: ProjectFile = { ...emptyProject('R1'), boardDefaults: [{ device: expander.id, steps: [level] }], actions: [{ id: 1, name: 'LED', steps: [level] }] }
+    expect(deviceProblems(made, catalog, board)).toEqual([])
+    const devkit = bundledBoard('devkit')
+    const bus = devkit.devices.find((d) => d.id === expander.id)!
+    expect(bus.descriptor).toMatch(/_i2c$/)
+    const problems = deviceProblems(made, catalog, devkit)
+    expect(problems).toHaveLength(2)
+    expect(problems[0]).toMatch(new RegExp(`^${bus.name}, start command .*${bus.name} cannot do it`))
+    expect(problems[1]).toMatch(/^Action LED, /)
+    expect(deviceProblems({ ...made, boardDefaults: [], actions: [{ id: 1, name: 'LED', steps: [{ ...level, device: 40 }] }] }, catalog, devkit))
+      .toEqual([expect.stringMatching(/the board has no device 40/)])
   })
 
   it('a new project device is on the user I2C bus, not the internal one of the board', () => {

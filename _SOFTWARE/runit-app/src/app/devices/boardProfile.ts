@@ -1,4 +1,4 @@
-import { createDeviceCall, crc32, deviceCall, frameImage, PIN_REF_SIZE, recordInfo, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
+import { bundledEnums, createDeviceCall, crc32, deviceCall, frameImage, PIN_REF_SIZE, recordInfo, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
 import type { LinkDefinitions, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
 import { parseProject, serializeProject } from '../project/projectFile'
 import type { ProjectFile, Step } from '../project/projectFile'
@@ -9,12 +9,15 @@ import type { BoardDescriptor } from './boardDescriptor'
  * The board's profile (SYS_BOARD.MD): what the board is, kept on it. The firmware runs the record at every start and checks
  * nothing; this module writes it and compares it with the board's descriptor.
  *
- *   record  frames, in the order a device can only use what exists: the power layout and its rails, then each device's CREATE with the flag of the board's own
+ *   record  frames, in the order a device can only use what exists: each device's CREATE with the flag of the board's own
  *           (an I2C bus and a UART port are devices like any: the bus before the chips on it), each followed by the set-up of its pins. The chip's
  *           own GPIO (a single type) has no CREATE: the firmware makes it at every boot, the frames after it only name its pins
  *           and then the device's start commands (its boot package, `ProjectDevice.defaults` of the profile)
  *   JSON    the profile as the app keeps it (`boardEditor.ts`: a project file whose devices are the board's), for reading back;
  *           the firmware never reads it
+ *
+ * The power manager is not the profile's: a project turns it on (`ProjectFile.powerManager`, written by Write with
+ * `powerManagerStartCalls` from the profile's `power`, which says what the board's power hardware is).
  */
 
 /** The profile's record: class 0x04, index 0 (`SYS_BOARD_RECORD_ID`). */
@@ -44,7 +47,7 @@ export const createConfig = (catalog: ServiceCatalog, device: BoardDescriptor['d
   return config
 }
 
-/** The service calls that start the optional power manager for `board`: `LAYOUT` followed by one `RAIL` per budgeted rail. */
+/** The service calls that start the power manager on `board`: `LAYOUT` followed by one `RAIL` per budgeted rail. */
 export const powerManagerStartCalls = (catalog: ServiceCatalog, board: BoardDescriptor): ServiceCall[] => {
   const none = catalog.allDevices!
   const { limits, input, usbPd, sourcePins, rails } = board.power
@@ -70,11 +73,16 @@ export const powerManagerStartCalls = (catalog: ServiceCatalog, board: BoardDesc
   ]
 }
 
+/** The record of the project's power manager (`SYS_ACTIONS_ID_POWER_LAYOUT`): its start on `board`, run before its settings. */
+export const powerManagerSection = (catalog: ServiceCatalog, board: BoardDescriptor): { readonly id: number; readonly frames: Uint8Array[] } => {
+  const id = bundledEnums().settings_record?.members.find((m) => m.name === 'SYS_ACTIONS_ID_POWER_LAYOUT')?.value
+  if (id === undefined) throw new Error('enums.json is missing SYS_ACTIONS_ID_POWER_LAYOUT.')
+  return { id, frames: powerManagerStartCalls(catalog, board).map(frameOf) }
+}
+
 /** The frames of the profile's record. */
 export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, board: BoardDescriptor, boot: ReadonlyMap<number, readonly Step[]> = new Map()): Uint8Array[] => {
-  const frames: Uint8Array[] = board.power.enabled === false
-    ? []
-    : powerManagerStartCalls(catalog, board).map(frameOf)
+  const frames: Uint8Array[] = []
   for (const device of board.devices) {
     const type = boardType(catalog, device.descriptor)
     if (!type) throw new Error(`${device.name}: no descriptor ${device.descriptor}.`)

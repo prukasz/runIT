@@ -8,7 +8,6 @@ import type { Choice } from '@ui/components'
 import { deviceChannels } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import { powerManagerStartCalls } from '../devices/boardProfile'
-import type { ProfileState } from '../devices/useBoardProfile'
 import type { useProject } from '../project/useProject'
 import { answerFields, commandOf, defaultReadings, readArgs, readCommands, readKey, showValue, valueSpec } from './powerDisplay'
 import type { PowerReading } from './powerDisplay'
@@ -17,13 +16,13 @@ import './PowerLive.css'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 
 /*
- * The Project view's Power tab: the optional power manager on/off card + its settings (first) and the Live power display configuration.
+ * The Project view's Power tab: the power manager on/off card + its settings (first) and the Live power display configuration.
+ * The power manager is the project's (`ProjectFile.powerManager`), as an interface is: off until the user turns it on; on, it
+ * has what the board's profile gives it (its limits, its rails, a USB-PD sink or not).
  */
 
-export function PowerDisplayScreen({ project, profile, services, board, devices, connected, settings, settingsBusy, onReadSettings, onRefreshSettings, explain }: {
+export function PowerDisplayScreen({ project, services, board, devices, connected, settings, settingsBusy, onReadSettings, onRefreshSettings, explain }: {
   project: ReturnType<typeof useProject>
-  /** The board profile, updated when the user toggles the optional power manager so Write persists it across restarts. */
-  profile?: ProfileState
   /** The power manager's settings cards (rendered below the Power manager control card while it is on). */
   settings?: ReactNode
   settingsBusy?: boolean
@@ -54,8 +53,7 @@ export function PowerDisplayScreen({ project, profile, services, board, devices,
     return () => { cancelled = true }
   }, [connected, services])
 
-  const profileEnabled = board.power.enabled !== false
-  const powerManagerOn = connected && liveRunning !== undefined ? liveRunning : profileEnabled
+  const powerManagerOn = project.project.powerManager === true
 
   const togglePowerManager = async (next: boolean) => {
     setPmBusy(true)
@@ -69,10 +67,10 @@ export function PowerDisplayScreen({ project, profile, services, board, devices,
           setLiveRunning(false)
         }
       }
-      profile?.edit((p) => ({
-        ...p,
-        power: { ...(p.power ?? board.power), enabled: next },
-      }), 'power-manager-enabled')
+      project.edit((p) => {
+        const { powerManager: _dropped, ...rest } = p
+        return next ? { ...rest, powerManager: true } : rest
+      }, 'power-manager')
       if (connected && next) await onRefreshSettings?.()
     } catch (failure) {
       showError(explain ? explain(failure) : errorText(failure))
@@ -82,7 +80,7 @@ export function PowerDisplayScreen({ project, profile, services, board, devices,
   }
 
   const own = project.project.powerDisplay
-  const readings = useMemo(() => own ?? defaultReadings(board), [own, board])
+  const readings = useMemo(() => own ?? defaultReadings(board, powerManagerOn), [own, board, powerManagerOn])
   const values = usePowerLive(services, readings, connected, true, devices)
   const ops = usePowerOps(services, devices, connected)
   const commands = readCommands(services.catalog, devices, (id) => ops.get(id))
@@ -104,8 +102,8 @@ export function PowerDisplayScreen({ project, profile, services, board, devices,
           icon={<Zap aria-hidden="true" />}
           subhead={powerManagerOn
             ? 'Manages power budget limits, USB-PD negotiation, battery estimate and fault responses.'
-            : 'Optional component is off — no background task, budget clamping or fault responses.'}
-          help="Optional runtime power manager (LAYOUT/RAIL to start, STOP to stop). Toggling while connected applies immediately; write the board profile to persist across restarts."
+            : 'Off: the board has no power manager, no background task, budget clamping or fault responses.'}
+          help="The project's power manager (LAYOUT/RAIL to start, STOP to stop), with the board's limits and rails. Toggling while connected applies immediately; Write keeps it across restarts."
           actions={(
             <ActionRow inline>
               {connected && (
@@ -134,12 +132,12 @@ export function PowerDisplayScreen({ project, profile, services, board, devices,
         >
           {!powerManagerOn && (
             <ScreenNote>
-              Turn it on to start the power manager on the board now. Write the board profile in Board profile to keep this choice across restarts.
+              The project has no power manager. Turn it on to start it on the board now; Write keeps it across restarts.
             </ScreenNote>
           )}
-          {powerManagerOn && connected && !profileEnabled && (
+          {connected && liveRunning !== undefined && liveRunning !== powerManagerOn && (
             <ScreenNote>
-              Running on the board now, but disabled in the board profile. Write the board profile to start it automatically at boot.
+              {liveRunning ? 'Running on the board, but the project has none: Write stops it.' : 'Not running on the board yet: Write starts it.'}
             </ScreenNote>
           )}
         </Card>

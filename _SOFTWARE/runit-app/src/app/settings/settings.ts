@@ -98,6 +98,25 @@ export const settingSections = (catalog: ServiceCatalog, problems: string[] = []
     return [{ service, title: service.label.replace(/\s*\([^)]*\)\s*$/, ''), groups, tables, ...(record ? { record } : {}) }]
   })
 
+/** What gives the power manager's settings: whether the project runs it (`ProjectFile.powerManager`), whether the board has a USB-PD sink. */
+export interface BoardPowerSettings {
+  readonly manager: boolean
+  readonly usbPd: boolean
+}
+
+/** What a project on a board gives the power manager's settings. */
+export const powerSettingsOf = (project: { readonly powerManager?: boolean }, power: { readonly usbPd?: number }): BoardPowerSettings =>
+  ({ manager: project.powerManager === true, usbPd: power.usbPd !== undefined })
+
+/**
+ * The settings a board has: every section, but the power manager's only while the project runs it, and its
+ * USB-PD request only on a board with a USB-PD sink (a devkit has none: a project made on the PCB keeps one it must not send).
+ */
+export const boardSettingSections = (catalog: ServiceCatalog, power: BoardPowerSettings): SettingSection[] =>
+  settingSections(catalog)
+    .filter((s) => power.manager || s.service.id !== 'POWER_MANAGER')
+    .map((s) => (power.usbPd || s.service.id !== 'POWER_MANAGER' ? s : { ...s, groups: s.groups.filter((g) => g.command.id !== 'PD') }))
+
 /** What a group shows of its read's answer: the fields it writes, nothing else. */
 export const groupValues = (group: SettingGroup, answer: Decoded | undefined): FieldValues => {
   if (!answer || typeof answer !== 'object' || Array.isArray(answer) || answer instanceof Uint8Array) return {}

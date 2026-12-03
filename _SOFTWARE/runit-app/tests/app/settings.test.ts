@@ -3,7 +3,8 @@ import { bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, decodeBleT
 import type { GattService } from '../../src/app/project/projectFile'
 import { emptySettings } from '../../src/app/project/projectFile'
 import { bleProviders, gattApply, gattFromRecord, gattProblems, gattRecord, sameGatt } from '../../src/app/settings/gatt'
-import { groupValues, sameValues, settingSections } from '../../src/app/settings/settings'
+import { groupValues, powerSettingsOf, sameValues, settingSections } from '../../src/app/settings/settings'
+import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import { settingsRecords } from '../../src/app/settings/settingsRecords'
 
 const catalog = bundledServiceCatalog()
@@ -134,7 +135,7 @@ describe('the settings the project keeps, as records of the stored project', () 
     expect(settingsRecords(catalog, emptySettings())).toEqual([])
   })
 
-  it('skips excluded services (such as POWER_MANAGER when disabled in the board profile)', () => {
+  it('leaves the power manager out when the board profile turns it off', () => {
     const settings = {
       ...emptySettings(),
       values: {
@@ -142,7 +143,24 @@ describe('the settings the project keeps, as records of the stored project', () 
         'POWER_MANAGER.CONFIG': { mode: 1, soft_margin_pct: 20, source: 0 },
       },
     }
-    const records = settingsRecords(catalog, settings, defs, { excludeServices: new Set(['POWER_MANAGER']) })
+    const records = settingsRecords(catalog, settings, defs, { manager: false, usbPd: true })
     expect(records.map((r) => r.id)).toEqual([record('SYS_ACTIONS_ID_LOG')])
+  })
+
+  it('leaves the USB-PD request out on a board without a USB-PD sink (a devkit), the rest of the power manager in', () => {
+    const settings = {
+      ...emptySettings(),
+      values: {
+        'POWER_MANAGER.CONFIG': { mode: 1, soft_margin_pct: 20, source: 0 },
+        'POWER_MANAGER.PD': { mode: 2, voltage_mV: 9000 },
+      },
+    }
+    const frames = (usbPd: boolean) => settingsRecords(catalog, settings, defs, { manager: true, usbPd }).flatMap((r) => r.frames)
+    expect(frames(true)).toHaveLength(2)
+    expect(frames(false)).toHaveLength(1)
+    // The power manager does not exist until the user turns it on; on, it has what the profile gives it.
+    expect(powerSettingsOf({}, bundledBoard('pcb').power)).toEqual({ manager: false, usbPd: true })
+    expect(powerSettingsOf({ powerManager: true }, bundledBoard('devkit').power)).toEqual({ manager: true, usbPd: false })
+    expect(powerSettingsOf({ powerManager: true }, bundledBoard('pcb').power)).toEqual({ manager: true, usbPd: true })
   })
 })

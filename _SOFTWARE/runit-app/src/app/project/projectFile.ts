@@ -154,6 +154,13 @@ export interface ProjectFile {
   readonly canvas: CanvasLayout
   /** What the Live power display reads (`power/powerDisplay.ts`); unset: the board's default. The app's own, like the canvas. */
   readonly powerDisplay?: readonly PowerReading[]
+  /**
+   * Whether the project runs the board's power manager (Project: Power), as it turns on an interface: Write stores its start
+   * (`LAYOUT` and a `RAIL` per rail of the board's profile, `SYS_ACTIONS_ID_POWER_LAYOUT`) before its settings. Absent: the
+   * board has no power manager, and none of its settings is read or written. It has what the profile gives it (a USB-PD sink
+   * or not, one regulator or several).
+   */
+  readonly powerManager?: boolean
   /** Whether Write saves the compiled VM program to start automatically at boot (default: true). */
   readonly autorun?: boolean
   /** This board's id (`SYS_SESSION_ID`): read from the board when it connects, written to it when the user gives another. */
@@ -243,6 +250,7 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
     return { ok: false, error: 'The other boards of the project are not readable (each needs an id and a name).' }
   }
   if (data.autorun !== undefined && typeof data.autorun !== 'boolean') return { ok: false, error: 'The autorun setting in the project is not a boolean.' }
+  if (data.powerManager !== undefined && typeof data.powerManager !== 'boolean') return { ok: false, error: 'The power manager setting in the project is not a boolean.' }
   if (data.boardId !== undefined && !Number.isInteger(data.boardId)) return { ok: false, error: "This board's id in the project is not a number." }
   if (data.bleAddress !== undefined && (typeof data.bleAddress !== 'string' || !BLE_MAC_RE.test(data.bleAddress.trim()))) {
     return { ok: false, error: "This board's BLE address in the project is not a valid MAC address." }
@@ -276,6 +284,7 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
     // A display that is not readable is left out: the board's default stands in.
     ...(Array.isArray(data.powerDisplay) && data.powerDisplay.every((r) => isObject(r) && typeof r.name === 'string' && isObject(r.read)) ? { powerDisplay: data.powerDisplay as unknown as PowerReading[] } : {}),
     ...(typeof data.autorun === 'boolean' ? { autorun: data.autorun } : {}),
+    ...(data.powerManager === true ? { powerManager: true } : {}),
     ...(data.boardId !== undefined ? { boardId: data.boardId as number } : {}),
     ...(typeof data.bleAddress === 'string' ? { bleAddress: data.bleAddress.trim().toUpperCase().replace(/-/g, ':') } : {}),
     ...(typeof data.bleName === 'string' && data.bleName.trim() ? { bleName: data.bleName.trim() } : {}),

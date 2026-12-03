@@ -769,8 +769,33 @@ export const deviceProblems = (project: ProjectFile, catalog: ServiceCatalog, bo
       if (at < 0) problems.push(`${d.name}: ${use.use} is on a device the board does not have.`)
       else if (at > i) problems.push(`${d.name} uses ${devices[at]!.name}, which uses ${d.name} back: they cannot be created in turn.`)
     }
+    for (const step of d.defaults) {
+      const wrong = stepProblem(catalog, devices, step)
+      if (wrong) problems.push(`${d.name}, start command ${wrong}`)
+    }
   })
+  for (const action of project.actions) {
+    for (const step of action.steps) {
+      const wrong = stepProblem(catalog, devices, step)
+      if (wrong) problems.push(`Action ${action.name}, ${wrong}`)
+    }
+  }
   return problems
+}
+
+/**
+ * What is wrong with a device step on this board: its device is not there, or that device's type has no such command (a step
+ * made for another board, where that ID is another device). A frame step is not checked.
+ */
+const stepProblem = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], step: Step): string | undefined => {
+  if (step.kind !== 'device') return undefined
+  const device = devices.find((d) => d.id === step.device)
+  const entry = catalog.contracts.get(step.contract) ?? catalog.devices.get(step.contract) ?? (step.contract === POLICY.service ? catalog.service(POLICY.service) : undefined)
+  const command = `${entry?.label ?? step.contract}: ${entry?.commands.get(step.command)?.label ?? step.command}`
+  if (!device) return `${command}: the board has no device ${step.device}.`
+  const lifecycle = catalog.lifecycleContractId === undefined ? undefined : catalog.byContractId.get(catalog.lifecycleContractId)?.id
+  const takes = step.contract === POLICY.service || step.contract === lifecycle || step.contract === device.type?.id || !!device.type?.contracts.includes(step.contract)
+  return takes ? undefined : `${command}: ${device.name} cannot do it (made for another board?); remove it.`
 }
 
 /** The lowest device ID above the board's own that nothing uses yet. */

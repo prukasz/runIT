@@ -26,6 +26,7 @@ import { useDevices } from './devices/useDevices'
 import { boardDeviceId, deviceList, isBuiltinType } from './devices/devices'
 import { readStoredBoard, useBoardProfile } from './devices/useBoardProfile'
 import { BoardProfileScreen } from './devices/BoardProfileScreen'
+import { powerSettingsOf } from './settings/settings'
 import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
 import { useAppZoom } from './appSettings/useAppZoom'
@@ -317,7 +318,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const pickedDraft = code.selected ? draftForVariable(code.tree, code.selected.variable.id) : undefined
   const pickedPath = pickedDraft && toPath(pickedDraft)
   // The board's settings, read as soon as the link is up (the Project view's settings tabs show them).
-  const boardSettings = useBoardSettings(link, state === 'connected', project, showError)
+  const boardSettings = useBoardSettings(link, state === 'connected', project, powerSettingsOf(project.project, devices.board.power), showError)
   refreshSettingsRef.current = boardSettings.refresh
 
   // Unified chronological undo/redo across project, board profile (Board profile + onboard Interfaces) and unwritten board settings.
@@ -441,7 +442,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   // The settings the open Project tab shows: a section's own tab, or those shown on Connections or Power, each under its name.
   const tabSettings = sectionsOn(settingTabs, projectTab)
   // What the Live power display reads: the project's, else the board's default.
-  const powerReadings = useMemo(() => project.project.powerDisplay ?? defaultReadings(devices.board), [project.project.powerDisplay, devices.board])
+  const powerReadings = useMemo(() => project.project.powerDisplay ?? defaultReadings(devices.board, project.project.powerManager === true), [project.project.powerDisplay, project.project.powerManager, devices.board])
   // The board's logs and errors (Console view); the errors are also shown on what they are about (devices, pins, settings tabs).
   const board = useConsole(link, state, devices.interpreter, behind ? 'runit.errors.seen.remote' : 'runit.errors.seen')
   const [consoleShow, setConsoleShow] = usePersistedChoice<ConsoleShow>('runit.console.show', CONSOLE_SHOWS, 'all')
@@ -803,7 +804,6 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
             : view === 'Project' && projectTab === POWER_TAB
               ? <PowerDisplayScreen
                   project={project}
-                  profile={boardProfile}
                   services={devices.services}
                   board={devices.board}
                   devices={devices.devices}

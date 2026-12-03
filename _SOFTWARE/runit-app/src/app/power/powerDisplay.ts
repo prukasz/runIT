@@ -27,10 +27,12 @@ export interface PowerReading {
 const STATUS = { kind: 'service', service: 'POWER_MANAGER', command: 'STATUS' } as const
 const monitor = (device: number, command: string) => ({ kind: 'device', device, contract: 'POWER_MONITOR', command }) as const
 
-/** The board's own display: the input's source, voltage and power in short, each regulator rail's voltage and current with More (board.json's `power`). */
-export const defaultReadings = (board: BoardDescriptor): PowerReading[] => {
+/**
+ * The board's own display: the input's source and voltage from the power manager while the project runs it, the input's power,
+ * each regulator rail's voltage and current with More (board.json's `power`).
+ */
+export const defaultReadings = (board: BoardDescriptor, useManager: boolean): PowerReading[] => {
   const input = board.power.input
-  const useManager = board.power.enabled !== false
   return [
     ...(useManager ? [
       { name: 'Input', read: STATUS, field: 'source', main: true },
