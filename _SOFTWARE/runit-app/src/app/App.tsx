@@ -639,10 +639,10 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                 )
                 : view === 'Code'
                 ? (
-                  <>
+                  <div className="code-left">
                     <div className="code-palette-switch"><SegmentedSwitch label="The left panel lists" value={codePalette} options={CODE_PALETTES} onChange={setCodePalette} /></div>
-                    {codePalette === 'blocks' ? <BlockPalette blocks={blocks} /> : <VariablesExplorer code={code} />}
-                  </>
+                    <div className="code-left-list">{codePalette === 'blocks' ? <BlockPalette blocks={blocks} /> : <VariablesExplorer code={code} />}</div>
+                  </div>
                 )
                 : view === 'Devices'
                 ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { setView('Project'); setProjectTab(DISPLAY_TAB) }} />

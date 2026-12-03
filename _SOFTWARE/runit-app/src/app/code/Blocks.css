@@ -7,8 +7,10 @@
 .cat-system { --cat: var(--category-system); }
 .cat-unknown { --cat: var(--category-unknown); }
 
-/* The left panel's switch between the variables and the palette. */
-.code-palette-switch { padding: 10px 10px 0; }
+/* The left panel's switch between the variables and the palette: fixed at the top, only the list under it scrolls. */
+.code-left { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.code-left-list { flex: 1; min-height: 0; overflow-y: auto; }
+.code-palette-switch { flex: none; padding: 10px 10px 0; }
 .code-palette-switch .segmented-switch { width: 100%; }
 
 /* Palette */
