@@ -31,7 +31,7 @@ export const profileFromBoard = (board: BoardDescriptor, catalog: ServiceCatalog
   ...(board.platform ? { platform: board.platform } : {}),
   devices: board.devices.flatMap((d): ProjectDevice[] => {
     const type = boardType(catalog, d.descriptor)
-    // The pins the bundled board sets up at start (its `pin_setup`) are the device's Board boot: its MODE, then its LEVEL.
+    // The pins the bundled board sets up at start (its `pin_setup`) are the device's Run at start: its MODE, then its LEVEL.
     const setup = board.pinSetup.filter((p) => p.device === d.id).flatMap((p): Step[] => [
       { kind: 'device', device: d.id, contract: IO, command: MODE, args: { pin: p.pin, mode: p.mode } },
       ...(p.level !== undefined ? [{ kind: 'device' as const, device: d.id, contract: IO, command: LEVEL, args: { pin: p.pin, level: p.level ? 1 : 0 } }] : []),
@@ -46,7 +46,7 @@ const IO = 'IO'
 const MODE = 'MODE'
 const LEVEL = 'LEVEL'
 
-/** The pins a profile's Board boot sets up (a MODE of the IO contract, and a LEVEL after it): what the app shows of them. */
+/** The pins a profile's Run at start sets up (a MODE of the IO contract, and a LEVEL after it): what the app shows of them. */
 const pinSetupOf = (profile: ProjectFile): BoardDescriptor['pinSetup'] =>
   profile.devices.flatMap((d) => (d.defaults ?? []).flatMap((s, i, all) => {
     if (s.kind !== 'device' || s.contract !== IO || s.command !== MODE || typeof s.args?.pin !== 'number') return []

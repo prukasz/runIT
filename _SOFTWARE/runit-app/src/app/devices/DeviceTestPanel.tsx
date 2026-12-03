@@ -33,7 +33,7 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
   const [scan, setScan] = useState<readonly number[] | undefined>()
   const layout = withRanges(command[side]?.args, command.id, device.ranges)
   const write = side === 'write'
-  // Resolve descriptor defaults so Send / At start / Add to action always carry every shown field value.
+  // Resolve descriptor defaults so Send / Run at start / Add to action always carry every shown field value.
   const resolvedArgs: FieldValues = layout
     ? Object.fromEntries(layout.fields.flatMap((f) => {
         const v = fieldValue(f, args)
@@ -103,8 +103,8 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
             </Button>
             {write && (
               <>
-                <Button size="sm" disabled={!readyAtStart || missingFields.length > 0} title={!readyAtStart ? notAtStart : missingNote ?? (state.scope === 'board' ? 'Send it every time the board loads, whatever the project' : 'Send it every time the stored project starts')} onClick={() => { state.setDefaults(device, (steps) => [...steps, step]); setAnswer(`Added to ${state.scope === 'board' ? 'Board boot' : 'At start'} commands.`) }}>
-                  <ListPlus aria-hidden="true" />{state.scope === 'board' ? 'Board boot' : 'At start'}
+                <Button size="sm" disabled={!readyAtStart || missingFields.length > 0} title={!readyAtStart ? notAtStart : missingNote ?? (state.scope === 'board' ? 'Send it every time the board loads, whatever the project' : 'Send it every time the stored project starts')} onClick={() => { state.setDefaults(device, (steps) => [...steps, step]); setAnswer(`Added to Run at start.`) }}>
+                  <ListPlus aria-hidden="true" />Run at start
                 </Button>
                 {state.scope !== 'board' && <ChoiceField<number> aria-label="Add to action" disabled={!readyAtStart || missingFields.length > 0} title={!readyAtStart ? notAtStart : missingNote} value={undefined} choices={actions} placeholder="Add to action…" onChange={addToAction} />}
               </>
@@ -301,7 +301,7 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
       if (isLiveRead(entry.id, command.id, side)) return []
       const field = pinFieldOf(device, command, side)
       // Only what the pin can do as it is set: a command that wants a mode (an input, an output, PWM) is offered once the pin has it,
-      // from the Board boot or from what this session did to it live.
+      // from its Run at start or from what this session did to it live.
       if (field?.pinState && !pinReady(pinStateOf(device, state.board, pin, hasSetMode), field.pinState) && !pinReady(pinStateOf(device, state.board, pin, hasSetMode, state.pinKinds), field.pinState)) return []
       return field ? [{ command, side, field: field.id }] : []
     }),

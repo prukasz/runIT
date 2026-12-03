@@ -85,7 +85,7 @@ describe('the pins the board sets up at start', () => {
   const base = bundledBoard('pcb')
   const profile = profileFromBoard(base, catalog)
 
-  it('are the Board boot of their device, named by their labels, and make the same record', () => {
+  it('are the Run at start of their device, named by their labels, and make the same record', () => {
     const expander = base.pinSetup[0]!
     const device = profile.devices.find((d) => d.id === expander.device)!
     expect(device.defaults?.some((s) => s.kind === 'device' && s.command === 'MODE' && s.args?.pin === expander.pin)).toBe(true)

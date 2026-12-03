@@ -79,7 +79,7 @@ export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalo
     const type = boardType(catalog, device.descriptor)
     if (!type) throw new Error(`${device.name}: no descriptor ${device.descriptor}.`)
     if (!isBuiltinType(type)) frames.push(frameOf(createDeviceCall(catalog, device.id, type.id, createConfig(catalog, device) as never, true)))
-    // A device with a Board boot sets its pins up there (the profile's: boardEditor.ts); the bundled board's own setup otherwise.
+    // A device with a Run at start sets its pins up there (the profile's: boardEditor.ts); the bundled board's own setup otherwise.
     for (const pin of boot.has(device.id) ? [] : board.pinSetup.filter((p) => p.device === device.id)) {
       frames.push(frameOf(deviceCall(catalog, device.id, 'IO', 'MODE', { pin: pin.pin, mode: pin.mode }, 'write')))
       if (pin.level !== undefined) frames.push(frameOf(deviceCall(catalog, device.id, 'IO', 'LEVEL', { pin: pin.pin, level: pin.level ? 1 : 0 }, 'write')))

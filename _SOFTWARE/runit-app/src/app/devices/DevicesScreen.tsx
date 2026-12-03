@@ -79,7 +79,7 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
     return (
       <Card
         title="Settings"
-        actions={live && !savedStart ? <Button size="sm" title={`Save current settings to ${state.scope === 'board' ? 'Board boot' : 'At start'}`} onClick={pinAtStart}>Save {state.scope === 'board' ? 'at boot' : 'at start'}</Button> : undefined}
+        actions={live && !savedStart ? <Button size="sm" title="Save current settings to Run at start" onClick={pinAtStart}>Save at start</Button> : undefined}
       >
         {live && <FieldsForm layout={type.config} values={values} context={context} hide={(f) => !liveIds.has(f.id)} onChange={change} />}
         {liveNote}
@@ -109,7 +109,7 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
   )
 }
 
-/** A device-own mirror settings command not in `type.config` (e.g. TPS55289 Protection): live-edited and stored in At start. */
+/** A device-own mirror settings command not in `type.config` (e.g. TPS55289 Protection): live-edited and stored in Run at start. */
 function OwnSettingCard({ device, command, state }: { device: DeviceInfo; command: NonNullable<DeviceInfo['type']>['commands'] extends ReadonlyMap<string, infer C> ? C : never; state: DevicesState }) {
   const { showError } = useErrorToast()
   const type = device.type!
@@ -145,11 +145,11 @@ function OwnSettingCard({ device, command, state }: { device: DeviceInfo; comman
       title={command.label}
       help={command.write?.description ?? command.description}
       actions={saved
-        ? <Button size="sm" title={`Remove from ${state.scope === 'board' ? 'Board boot' : 'At start'}`} onClick={removeStep}><RotateCcw aria-hidden="true" />Default</Button>
-        : <Button size="sm" title={`Save current values to ${state.scope === 'board' ? 'Board boot' : 'At start'}`} onClick={() => saveStep(values, false)}>Save {state.scope === 'board' ? 'at boot' : 'at start'}</Button>}
+        ? <Button size="sm" title="Remove from Run at start" onClick={removeStep}><RotateCcw aria-hidden="true" />Default</Button>
+        : <Button size="sm" title="Save current values to Run at start" onClick={() => saveStep(values, false)}>Save at start</Button>}
     >
       <FieldsForm layout={layout} values={values} context={context} onChange={(next) => saveStep(next, true)} />
-      <ScreenNote>{present ? 'Changes apply immediately on the board.' : 'Changes apply immediately when connected.'} {saved ? `Stored in ${state.scope === 'board' ? 'Board boot' : 'At start'}.` : 'Using board defaults until changed or saved.'}</ScreenNote>
+      <ScreenNote>{present ? 'Changes apply immediately on the board.' : 'Changes apply immediately when connected.'} {saved ? 'Stored in Run at start.' : 'Using board defaults until changed or saved.'}</ScreenNote>
     </Card>
   )
 }
@@ -212,7 +212,7 @@ function StartCard({ device, state }: { device: DeviceInfo; state: DevicesState 
   const pinSteps = device.defaults.filter((s) => isPinStart(s, device.id))
   const kept = (s: Step) => !isPolicyStep(s, state) && !isPinStart(s, device.id)
   return (
-    <Card title={state.scope === 'board' ? 'Board boot' : 'At start'} subhead={state.scope === 'board' ? 'What the board runs on its own every time it loads, whatever the project: after this device is created.' : undefined}>
+    <Card title="Run at start" subhead={state.scope === 'board' ? 'What the board runs on its own every time it loads, whatever the project: after this device is created.' : undefined}>
       {pinSteps.map((s, i) => {
         const pin = Number(s.kind === 'device' ? s.args?.pin : 0)
         return (
@@ -484,7 +484,7 @@ export function DevicesScreen({ state, onOpenRemoteDevice, onOpenBoards }: {
   const device = selection?.kind === 'device' ? state.devices.find((d) => d.id === selection.id) : undefined
   const action = selection?.kind === 'action' ? state.project.actions.find((a) => a.id === selection.id) : undefined
   return (
-    // A click in the centre outside a pin (its row, or its At start line) leaves the pin: the right panel is the device's again.
+    // A click in the centre outside a pin (its row, or its Run at start line) leaves the pin: the right panel is the device's again.
     <PageShell className="devices-screen" onClick={(event) => { if (state.pinSelection && !(event.target as HTMLElement).closest('.devices-pin, .devices-pin-start')) state.clearPin() }}>
       {selection?.kind === 'add'
         ? <AddScreen state={state} onBoard={selection.board} />
