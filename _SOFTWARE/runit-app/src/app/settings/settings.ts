@@ -6,7 +6,8 @@ import type { CatalogEntry, CommandDef, Decoded, FieldInput, FieldValues, Layout
  * service's fields: the descriptors give the commands, the layouts, the labels, the help and the records.
  *
  * A setting is a command with a read and a write whose read takes no key (the mirror of a module's own setting: the read
- * answers what the write takes, CMD.MD). A command tagged `app` is one the app sets itself (the clock): no setting.
+ * answers what the write takes, CMD.MD). A command tagged `app` is one the app sets itself (the clock, the screen engine on the Display tab): no setting,
+ * never read with the settings.
  *
  *   form    the write takes one struct, the read answers it. Its fields make the form.
  *   table   both sides are rows (`array`): the row's target first, then an array field whose elements are the columns

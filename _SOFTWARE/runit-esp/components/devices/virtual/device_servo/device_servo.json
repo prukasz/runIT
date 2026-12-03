@@ -287,7 +287,8 @@
               "size": 2,
               "label": "Trim offset",
               "description": "Added to every move: degrees for an angle servo, microseconds of pulse for a continuous one (moves its stop point)",
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             }
           ]
         }
@@ -311,7 +312,8 @@
               "label": "Position",
               "description": "Degrees for an angle servo, speed in percent (-100 to 100) for a continuous one, 0 to 255 with byte steering",
               "scale": 10,
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             }
           ]
         }

@@ -131,12 +131,17 @@ export const rangesForConfig = (ranges: FieldRanges, config: Readonly<Record<str
   return out
 }
 
-/** `layout` with the ranges a device gives the fields of command `command` (min, max and step replace the contract's). */
+/**
+ * `layout` with the ranges a device gives the fields of command `command` (min, max and step replace the contract's). A number
+ * default outside the device's range is moved to its nearest end: a slider starts on the scale.
+ */
 export const withRanges = (layout: Layout | undefined, command: string, ranges: FieldRanges | undefined): Layout | undefined => {
   if (!layout || !ranges) return layout
   const fields = layout.fields.map((f) => {
     const r = ranges[`${command}.${f.id}`]
-    return r ? { ...f, min: r.min, max: r.max, ...(r.step !== undefined ? { step: r.step } : {}) } : f
+    if (!r) return f
+    const def = typeof f.default === 'number' ? { default: Math.min(r.max, Math.max(r.min, f.default)) } : {}
+    return { ...f, min: r.min, max: r.max, ...(r.step !== undefined ? { step: r.step } : {}), ...def }
   })
   return { ...layout, fields }
 }

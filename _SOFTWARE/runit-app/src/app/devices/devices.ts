@@ -546,8 +546,9 @@ export const liveSettingsOf = (type: CatalogEntry | undefined): CommandDef | und
 
 /**
  * Other device-own mirror settings commands (read with no key returning a struct matching write args, every field having a
- * default or marked optional — e.g. TPS55289 `protection`, excluding runtime actuator targets like DC motor `speed`). Shown on
- * the device screen and saved into the device's `At start` commands.
+ * default or marked optional — e.g. TPS55289 `protection`, excluding runtime actuator targets like DC motor `speed`). A
+ * slider's default is where its thumb starts, not a setting's value: it does not count. Shown on the device screen and saved
+ * into the device's `At start` commands.
  */
 export const extraSettingCommands = (type: CatalogEntry | undefined): CommandDef[] => {
   const main = liveSettingsOf(type)
@@ -559,7 +560,7 @@ export const extraSettingCommands = (type: CatalogEntry | undefined): CommandDef
       && (c.read.args?.fields.length ?? 0) === 0
       && returns?.kind === 'struct' && !returns.array
       && fields.length > 0 && !c.write?.args?.array && !c.write?.args?.variable
-      && fields.every((f) => returns.layout.fields.some((r) => r.id === f.id) && (f.default !== undefined || f.optional))
+      && fields.every((f) => returns.layout.fields.some((r) => r.id === f.id) && ((f.default !== undefined && f.control !== 'slider') || f.optional))
   })
 }
 

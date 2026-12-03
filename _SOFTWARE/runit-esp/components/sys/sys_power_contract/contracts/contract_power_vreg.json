@@ -60,7 +60,8 @@
               "description": "The wanted output voltage",
               "unit": "V",
               "scale": 1000,
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             }
           ],
           "struct": "vreg_voltage_args_t"
@@ -86,7 +87,8 @@
               "description": "The wanted output current limit",
               "unit": "A",
               "scale": 1000,
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             }
           ],
           "struct": "vreg_current_args_t"

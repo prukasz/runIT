@@ -292,7 +292,8 @@
               "offset": 0,
               "scale": 10,
               "unit": "%",
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             }
           ]
         }
@@ -312,7 +313,8 @@
               "offset": 0,
               "scale": 10,
               "unit": "%",
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             }
           ]
         }
@@ -420,7 +422,8 @@
               "unit": "%",
               "min": 1,
               "max": 100,
-              "control": "slider"
+              "control": "slider",
+              "default": 100
             },
             {
               "id": "min_pct",
@@ -433,7 +436,8 @@
               "unit": "%",
               "min": 0,
               "max": 60,
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             },
             {
               "id": "deadzone_pct",
@@ -446,7 +450,8 @@
               "unit": "%",
               "min": 0,
               "max": 20,
-              "control": "slider"
+              "control": "slider",
+              "default": 2
             },
             {
               "id": "trim_pct",
@@ -459,7 +464,8 @@
               "unit": "%",
               "min": -20,
               "max": 20,
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             },
             {
               "id": "ramp_up_ms",
@@ -572,7 +578,8 @@
               "unit": "%",
               "min": 1,
               "max": 100,
-              "control": "slider"
+              "control": "slider",
+              "default": 100
             },
             {
               "id": "min_pct",
@@ -585,7 +592,8 @@
               "unit": "%",
               "min": 0,
               "max": 60,
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             },
             {
               "id": "deadzone_pct",
@@ -598,7 +606,8 @@
               "unit": "%",
               "min": 0,
               "max": 20,
-              "control": "slider"
+              "control": "slider",
+              "default": 2
             },
             {
               "id": "trim_pct",
@@ -611,7 +620,8 @@
               "unit": "%",
               "min": -20,
               "max": 20,
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             },
             {
               "id": "ramp_up_ms",

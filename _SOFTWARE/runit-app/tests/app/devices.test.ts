@@ -371,6 +371,13 @@ describe('the ranges a device gives its commands', () => {
     const target = catalog.devices.get('servo')!.commands.get('target')!.write!.args!
     expect(withRanges(target, 'target', servo({}).ranges)!.fields[0]).toMatchObject({ min: 0, max: 180, control: 'slider', scale: 10 })
   })
+  it("a slider starts at its default, moved onto the device's range", () => {
+    const servo = deviceList({ ...emptyProject('Servo'), devices: [{ id: 30, type: 'servo', name: 'S', config: {} }] }, catalog, board).find((d) => d.id === 30)!
+    const trim = catalog.devices.get('servo')!.commands.get('trim')!.write!.args!
+    expect(withRanges(trim, 'trim', servo.ranges)!.fields[0]).toMatchObject({ min: -30, max: 30, default: 0 })
+    const voltage = catalog.contracts.get('POWER_VREG')!.commands.get('VOLTAGE')!.write!.args!
+    expect(withRanges(voltage, 'VOLTAGE', { 'VOLTAGE.voltage_mV': { min: 4, max: 20 } })!.fields[0]!.default).toBe(4)
+  })
   it('a command without a range keeps its layout', () => {
     const voltage = catalog.contracts.get('POWER_VREG')!.commands.get('VOLTAGE')!.write!.args!
     expect(withRanges(voltage, 'CURRENT', { 'VOLTAGE.voltage_mV': { min: 1, max: 2 } })!.fields[0]!.max).toBeUndefined()

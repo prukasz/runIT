@@ -166,7 +166,8 @@
               "description": "PWM duty, 0 to 4095 (12 bits)",
               "min": 0,
               "max": 4095,
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             }
           ],
           "struct": "io_duty_args_t"
@@ -436,7 +437,8 @@
               "offset": 1,
               "unit": "V",
               "scale": 1000,
-              "control": "slider"
+              "control": "slider",
+              "default": 0
             }
           ],
           "struct": "io_voltage_args_t"

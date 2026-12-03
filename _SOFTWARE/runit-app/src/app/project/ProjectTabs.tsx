@@ -46,8 +46,8 @@ export const APP_TAB = 'app-settings'
 /** The settings sections shown on another tab, by their service's id. */
 const MERGED_INTO: Readonly<Record<string, string>> = { BLE: CONNECTIONS_TAB, POWER_MANAGER: POWER_TAB }
 
-/** The sections not shown as generic settings: SESSION is on Boards, RENDER has its own Display tab. */
-const NOT_SETTINGS = new Set(['SESSION', 'RENDER'])
+/** The sections not shown as generic settings: SESSION is on Boards. */
+const NOT_SETTINGS = new Set(['SESSION'])
 
 /** The tab a settings section is on: the one it belongs to, else its own. */
 export const sectionTab = (section: SettingSection): string => MERGED_INTO[section.service.id] ?? `settings:${section.service.id}`

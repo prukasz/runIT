@@ -23,6 +23,10 @@ describe('the board settings from the service descriptors', () => {
     expect(group('SYS.BYE')).toBeUndefined()
   })
 
+  it('the screen engine (RENDER) is set on the Display tab (tagged app): no section, never read with the settings', () => {
+    expect(sections.find((s) => s.service.id === 'RENDER')).toBeUndefined()
+  })
+
   it('takes the mirrors whose read takes no key, each read answering what its write takes, one section per service', () => {
     expect(problems).toEqual([])
     for (const key of ['LOG.CONFIG', 'POWER_MANAGER.CONFIG', 'POWER_MANAGER.PSU', 'POWER_MANAGER.BATTERY', 'POWER_MANAGER.PD']) {

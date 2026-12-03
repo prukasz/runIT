@@ -5,7 +5,7 @@
   returns    a `lead` leads rows: `array` is true
   command    one with a read and a write side is a mirror: read.returns has the fields of write.args (id, raw_type, size)
   device     a contract with a `channel` field needs the device's provides.channels (or provides.pins)
-  field      a `control` fits its field: slider = a number with min and max, switch = a choice of two options
+  field      a `control` fits its field: slider = a number with min, max and a default, switch = a choice of two options
   vm-block   wire_id is unique, below VM_BLOCK_TYPES_MAX and equals VM_BLK_<ID> of vm_block_ids.h
              state_len equals the `.state_len` of the block's VM_BLOCK_TYPE_DEFINE (a sizeof resolved from a _Static_assert; 0 when absent)
              device.contract / device.device_type name an existing contract / device
@@ -309,7 +309,8 @@ class Checker:
 
 
     def controls_check(self):
-        """A field's `control` needs what it draws: a slider a number with min and max, a switch a choice of two options."""
+        """A field's `control` needs what it draws: a slider a number with min, max and a default (where its thumb starts), a
+        switch a choice of two options."""
         is_contract = False
         ranged = set()  # fields of a device's commands its `ranges` give a range
 
@@ -322,6 +323,8 @@ class Checker:
                 # its `ranges` name; anywhere else it has its own.
                 if control == "slider" and not ("min" in node and "max" in node) and not is_contract and node.get("id") not in ranged:
                     self.error(path, where, "control slider needs min and max (or a `ranges` entry: a contract field takes them from the device)")
+                if control == "slider" and "default" not in node:
+                    self.error(path, where, "control slider needs a default: the value its thumb starts at")
                 if control == "switch" and not (node.get("type") == "choice" and len(node.get("options", [])) == 2):
                     self.error(path, where, "control switch needs a choice field with exactly two options")
                 if node.get("display") == "hex" and node.get("type") not in ("number", "integer"):

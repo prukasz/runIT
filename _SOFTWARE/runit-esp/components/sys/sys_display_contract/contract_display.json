@@ -98,7 +98,8 @@
               "offset": 0,
               "min": 0,
               "max": 4095,
-              "control": "slider"
+              "control": "slider",
+              "default": 4095
             }
           ]
         }
