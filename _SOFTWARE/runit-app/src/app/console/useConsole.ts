@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { CLOCK_SET_AFTER_MS, ErrorInterpreter, ErrorLog, refWithin, Services } from '@backend'
-import type { ErrorEntry, ErrorFilter, ErrorReport, LinkState, Ref, RunitLink } from '@backend'
+import type { ErrorEntry, ErrorFilter, ErrorReport, LinkState, Ref, RunitLink, SeenRecords } from '@backend'
 import type { LogLevel } from '@ui/components'
 
 /*
@@ -17,7 +17,9 @@ import type { LogLevel } from '@ui/components'
  * set) and its uptime (`SYS PING`, the next answer: the app's time between the two answers is added to the clock) and reads the
  * errors the board kept (`LOG ERRORS`, the latest ones, also those from before the link was up: an error of the start). An error is
  * dated by the board's clock in its record, a log line by its uptime (`I (854) tag`) and the board's clock minus its uptime; so each
- * shows when it happened on the board, in UTC, not when it reached the app.
+ * shows when it happened on the board, in UTC, not when it reached the app. The records the app has taken are remembered on this
+ * computer (`seenRecords`, `runit.errors.seen`): the history read again, after a reconnection or a restart of the app, shows only
+ * what is new.
  */
 
 export interface ConsoleLine {
@@ -34,6 +36,32 @@ export interface ConsoleLine {
 const LINES_KEPT = 1000
 /** The board keeps its errors in RAM: read at most this many (the firmware's CONFIG_SYS_LOG_ERRORS_KEPT is at most 64). */
 const HISTORY_MAX = 64
+/** The records remembered as taken: a few histories' worth, the oldest dropped first. */
+const SEEN_KEPT = 4 * HISTORY_MAX
+
+/** The records already taken, kept in `storage` under `key` across the app's restarts (`ErrorLogOptions.seen`). */
+export const seenRecords = (storage: Pick<Storage, 'getItem' | 'setItem'> | undefined, key = 'runit.errors.seen'): SeenRecords => {
+  let list: string[] = []
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(key) ?? '[]')
+    if (Array.isArray(parsed)) list = parsed.filter((s): s is string => typeof s === 'string')
+  } catch { /* nothing kept, or not readable: none */ }
+  let set = new Set(list)
+  return {
+    has: (signature) => set.has(signature),
+    add: (signature) => {
+      if (set.has(signature)) return
+      set.add(signature)
+      list.push(signature)
+      if (list.length > SEEN_KEPT) {
+        list = list.slice(list.length - SEEN_KEPT)
+        set = new Set(list)
+      }
+      try { storage?.setItem(key, JSON.stringify(list)) } catch { /* storage full or off: kept for this run */ }
+    },
+  }
+}
+
 const ESP_LINE = /^([EWIDV]) \((\d+)\) ([^:]+): ?([\s\S]*)$/
 
 /** One line of the logs stream, cut into its parts (a line that is not ESP_LOG's keeps its text as it is). */
@@ -46,7 +74,7 @@ const decoder = new TextDecoder()
 
 export function useConsole(link: RunitLink, state: LinkState, interpreter: ErrorInterpreter) {
   // The log keeps the records; they are read for display with `interpreter` (the app's names now).
-  const log = useMemo(() => new ErrorLog(new ErrorInterpreter({ services: interpreter.services }), { capacity: 300 }), [link])
+  const log = useMemo(() => new ErrorLog(new ErrorInterpreter({ services: interpreter.services }), { capacity: 300, seen: seenRecords(globalThis.localStorage) }), [link])
   const [entries, setEntries] = useState<readonly ErrorEntry[]>([])
   const [lines, setLines] = useState<readonly ConsoleLine[]>([])
   const nextId = useRef(1)

@@ -218,6 +218,16 @@ describe('the error log', () => {
     expect(log.entries()).toHaveLength(1)
   })
 
+  it('a record already taken (`seen`, kept across a restart of the app) is not taken again: the history read again shows only what is new', () => {
+    const taken = new Set<string>()
+    const seen = { has: (s: string) => taken.has(s), add: (s: string) => void taken.add(s) }
+    expect(new ErrorLog(interpreter, { seen }).addBytes(pinError(5))).toBeDefined()
+    const restarted = new ErrorLog(interpreter, { seen })
+    expect(restarted.addBytes(pinError(5))).toBeUndefined() // the board's history, read at the next connection
+    expect(restarted.entries()).toEqual([])
+    expect(restarted.addBytes(pinError(6))!.count).toBe(1) // it happened again: a new record
+  })
+
   it('finds and clears entries by the instance they are about; clearRead removes what was read', () => {
     const log = new ErrorLog(interpreter)
     log.addBytes(pinError(1, 22))

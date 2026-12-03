@@ -20,6 +20,9 @@ import type { RunitLink } from './link'
  * is dated once `setClock` knows the board's clock: the app reads it when the link comes up), else by when it arrived.
  *
  * Entries are found by the instances they are about (`entries({ ref })`: a device finds its pins' errors too).
+ *
+ * A record the app has already taken (`seen`: its bytes, the board's time stamp in them) is not taken again: the board's history,
+ * read at every connection, gives only what came while the app was away, also after the app was restarted when `seen` is kept.
  */
 
 export interface ErrorEntry {
@@ -49,7 +52,17 @@ export interface ErrorLogOptions {
   /** The same record within this long is one (an answer and its copy on the stream; default 2000 ms). */
   readonly duplicateMs?: number
   readonly now?: () => number
+  /** The records already taken, by their bytes; kept by the app across its restarts. Absent: none. */
+  readonly seen?: SeenRecords
 }
+
+/** The signatures (a record's bytes as hex) of the records already taken. */
+export interface SeenRecords {
+  has(signature: string): boolean
+  add(signature: string): void
+}
+
+const signature = (data: Uint8Array): string => Array.from(data, (b) => b.toString(16).padStart(2, '0')).join('')
 
 interface Entry {
   id: number
@@ -73,6 +86,7 @@ export class ErrorLog {
   private readonly capacity: number
   private readonly duplicateMs: number
   private readonly now: () => number
+  private readonly seen: SeenRecords | undefined
   /** The board's clock minus its uptime (ms): what dates a time since the start. Unknown until `setClock`. */
   private offset: number | undefined
 
@@ -83,6 +97,7 @@ export class ErrorLog {
     this.capacity = Math.max(1, options.capacity ?? 200)
     this.duplicateMs = options.duplicateMs ?? 2000
     this.now = options.now ?? Date.now
+    this.seen = options.seen
   }
 
   /** Takes the link's errors stream; returns a function that stops it. */
@@ -104,10 +119,14 @@ export class ErrorLog {
     return this.offset === undefined ? this.now() : stamp + this.offset
   }
 
-  /** A record's bytes (the errors stream, or an ERROR answer's data). Undefined when they are not a record. */
+  /** A record's bytes (the errors stream, the board's history). Undefined when they are not a record, or one already taken. */
   addBytes(data: Uint8Array): ErrorEntry | undefined {
+    const sig = signature(data)
+    if (this.seen?.has(sig)) return undefined
     const report = this.interpreter.read(data)
-    return report && this.add(report)
+    if (!report) return undefined
+    this.seen?.add(sig)
+    return this.add(report)
   }
 
   /** The record of a failed command (`CommandError` with code `device-error`); other failures are not the board's errors. */
