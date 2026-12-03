@@ -161,14 +161,26 @@
             {
               "id": "fault_mask",
               "label": "Fault mask",
-              "description": "Mask of faults pulling FB/INT low: bit 0 OVP, bit 1 OCP, bit 2 SCP",
-              "type": "number",
+              "description": "Bit set: the fault pulls FB/INT low and becomes an event",
+              "type": "bitmask",
               "raw_type": "u8",
               "size": 1,
               "offset": 2,
-              "min": 0,
-              "max": 7,
-              "default": 7
+              "default": 7,
+              "bits": [
+                {
+                  "bit": 0,
+                  "label": "Overvoltage (OVP)"
+                },
+                {
+                  "bit": 1,
+                  "label": "Overcurrent (OCP)"
+                },
+                {
+                  "bit": 2,
+                  "label": "Short circuit (SCP)"
+                }
+              ]
             },
             {
               "id": "discharge",
@@ -252,14 +264,26 @@
             {
               "id": "fault_mask",
               "label": "Fault mask",
-              "description": "Mask of faults pulling FB/INT low: bit 0 OVP, bit 1 OCP, bit 2 SCP",
-              "type": "number",
+              "description": "Bit set: the fault pulls FB/INT low and becomes an event",
+              "type": "bitmask",
               "raw_type": "u8",
               "size": 1,
               "offset": 2,
-              "min": 0,
-              "max": 7,
-              "default": 7
+              "default": 7,
+              "bits": [
+                {
+                  "bit": 0,
+                  "label": "Overvoltage (OVP)"
+                },
+                {
+                  "bit": 1,
+                  "label": "Overcurrent (OCP)"
+                },
+                {
+                  "bit": 2,
+                  "label": "Short circuit (SCP)"
+                }
+              ]
             },
             {
               "id": "discharge",
