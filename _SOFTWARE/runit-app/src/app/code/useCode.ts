@@ -3,7 +3,7 @@ import { addVariable, checkVariables, createEngine, flattenVariables, locate, mo
 import type { ValueType, Variable } from '@engine'
 import type { ProjectFile } from '../project/projectFile'
 import type { useProject } from '../project/useProject'
-import { newVariable, newVariableId, STR_LENGTH } from './variables'
+import { fitsIn, newVariable, newVariableId, STR_LENGTH } from './variables'
 import type { NewKind } from './variables'
 
 type Patch = Parameters<typeof updateVariable>[2]
@@ -36,9 +36,12 @@ export function useCode(project: ReturnType<typeof useProject>) {
     if (ancestors.some((f) => closed.has(f.id))) setClosed((c) => new Set([...c].filter((f) => !ancestors.some((a) => a.id === f))))
   }
 
-  /** A new variable in the selected folder, or beside the selected variable; selected at once. */
+  /** A new variable in the selected folder, or beside the selected variable; selected at once. A folder only where it fits (FOLDER_DEPTH_MAX). */
+  const addParent = selected?.variable.kind === 'folder' ? selected.variable : selected?.parent
+  const canAdd = (kind: NewKind) => fitsIn(tree, newVariable(kind, tree, []), addParent?.id ?? null)
   const add = (kind: NewKind) => {
-    const parent = selected?.variable.kind === 'folder' ? selected.variable : selected?.parent
+    const parent = addParent
+    if (!canAdd(kind)) return
     const variable = newVariable(kind, tree, parent ? parent.children : tree)
     setTree((t) => addVariable(t, parent?.id ?? null, variable))
     if (parent) setClosed((c) => new Set([...c].filter((f) => f !== parent.id)))
@@ -63,7 +66,7 @@ export function useCode(project: ReturnType<typeof useProject>) {
   /** Into a folder (null: the top) at `index`; a folder never into itself. */
   const move = (id: string, parent: string | null, index?: number) => {
     const location = locate(tree, id)
-    if (!location || (parent !== null && flattenVariables([location.variable]).some((v) => v.id === parent))) return
+    if (!location || (parent !== null && flattenVariables([location.variable]).some((v) => v.id === parent)) || !fitsIn(tree, location.variable, parent)) return
     setTree((t) => moveVariable(t, id, parent, index))
     if (parent !== null) setClosed((c) => new Set([...c].filter((f) => f !== parent)))
   }
@@ -74,7 +77,7 @@ export function useCode(project: ReturnType<typeof useProject>) {
     return next
   })
 
-  return { engine, program, tree, blockLabel, selected, select, problems, closed, toggle, add, create, remove, update, move }
+  return { engine, program, tree, blockLabel, selected, select, problems, closed, toggle, canAdd, add, create, remove, update, move }
 }
 
 export type CodeState = ReturnType<typeof useCode>

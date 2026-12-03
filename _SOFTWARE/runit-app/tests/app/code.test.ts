@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { checkVariables, createEngine, moveVariable } from '@engine'
 import type { ValueVariable, Variable } from '@engine'
 import { blk, num, project, read } from '../engine/helpers'
-import { blockUses, dropPlace, folderChoices, isVariableTarget, initialText, maxCount, newVariable, parseInitial, pathOf, retype, targetChoices } from '../../src/app/code/variables'
+import { blockUses, dropPlace, FOLDER_DEPTH_MAX, fitsIn, folderChoices, isVariableTarget, initialText, maxCount, newVariable, parseInitial, pathOf, retype, targetChoices } from '../../src/app/code/variables'
 
 const tree: Variable[] = [
   { kind: 'value', id: 'speed', name: 'speed', type: 'f32', count: 1 },
@@ -83,5 +83,22 @@ describe('Code view: variables', () => {
     expect(moveVariable(tree, 'r', up.parent, up.index).map((v) => v.id)).toEqual(['r', 'speed', 'arm'])
     const out = dropPlace(tree, 'g', 'speed', 'after')!
     expect(out).toEqual({ parent: null, index: 1 })
+  })
+
+  it('folders nest FOLDER_DEPTH_MAX deep at most, whether added, chosen or dropped', () => {
+    // f1 > f2 > ... > f6 (the deepest allowed), and a top-level folder `two` that holds one more.
+    const chain = (n: number): Variable => ({ kind: 'folder', id: `f${n}`, name: `f${n}`, children: n < FOLDER_DEPTH_MAX ? [chain(n + 1)] : [] })
+    const two: Variable = { kind: 'folder', id: 'two', name: 'two', children: [{ kind: 'folder', id: 'inner', name: 'inner', children: [] }] }
+    const v: Variable = { kind: 'value', id: 'v', name: 'v', type: 'f32', count: 1 }
+    const deep = [chain(1), two, v]
+    const empty: Variable = { kind: 'folder', id: 'new', name: 'new', children: [] }
+    expect(fitsIn(deep, empty, `f${FOLDER_DEPTH_MAX - 1}`)).toBe(true)
+    expect(fitsIn(deep, empty, `f${FOLDER_DEPTH_MAX}`)).toBe(false)
+    expect(fitsIn(deep, v, `f${FOLDER_DEPTH_MAX}`)).toBe(true)  // a value is no level
+    // `two` brings two levels: it goes into f4 at most.
+    expect(folderChoices(deep, 'two').map((c) => c.value)).toEqual(['f1', 'f2', 'f3', 'f4'])
+    expect(dropPlace(deep, 'two', 'f4', 'into')).toEqual({ parent: 'f4' })
+    expect(dropPlace(deep, 'two', 'f5', 'into')).toBeNull()
+    expect(dropPlace(deep, 'v', `f${FOLDER_DEPTH_MAX}`, 'into')).toEqual({ parent: `f${FOLDER_DEPTH_MAX}` })
   })
 })

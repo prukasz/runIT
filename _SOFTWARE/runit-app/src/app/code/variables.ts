@@ -29,6 +29,18 @@ export const freeName = (siblings: readonly Variable[], prefix: string): string 
 
 export type NewKind = Variable['kind']
 
+/** Folders nest at most this deep (a top-level folder is level 1): the tree stays readable, and its copy (SET, CLONE) stays within the board's. */
+export const FOLDER_DEPTH_MAX = 6
+
+/** The folder levels a variable brings: none for a value or a reference, a folder 1 more than its deepest child. */
+const folderLevels = (v: Variable): number => (v.kind === 'folder' ? 1 + Math.max(0, ...v.children.map(folderLevels)) : 0)
+
+/** Whether `variable` may go into the folder `parent` (null: the top) without folders nesting deeper than FOLDER_DEPTH_MAX. */
+export const fitsIn = (tree: readonly Variable[], variable: Variable, parent: string | null): boolean => {
+  const above = parent === null ? 0 : (locate(tree, parent)?.ancestors.length ?? 0) + 1
+  return above + folderLevels(variable) <= FOLDER_DEPTH_MAX
+}
+
 /** A new variable of `kind` among `siblings`: a single f32, an empty folder, a reference not set yet. */
 export const newVariable = (kind: NewKind, tree: readonly Variable[], siblings: readonly Variable[]): Variable => {
   const id = newVariableId(tree)
@@ -90,11 +102,11 @@ export const pathOf = (tree: readonly Variable[], id: string): string | undefine
   return location && [...location.ancestors, location.variable].map((v) => v.name).join('.')
 }
 
-/** The folders `id` can move into: every folder but itself and those inside it. */
+/** The folders `id` can move into: every folder but itself, those inside it and those it would nest too deep in (FOLDER_DEPTH_MAX). */
 export const folderChoices = (tree: readonly Variable[], id: string) => {
   const location = locate(tree, id)
   const inside = new Set(location ? flattenVariables([location.variable]).map((v) => v.id) : [])
-  return flattenVariables(tree).filter((v) => v.kind === 'folder' && !inside.has(v.id)).map((v) => ({ value: v.id, label: pathOf(tree, v.id) ?? v.name }))
+  return flattenVariables(tree).filter((v) => v.kind === 'folder' && !inside.has(v.id) && (!location || fitsIn(tree, location.variable, v.id))).map((v) => ({ value: v.id, label: pathOf(tree, v.id) ?? v.name }))
 }
 
 /** What the reference `id` can point at: any variable but itself and the folders that hold it (`checkVariables`: a cycle). */
@@ -134,13 +146,14 @@ export const blockUses = (project: Project, id: string): BlockUse[] => project.b
 export const isVariableTarget = (target: unknown, id: string): boolean =>
   typeof target === 'object' && target !== null && (target as { kind?: unknown }).kind === 'variable' && (target as { variable?: unknown }).variable === id
 
-/** Where a dragged variable lands: into a folder, or before / after a row. Null when it cannot (a folder into itself). */
+/** Where a dragged variable lands: into a folder, or before / after a row. Null when it cannot (a folder into itself, or nested past FOLDER_DEPTH_MAX). */
 export const dropPlace = (tree: readonly Variable[], dragged: string, target: string, mode: 'into' | 'before' | 'after'): { parent: string | null; index?: number } | null => {
   const from = locate(tree, dragged)
   const to = locate(tree, target)
   if (!from || !to || dragged === target) return null
   const parent = mode === 'into' ? target : to.parent?.id ?? null
   if (parent !== null && flattenVariables([from.variable]).some((v) => v.id === parent)) return null
+  if (!fitsIn(tree, from.variable, parent)) return null
   if (mode === 'into') return { parent }
   // The index is counted without the dragged one: moving down in the same folder shifts the rows after it up by one.
   const index = to.index + (mode === 'after' ? 1 : 0)

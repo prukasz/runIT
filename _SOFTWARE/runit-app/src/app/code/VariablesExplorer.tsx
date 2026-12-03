@@ -6,7 +6,7 @@ import type { Variable } from '@engine'
 import { Badge, Button, InlineRename, PaletteSearch, TreeAction, TreeChildren, TreeDisclosure, TreeSlab, matchesSearch } from '@ui/components'
 import type { CodeState } from './useCode'
 import { TargetPill, VariableLead, useVariableErrors } from './VariableRow'
-import { dropPlace } from './variables'
+import { dropPlace, FOLDER_DEPTH_MAX } from './variables'
 import { useLive } from '../run/live'
 import './Code.css'
 
@@ -121,7 +121,7 @@ export function VariablesExplorer({ code }: { code: CodeState }) {
         <PaletteSearch value={query} onChange={setQuery} placeholder="Search" label="Search variables" />
         <div className="code-explorer-adds">
           <Button title="Add a value" aria-label="Add a value" onClick={() => code.add('value')}><Plus aria-hidden="true" /></Button>
-          <Button title="Add a folder" aria-label="Add a folder" onClick={() => code.add('folder')}><FolderPlus aria-hidden="true" /></Button>
+          <Button title={code.canAdd('folder') ? 'Add a folder' : `Folders go ${FOLDER_DEPTH_MAX} deep at most`} aria-label="Add a folder" disabled={!code.canAdd('folder')} onClick={() => code.add('folder')}><FolderPlus aria-hidden="true" /></Button>
           <Button title="Add a reference to another variable" aria-label="Add a reference" onClick={() => code.add('reference')}><Link2 aria-hidden="true" /></Button>
         </div>
       </div>
