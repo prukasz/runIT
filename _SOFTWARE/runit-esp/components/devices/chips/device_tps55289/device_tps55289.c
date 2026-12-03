@@ -110,9 +110,6 @@ typedef struct __attribute__((packed)) {
 // Sense offset dominates below ~5 mV (VISP - VISN, 0.5 mV/step over 10 mOhm); lower limits trigger false OCP.
 #define TPS_LIMIT_FLOOR_MA 500
 
-// With `discharge` on, OE drops first and EN stays high this long (DISCHG needs power; 100 ms at 40 mA ~ 200 uF).
-#define TPS_DISCHARGE_MS   100
-
 static const tps55289_protection_t k_default_protection = {
     .ocp_delay = 0, .hiccup = 1, .fault_mask = TPS55289_FAULT_ALL, .discharge = 0};
 
@@ -120,25 +117,24 @@ typedef enum {
   RISE_IDLE = 0,  // no rise: the wanted limit is on the chip
   RISE_RAMP,      // stepping the output up at the soft-rise limit
   RISE_SETTLE,    // at the target, waiting out the settle window
-  RISE_FALL,      // output off (OE), discharging; the next step drives EN low
 } rise_e;
 
 typedef struct {
   uint8_t id;
   sys_io_claim_t intr;        // FB/INT: its falling edge runs our INT op
-  sys_io_claim_t en;          // rail enable: locked, driven by tps_set_en
+  sys_io_claim_t en;          // the chip's power: high from create on, low only while suspended (tps_set_en)
   sys_i2c_dev_t i2c;
   sys_device_timer_t timer;   // periodic while active: the next rise/discharge step (RISE_STEP)
 
-  /* Wanted settings. The hardware EN pin has priority: while the rail is off EN is low, and the TPS55289 forgets
-   * every register, so these are written again each time EN goes high (tps_apply_config). */
+  /* Wanted settings, on the chip while it is powered. The output is switched by MODE's OE bit; EN low (suspended)
+   * makes the TPS55289 forget every register, so these are written again when EN goes high (tps_apply_config). */
   uint16_t last_voltage_mV;
   uint16_t last_current_limit_mA;
   bool last_enable_state;
 
   uint16_t out_mV;              // voltage last written to the chip (the ramp's position)
   uint8_t rise;                 // rise_e; while rising the chip's OCP flag is the inrush, not reported
-  uint64_t rise_start_ms;       // start of the settle or discharge window (board_time_uptime_ms)
+  uint64_t rise_start_ms;       // start of the settle window (board_time_uptime_ms)
   tps55289_protection_t prot;   // wanted protection, written with the other settings
 } tps_t;
 
@@ -192,13 +188,13 @@ static err_h chip_set_protection(tps_t* c) {
 
 /* ---- Rail control ---- */
 
-/* True while the chip is powered and answers I2C: always without an EN pin, else only while the rail is enabled (EN
- * high) and not suspended (EN low). */
+/* True while the chip is powered and answers I2C: always without an EN pin, else unless suspended (EN low). EN is
+ * high from create on, the rail off or on: a command reaches the chip at once, before the rail is enabled. */
 static bool tps_powered(const tps_t* c) {
-  return !c->en.locked || (c->last_enable_state && !sys_device_self_suspended());
+  return !c->en.locked || !sys_device_self_suspended();
 }
 
-/* Drive EN; without an EN pin only the MODE register's output-enable bit switches the rail. The 10 ms after EN rises is
+/* Drive EN, the chip's power; the rail itself is the MODE register's output-enable bit. The 10 ms after EN rises is
  * the one wait inside an op: the chip's own I2C start-up. */
 static err_h tps_set_en(tps_t* c, bool high) {
   if (!c->en.locked) {
@@ -219,18 +215,11 @@ static void tps_rise_cancel(tps_t* c) {
   sys_device_timer_stop(&c->timer);
 }
 
-/* One step. FALL: drive EN low after the discharge window. RAMP: the next whole step above the output, or the target
- * (then SETTLE). SETTLE: once the window since rise_start_ms is over, the wanted limit, STATUS read (clears the OCP
- * the inrush latched; an overload that persists sets it again and is reported), VREG_EV_READY. Uses a periodic timer
- * so a step skipped while the lock is busy repeats on the next tick. */
+/* One step. RAMP: the next whole step above the output, or the target (then SETTLE). SETTLE: once the window
+ * since rise_start_ms is over, the wanted limit, STATUS read (clears the OCP the inrush latched; an overload that
+ * persists sets it again and is reported), VREG_EV_READY. Uses a periodic timer so a step skipped while the lock is
+ * busy repeats on the next tick. */
 static err_h tps_rise_step(tps_t* c) {
-  if (c->rise == RISE_FALL) {
-    if (board_time_uptime_ms() - c->rise_start_ms < TPS_DISCHARGE_MS) {
-      return NULL;
-    }
-    tps_rise_cancel(c);
-    return tps_set_en(c, false);  // discharged: the hardware switch off
-  }
   if (c->rise == RISE_RAMP) {
     const uint32_t next_mV = ((uint32_t)c->out_mV / TPS_RAMP_STEP_MV + 1u) * TPS_RAMP_STEP_MV;
     if (next_mV < c->last_voltage_mV) {
@@ -264,8 +253,8 @@ static err_h tps_rise_run(tps_t* c) {
   return err;
 }
 
-/* Write every wanted setting; called right after EN goes high (the chip lost them). An enabled output starts at the
- * soft-rise limit and rises from the timer. */
+/* Write every wanted setting: when EN goes high (create, resume: the chip lost them) and when the rail is enabled. An
+ * enabled output starts at the soft-rise limit and rises from the timer. */
 static err_h tps_apply_config(tps_t* c) {
   ERR_TRY(chip_set_protection(c));
   // Slowest output slew: voltage changes charge the output capacitors gently.
@@ -278,39 +267,25 @@ static err_h tps_apply_config(tps_t* c) {
   return c->last_enable_state ? tps_rise_run(c) : NULL;
 }
 
-/* Rise stopped, output off, then EN low; every step runs (EN goes low even if the I2C disable fails). With `discharge`
- * (ENABLE off, not suspend: a fault doesn't wait) EN stays high for TPS_DISCHARGE_MS while the chip sinks the output,
- * and the timer's periodic step drives it low once the window has elapsed. */
-static err_h tps_rail_off(tps_t* c, bool chip_powered, bool discharge) {
+/* The chip off (suspend, REMOVE's last state): rise stopped, output off, then EN low; every step runs (EN goes low even
+ * if the I2C disable fails). */
+static err_h tps_power_off(tps_t* c) {
   err_h err = NULL;
   tps_rise_cancel(c);
-  if (chip_powered) {
-    ERR_KEEP_FIRST(err, sys_i2c_reg_update(&c->i2c, REG_MODE, MODE_OE, 0));
-  }
-  if (discharge && err == NULL && chip_powered && c->prot.discharge && c->en.locked) {
-    c->rise = RISE_FALL;
-    c->rise_start_ms = board_time_uptime_ms();
-    sys_device_timer_start(&c->timer, TPS_DISCHARGE_MS);
-    return NULL;
-  }
+  ERR_KEEP_FIRST(err, sys_i2c_reg_update(&c->i2c, REG_MODE, MODE_OE, 0));
   ERR_KEEP_FIRST(err, tps_set_en(c, false));
   return err;
 }
 
-/* On: EN high, then every setting again (EN low cleared them); an enabled rail stays as it is. Off: output disabled,
- * then EN low - the hardware switch has the last word. */
+/* On: every setting again, the output rising at the soft-rise limit; an enabled rail stays as it is. Off: the output
+ * disabled (OE), EN stays high; with `discharge` the chip sinks the output while OE is off. */
 static err_h tps_set_enable(tps_t* c, bool state) {
-  if (state && c->last_enable_state && tps_powered(c)) {
+  if (state && c->last_enable_state) {
     return NULL;  // already on: re-applying would drop the output to the ramp start
   }
-  const bool was_powered = tps_powered(c);
   c->last_enable_state = state;
-  if (!state) {
-    return tps_rail_off(c, was_powered, true);
-  }
   tps_rise_cancel(c);
-  ERR_TRY(tps_set_en(c, true));
-  return tps_apply_config(c);
+  return state ? tps_apply_config(c) : sys_i2c_reg_update(&c->i2c, REG_MODE, MODE_OE, 0);
 }
 
 /* ---- POWER_VREG contract ---- */
@@ -434,52 +409,47 @@ OP_DECLARE_EVENT(OWN_TPS55289, OP_INT) {
 
 /*******************************************************************************
  * CONTRACT_SYS_DEVICE : OP_RESET (write)
- * Back to the create defaults: rail off (EN low), 5 V / minimum current /
- * default protection wanted. Without an EN pin the chip stays powered, so the
- * protection is written now.
+ * Back to the create defaults: rail off (OE), then 5 V / minimum current /
+ * default protection written to the chip (EN stays high).
  ******************************************************************************/
 OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET) {
+  ERR_TRY(tps_set_enable(c, false));
   c->last_voltage_mV = TPS_DEFAULT_VOLTAGE_MV;
   c->last_current_limit_mA = TPS55289_MIN_CURRENT_MA;
   c->prot = k_default_protection;
-  ERR_TRY(tps_set_enable(c, false));
-  return c->en.locked ? NULL : chip_set_protection(c);
+  return tps_apply_config(c);
 }
 
 /*******************************************************************************
  * TPS55289 : suspend (lifecycle)
- * Fault safe state (and REMOVE's last state): turns the rail off while keeping
- * `last_enable_state` for resume.
+ * Fault safe state (and REMOVE's last state): the output off and EN low,
+ * `last_enable_state` kept for resume.
  ******************************************************************************/
 static err_h suspend(tps_t* c) {
-  const bool was_powered = !c->en.locked || c->last_enable_state;
-  return tps_rail_off(c, was_powered, false);
+  return tps_power_off(c);
 }
 
 /*******************************************************************************
  * TPS55289 : resume (lifecycle)
- * Restores an enabled rail (EN high and settings re-applied with soft rise);
- * a failing resume leaves the device suspended with the rail off.
+ * EN high and every setting again; an enabled rail rises with the soft-rise
+ * limit. A failing resume leaves the device suspended with EN low.
  ******************************************************************************/
 static err_h resume(tps_t* c) {
-  if (c->last_enable_state || !c->en.locked) {
-    err_h err = tps_set_en(c, true);
-    if (err == NULL) {
-      err = tps_apply_config(c);
-    }
-    if (err != NULL) {
-      ERR_KEEP_FIRST(err, tps_rail_off(c, true, false));
-      return err;
-    }
+  err_h err = tps_set_en(c, true);
+  if (err == NULL) {
+    err = tps_apply_config(c);
   }
-  return NULL;
+  if (err != NULL) {
+    ERR_KEEP_FIRST(err, tps_power_off(c));
+  }
+  return err;
 }
 
 /*******************************************************************************
  * TPS55289 : create (init)
  * Validates I2C address, sets defaults (5 V / min current / default prot),
- * claims EN (temporarily high for I2C probe/config), attaches I2C, arms INT
- * falling edge, then drops EN low (kept on REMOVE).
+ * drives EN high and keeps it high (the chip answers I2C from now on, the rail
+ * off until ENABLE), attaches I2C, arms INT falling edge, writes the settings.
  ******************************************************************************/
 static err_h create(uint8_t id, tps_t* c, const tps55289_cfg_t* cfg) {
   ERR_CHECK_RANGE(cfg->i2c_addr, TPS55289_I2C_ADDR_74, TPS55289_I2C_ADDR_75);
@@ -501,10 +471,8 @@ static err_h create(uint8_t id, tps_t* c, const tps55289_cfg_t* cfg) {
   if (err == NULL) {
     err = tps_apply_config(c);
   }
-  // Leave EN low (rail stays off until enabled); if anything above failed, keep is still false so rollback resets EN.
-  ERR_KEEP_FIRST(err, tps_set_en(c, false));
   if (err != NULL) {
-    return err;
+    return err;  // keep is still false: the rollback resets EN
   }
   c->en.keep = true;  // on REMOVE (after suspend drove EN low), release leaves it an output driven low
   return NULL;

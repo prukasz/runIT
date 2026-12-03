@@ -71,7 +71,7 @@
       {
         "id": "en_pin",
         "label": "EN",
-        "description": "The hardware switch of the rail; the chip forgets its registers while it is low",
+        "description": "The chip's power: driven high when the device is created, so every command reaches the chip before the rail is enabled; low only while the device is suspended (the chip forgets its registers then). The rail itself is switched by Enable",
         "offset": 4,
         "size": 2,
         "type": "pin",

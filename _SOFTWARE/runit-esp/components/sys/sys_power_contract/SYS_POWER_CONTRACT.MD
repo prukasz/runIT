@@ -60,7 +60,7 @@ ERR_TRY(SYS_DEVICE_SET(vreg, CONTRACT_VREG, OP_ENABLE, .enable = 1));
 | VOLTAGE | W | `{u32 voltage_mV}` (`vreg_voltage_args_t`) |
 | CURRENT | W | `{u32 current_mA}` (`vreg_current_args_t`) |
 
-- Voltage and current are the requested limits (`device_tps55289` retains them while off and applies them on enable; USB-PD sinks negotiate with the charger).
+- Voltage and current are the requested limits (`device_tps55289` keeps its EN pin high from its CREATE, so they reach the chip at once, the rail off or on: ENABLE switches the output; the soft rise starts at its own limit and ends at the wanted one; USB-PD sinks negotiate with the charger).
 - Out of chip range: `ERR_DEV_RANGE {id, value, min, max}`, never clamped. Writes while suspended: `ERR_DEV_SUSPENDED`.
 
 | Event (`MODULE_ID_VREG`) | Flags | Payload |
