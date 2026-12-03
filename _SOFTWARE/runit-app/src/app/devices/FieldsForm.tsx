@@ -40,18 +40,24 @@ const RAW_RANGE: Partial<Record<string, readonly [number, number]>> = {
 }
 const WIDTH: Partial<Record<string, number>> = { u8: 1, i8: 1, u16: 2, i16: 2, u32: 4, i32: 4, u64: 8, i64: 8, float: 4, double: 8 }
 
-/** The value a field shows: the one set, else its default, else none / zero. */
-/** A field the CREATE needs and nothing gives: no value, no default, not optional. The form paints it red. */
-export const isMissing = (field: WireField, values: FieldValues): boolean => {
-  const v = values[field.id]
-  if (field.optional || (field.default !== undefined && field.default !== null)) return false
-  return v === undefined || v === null || (Array.isArray(v) && v.some((x) => x === null))
-}
+/** The value a choice gives the form: a string member by its label, a number by its value. */
+const choiceInput = (c: FieldChoice): FieldInput => (typeof c.value === 'string' ? c.label : Number(c.value))
 
-/** A field's value, else its default; an enum's default is the member's name in the descriptor, the value its member's number. */
+/**
+ * A field's value, else its default; an enum's default is the member's name in the descriptor, the value its member's number.
+ * An on / off field (`control: switch`, two options) with neither is off, its first option: a switch has no third state.
+ */
 export const fieldValue = (field: WireField, values: FieldValues): FieldInput | undefined => {
   const value = values[field.id] ?? (field.default as FieldInput | undefined)
+    ?? (field.control === 'switch' && field.choices?.length === 2 ? choiceInput(field.choices[0]!) : undefined)
   return typeof value === 'string' ? ((field.choices?.find((c) => c.name === value)?.value as FieldInput | undefined) ?? value) : value
+}
+
+/** A field the command or CREATE needs and nothing gives: no value, no default, not optional. The form paints it red. */
+export const isMissing = (field: WireField, values: FieldValues): boolean => {
+  if (field.optional) return false
+  const v = fieldValue(field, values)
+  return v === undefined || v === null || (Array.isArray(v) && v.some((x) => x === null))
 }
 
 /** Whether a field is active given sibling values and its descriptor `enabled_when` guard. */
@@ -121,10 +127,8 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
   // A choice of two the descriptor marks as on / off (`control: switch`), when the user wants switches: the second option is on.
   if (field.control === 'switch' && prefs.switches && field.choices?.length === 2) {
     const [off, on] = field.choices as readonly [FieldChoice, FieldChoice]
-    const pick = (c: FieldChoice) => (typeof c.value === 'string' ? c.label : Number(c.value))
-    const isOn = value !== undefined && (value === pick(on) || String(value) === String(on.value))
-    const isOff = value !== undefined && (value === pick(off) || String(value) === String(off.value))
-    return <Switch label={isOn ? on.label : isOff ? off.label : 'Not set'} checked={isOn} disabled={disabled} onChange={(checked) => onChange(pick(checked ? on : off))} />
+    const isOn = value === choiceInput(on) || String(value) === String(on.value)
+    return <Switch label={isOn ? on.label : off.label} checked={isOn} disabled={disabled} onChange={(checked) => onChange(choiceInput(checked ? on : off))} />
   }
   if (field.choices) {
     const choices = field.choices.filter((c) => offersMember(context.own, field.enum, Number(c.value)) && !context.leftOut?.[field.id]?.includes(Number(c.value))).map((c): Choice<string> => ({ value: String(c.value), label: c.label, ...(c.description ? { description: c.description } : {}) }))
