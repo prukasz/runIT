@@ -309,6 +309,12 @@ describe('the pins a command is offered', () => {
     expect(offersMember(gpio, 'sys_io_intr_mode_e', 1)).toBe(true)
     expect(offersMember(gpio, 'sys_io_intr_mode_e', 4)).toBe(false)
     expect(offersMember(gpio, 'other', 1)).toBe(true)
+    // An analogue pin: the windows and the edges (a Schmitt trigger on its comparator).
+    const adc = deviceList(emptyProject('x'), catalog, board).find((d) => d.type?.id === 'ads7128')
+    if (adc) {
+      expect(offersMember(adc, 'sys_io_intr_mode_e', 4)).toBe(true)
+      expect(offersMember(adc, 'sys_io_intr_mode_e', 1)).toBe(true)
+    }
   })
 })
 
@@ -450,6 +456,14 @@ describe('a pin set on the board as its card changes', () => {
   it('sends the new mode, and the interrupt again after it', () => {
     expect(sent({}, { mode: input })).toEqual([['MODE', input]])
     expect(sent({ mode: input, interrupt: rising }, { mode: mode('SYS_IO_MODE_INPUT'), interrupt: rising })).toEqual([['MODE', mode('SYS_IO_MODE_INPUT')], ['INTR', rising.mode]])
+  })
+
+  it('an edge on an analogue pin sets it to ADC, its threshold and hysteresis go with the interrupt', () => {
+    const edge = { ...rising, upMv: 5000, hysteresisMv: 1000 }
+    const steps = pinLiveSteps(0, 5, {}, { interrupt: edge }, true)
+    expect(steps.map((s) => [s.command, s.args?.mode])).toEqual([['MODE', mode('SYS_IO_MODE_ADC')], ['INTR', rising.mode]])
+    expect(steps[1]!.args).toMatchObject({ threshold_up_mV: 5000, hysteresis_mV: 1000 })
+    expect(sent({}, { interrupt: rising })).toEqual([['MODE', mode('SYS_IO_MODE_INPUT')], ['INTR', rising.mode]])
   })
 
   it('sends only the interrupt when only it changed', () => {

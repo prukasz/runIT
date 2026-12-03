@@ -322,7 +322,7 @@
               "offset": 3,
               "unit": "V",
               "scale": 1000,
-              "description": "ADC window modes only: the upper edge of the window"
+              "description": "An ADC pin only: a window's upper edge (0: none); an edge mode's switching point (the level goes high from it)"
             },
             {
               "id": "threshold_down_mV",
@@ -344,7 +344,7 @@
               "offset": 7,
               "unit": "V",
               "scale": 1000,
-              "description": "ADC window modes only"
+              "description": "An ADC pin only: how far back a value goes before it counts as out again; in an edge mode the level goes low this far under the threshold"
             },
             {
               "id": "event_counter_threshold",
@@ -353,7 +353,7 @@
               "raw_type": "u16",
               "size": 2,
               "offset": 9,
-              "description": "ADC window modes only: samples past the threshold before an event"
+              "description": "An ADC pin only: samples past the threshold before an event"
             }
           ],
           "struct": "io_intr_args_t"

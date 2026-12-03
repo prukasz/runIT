@@ -2,7 +2,10 @@
  * ADS7128: eight-channel 12-bit ADC over I2C with a window comparator per channel and an ALERT pin. The whole device is
  * this file: nothing includes it, the rest of the firmware reaches it by its ID and the IO contract's ops (a channel is
  * a pin): VOLTAGE reads it, INTR arms its window (SYS_IO_INTR_ADC_WINDOW_OUTSIDE / _INSIDE), whose crossings are
- * IO_EV_ADC_OUTSIDE / IO_EV_ADC_INSIDE. Readings and thresholds scale the 12-bit code over `full_scale_mV`.
+ * IO_EV_ADC_OUTSIDE / IO_EV_ADC_INSIDE, or makes it a digital input with a Schmitt trigger (SYS_IO_INTR_MODE_RISING_EDGE /
+ * _FALLING_EDGE / _BOTH_EDGES): high from threshold_up_mV up, low again under threshold_up_mV - hysteresis_mV, each
+ * change IO_EV_RISING / IO_EV_FALLING with the level. Readings and thresholds scale the 12-bit code over
+ * `full_scale_mV`.
  *
  * With no window armed the chip converts on request (manual mode). With one armed its sequencer runs on its own and a
  * reading is the channel's latest result. A comparator's flag is latched and set again on every sample past the
@@ -80,7 +83,8 @@ typedef struct __attribute__((packed)) {
 typedef struct {
   uint16_t high_th;  // MAX_CODE: no high side
   uint16_t low_th;   // 0: no low side
-  uint8_t hysteresis;
+  uint16_t back;     // codes the exit watch moves back by: the hysteresis
+  uint8_t hysteresis;  // the chip's field (at most HYSTERESIS_MAX)
   uint8_t event_count;
   bool in_band;
 } window_t;
@@ -95,6 +99,7 @@ typedef struct {
   uint16_t full_scale_mV;
   uint8_t armed;            // bit per channel: a window armed (INTR)
   uint8_t past;             // bit per channel: past its threshold, the exit watch armed
+  uint8_t mode[ADS7128_CHANNELS];    // sys_io_intr_mode_e INTR armed it with
   window_t entry[ADS7128_CHANNELS];  // the window INTR armed
   window_t live[ADS7128_CHANNELS];   // what the chip has: the entry, or the exit watch while past
 } ads_t;
@@ -184,6 +189,7 @@ static err_h chip_reset(ads_t* c) {
   c->armed = c->past = 0;
   for (uint8_t ch = 0; ch < ADS7128_CHANNELS; ch++) {
     c->entry[ch] = c->live[ch] = k_off;
+    c->mode[ch] = SYS_IO_INTR_DISABLE;
   }
   ERR_TRY(chip_write(c, REG_GENERAL_CFG, GENERAL_RST));
   vTaskDelay(MSEC(RESET_DELAY_MS));
@@ -215,7 +221,7 @@ static err_h chip_read_code(ads_t* c, uint8_t ch, uint16_t* code) {
 /* The exit watch of a crossing, out of band: past a high threshold it waits for the code under high_th - hysteresis,
  * past a low one over low_th + hysteresis; inside a band it waits for either side. */
 static window_t exit_watch(const window_t* e, bool high_fired, bool low_fired) {
-  const uint16_t h = (uint16_t)(e->hysteresis * HYSTERESIS_STEP);
+  const uint16_t h = e->back;
   const uint16_t below = e->high_th > h ? (uint16_t)(e->high_th - h) : 0;
   const uint16_t above = (uint32_t)e->low_th + h > MAX_CODE ? MAX_CODE : (uint16_t)(e->low_th + h);
   window_t w = {.high_th = MAX_CODE, .event_count = e->event_count};
@@ -228,19 +234,36 @@ static window_t exit_watch(const window_t* e, bool high_fired, bool low_fired) {
   return w;
 }
 
-// One flagged channel: an entry watch's trip is published and swapped for the exit watch, an exit watch's for the entry.
+static bool is_edge_mode(uint8_t mode) {
+  return mode == SYS_IO_INTR_MODE_RISING_EDGE || mode == SYS_IO_INTR_MODE_FALLING_EDGE ||
+         mode == SYS_IO_INTR_MODE_BOTH_EDGES;
+}
+
+/* One flagged channel: an entry watch's trip is published and swapped for the exit watch, an exit watch's for the entry.
+ * A window publishes its entry (with the voltage); a Schmitt input its rise (the entry) and its fall (the exit), each
+ * when its mode wants that edge, with the level. */
 static err_h on_channel(ads_t* c, uint8_t ch, bool high_fired, bool low_fired) {
   const uint8_t bit = (uint8_t)(1u << ch);
+  const uint8_t mode = c->mode[ch];
+  err_h err = NULL;
   if (c->past & bit) {
     c->past &= (uint8_t)~bit;
-    return set_window(c, ch, &c->entry[ch]);
+    if (mode == SYS_IO_INTR_MODE_FALLING_EDGE || mode == SYS_IO_INTR_MODE_BOTH_EDGES) {
+      err = SYS_EVENT_PUBLISH(IO_EV_FALLING, c->id, ch, .level = 0);
+    }
+    ERR_KEEP_FIRST(err, set_window(c, ch, &c->entry[ch]));
+    return err;
   }
   c->past |= bit;
-  uint16_t code = 0;
-  err_h err = chip_read_code(c, ch, &code);
-  const int32_t mV = code_to_mV(c, code);
-  ERR_KEEP_FIRST(err, c->entry[ch].in_band ? SYS_EVENT_PUBLISH(IO_EV_ADC_INSIDE, c->id, ch, .mV = mV)
-                                           : SYS_EVENT_PUBLISH(IO_EV_ADC_OUTSIDE, c->id, ch, .mV = mV));
+  if (!is_edge_mode(mode)) {
+    uint16_t code = 0;
+    err = chip_read_code(c, ch, &code);
+    const int32_t mV = code_to_mV(c, code);
+    ERR_KEEP_FIRST(err, c->entry[ch].in_band ? SYS_EVENT_PUBLISH(IO_EV_ADC_INSIDE, c->id, ch, .mV = mV)
+                                             : SYS_EVENT_PUBLISH(IO_EV_ADC_OUTSIDE, c->id, ch, .mV = mV));
+  } else if (mode != SYS_IO_INTR_MODE_FALLING_EDGE) {
+    err = SYS_EVENT_PUBLISH(IO_EV_RISING, c->id, ch, .level = 1);
+  }
   const window_t w = exit_watch(&c->entry[ch], high_fired, low_fired);
   ERR_KEEP_FIRST(err, set_window(c, ch, &w));
   return err;
@@ -294,14 +317,18 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_MODE) {
 static err_h disarm(ads_t* c, uint8_t ch) {
   c->armed &= (uint8_t)~(1u << ch);
   c->past &= (uint8_t)~(1u << ch);
+  c->mode[ch] = SYS_IO_INTR_DISABLE;
   c->entry[ch] = k_off;
   return set_window(c, ch, &k_off);
 }
 
 /*******************************************************************************
  * CONTRACT_IO : OP_INTR (write)
- * The window comparator is an analog input's only trigger. threshold_up_mV 0:
- * no high limit.
+ * The window comparator is an analog input's only trigger. A window: its
+ * thresholds, threshold_up_mV 0 no high limit, the hysteresis within the
+ * chip's field. An edge mode: a Schmitt trigger at threshold_up_mV (above 0),
+ * low again hysteresis_mV under it (under the threshold); threshold_down_mV
+ * is not used.
  ******************************************************************************/
 OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
   ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
@@ -309,25 +336,37 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_INTR) {
   if (mode == SYS_IO_INTR_DISABLE) {
     return disarm(c, args->pin);
   }
-  ERR_CHECK(mode == SYS_IO_INTR_ADC_WINDOW_OUTSIDE || mode == SYS_IO_INTR_ADC_WINDOW_INSIDE,
+  const bool edge = is_edge_mode(mode);
+  ERR_CHECK(edge || mode == SYS_IO_INTR_ADC_WINDOW_OUTSIDE || mode == SYS_IO_INTR_ADC_WINDOW_INSIDE,
             ERR_IO_FEATURE_UNSUPPORTED, .id = c->id, .pin = args->pin);
   const sys_io_adc_window_t* a = &args->cfg.adc;
-  const uint16_t up_mV = a->threshold_up_mV == 0 ? c->full_scale_mV : a->threshold_up_mV;
-  ERR_CHECK_RANGE(up_mV, 0, c->full_scale_mV);
-  ERR_CHECK_RANGE(a->threshold_down_mV, 0, up_mV);
-  ERR_CHECK_RANGE(a->hysteresis_mV, 0, code_to_mV(c, HYSTERESIS_MAX * HYSTERESIS_STEP));
   ERR_CHECK_RANGE(a->event_counter_threshold, 0, EVENT_COUNT_MAX);
+  uint16_t up_mV = a->threshold_up_mV;
+  uint16_t down_mV = 0;
+  if (edge) {
+    ERR_CHECK_RANGE(up_mV, 1, c->full_scale_mV);
+    ERR_CHECK_RANGE(a->hysteresis_mV, 0, up_mV - 1);  // the fall needs a level above 0
+  } else {
+    up_mV = up_mV == 0 ? c->full_scale_mV : up_mV;
+    down_mV = a->threshold_down_mV;
+    ERR_CHECK_RANGE(up_mV, 0, c->full_scale_mV);
+    ERR_CHECK_RANGE(down_mV, 0, up_mV);
+    ERR_CHECK_RANGE(a->hysteresis_mV, 0, code_to_mV(c, HYSTERESIS_MAX * HYSTERESIS_STEP));
+  }
   const uint16_t upper = mV_to_code(c, up_mV);
-  const uint16_t lower = mV_to_code(c, a->threshold_down_mV);
-  const uint32_t hyst = mV_to_code(c, a->hysteresis_mV) / HYSTERESIS_STEP;
+  const uint16_t lower = mV_to_code(c, down_mV);
+  const uint16_t back = mV_to_code(c, a->hysteresis_mV);
+  const uint32_t hyst = back / HYSTERESIS_STEP;
   const bool inside = mode == SYS_IO_INTR_ADC_WINDOW_INSIDE;
   const window_t w = {
       .high_th = inside ? lower : upper,
       .low_th = inside ? upper : lower,
+      .back = back,
       .hysteresis = (uint8_t)(hyst > HYSTERESIS_MAX ? HYSTERESIS_MAX : hyst),
       .event_count = (uint8_t)(a->event_counter_threshold <= 1 ? 0 : a->event_counter_threshold - 1),
       .in_band = inside,
   };
+  c->mode[args->pin] = mode;
   c->entry[args->pin] = w;
   c->armed |= (uint8_t)(1u << args->pin);
   c->past &= (uint8_t)~(1u << args->pin);

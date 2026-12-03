@@ -327,25 +327,31 @@ export const isWindowIntrMode = (value: number): boolean => {
   return m ? /WINDOW/.test(m.name) : false
 }
 
-/** Default `sys_io_mode_e` value for an interrupt mode when the pin has no mode set yet: ADC for a window, Input for an edge. */
-const defaultModeForIntr = (intrMode: number): number | undefined => {
-  const target = isWindowIntrMode(intrMode) ? 'SYS_IO_MODE_ADC' : 'SYS_IO_MODE_INPUT'
+/**
+ * Whether a pin offers an interrupt mode: a digital pin (`gpio`) the edges, an analogue one the ADC windows and the edges too
+ * (its comparator as a Schmitt trigger: high from the threshold, low again the hysteresis under it).
+ */
+export const offersIntrMode = (gpio: boolean, value: number): boolean => isDisabledIntrMode(value) || !gpio || !isWindowIntrMode(value)
+
+/** Default `sys_io_mode_e` value for an interrupt mode when the pin has no mode set yet: ADC for a window or an analogue pin, Input for an edge. */
+const defaultModeForIntr = (intrMode: number, analog: boolean): number | undefined => {
+  const target = analog || isWindowIntrMode(intrMode) ? 'SYS_IO_MODE_ADC' : 'SYS_IO_MODE_INPUT'
   return bundledEnums().sys_io_mode_e?.members.find((m) => m.name === target)?.value
 }
 
 /** The start commands with the pin's settings replaced by `next`: an unset mode, or an interrupt of mode 0, has no step.
  *  An interrupt needs a configured pin (the board refuses INTR on one at its boot default), so an interrupt without a
- *  mode gets the one it needs: an input for an edge, ADC for a window. */
-export const withPinStart = (steps: readonly Step[], device: number, pin: number, next: PinStart): Step[] => {
+ *  mode gets the one it needs: an input for an edge, ADC for a window or on an `analog` pin. */
+export const withPinStart = (steps: readonly Step[], device: number, pin: number, next: PinStart, analog = false): Step[] => {
   const made: Step[] = []
   const i = next.interrupt
   const activeIntr = i !== undefined && !isDisabledIntrMode(i.mode)
-  const mode = next.mode ?? (activeIntr ? defaultModeForIntr(i.mode) : undefined)
+  const mode = next.mode ?? (activeIntr ? defaultModeForIntr(i.mode, analog) : undefined)
   if (mode !== undefined) made.push({ kind: 'device', device, contract: 'IO', command: PIN_START_COMMANDS.mode, args: { pin, mode } })
   if (activeIntr) {
     made.push({
       kind: 'device', device, contract: 'IO', command: PIN_START_COMMANDS.interrupt,
-      // Every argument of INTR is given (the window fields are 0 for an edge).
+      // Every argument of INTR is given (an edge of a digital pin leaves the window fields 0).
       args: { pin, mode: i.mode, debounce: i.debounce, threshold_up_mV: i.upMv, threshold_down_mV: i.downMv, hysteresis_mV: i.hysteresisMv, event_counter_threshold: i.count },
     })
   }
@@ -355,11 +361,11 @@ export const withPinStart = (steps: readonly Step[], device: number, pin: number
 /**
  * What to send a pin on the board now that its start settings go from `before` to `after`, so the pin is set as it will start:
  * an interrupt turned off is disarmed first (INTR with the disabled mode), a mode gone puts the pin back (RESET), a new mode is
- * set (MODE), and the interrupt is armed again whenever it or the mode changed. Nothing when nothing changed.
+ * set (MODE), and the interrupt is armed again whenever it or the mode changed. Nothing when nothing changed. `analog`: as withPinStart's.
  */
-export const pinLiveSteps = (device: number, pin: number, before: PinStart, after: PinStart): Extract<Step, { kind: 'device' }>[] => {
+export const pinLiveSteps = (device: number, pin: number, before: PinStart, after: PinStart, analog = false): Extract<Step, { kind: 'device' }>[] => {
   type DeviceStep = Extract<Step, { kind: 'device' }>
-  const of = (start: PinStart, command: string) => withPinStart([], device, pin, start).find((s): s is DeviceStep => s.kind === 'device' && s.command === command)
+  const of = (start: PinStart, command: string) => withPinStart([], device, pin, start, analog).find((s): s is DeviceStep => s.kind === 'device' && s.command === command)
   const modeBefore = of(before, PIN_START_COMMANDS.mode), modeAfter = of(after, PIN_START_COMMANDS.mode)
   const intrBefore = of(before, PIN_START_COMMANDS.interrupt), intrAfter = of(after, PIN_START_COMMANDS.interrupt)
   const same = (a: DeviceStep | undefined, b: DeviceStep | undefined) => JSON.stringify(a?.args) === JSON.stringify(b?.args)
@@ -402,13 +408,13 @@ const kindOfMode = (mode: number): string | undefined => {
 
 /**
  * Whether a device's command offers a member of an enum field: the modes of a MODE write only the ones its pins can be (`pins.modes`), the
- * interrupt modes of INTR the edges for a device with digital pins and the ADC windows for one with only analogue pins.
+ * interrupt modes of INTR the ones its pins offer (offersIntrMode).
  */
 export const offersMember = (device: DeviceInfo | undefined, group: string | undefined, value: number): boolean => {
   const modes = device?.type?.pins?.modes
   if (!modes) return true
   if (group === 'sys_io_mode_e') return modes.some((m) => PIN_MODE_MEMBER[m] !== undefined && bundledEnums().sys_io_mode_e?.members.find((x) => x.name === PIN_MODE_MEMBER[m])?.value === value)
-  if (group === 'sys_io_intr_mode_e') return isDisabledIntrMode(value) || (hasGpioModes(modes) ? !isWindowIntrMode(value) : isWindowIntrMode(value))
+  if (group === 'sys_io_intr_mode_e') return offersIntrMode(hasGpioModes(modes), value)
   return true
 }
 

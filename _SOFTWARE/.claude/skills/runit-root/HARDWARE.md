@@ -70,7 +70,7 @@ All onboard chips are created by the board's profile (SYS_BOARD.MD), except the 
 |---|---|---|---|---|---|
 | 0 | ESP32-S3 native GPIO | Digital/Analog IO | — | — | Digital I/O, edge interrupts, ADC reads, PWM (LEDC: 8 pins, 4 frequencies at once by default - Kconfig masks keep timers / channels for other LEDC users; no DAC) |
 | 1 | TCA6424A | Digital/Analog IO | 0x23 | INT → ESP 9, RST → ESP 8 | 24-bit expander, internal control: LM73100 switches, eFuses, regulator enables, interrupts, PCA OE |
-| 2 | ADS7128 | Digital/Analog IO | 0x10 | ALERT → ESP 42, Vref 20 V | 8 inputs up to 20 V, window comparator |
+| 2 | ADS7128 | Digital/Analog IO | 0x10 | ALERT → ESP 42, Vref 20 V | 8 inputs up to 20 V, window comparator; each also a digital input (threshold, hysteresis) |
 | 3 | PCA9685 | Digital/Analog IO | 0x60 | OE → TCA 0 | CH 0–7 user PWM headers, CH 8–15 → DRV8962 #2 (12-bit duty, one shared frequency) |
 | 4 | DAC53202 | Digital/Analog IO | 0x48 (A0 = GND) | — | OUT0/OUT1 → VREF of DRV8962 #1/#2; VDD reference, gain 1x (full scale 3.3 V) |
 | 5 | DRV8962 #1 | H-bridge | — | IN1-4 → ESP 21/47/48/45, EN1-4 → ESP 38/39/2/1, IPROPI1-4 → ESP 7/6/5/4, nSLEEP → TCA 9, nFAULT → TCA 11, VM ← TCA 14 (VSUP) / 15 (rail B) | 2 full bridges; PWM 20 kHz on ESP LEDC. Created and braked on the PCB with the new firmware 2026-10-11 (VM supplies off) |
@@ -99,7 +99,7 @@ TCA INT (ESP GPIO 9) as the chip goes into reset or comes out of it: a burst of 
 ### Contract ops per device (from generated catalog)
 
 - **ESP32-S3 GPIO / TCA6424A** — set mode, release, write level, toggle, read, edge interrupt; ESP also ADC read.
-- **ADS7128** — read channel (mV), configure window comparator alert, reset channel. ADC-only in firmware.
+- **ADS7128** — read channel (mV), configure window comparator alert or a rising / falling edge by a threshold and hysteresis (a 20 V digital input), reset channel. ADC-only in firmware.
 - **PCA9685** — set duty (clamped to 4095), set frequency (shared), level → off/full duty, turn off.
 - **DAC53202** — set voltage, read back last voltage, power off channel.
 - **TPS55289** — set voltage, set current limit, enable/disable. Protection faults are published as power events.

@@ -4,7 +4,7 @@
   "kind": "device-definition",
   "id": "ads7128",
   "alias": "ADS7128 ADC",
-  "description": "Eight-channel ADC with I2C control and an on-chip window comparator.",
+  "description": "Eight-channel ADC with I2C control and an on-chip window comparator; a channel is also a digital input by a threshold and its hysteresis.",
   "category": "io",
   "type_id": 71,
   "type": {
