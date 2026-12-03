@@ -10,7 +10,7 @@ const severities = bundledEnums().err_sev_e?.members ?? []
 export const severityName = (severity: number): string => severities.find((m) => m.value === severity)?.alias ?? `Severity ${severity}`
 
 /** A time of day, to the second. */
-export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
 
 /** The references worth a pill: the ones the app can show, a pin in place of its device, a device in place of a settings tab. */
 const pillRefs = (refs: readonly Ref[], jumps: ConsoleJumps) => {
