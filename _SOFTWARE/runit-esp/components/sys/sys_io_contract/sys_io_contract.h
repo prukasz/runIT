@@ -176,11 +176,12 @@ typedef struct __attribute__((packed)) {
 SYS_DEVICE_CONTRACT_DECLARE(CONTRACT_IO, MODULE_ID_IO)
 
 /* Events of the IO contract, published by a device for a pin armed with INTR: source = the device, channel = the pin.
- * Flags 0: an edge is code flow (an alert pin, the VM), not something to show by itself. */
-#define IO_EVENTS(X, P)                       \
-  X(P, RISING,      0x01, 0, {})              \
-  X(P, FALLING,     0x02, 0, {})              \
-  X(P, ADC_OUTSIDE, 0x03, 0, { int32_t mV; }) \
+ * Flags 0: an edge is code flow (an alert pin, the VM), not something to show by itself. An edge carries the level
+ * the pin went to (1 rising, 0 falling), a window the voltage. */
+#define IO_EVENTS(X, P)                          \
+  X(P, RISING,      0x01, 0, { int32_t level; }) \
+  X(P, FALLING,     0x02, 0, { int32_t level; }) \
+  X(P, ADC_OUTSIDE, 0x03, 0, { int32_t mV; })    \
   X(P, ADC_INSIDE,  0x04, 0, { int32_t mV; })
 
 SYS_EVENTS_DECLARE(IO, MODULE_ID_IO, DEVICE)

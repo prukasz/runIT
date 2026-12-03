@@ -114,8 +114,8 @@ Every take locks its pin, so a pin has one owner: a second take of it is refused
 
 | Event | Payload |
 |---|---|
-| `IO_EV_RISING` | none |
-| `IO_EV_FALLING` | none |
+| `IO_EV_RISING` | `i32 level`: 1, the level the pin went to |
+| `IO_EV_FALLING` | `i32 level`: 0 |
 | `IO_EV_ADC_OUTSIDE` | `i32 mV`: the reading |
 | `IO_EV_ADC_INSIDE` | `i32 mV`: the reading |
 

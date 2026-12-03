@@ -59,8 +59,8 @@ A module lists its events once, in the format of every table (`cmd_table.h`): `P
 | `SYS_DEVICE_OWN_EVENTS(P)` (`sys_device_driver.h`) | `SYS_EVENT_MODULE_TYPE(P_TYPE)`, after `SYS_DEVICE_TYPE_DECLARE(P, ...)` | `DEVICE` | A device type's own events, in its driver |
 
 ```c
-#define IO_EVENTS(X, P)                       \
-  X(P, RISING,     0x01, 0, {})               \
+#define IO_EVENTS(X, P)                          \
+  X(P, RISING,     0x01, 0, { int32_t level; }) \
   X(P, ADC_INSIDE, 0x04, 0, { int32_t mV; })
 SYS_EVENTS_DECLARE(IO, MODULE_ID_IO, DEVICE)  // IO_EV_RISING = EVT_TAG(MODULE_ID_IO, 0x01), IO_EV_RISING_FLAGS, ...
 ```

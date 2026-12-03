@@ -384,8 +384,8 @@ static void pin_isr(void* arg) {
   // A one-edge mode publishes its own edge (the level may have bounced back already); both edges: the level now.
   const bool rising = mode == SYS_IO_INTR_MODE_RISING_EDGE ||
                       (mode == SYS_IO_INTR_MODE_BOTH_EDGES && gpio_get_level((gpio_num_t)pin->io_num) != 0);
-  err_h err = rising ? SYS_EVENT_PUBLISH(IO_EV_RISING, s_gpio.device_id, pin->io_num)
-                     : SYS_EVENT_PUBLISH(IO_EV_FALLING, s_gpio.device_id, pin->io_num);
+  err_h err = rising ? SYS_EVENT_PUBLISH(IO_EV_RISING, s_gpio.device_id, pin->io_num, .level = 1)
+                     : SYS_EVENT_PUBLISH(IO_EV_FALLING, s_gpio.device_id, pin->io_num, .level = 0);
   (void)err;
 }
 

@@ -117,8 +117,8 @@ static err_h sync_inputs(tca_t* c) {
     const uint8_t mode = c->intr_mode[pin];
     if (mode == SYS_IO_INTR_MODE_BOTH_EDGES || (mode == SYS_IO_INTR_MODE_RISING_EDGE && level) ||
         (mode == SYS_IO_INTR_MODE_FALLING_EDGE && !level)) {
-      ERR_KEEP_FIRST(err, level ? SYS_EVENT_PUBLISH(IO_EV_RISING, c->id, pin)
-                                : SYS_EVENT_PUBLISH(IO_EV_FALLING, c->id, pin));
+      ERR_KEEP_FIRST(err, level ? SYS_EVENT_PUBLISH(IO_EV_RISING, c->id, pin, .level = 1)
+                                : SYS_EVENT_PUBLISH(IO_EV_FALLING, c->id, pin, .level = 0));
     }
   }
   return err;

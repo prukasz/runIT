@@ -301,10 +301,10 @@ static err_h pin_set_level(testdev_t* c, uint8_t pin, uint8_t level) {
   p->level = level;
   ESP_LOGI(TAG, "dev %u pin %u level %u", c->id, pin, level);
   if (level != 0 && (p->intr.mode & SYS_IO_INTR_MODE_RISING_EDGE) && p->intr.mode <= SYS_IO_INTR_MODE_BOTH_EDGES) {
-    return SYS_EVENT_PUBLISH(IO_EV_RISING, c->id, pin);
+    return SYS_EVENT_PUBLISH(IO_EV_RISING, c->id, pin, .level = 1);
   }
   if (level == 0 && (p->intr.mode & SYS_IO_INTR_MODE_FALLING_EDGE) && p->intr.mode <= SYS_IO_INTR_MODE_BOTH_EDGES) {
-    return SYS_EVENT_PUBLISH(IO_EV_FALLING, c->id, pin);
+    return SYS_EVENT_PUBLISH(IO_EV_FALLING, c->id, pin, .level = 0);
   }
   return NULL;
 }

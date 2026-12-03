@@ -169,9 +169,9 @@ static err_h publish(uint8_t source, const due_t* d) {
     case IO_EV_ADC_INSIDE:
       return SYS_EVENT_PUBLISH_DEFER(IO_EV_ADC_INSIDE, source, d->pin, .mV = d->mV);
     case IO_EV_RISING:
-      return SYS_EVENT_PUBLISH_DEFER(IO_EV_RISING, source, d->pin);
+      return SYS_EVENT_PUBLISH_DEFER(IO_EV_RISING, source, d->pin, .level = 1);
     default:
-      return SYS_EVENT_PUBLISH_DEFER(IO_EV_FALLING, source, d->pin);
+      return SYS_EVENT_PUBLISH_DEFER(IO_EV_FALLING, source, d->pin, .level = 0);
   }
 }
 
