@@ -6,7 +6,7 @@ import type { ProjectFile } from '../project/projectFile'
 import { programDeviceDiagnostics } from '../code/useBlocks'
 import { bleProviders, gattProblems, gattRemoves } from '../settings/gatt'
 import { settingsRecords } from '../settings/settingsRecords'
-import { powerManagerSection } from './boardProfile'
+import { powerManagerSection, powerRecordId } from './boardProfile'
 import { powerSettingsOf } from '../settings/settings'
 import { STEP_MS_BOARD } from '../useVm'
 import { actionRecordOf, DEVICE_CLASS, DEVICE_COMMANDS, deviceList, deviceProblems, deviceSections, lifecycleOf, PROJECT_CLASS, PROJECT_RECORD_ID, recordClass, SETTINGS_CLASS, stepFrame, USER_CLASS } from './devices'
@@ -147,6 +147,17 @@ export const readProjectTag = async (link: RunitLink, catalog: ServiceCatalog): 
   } catch {
     return undefined
   }
+}
+
+/** Whether the board runs a power manager: it keeps the record that starts one. False when it cannot be asked. */
+export const readPowerRunning = async (link: RunitLink, catalog: ServiceCatalog): Promise<boolean> =>
+  listRecords(link, catalog).then((ids) => ids.includes(powerRecordId()), () => false)
+
+/** Removes the project's boot list, so the board starts without the project; whether it had one. */
+export const removeProjectBoot = async (link: RunitLink, catalog: ServiceCatalog): Promise<boolean> => {
+  if (!(await listRecords(link, catalog)).includes(PROJECT_RECORD_ID)) return false
+  await removeRecord(link, catalog, PROJECT_RECORD_ID)
+  return true
 }
 
 /** Writes the devices, the settings, the VM program (autorun at boot) and the actions to the board. Resolves with a line for the user. */

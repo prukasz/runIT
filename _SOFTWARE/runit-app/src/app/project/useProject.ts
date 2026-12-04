@@ -134,9 +134,8 @@ export function useProject(onError?: (text: string) => void) {
     setTracked((t) => resetTracked(t, contents))
   }
 
-  /** Adds `contents` to the list as a new project and opens it. */
-  const add = (contents: ProjectFile) => {
-    const id = newProjectId()
+  /** Adds `contents` to the list as a new project (`id`: the one a board names) and opens it. */
+  const add = (contents: ProjectFile, id = newProjectId()) => {
     writeProjectText(id, serializeProject(contents))
     show({ ...index, entries: [...index.entries, { id, name: contents.name, changed: Date.now() }] }, id, contents)
   }
@@ -214,6 +213,7 @@ export function useProject(onError?: (text: string) => void) {
     projects: index.entries,
     current: index.current,
     newProject,
+    add,
     switchTo,
     remove,
     importFile: () => void importFile(),

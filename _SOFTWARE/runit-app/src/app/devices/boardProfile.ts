@@ -1,4 +1,6 @@
 import { bundledEnums, createDeviceCall, crc32, deviceCall, frameImage, PIN_REF_SIZE, recordInfo, removeRecord, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
+import { withBoard } from './boardEditor'
+import { profileDiff } from './profileDiff'
 import type { LinkDefinitions, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
 import { parseProject, serializeProject } from '../project/projectFile'
 import type { ProjectFile, Step } from '../project/projectFile'
@@ -73,11 +75,16 @@ export const powerManagerStartCalls = (catalog: ServiceCatalog, board: BoardDesc
   ]
 }
 
-/** The record of the project's power manager (`SYS_ACTIONS_ID_POWER_LAYOUT`): its start on `board`, run before its settings. */
-export const powerManagerSection = (catalog: ServiceCatalog, board: BoardDescriptor): { readonly id: number; readonly frames: Uint8Array[] } => {
+/** The id of the record that starts the power manager (`SYS_ACTIONS_ID_POWER_LAYOUT`): a board that keeps it runs one. */
+export const powerRecordId = (): number => {
   const id = bundledEnums().settings_record?.members.find((m) => m.name === 'SYS_ACTIONS_ID_POWER_LAYOUT')?.value
   if (id === undefined) throw new Error('enums.json is missing SYS_ACTIONS_ID_POWER_LAYOUT.')
-  return { id, frames: powerManagerStartCalls(catalog, board).map(frameOf) }
+  return id
+}
+
+/** The record of the project's power manager (`SYS_ACTIONS_ID_POWER_LAYOUT`): its start on `board`, run before its settings. */
+export const powerManagerSection = (catalog: ServiceCatalog, board: BoardDescriptor): { readonly id: number; readonly frames: Uint8Array[] } => {
+  return { id: powerRecordId(), frames: powerManagerStartCalls(catalog, board).map(frameOf) }
 }
 
 /** The frames of the profile's record. */
@@ -122,6 +129,18 @@ export const boardHoldsJson = async (link: RunitLink, catalog: ServiceCatalog, p
   const json = boardProfileJson(profile)
   const info = await jsonInfo(link, catalog)
   return info.bytes === json.length && info.crc32 === crc32(json)
+}
+
+/**
+ * The profile the board holds when it is another one than `profile` (profileDiff.ts); undefined when it is the same or the board
+ * keeps none. A project's records name its profile's devices: on another profile they fail at every boot.
+ */
+export const otherBoardProfile = async (link: RunitLink, catalog: ServiceCatalog, profile: ProjectFile, base: BoardDescriptor): Promise<ProjectFile | undefined> => {
+  if (await boardHoldsJson(link, catalog, profile)) return undefined
+  const stored = await readBoardProfile(link, catalog)
+  if (!stored) return undefined
+  const held = withBoard(stored, base)
+  return profileDiff(profile, held).length > 0 ? held : undefined
 }
 
 /** Whether the board holds this profile: the record and the JSON, each by its length and CRC. */

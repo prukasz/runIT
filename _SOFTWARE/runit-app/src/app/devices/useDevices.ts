@@ -9,9 +9,9 @@ import type { ProjectAction, ProjectDevice, ProjectFile, Step } from '../project
 import { profileDiff } from './profileDiff'
 import { boardLinkKind } from '../remote/remote'
 import { EMPTY_LAYOUT } from '../code/canvas/layout'
-import { boardHoldsJson, readBoardProfile, writeBoardProfile } from './boardProfile'
+import { boardHoldsJson, otherBoardProfile, readBoardProfile, writeBoardProfile } from './boardProfile'
 import { bootSteps, withBoard } from './boardEditor'
-import { readFromBoard, writeToBoard } from './boardSync'
+import { readFromBoard, removeProjectBoot, writeToBoard } from './boardSync'
 import type { ProjectTag } from './boardSync'
 import type { SyncProgress } from './boardSync'
 import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, lifecycleOf, nextActionId, nextDeviceId, pinNamer, renumberDevice } from './devices'
@@ -372,12 +372,17 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       // The profile, then a restart: only a boot creates the devices. What the board would refuse at boot is refused here.
       const problems = deviceProblems(project.project, catalog, board)
       if (problems.length > 0) throw new Error(problems[0])
+      // The project stored for another profile would fail at every boot: it no longer starts.
+      const replaced = await otherBoardProfile(link, catalog, project.project, profile!.base)
+      const dropped = replaced !== undefined && (await removeProjectBoot(link, catalog))
       await writeBoardProfile(link, catalog, profile!.board, project.project, boot)
       await services.call('SYS', 'RESTART')
       setSynced(snapshot)
       setHeld(undefined)
-      return 'The profile is on the board; it restarts to create its devices.'
+      return `The profile is on the board; it restarts to create its devices.${dropped ? ' The project on it was made for another profile and no longer starts: Write it again.' : ''}`
     }
+    const other = await otherBoardProfile(link, catalog, profile!.project, profile!.base)
+    if (other) throw new Error(`The board holds another profile (${other.name}), so nothing was written. On the Project page: Write the project's profile, or Use the board's.`)
     onBeforeWrite?.()
     try {
       const text = await writeToBoard(link, catalog, board, project.project, tag!, setBusy)

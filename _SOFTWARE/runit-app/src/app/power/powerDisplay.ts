@@ -27,6 +27,10 @@ export interface PowerReading {
 const STATUS = { kind: 'service', service: 'POWER_MANAGER', command: 'STATUS' } as const
 const monitor = (device: number, command: string) => ({ kind: 'device', device, contract: 'POWER_MONITOR', command }) as const
 
+/** The readings that can be asked: the power manager's only while the board runs one (it answers an error and logs it without). */
+export const readablePower = (readings: readonly PowerReading[], manager: boolean): PowerReading[] =>
+  readings.filter((r) => manager || !(r.read.kind === 'service' && r.read.service === STATUS.service))
+
 /**
  * The board's own display: the input's source and voltage from the power manager while the project runs it, the input's power,
  * each regulator rail's voltage and current with More (board.json's `power`).

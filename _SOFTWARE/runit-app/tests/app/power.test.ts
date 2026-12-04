@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultReadings, formatReading } from '../../src/app/power/powerDisplay'
+import { defaultReadings, formatReading, readablePower } from '../../src/app/power/powerDisplay'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 
 describe('the power readings', () => {
@@ -136,5 +136,16 @@ describe('USB-PD negotiation encoding and ranges', () => {
     expect(isFieldEnabled(voltage, { mode: 0, voltage_mV: 9 }, pdLayout)).toBe(false)
     expect(isFieldEnabled(voltage, { mode: 1, voltage_mV: 9 }, pdLayout)).toBe(false)
     expect(isFieldEnabled(voltage, { mode: 2, voltage_mV: 9 }, pdLayout)).toBe(true)
+  })
+})
+
+describe('the readings a board can be asked', () => {
+  it('leaves the manager readings out while the board runs none', () => {
+    const readings = [
+      { name: 'Input', read: { kind: 'service', service: 'POWER_MANAGER', command: 'STATUS' } },
+      { name: 'Rail', read: { kind: 'device', device: 3, contract: 'POWER_MONITOR', command: 'VOLTAGE' } },
+    ] as const
+    expect(readablePower(readings, false).map((r) => r.name)).toEqual(['Rail'])
+    expect(readablePower(readings, true)).toEqual(readings)
   })
 })

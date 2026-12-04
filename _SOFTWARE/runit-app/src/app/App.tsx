@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { Badge, ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
@@ -40,7 +40,7 @@ import { DisplayScreen } from './display/DisplayScreen'
 import { useRemotes } from './remote/useRemotes'
 import type { RemoteBoard, RemotesState } from './remote/useRemotes'
 import { AWAY_PLATFORM } from './remote/remote'
-import { readProjectTag } from './devices/boardSync'
+import { readPowerRunning, readProjectTag } from './devices/boardSync'
 import type { ProjectTag } from './devices/boardSync'
 import { connectedBoard } from './boards/boards'
 import { readProjectText } from './project/projectStore'
@@ -74,7 +74,12 @@ import { CanvasSurface } from './code/canvas/CanvasSurface'
 import { PowerLive } from './power/PowerLive'
 import { SafeStateButton, SafeStateNotice } from './SafeState'
 import { PowerDisplayScreen } from './power/PowerDisplayScreen'
-import { defaultReadings } from './power/powerDisplay'
+import { UnknownProject } from './devices/UnknownProject'
+import { readBoardProfile } from './devices/boardProfile'
+import { withBoard } from './devices/boardEditor'
+import { bundledProfiles, withLoaded } from './devices/profileLibrary'
+import { changeProfileLibrary, profileLibrary } from './devices/profileStore'
+import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
 
 /** The screens, as tabs along the top of the left panel (the Console's on the right). */
@@ -194,7 +199,7 @@ function AppContent() {
   // names: the main one, or another (`direct`: its view runs over this connection, as it would through the main board). Until its
   // tag is read the connection is no board's yet (`masterState`): nothing is linked through it nor remembered of it. Which board
   // it is follows the open project: with another one open, or that board gone from it, it is the main one.
-  const [read, setRead] = useState<{ readonly tag: ProjectTag | undefined } | undefined>()
+  const [read, setRead] = useState<{ readonly tag: ProjectTag | undefined; readonly power: boolean; readonly keep?: boolean } | undefined>()
   const projectLatest = useRef(project)
   projectLatest.current = project
   const identify = useCallback((tag: ProjectTag | undefined) => {
@@ -204,22 +209,44 @@ function AppContent() {
   useEffect(() => {
     if (main.state !== 'connected') { setRead(undefined); return }
     let alive = true
-    void readProjectTag(main.link, catalog).then((tag) => {
+    void (async () => {
+      const tag = await readProjectTag(main.link, catalog)
+      const power = await readPowerRunning(main.link, catalog)
       if (!alive) return
       const found = identify(tag)
       if (found.open) projectLatest.current.switchTo(found.open)
-      setRead({ tag })
+      setRead({ tag, power })
       // Another project opens on the board's view of it; in the open one a view reached through the main board stays.
-      if (found.open || found.board !== 'main') setPicked(found.board)
-    })
+      if (found.open || found.board !== 'main' || found.missing) setPicked(found.board)
+    })()
     return () => { alive = false }
   }, [main.state, main.link, catalog, identify])
   const found = useMemo(() => (read && main.state === 'connected' ? identify(read.tag) : undefined), [read, main.state, project.current, project.project, identify])
-  const identified = !found ? 'pending' : found.open ? 'main' : found.board
+  // A board with a project this app does not have is asked about first: until then the connection is no board's.
+  const asking = found?.missing === true && !read?.keep
+  const identified = !found || asking ? 'pending' : found.open ? 'main' : found.board
   const runs = found?.runs
   const direct = typeof identified === 'number' ? identified : undefined
   // A Write over this connection: the board runs that project now.
-  const onWritten = useCallback((tag: ProjectTag) => setRead({ tag }), [])
+  const onWritten = useCallback((tag: ProjectTag, power: boolean) => setRead({ tag, power }), [])
+  const onPowerRuns = useCallback((power: boolean) => setRead((r) => (r ? { ...r, power } : r)), [])
+  /** A new project under the id and name the board's tag has, with the board's profile (as its own, or as that other board's). */
+  const startBoardProject = useCallback(async () => {
+    const tag = read?.tag
+    if (!tag) return
+    const stored = await readBoardProfile(main.link, catalog).catch(() => undefined)
+    let profile: string | undefined
+    if (stored) {
+      const loaded = withLoaded(profileLibrary(), bundledProfiles(catalog), withBoard(stored, bundledBoard(tag.board === undefined ? 'pcb' : 'devkit')))
+      changeProfileLibrary(() => loaded.library)
+      profile = loaded.id
+    }
+    const own = profile === undefined ? {} : { profile }
+    const empty = emptyProject(tag.name)
+    const contents = tag.board === undefined ? { ...empty, ...own } : { ...empty, boards: [{ id: tag.board, name: 'Board 1', project: { ...emptyProject('Board 1'), ...own } }] }
+    projectLatest.current.add(contents, tag.project)
+    setPicked(tag.board ?? 'main')
+  }, [read?.tag, main.link, catalog])
   const masterState: LinkState = main.state !== 'connected' ? main.state : identified === 'main' ? 'connected' : 'connecting'
   const remotes = useRemotes(main.link, masterState, project.project.links, editLinks)
   const devkit = useMemo(() => bundledBoard('devkit'), [])
@@ -236,14 +263,18 @@ function AppContent() {
     ...views.map(({ remote, board }) => ({ id: board.id, name: board.name, ready: direct === board.id ? main.state === 'connected' : !!remote?.slavePeer?.open && remote.state === 'connected' })),
   ]
   const openRemoteDevice = useCallback((board: number, device: number) => { setPendingRemoteDevice({ board, device }); setPerspective(board) }, [setPerspective])
-  const common = { choices, theme, onTheme: setTheme, onPerspective: setPerspective, onOpenRemoteDevice: openRemoteDevice, onConsumeInitialDevice: () => setPendingRemoteDevice(undefined), main, runs, onWritten, auto, onAuto: setAuto }
+  const common = { choices, theme, onTheme: setTheme, onPerspective: setPerspective, onOpenRemoteDevice: openRemoteDevice, onConsumeInitialDevice: () => setPendingRemoteDevice(undefined), main, runs, onWritten, onPowerRuns, auto, onAuto: setAuto }
   return (
     <>
-      <Workspace key="main" perspective="main" project={project} remotes={remotes} linked={linked} {...(direct === undefined ? {} : { direct })} foreign={found?.open !== undefined} conn={direct === undefined ? { link: main.link, state: masterState } : idle} active={perspective === 'main'} {...common} />
+      <Workspace key="main" perspective="main" project={project} remotes={remotes} linked={linked} {...(direct === undefined ? {} : { direct })} foreign={found?.open !== undefined || found?.missing === true} powerRuns={read?.power === true} conn={direct === undefined ? { link: main.link, state: masterState } : idle} active={perspective === 'main'} {...common} />
       {views.map(({ remote, board }) => (
-        <BoardWorkspace key={board.id} id={board.id} whole={project} {...(remote && direct !== board.id ? { remote } : {})} conn={direct === board.id ? own : remote ? undefined : idle} active={perspective === board.id} onRemoteWritten={refreshBoards}
+        <BoardWorkspace key={board.id} id={board.id} whole={project} {...(remote && direct !== board.id ? { remote } : {})} {...(direct === board.id ? { powerRuns: read?.power === true } : {})} conn={direct === board.id ? own : remote ? undefined : idle} active={perspective === board.id} onRemoteWritten={refreshBoards}
           {...(pendingRemoteDevice?.board === board.id ? { initialDevice: pendingRemoteDevice.device } : {})} {...common} />
       ))}
+      {asking && read?.tag && (
+        <UnknownProject name={read.tag.name} open={project.project.name} onCreate={() => void startBoardProject()}
+          onKeep={() => setRead({ ...read, keep: true })} onDisconnect={() => void main.disconnect()} />
+      )}
     </>
   )
 }
@@ -257,7 +288,7 @@ function BoardWorkspace({ id, whole, ...rest }: Omit<WorkspaceProps, 'perspectiv
 }
 
 /** The screens over one board: the main one, or (`perspective` a board's id) another board of the project, by that board's own link. */
-function Workspace({ perspective, project, remotes, linked, direct, foreign = false, onWritten, remote, conn, choices, active, theme, onTheme, onPerspective, onOpenRemoteDevice, onRemoteWritten, initialDevice, onConsumeInitialDevice, main, runs, auto, onAuto }: {
+function Workspace({ perspective, project, remotes, linked, direct, foreign = false, powerRuns = true, onWritten, onPowerRuns, remote, conn, choices, active, theme, onTheme, onPerspective, onOpenRemoteDevice, onRemoteWritten, initialDevice, onConsumeInitialDevice, main, runs, auto, onAuto }: {
   perspective: Perspective
   /** The project as this board's view sees it: the whole one, or (another board) that board's part of it. */
   project: ProjectState
@@ -268,8 +299,11 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   direct?: number
   /** The connected board runs another project than the open one. */
   foreign?: boolean
-  /** The open project was written to the board over this connection, with that tag. */
-  onWritten: (tag: ProjectTag) => void
+  /** The open project was written to the board over this connection, with that tag; `power`: with a power manager. */
+  onWritten: (tag: ProjectTag, power: boolean) => void
+  /** The connected board runs a power manager (read from it); a board reached through the main one is taken to. */
+  powerRuns?: boolean
+  onPowerRuns: (running: boolean) => void
   /** On another board reached through the main one: its link. */
   remote?: RemoteBoard
   /** The link and its state when not `remote`'s: the main board's (until its tag is read, not connected yet), this connection for
@@ -330,7 +364,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const projectName = project.projects.find((e) => e.id === project.current)?.name ?? project.project.name
   const projectTag = useMemo(() => ({ project: project.current, name: projectName, ...(behind ? { board: perspective } : {}) }), [project.current, projectName, behind, perspective])
   const ownsConnection = link === main.link
-  const connection = useMemo(() => ({ foreign, onWritten: () => { if (ownsConnection) onWritten(projectTag) } }), [foreign, ownsConnection, onWritten, projectTag])
+  const connection = useMemo(() => ({ foreign, onWritten: () => { if (ownsConnection) onWritten(projectTag, project.project.powerManager === true) } }), [foreign, ownsConnection, onWritten, projectTag, project.project.powerManager])
   const devices = useDevices(link, state, project, autoSync, boardProfile, 'app', remoteContext, remotes?.beginMasterWrite, afterProjectWrite, showError, projectTag, connection)
   const validateProgram = useCallback(
     () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live),
@@ -369,7 +403,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const pickedDraft = code.selected ? draftForVariable(code.tree, code.selected.variable.id) : undefined
   const pickedPath = pickedDraft && toPath(pickedDraft)
   // The board's settings, read as soon as the link is up (the Project view's settings tabs show them).
-  const boardSettings = useBoardSettings(link, state === 'connected', project, powerSettingsOf(project.project, devices.board.power), showError)
+  const boardSettings = useBoardSettings(link, state === 'connected', project, powerSettingsOf(project.project, devices.board.power), showError, powerRuns)
   refreshSettingsRef.current = boardSettings.refresh
 
   // Unified chronological undo/redo across project, board profile (Board profile + onboard Interfaces) and unwritten board settings.
@@ -504,7 +538,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const tabSettings = sectionsOn(settingTabs, projectTab)
   // What the Live power display reads: the project's, else the board's default.
   const onBoard = useMemo(() => new Set([...devices.live].filter(([, d]) => d.state === 'present').map(([id]) => id)), [devices.live])
-  const powerReadings = useMemo(() => project.project.powerDisplay ?? defaultReadings(devices.board, project.project.powerManager === true), [project.project.powerDisplay, project.project.powerManager, devices.board])
+  const powerReadings = useMemo(() => readablePower(project.project.powerDisplay ?? defaultReadings(devices.board, project.project.powerManager === true), powerRuns && project.project.powerManager === true), [project.project.powerDisplay, project.project.powerManager, devices.board, powerRuns])
   // The board's logs and errors (Console view); the errors are also shown on what they are about (devices, pins, settings tabs).
   const board = useConsole(link, state, devices.interpreter, behind ? `runit.errors.seen.board.${perspective}` : 'runit.errors.seen')
   const [consoleShow, setConsoleShow] = usePersistedChoice<ConsoleShow>('runit.console.show', CONSOLE_SHOWS, 'all')
@@ -721,14 +755,14 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
       </button>
       </>)}
       {(view === 'Devices' || view === 'Project') && (
-        <button aria-label="Read from the board" data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back. In the board profile mode: the profile the board holds, chosen in the list." title={state !== 'connected' ? 'Connect the board first' : profileMode ? 'Read the profile the board holds (chosen in the profile list)' : 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)'}
-          disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
-          <HardDriveDownload aria-hidden="true" />
+        <button aria-label={profileMode ? 'Read the board profile' : 'Read from the board'} data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back. In the board profile mode: the profile the board holds, chosen in the list." title={state !== 'connected' ? 'Connect the board first' : profileMode ? 'Read the profile the board holds (chosen in the profile list)' : 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)'}
+          className={profileMode ? 'profile-io' : undefined} disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
+          {profileMode ? <span className="profile-io-icon" aria-hidden="true"><Cpu /><ArrowDown /></span> : <HardDriveDownload aria-hidden="true" />}
         </button>
       )}
-      <button aria-label="Write to the board" data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. In the board profile mode: the board's profile, and the board restarts." title={state !== 'connected' ? 'Connect the board first' : profileMode ? 'Write the board profile to the board (it restarts to create its devices)' : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
-        className={ed.pending ? 'toolbar-pending' : undefined} disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.write}>
-        <HardDriveUpload aria-hidden="true" />
+      <button aria-label={profileMode ? 'Write the board profile' : 'Write to the board'} data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. In the board profile mode: the board's profile, and the board restarts." title={state !== 'connected' ? 'Connect the board first' : profileMode ? 'Write the board profile to the board (it restarts to create its devices)' : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
+        className={profileMode ? 'profile-io' : ed.pending ? 'toolbar-pending' : undefined} disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.write}>
+        {profileMode ? <span className="profile-io-icon" aria-hidden="true"><Cpu /><ArrowUp /></span> : <HardDriveUpload aria-hidden="true" />}
       </button>
     </>
   )
@@ -899,6 +933,8 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                   {...(remotes ? { remotes, mainConnected: state === 'connected' } : {})} />
             : view === 'Project' && projectTab === POWER_TAB
               ? <PowerDisplayScreen
+                  running={powerRuns}
+                  onRunning={onPowerRuns}
                   project={project}
                   services={devices.services}
                   board={devices.board}

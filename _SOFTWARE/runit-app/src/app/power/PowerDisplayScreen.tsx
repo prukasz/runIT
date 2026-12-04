@@ -9,7 +9,7 @@ import { deviceChannels } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import { powerManagerStartCalls } from '../devices/boardProfile'
 import type { useProject } from '../project/useProject'
-import { answerFields, commandOf, defaultReadings, readArgs, readCommands, readKey, showValue, valueSpec } from './powerDisplay'
+import { answerFields, commandOf, defaultReadings, readablePower, readArgs, readCommands, readKey, showValue, valueSpec } from './powerDisplay'
 import type { PowerReading } from './powerDisplay'
 import { usePowerLive, usePowerOps } from './usePowerLive'
 import './PowerLive.css'
@@ -21,7 +21,7 @@ import type { BoardDescriptor } from '../devices/boardDescriptor'
  * has what the board's profile gives it (its limits, its rails, a USB-PD sink or not).
  */
 
-export function PowerDisplayScreen({ project, services, board, devices, connected, settings, settingsBusy, onReadSettings, onRefreshSettings, explain }: {
+export function PowerDisplayScreen({ project, services, board, devices, connected, settings, settingsBusy, onReadSettings, onRefreshSettings, explain, running, onRunning }: {
   project: ReturnType<typeof useProject>
   /** The power manager's settings cards (rendered below the Power manager control card while it is on). */
   settings?: ReactNode
@@ -33,6 +33,9 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
   board: BoardDescriptor
   devices: readonly DeviceInfo[]
   connected: boolean
+  /** The connected board runs a power manager: only then is it asked anything. */
+  running: boolean
+  onRunning: (running: boolean) => void
 }) {
   const { showError } = useErrorToast()
   const [liveRunning, setLiveRunning] = useState<boolean | undefined>(undefined)
@@ -40,8 +43,8 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
 
   useEffect(() => {
     // Asked only while the project runs one: a board with none answers an error and logs it.
-    if (!connected || project.project.powerManager !== true) {
-      setLiveRunning(undefined)
+    if (!connected || project.project.powerManager !== true || !running) {
+      setLiveRunning(connected && project.project.powerManager === true ? false : undefined)
       return
     }
     let cancelled = false
@@ -52,7 +55,7 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
         if (failure instanceof CommandError && failure.code === 'device-error') setLiveRunning(false)
       })
     return () => { cancelled = true }
-  }, [connected, services, project.project.powerManager])
+  }, [connected, services, project.project.powerManager, running])
 
   const powerManagerOn = project.project.powerManager === true
 
@@ -63,9 +66,11 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
         if (next) {
           for (const call of powerManagerStartCalls(services.catalog, board)) await services.send(call)
           setLiveRunning(true)
+          onRunning(true)
         } else {
           await services.call('POWER_MANAGER', 'STOP', undefined, { side: 'write' })
           setLiveRunning(false)
+          onRunning(false)
         }
       }
       project.edit((p) => {
@@ -82,7 +87,9 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
 
   const own = project.project.powerDisplay
   const readings = useMemo(() => own ?? defaultReadings(board, powerManagerOn), [own, board, powerManagerOn])
-  const values = usePowerLive(services, readings, connected, true, devices)
+  const asked = useMemo(() => readablePower(readings, powerManagerOn && running), [readings, powerManagerOn, running])
+  const answers = usePowerLive(services, asked, connected, true, devices)
+  const values = readings.map((r) => answers[asked.indexOf(r)])
   const ops = usePowerOps(services, devices, connected)
   const commands = readCommands(services.catalog, devices, (id) => ops.get(id))
   const choices: Choice<string>[] = commands.map((c) => ({ value: readKey(c.read), label: c.label, group: c.group }))

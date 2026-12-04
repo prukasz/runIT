@@ -19,7 +19,8 @@ import type { BoardPowerSettings, SettingGroup, SettingSection, SettingTable } f
  *   a setting without         the board's own (it keeps it itself): changed in the form, then written at once (Apply).
  *
  * Only the settings the board has are read and shown (`boardSettingSections`: no power manager's while its profile turns it off,
- * no USB-PD request without a USB-PD sink); Write leaves the others out too (devices/boardSync.ts).
+ * no USB-PD request without a USB-PD sink); Write leaves the others out too (devices/boardSync.ts). The power manager's are read
+ * only while the board runs one (`powerRuns`).
  */
 
 type ProjectState = ReturnType<typeof useProject>
@@ -36,7 +37,7 @@ export interface LiveSettings {
 /** Where a setting's values come from: the project, the board (the project keeps none), or nowhere yet. */
 export type SettingSource = 'project' | 'board' | 'none'
 
-export function useBoardSettings(link: RunitLink, connected: boolean, project: ProjectState, power: BoardPowerSettings, onError?: (text: string) => void) {
+export function useBoardSettings(link: RunitLink, connected: boolean, project: ProjectState, power: BoardPowerSettings, onError?: (text: string) => void, powerRuns = true) {
   const services = useMemo(() => new Services(link), [link])
   const sections: readonly SettingSection[] = useMemo(() => boardSettingSections(services.catalog, power), [services, power.manager, power.usbPd])
   const [live, setLive] = useState<LiveSettings>({ values: {}, tables: {} })
@@ -49,6 +50,9 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
   const [busy, setBusy] = useState<string | undefined>()
   const settings = project.project.settings
   const setError = (key: string, text: string | undefined) => setErrors(({ [key]: _, ...rest }) => (text ? { ...rest, [key]: text } : rest))
+
+  // What the board can be asked: its power manager's settings only while it runs one.
+  const readable = useMemo(() => sections.filter((s) => powerRuns || s.service.id !== 'POWER_MANAGER'), [sections, powerRuns])
 
   /** Reads one section from the board: its forms, its tables, and its record's table (GATT LIST). */
   const readSection = useCallback(async (section: SettingSection, userAction = false): Promise<boolean> => {
@@ -98,9 +102,9 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
 
   const read = useCallback(async (section?: SettingSection, userAction = false) => {
     let ok = true
-    for (const s of section ? [section] : sections) ok = (await readSection(s, userAction)) && ok
+    for (const s of section ? [section] : readable) ok = (await readSection(s, userAction)) && ok
     return ok
-  }, [sections, readSection])
+  }, [readable, readSection])
 
   // Read as soon as the link is up; what was shown of another board is dropped. A board that has just powered up may not answer
   // every section yet (its services still start), so the sections that failed are read again a few times.
@@ -111,7 +115,7 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
     if (!connected) return
     let alive = true
     void (async () => {
-      let pending = sections
+      let pending = readable
       for (let attempt = 0; alive && pending.length > 0 && attempt < 5; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, 1500))
         if (!alive) return
@@ -121,7 +125,7 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
       }
     })()
     return () => { alive = false }
-  }, [connected, sections, readSection])
+  }, [connected, readable, readSection])
 
   const editSettings = useCallback((change: (s: ProjectSettings) => ProjectSettings, key?: string) =>
     project.edit((p) => ({ ...p, settings: change(p.settings) }), key), [project])

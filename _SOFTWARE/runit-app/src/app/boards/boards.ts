@@ -45,17 +45,18 @@ export const boardProblems = (project: ProjectFile, ownId: number | undefined, c
  * The board the app connects to, by the tag it was written with (boardSync.ts `ProjectTag`): the project to open (`open`, another
  * one of the list), which board of it this is: the main one, or another (its id: its view runs over this connection, as it does
  * through the main board), and what it runs as text (`runs`: the project, with the board's name when another). A tag of a project
- * the app does not have, or of a board that project no longer has, is the main board of the open project.
+ * the app does not have is `missing`
+ * (the user is asked, UnknownProject.tsx); that, or a board the project no longer has, is the main board of the open project.
  */
 export const connectedBoard = (
   tag: { readonly project: string; readonly name: string; readonly board?: number } | undefined,
   current: string,
   projects: readonly string[],
   read: (id: string) => ProjectFile | undefined,
-): { readonly open?: string; readonly board: 'main' | number; readonly runs?: string } => {
+): { readonly open?: string; readonly board: 'main' | number; readonly runs?: string; readonly missing?: boolean } => {
   if (!tag) return { board: 'main' }
   const target = projects.includes(tag.project) ? read(tag.project) : undefined
-  if (!target) return { board: 'main', runs: `${tag.name}, a project this app does not have` }
+  if (!target) return { board: 'main', missing: true, runs: `${tag.name}, a project this app does not have` }
   const other = tag.board === undefined ? undefined : target.boards?.find((b) => b.id === tag.board)
   return {
     ...(tag.project === current ? {} : { open: tag.project }),
