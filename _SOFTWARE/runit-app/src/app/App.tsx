@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { Badge, ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
@@ -129,14 +129,19 @@ function ViewTabs({ view, onView, profile }: { view: ViewName; onView: (view: Vi
 }
 
 /**
- * The top of the Project view's left panel: the project's name, a click opens its landing page (the list of projects); in the
- * board profile mode the profile's, its page (the profile as a file).
+ * One of the two sub-cards of the card at the top of the Project view's left panel: the project itself
+ * (a click opens its page, the list of projects) and its board profile (a click enters the board profile mode, on the profile's
+ * page: the profile as a file). `selected`: its page is the one shown.
  */
-function ProjectSummary({ name, selected, onOpen, profile }: { name: string; selected: boolean; onOpen: () => void; profile: boolean }) {
+function SummaryCard({ kind, name, selected, onOpen }: { kind: 'project' | 'profile'; name: string; selected: boolean; onOpen: () => void }) {
+  const profile = kind === 'profile'
+  const Icon = profile ? Cpu : Folder
   return (
-    <div className={`project-summary ${selected ? 'is-selected' : ''}`.trim()} role="button" tabIndex={0} aria-pressed={selected} title={profile ? 'The board profile: open, save, read and write it' : 'The project and the list of projects'}
+    <div className={`project-summary is-${kind} ${selected ? 'is-selected' : ''}`.trim()} role="button" tabIndex={0} aria-pressed={selected}
+      aria-label={`${profile ? 'Board profile' : 'Project'}: ${name}`} title={`${name}
+${profile ? 'The board profile: what the board is (its devices, interfaces, display, power and connections)' : 'The project and the list of projects'}`}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}>
-      <PanelHeader title={name} />
+      <PanelHeader icon={<Icon aria-hidden="true" />} title={name} />
     </div>
   )
 }
@@ -469,7 +474,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const settingTabs = projectSections(boardSettings.sections, link.defs.keys.project)
   // The Project view opens on its landing page (the project); a board tab is a page reached from it, not remembered.
   const [projectTab, setProjectTab] = useState<string>(PROJECT_TAB)
-  // The board profile mode (the Project list's Board profile, again to leave it; the frame in its colour): what the board is, apart from the project. Devices
+  // The board profile mode (the board profile's card enters it, the project's leaves it; the frame in its colour): what the board is, apart from the project. Devices
   // is the profile's devices (only the board's own, no actions), Project its page (the profile as a file) and the board's tabs
   // (Connections, Power, Display, Interfaces); no Code, no program, no project settings. Read and Write act on the profile.
   const [profileMode, setProfileMode] = useState(false)
@@ -484,14 +489,10 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const ed = profileMode ? boardEditor : devices
   // The result line: the shown editor's, else the profile editor's (Use the board's is offered outside the profile mode too).
   const barNote = [ed.note, boardEditor.note].find((n) => n?.tone === 'info')
-  /**
-   * Board profile (the Project list's): into the board profile mode, on its page (the profile as a file); in the mode, from another
-   * of its tabs back to that page, and on it out of the mode, back on the project's page.
-   */
-  const toggleProfileMode = () => {
+  /** The cards' click: the board profile mode on or off, on the page of what was clicked. */
+  const openSummary = (profile: boolean) => {
     boardEditor.select(undefined)
-    if (profileMode && projectTab !== PROJECT_TAB) return setProjectTab(PROJECT_TAB)
-    setProfileMode(!profileMode)
+    setProfileMode(profile)
     setProjectTab(PROJECT_TAB)
   }
   const runUndo = useCallback(() => {
@@ -808,8 +809,11 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
               {view === 'Project'
                 ? (
                   <>
-                    <ProjectSummary name={profileMode ? boardProfile.project.name : project.project.name} profile={profileMode} selected={projectTab === PROJECT_TAB} onOpen={() => setProjectTab(PROJECT_TAB)} />
-                    <ProjectTabs sections={settingTabs} state={boardSettings} free={interfaceFree} tab={projectTab} onTab={setProjectTab} profile={profileMode} onProfile={toggleProfileMode} />
+                    <div className="project-cards">
+                      <SummaryCard kind="project" name={project.project.name} selected={!profileMode && projectTab === PROJECT_TAB} onOpen={() => openSummary(false)} />
+                      <SummaryCard kind="profile" name={boardProfile.project.name} selected={profileMode && projectTab === PROJECT_TAB} onOpen={() => openSummary(true)} />
+                    </div>
+                    <ProjectTabs sections={settingTabs} state={boardSettings} free={interfaceFree} tab={projectTab} onTab={setProjectTab} profile={profileMode} />
                   </>
                 )
                 : view === 'Code'

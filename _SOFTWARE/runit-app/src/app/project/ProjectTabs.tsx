@@ -7,12 +7,12 @@ import type { BoardSettingsState } from '../settings/useBoardSettings'
 import { useErrors } from '../console/useConsole'
 
 /*
- * The tabs of the Project view's left panel, under the project (its landing page, App.tsx `ProjectSummary`), one list: what the
+ * The tabs of the Project view's left panel, under the project's and the board profile's cards (App.tsx `SummaryCard`), one list: what the
  * board is made of, linked to and set to. The services' settings (settings/settings.ts) are tabs of it: a section that belongs to
  * another tab is shown on it (`MERGED_INTO`: the Bluetooth ways' on Connections, the power manager's on Power), every other one
  * is a tab of its own. The sessions' one setting, this board's id, is the Boards tab's own field. Then the Interfaces
  * group, a tab per kind of controller with how many are free; under it the app's own settings. In the board profile mode
- * (`profile`, App.tsx; Board profile, first under Board, enters it and leaves it) only what the board is made of: Connections,
+ * (`profile`, App.tsx; the board profile's card enters it, the project's leaves it) only what the board is made of: Connections,
  * Power, Display and the Interfaces.
  */
 
@@ -63,7 +63,7 @@ const differs = (section: SettingSection, state: BoardSettingsState): boolean =>
 /** How many controllers of a kind are free, of how many. */
 export interface FreeCount { readonly free: number; readonly total: number }
 
-/** The Interfaces group: a tab per kind of controller with how many are free. The Project list's, and the board profile's (its left panel). */
+/** The Interfaces group: a tab per kind of controller with how many are free. The Project view's, and the board profile's (its left panel). */
 export function InterfaceTabs({ tab, onTab, free }: { tab: string | undefined; onTab: (tab: string) => void; free: { readonly uart: FreeCount; readonly i2c: FreeCount; readonly spi: FreeCount } }) {
   const [open, setOpen] = useState(true)
   const slab = (id: string, Icon: LucideIcon, label: string, title: string, count: FreeCount) => (
@@ -85,13 +85,11 @@ export function InterfaceTabs({ tab, onTab, free }: { tab: string | undefined; o
   )
 }
 
-export function ProjectTabs({ tab, onTab, sections, state, free, profile = false, onProfile }: {
+export function ProjectTabs({ tab, onTab, sections, state, free, profile = false }: {
   tab: string; onTab: (tab: string) => void; sections: readonly SettingSection[]; state: BoardSettingsState
   free: { readonly uart: FreeCount; readonly i2c: FreeCount; readonly spi: FreeCount }
   /** The board profile mode: the board's tabs alone. */
   profile?: boolean
-  /** Board profile (first under Board): into the board profile mode, and in it back to the project. */
-  onProfile: () => void
 }) {
   const [boardOpen, setBoardOpen] = useState(true)
   const [appOpen, setAppOpen] = useState(true)
@@ -114,11 +112,9 @@ export function ProjectTabs({ tab, onTab, sections, state, free, profile = false
   }
   return (
     <div className="settings-tabs">
-      <PaletteSectionHeader label="Board" count={profile ? 4 : 5 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
+      <PaletteSectionHeader label="Board" count={profile ? 3 : 4 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
       {boardOpen && (
         <>
-          <TreeSlab icon={<DeviceTile size="small" icon={Cpu} />} label="Board profile" selected={profile && tab === PROJECT_TAB} onClick={onProfile}
-            title={profile ? (tab === PROJECT_TAB ? 'Back to the project' : 'The profile as a file: open, save, read and write it') : "The board profile mode: what the board is (its devices, interfaces, display, power and connections), apart from the project"} />
           {!profile && slab(BOARDS_TAB, Network, 'Boards', "This board's id and the board wired to it: its UART, its id and devices")}
           {slab(CONNECTIONS_TAB, Waypoints, 'Connections', 'Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways')}
           {slab(POWER_TAB, Zap, 'Power', "The power manager's settings and what the right panel shows of the board's power")}

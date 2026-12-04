@@ -48,8 +48,20 @@
 .project-list { display: flex; flex-direction: column; gap: 2px; }
 .project-changed { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 .project-summary { padding: 12px 14px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
+.project-summary > .panel-header { margin-bottom: 0; flex-wrap: nowrap; }
+.project-summary > .panel-header svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
+.project-summary > .panel-header h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One card for both, its two parts sub-cards of it: the project and its board profile are one whole. */
+.project-cards { display: flex; flex-direction: column; gap: 6px; margin: 8px 8px 12px; padding: 8px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--divider)); border-radius: 12px; background: var(--hover); box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); }
+.project-cards > .project-summary:not(.is-selected) { border-color: var(--divider); }
+.project-cards > .project-summary { display: flex; flex-direction: column; justify-content: center; flex: none; height: 48px; padding: 0 10px; }
+.project-summary.is-profile > .panel-header svg { color: var(--color-purple); }
+/* The two sub-cards are of one height; the board profile is a step quieter. */
+.project-summary.is-profile { background: var(--panel); }
+.project-summary.is-profile > .panel-header h2 { font-size: var(--text-lg); }
 .project-summary:hover { border-color: color-mix(in srgb, var(--accent) 32%, var(--divider)); background: var(--hover); }
-.project-summary.is-selected { border-color: color-mix(in srgb, var(--accent) 55%, var(--divider)); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
+.project-summary.is-selected { border-color: color-mix(in srgb, var(--accent) 55%, var(--divider)); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+.project-summary.is-profile.is-selected { border-color: var(--color-purple); background: color-mix(in srgb, var(--color-purple) 16%, var(--panel)); }
 .project-summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* The toolbar's remove: red, as the device's own remove was. */
 .shell .toolbar-danger { color: var(--color-red); }
