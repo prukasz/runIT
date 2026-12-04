@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Activity, Monitor, Play, PlugZap, Plus, RotateCcw, Sparkles, Square, Trash2, Unplug } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Activity, Monitor, Play, PlugZap, RotateCcw, Sparkles, Square, Unplug } from 'lucide-react'
 import type { FieldValues } from '@backend'
-import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, Slider, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, Slider, Switch, useErrorToast } from '@ui/components'
 import type { Choice } from '@ui/components'
+import type { ProjectFile } from '../project/projectFile'
 import { FieldsForm } from '../devices/FieldsForm'
+import { spiBus, withScreen } from './display'
 import { DEVICE_COMMANDS, baseConfig } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { DevicesState } from '../devices/useDevices'
@@ -29,11 +32,13 @@ type RenderPhase = 'idle' | 'stopped' | 'running'
 const sameVal = (a: unknown, b: unknown): boolean =>
   a === b || (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
 
-/** One DISPLAY device: its wiring/presets, live Install/Remove/Reset, backlight PWM slider and panel health read. */
-function DisplayDeviceCard({ device, devices, onBeforeRemove }: {
+/** The screen's panel: its wiring/presets, live Install/Uninstall/Reset, backlight PWM slider and health read. */
+function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
   device: DeviceInfo
   devices: DevicesState
   onBeforeRemove?: () => Promise<void>
+  /** The engine's seldom-used buttons, with the panel's under Advanced. */
+  tools?: ReactNode
 }) {
   const { showError } = useErrorToast()
   const type = device.type
@@ -109,46 +114,7 @@ function DisplayDeviceCard({ device, devices, onBeforeRemove }: {
   const context = { devices: devices.devices, own: device, board: devices.board }
 
   return (
-    <Card
-      title={device.system ? device.name : `#${device.id} · ${device.name}`}
-      icon={<Monitor aria-hidden="true" />}
-      subhead={type?.label}
-      actions={(
-        <ActionRow inline>
-          {devices.connected && (
-            present
-              ? <Badge tone="success" size="compact">on board</Badge>
-              : <Badge tone="warning" size="compact">not installed</Badge>
-          )}
-          {device.system && <Badge tone="neutral" size="compact">profile</Badge>}
-          {own && (
-            <>
-              <Button size="sm" variant={present ? 'default' : 'primary'} disabled={!devices.connected || busy}
-                title={present ? 'Reinstall on the board with current settings' : 'Install on the board now'}
-                onClick={() => void install()}>
-                <PlugZap aria-hidden="true" />{present ? 'Reinstall' : 'Install'}
-              </Button>
-              {present && (
-                <Button size="sm" disabled={!devices.connected || busy} title="Uninstall from the board" onClick={() => void uninstall()}>
-                  <Unplug aria-hidden="true" />Uninstall
-                </Button>
-              )}
-            </>
-          )}
-          <Button size="sm" disabled={!present || busy} title="Reset panel" onClick={() => void reset()}>
-            <RotateCcw aria-hidden="true" />Reset
-          </Button>
-          <Button size="sm" disabled={!present || busy} title="Read panel power mode (RDDPM)" onClick={() => void checkHealth()}>
-            <Activity aria-hidden="true" />Health
-          </Button>
-          {own && (
-            <Button size="sm" variant="danger" disabled={busy} title="Remove display from board and project" onClick={() => devices.removeDevice(device.id)}>
-              <Trash2 aria-hidden="true" />Remove
-            </Button>
-          )}
-        </ActionRow>
-      )}
-    >
+    <>
       {present && (
         <FormGrid>
           <FormRow className="is-wide" label="Backlight">
@@ -206,7 +172,32 @@ function DisplayDeviceCard({ device, devices, onBeforeRemove }: {
           )}
         </DisclosureSection>
       )}
-    </Card>
+      <DisclosureSection label="Advanced">
+        <ActionRow>
+          {tools}
+          {own && (
+            <>
+              <Button size="sm" disabled={!devices.connected || busy}
+                title={present ? 'Reinstall on the board with current settings' : 'Install on the board now'}
+                onClick={() => void install()}>
+                <PlugZap aria-hidden="true" />{present ? 'Reinstall' : 'Install'}
+              </Button>
+              {present && (
+                <Button size="sm" disabled={!devices.connected || busy} title="Uninstall from the board" onClick={() => void uninstall()}>
+                  <Unplug aria-hidden="true" />Uninstall
+                </Button>
+              )}
+            </>
+          )}
+          <Button size="sm" disabled={!present || busy} title="Reset panel" onClick={() => void reset()}>
+            <RotateCcw aria-hidden="true" />Reset
+          </Button>
+          <Button size="sm" disabled={!present || busy} title="Read panel power mode (RDDPM)" onClick={() => void checkHealth()}>
+            <Activity aria-hidden="true" />Health
+          </Button>
+        </ActionRow>
+      </DisclosureSection>
+    </>
   )
 }
 
@@ -214,14 +205,14 @@ function DisplayDeviceCard({ device, devices, onBeforeRemove }: {
  * Project → Board → Display: manages DISPLAY devices (wiring, presets, backlight, health) and the
  * board's LVGL render adapter (`RENDER`: install, pool size, refresh rate, rotation, start/stop/reset, test screen).
  */
-export function DisplayScreen({ devices, onOpenSpi }: {
+export function DisplayScreen({ devices, owner, locked = false }: {
   devices: DevicesState
-  onOpenSpi: () => void
+  /** Where the screen turned on is made: the project, or the board profile in its mode. */
+  owner: { readonly project: ProjectFile; readonly edit: (change: (p: ProjectFile) => ProjectFile) => void }
+  locked?: boolean
 }) {
   const { showError } = useErrorToast()
   const displays = devices.devices.filter((d) => d.type?.contracts?.includes('DISPLAY'))
-  const hasSpi = devices.devices.some((d) => d.type?.contracts?.includes('SPI'))
-  const spiLcdType = devices.catalog.devices.get('spi_lcd')
 
   const [displayId, setDisplayId] = useState<number | undefined>(() => displays[0]?.id)
   const [poolKb, setPoolKb] = useState<number>(32)
@@ -293,6 +284,12 @@ export function DisplayScreen({ devices, onOpenSpi }: {
   const installAndStartTest = () => {
     if (displayId === undefined) return
     void run(async () => {
+      // The display itself is put on the board first, when it is not there yet.
+      const own = devices.project.devices.find((d) => d.id === displayId)
+      if (!selectedPresent && own) {
+        await devices.services.create(own.id, own.type, own.config)
+        void devices.probe()
+      }
       await devices.services.call('RENDER', 'RESET', undefined, { side: 'write' })
       await devices.services.call('RENDER', 'INSTALL', {
         display: displayId,
@@ -348,44 +345,58 @@ export function DisplayScreen({ devices, onOpenSpi }: {
   const statusTone = phase === 'running' ? 'success' : phase === 'stopped' ? 'warning' : 'neutral'
   const statusLabel = phase === 'running' ? 'Rendering' : phase === 'stopped' ? 'Paused' : 'Idle'
 
+  const screen = displays.find((d) => d.id === displayId) ?? displays[0]
+  const bus = spiBus(devices.devices)
+  // A bus with no pin set is refused by the board: its pins are the SPI tab's.
+  const busNoPins = bus !== undefined && !Object.values(bus.config).some((v) => v !== null && typeof v === 'object' && 'pin' in v)
+
+  const toggle = (on: boolean) => {
+    if (on) return owner.edit((p) => withScreen(p, devices.devices, devices.board, devices.catalog, devices.scope))
+    if (!screen) return
+    void run(async () => {
+      if (installedDisplay === screen.id && devices.connected) await resetEngine()
+      devices.removeDevice(screen.id)
+    })
+  }
+  const resetEngine = async () => {
+    await devices.services.call('RENDER', 'RESET', undefined, { side: 'write' }).catch(() => undefined)
+    setInstalledDisplay(undefined)
+    setPhase('idle')
+  }
+  const switchTitle = locked ? 'The board profile is locked: unlock it to change its screen'
+    : screen?.system ? "The board profile's screen: changed in the board profile"
+    : screen ? 'Turn off: the display leaves the project' : bus ? 'Turn on: adds an SPI colour display on the SPI bus' : 'Turn an SPI bus on first, in Interfaces → SPI'
+
   return (
-    <PageShell
-      title="Display & LVGL"
-      actions={(
-        <ActionRow inline>
-          {!hasSpi && (
-            <Button size="sm" onClick={onOpenSpi}>Configure SPI bus</Button>
-          )}
-          {spiLcdType && (
-            <Button size="sm" variant="primary" onClick={() => devices.addDevice(spiLcdType)}>
-              <Plus aria-hidden="true" />Add SPI display
-            </Button>
-          )}
-        </ActionRow>
-      )}
-    >
+    <PageShell>
       <CardStack>
         <Card
-          title="LVGL screen engine"
+          title="LVGL screen"
           icon={<Sparkles aria-hidden="true" />}
-          help="Binds one installed DISPLAY device to LVGL, allocates its memory pool and double-buffered DMA buffers, and controls rendering."
-          actions={<Badge tone={statusTone} size="compact">{statusLabel}</Badge>}
+          help="An SPI colour display bound to LVGL: its memory pool, DMA buffers and rendering."
+          {...(screen ? {} : { subhead: 'Draws on an SPI colour display.' })}
+          actions={(
+            <ActionRow inline>
+              {screen && devices.connected && <Badge tone={statusTone} size="compact">{statusLabel}</Badge>}
+              <span title={switchTitle}><Switch label={screen ? 'On' : 'Off'} checked={screen !== undefined} disabled={locked || busy || screen?.system === true || (!screen && !bus)} onChange={toggle} /></span>
+            </ActionRow>
+          )}
         >
-          {!devices.connected && <ScreenNote>Connect the board to start LVGL or run the diagnostic test screen.</ScreenNote>}
-          {devices.connected && displays.length === 0 && <ScreenNote>Add an SPI display below (and configure an SPI bus in Interfaces → SPI first).</ScreenNote>}
-          {devices.connected && displays.length > 0 && !selectedPresent && <ScreenNote>Install the selected display on the board below first.</ScreenNote>}
-
+          {!screen && !bus && <ScreenNote>Needs an SPI bus: turn one on in Interfaces → SPI.</ScreenNote>}
+          {screen && (
+            <>
+              {busNoPins && <ScreenNote>The SPI bus has no pins yet: set them in Interfaces → SPI.</ScreenNote>}
           <FormGrid>
-            <FormRow label="Display">
+            {displays.length > 1 && <FormRow label="Display">
               <ChoiceField<number>
                 aria-label="LVGL display device"
                 value={displayId}
                 choices={displayChoices}
                 placeholder="No display"
-                disabled={displays.length === 0 || busy}
+                disabled={busy}
                 onChange={(id) => id !== undefined && setDisplayId(id)}
               />
-            </FormRow>
+            </FormRow>}
             <FormRow label="Rotation">
               <ChoiceField<number>
                 aria-label="LVGL screen rotation"
@@ -422,53 +433,31 @@ export function DisplayScreen({ devices, onOpenSpi }: {
           </FormGrid>
 
           <ActionRow>
-            <Button size="sm" variant="primary" disabled={!selectedPresent || busy} onClick={installAndStartTest}>
-              <Play aria-hidden="true" />Start test screen
+            <Button size="sm" variant="primary" disabled={!devices.connected || busy || phase === 'running'} title={devices.connected ? 'Put the display on the board and draw on it' : 'Connect the board first'}
+              onClick={() => (phase === 'stopped' ? void startRender() : installAndStartTest())}>
+              <Play aria-hidden="true" />{phase === 'stopped' ? 'Resume' : 'Start test screen'}
             </Button>
-            {phase === 'stopped' && (
-              <Button size="sm" disabled={!devices.connected || busy} onClick={() => void startRender()}>
-                <Play aria-hidden="true" />Resume
-              </Button>
-            )}
             <Button size="sm" disabled={!devices.connected || busy || phase !== 'running'} onClick={() => void stopRender()}>
               <Square aria-hidden="true" />Stop
             </Button>
-            <Button size="sm" disabled={!devices.connected || busy || !renderInstalled} onClick={() => void drawTestScreen()}>
-              <Sparkles aria-hidden="true" />Redraw test
-            </Button>
-            <Button size="sm" disabled={!devices.connected || busy || !renderInstalled} onClick={() => void resetRender()}>
-              <RotateCcw aria-hidden="true" />Reset engine
-            </Button>
           </ActionRow>
+              <DisplayPanel
+                key={screen.id}
+                device={screen}
+                devices={devices}
+                tools={<>
+                  <Button size="sm" disabled={!devices.connected || busy || !renderInstalled} onClick={() => void drawTestScreen()}>
+                    <Sparkles aria-hidden="true" />Redraw test
+                  </Button>
+                  <Button size="sm" disabled={!devices.connected || busy || !renderInstalled} onClick={() => void resetRender()}>
+                    <RotateCcw aria-hidden="true" />Reset engine
+                  </Button>
+                </>}
+                onBeforeRemove={async () => { if (installedDisplay === screen.id && devices.connected) await resetEngine() }}
+              />
+            </>
+          )}
         </Card>
-
-        {displays.length === 0 ? (
-          <Card title="Display panels" subhead="No DISPLAY device in this project or board profile yet.">
-            <ActionRow>
-              {!hasSpi && <Button size="sm" onClick={onOpenSpi}>1. Set up SPI bus</Button>}
-              {spiLcdType && (
-                <Button size="sm" variant="primary" onClick={() => devices.addDevice(spiLcdType)}>
-                  <Plus aria-hidden="true" />Add SPI colour display
-                </Button>
-              )}
-            </ActionRow>
-          </Card>
-        ) : (
-          displays.map((d) => (
-            <DisplayDeviceCard
-              key={`${d.system ? 'b' : 'p'}:${d.id}`}
-              device={d}
-              devices={devices}
-              onBeforeRemove={async () => {
-                if (installedDisplay === d.id && devices.connected) {
-                  await devices.services.call('RENDER', 'RESET', undefined, { side: 'write' }).catch(() => undefined)
-                  setInstalledDisplay(undefined)
-                  setPhase('idle')
-                }
-              }}
-            />
-          ))
-        )}
       </CardStack>
     </PageShell>
   )

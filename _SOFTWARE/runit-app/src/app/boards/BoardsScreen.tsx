@@ -229,7 +229,7 @@ export function BoardsScreen({ project, link, services, connected, bleAddress, r
   }
 
   return (
-    <PageShell title="Boards">
+    <PageShell>
       <CardStack>
         {problems.length > 0 && (
           <Card title="Configuration issues">

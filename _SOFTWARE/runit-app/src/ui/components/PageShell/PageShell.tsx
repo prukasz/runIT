@@ -7,7 +7,8 @@ import './PageShell.css'
 
 /**
  * Standard scrollable page layout shared by Project tabs and Devices screens:
- * consistent padding, consistent max-width column, and an optional PanelHeader with actions.
+ * consistent padding, consistent max-width column, and an optional PanelHeader with actions. A page the left panel already names
+ * has no title and no row above its content (its page-wide actions are in the app's top bar), so the content never jumps.
  */
 export function PageShell({ title, icon, actions, className = '', onClick, children }: {
   title?: ReactNode

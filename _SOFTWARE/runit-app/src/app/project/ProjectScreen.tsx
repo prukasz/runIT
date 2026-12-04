@@ -36,7 +36,7 @@ export function ProjectScreen({ project, notice }: { project: ProjectState; noti
   const [deleting, setDeleting] = useState<string>()
   const projects = [...project.projects].sort((a, b) => b.changed - a.changed)
   return (
-    <PageShell title={project.project.name}>
+    <PageShell>
       <CardStack>
         {notice}
         <Card title="Open project" actions={<Button size="sm" onClick={project.exportFile}><Download aria-hidden="true" />Export</Button>}>

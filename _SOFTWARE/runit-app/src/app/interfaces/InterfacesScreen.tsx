@@ -464,7 +464,7 @@ function SpiBusCard({ controller, props }: { controller: Controller; props: Prop
       actions={<ControllerActions device={d} props={props} install={install} on={onBus} />}>
       <DeviceForm device={d} props={props} kind="spi" locked={lockedOf(d, props)} />
       {onBus.length > 0 && (
-        <FormRow label="Devices on bus">
+        <FormRow label="Devices on bus" note="The bus can be turned off once none is on it (a display: turn the screen off in Display).">
           <ActionRow inline>
             {onBus.map((dev) => (
               <Button key={dev.id} size="sm" onClick={() => props.onOpenDevice(dev.id)}>{dev.name}</Button>
@@ -503,8 +503,6 @@ function ShadowedInterfacesCard({ list, props }: { list: readonly Controller[]; 
 
 export function InterfacesScreen(props: Props) {
   const list = controllers(props.devices.catalog, props.kind, props.devices.board.platform)
-  const used = list.filter((c) => holder(props.devices.devices, props.project.project, c).kind !== 'off').length
-  const title = props.kind === 'uart' ? 'UART' : props.kind === 'i2c' ? 'I2C' : 'SPI'
 
   if (props.kind === 'uart') {
     const ports = list.flatMap((c) => {
@@ -512,7 +510,7 @@ export function InterfacesScreen(props: Props) {
       return held.kind === 'device' && isRaw(held.device) ? [{ device: held.device, label: c.label }] : []
     })
     return (
-      <PageShell title={`${title} · ${used} of ${list.length} used`}>
+      <PageShell>
         <CardStack>
           <ShadowedInterfacesCard list={list} props={props} />
           {list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}
@@ -524,7 +522,7 @@ export function InterfacesScreen(props: Props) {
 
   if (props.kind === 'spi') {
     return (
-      <PageShell title={`${title} · ${used} of ${list.length} used`}>
+      <PageShell>
         <CardStack>
           <ShadowedInterfacesCard list={list} props={props} />
           {list.map((c) => <SpiBusCard key={c.port} controller={c} props={props} />)}
@@ -538,7 +536,7 @@ export function InterfacesScreen(props: Props) {
     return held.kind === 'device' ? [{ device: held.device, label: c.label }] : []
   })
   return (
-    <PageShell title={`${title} · ${used} of ${list.length} used`}>
+    <PageShell>
       <CardStack>
         <ShadowedInterfacesCard list={list} props={props} />
         {list.map((c) => <I2cBusCard key={c.port} controller={c} props={props} />)}

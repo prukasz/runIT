@@ -39,7 +39,7 @@ All visual tokens live in **one file**: `src/ui/styles/theme.css`.
 
 Every screen tab (Project, the board profile's page, Boards, Connections, Power, Settings, UART, I2C, App settings, Devices) follows one structure:
 
-- **`PageShell`**: standard scrollable container with unified padding (`20px 24px 32px`), unified column width (`max-width: 820px`), and a top `PanelHeader` whose actions align flush-right.
+- **`PageShell`**: standard scrollable container with unified padding (`20px 24px 32px`), unified column width (`max-width: 820px`), and a top `PanelHeader` whose actions align flush-right. A page the left panel already names has no `title` (no label twice) and no row above its content, so switching tabs moves nothing: a page-wide action or note goes in the app's top bar, an action of one thing on its card.
 - **`Card` + `CardStack`**: all settings groups sit inside `Card`s stacked with `CardStack`:
   - `title` + optional amber `icon` on the left, card-level `actions` on the right of the title row.
   - `subhead` directly under the title row (rendered as `<div className="ui-card-subhead">`, safe for text or `EditableField`).

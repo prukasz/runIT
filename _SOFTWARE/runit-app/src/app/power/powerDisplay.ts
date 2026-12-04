@@ -91,6 +91,18 @@ export const readCommands = (catalog: ServiceCatalog, devices: readonly DeviceIn
   }),
 ]
 
+/**
+ * A new reading: the first source there is something to ask, the power manager's only while the project runs it. None: nothing
+ * measures power, and the Live power display is not shown.
+ */
+export const newReading = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], commands: ReturnType<typeof readCommands>, manager: boolean): PowerReading | undefined => {
+  const found = commands.find((c) => manager || c.read.kind === 'device')
+  if (!found) return undefined
+  const fields = answerFields(commandOf(catalog, devices, found.read))
+  const field = (fields.find((f) => f.unit) ?? fields[0])?.id
+  return { name: 'Reading', read: found.read, ...(field ? { field } : {}), main: true }
+}
+
 export const readKey = (read: PowerRead): string => (read.kind === 'service' ? `service:${read.service}:${read.command}` : `device:${read.device}:${read.contract}:${read.command}`)
 
 /** The arguments of a reading: the key its read takes (a channel). */

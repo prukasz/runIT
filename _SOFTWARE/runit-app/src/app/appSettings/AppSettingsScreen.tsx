@@ -11,7 +11,7 @@ const percent = (factor: number) => `${Math.round(factor * 100)} %`
 export function AppSettingsScreen({ zoom, theme, onTheme }: { zoom: ReturnType<typeof useAppZoom>; theme: 'dark' | 'light'; onTheme: (theme: 'dark' | 'light') => void }) {
   const prefs = useAppPrefs()
   return (
-    <PageShell title="App settings">
+    <PageShell>
       <CardStack>
         <Card title="Theme">
           <FormRow label="Appearance">

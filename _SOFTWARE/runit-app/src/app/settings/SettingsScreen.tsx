@@ -210,18 +210,10 @@ export function SettingsSection({ title, first = false, ...props }: SectionProps
   )
 }
 
-/** A standalone settings tab: uses the standard PageShell with header and fixed Read button. */
+/** A standalone settings tab; its Read is in the top bar. */
 export function SettingsScreen(props: SectionProps) {
-  const { section, state } = props
   return (
-    <PageShell
-      title={section.title}
-      actions={(
-        <Button size="sm" disabled={!state.connected || state.busy !== undefined} title={state.connected ? 'Read current values from the board' : 'Connect the board first'} onClick={() => state.read(section)}>
-          <RefreshCw aria-hidden="true" />Read
-        </Button>
-      )}
-    >
+    <PageShell>
       <SettingsSection {...props} />
     </PageShell>
   )

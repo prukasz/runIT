@@ -26,7 +26,7 @@ export function BoardProfileScreen({ profile, notice }: { profile: BoardProfileS
   const [draft, setDraft] = useState<string | undefined>()
 
   return (
-    <PageShell title="Board profile">
+    <PageShell>
       <CardStack>
         {notice}
         <Card

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Bluetooth, Cable, Link2, RefreshCw, Terminal, Trash2, Wifi } from 'lucide-react'
+import { Bluetooth, Cable, Link2, Terminal, Trash2, Wifi } from 'lucide-react'
 import type { RunitLink, SessionPeer } from '@backend'
 import { ActionRow, Button, Card, CardStack, DisclosureSection, EditableField, PageShell, PanelHeader, ScreenNote, SegmentedSwitch, ToggleChip, errorText, useErrorToast } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
@@ -255,7 +255,7 @@ function WiredProviders({ board, refresh }: { board: WiredConnections; refresh: 
   )
 }
 
-export function ConnectionsScreen({ routing, registry, onName, wired = [], settings }: {
+export function ConnectionsScreen({ routing, registry, onName, wired = [], settings, refresh = 0 }: {
   registry: ProviderRegistry
   routing: RoutingState
   onName: (id: number, name: string) => void
@@ -263,20 +263,13 @@ export function ConnectionsScreen({ routing, registry, onName, wired = [], setti
   wired?: readonly WiredConnections[]
   /** This board's Bluetooth settings, under its providers (the Project view's Connections tab). */
   settings?: ReactNode
+  /** Counts the top bar's Read: the other boards' providers are read again at each. */
+  refresh?: number
 }) {
-  const busy = !routing.connected || !!routing.busy
-  const [refresh, setRefresh] = useState(0)
   return (
     <PageShell
-      title="Connections"
       className="connections"
-      actions={(
-        <Button size="sm" disabled={busy} title={routing.connected ? 'Read current providers and links from the board' : 'Connect the board first'} onClick={() => { void routing.refresh(); setRefresh((n) => n + 1) }}>
-          <RefreshCw aria-hidden="true" className={routing.busy ? 'spinning' : undefined} />Read
-        </Button>
-      )}
     >
-      {!routing.connected && <ScreenNote>Offline preview: connect the board to inspect or change live routing.</ScreenNote>}
       <BoardProviders routing={routing} registry={registry} onName={onName} />
       {settings}
       {wired.map((board) => <WiredProviders key={board.id} board={board} refresh={refresh} />)}

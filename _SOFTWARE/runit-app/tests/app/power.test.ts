@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { defaultReadings, formatReading, readablePower } from '../../src/app/power/powerDisplay'
+import { defaultReadings, formatReading, newReading, readablePower, readCommands } from '../../src/app/power/powerDisplay'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
+import { bundledServiceCatalog } from '../../src/backend'
 
 describe('the power readings', () => {
   it('are short, in volts, amps and watts', () => {
@@ -147,5 +148,14 @@ describe('the readings a board can be asked', () => {
     ] as const
     expect(readablePower(readings, false).map((r) => r.name)).toEqual(['Rail'])
     expect(readablePower(readings, true)).toEqual(readings)
+  })
+})
+
+describe('a new reading', () => {
+  it('is none while nothing measures power: no device, the power manager off', () => {
+    const catalog = bundledServiceCatalog()
+    const commands = readCommands(catalog, [])
+    expect(newReading(catalog, [], commands, false)).toBeUndefined()
+    expect(newReading(catalog, [], commands, true)).toMatchObject({ read: { kind: 'service', service: 'POWER_MANAGER' } })
   })
 })

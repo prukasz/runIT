@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { Badge, ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
@@ -531,6 +531,14 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const appZoom = useAppZoom()
   // The settings the open Project tab shows: a section's own tab, or those shown on Connections or Power, each under its name.
   const tabSettings = sectionsOn(settingTabs, projectTab)
+  // The top bar's Read of the shown page alone (Connections: the live routing; a settings tab: its values).
+  const [routingReads, setRoutingReads] = useState(0)
+  const pageSection = view === 'Project' && projectTab.startsWith('settings:') ? tabSettings[0] : undefined
+  const pageRead = view === 'Project' && projectTab === CONNECTIONS_TAB
+    ? { disabled: !routing.connected || !!routing.busy, run: () => { void routing.refresh(); setRoutingReads((n) => n + 1) } }
+    : pageSection
+    ? { disabled: !boardSettings.connected || boardSettings.busy !== undefined, run: () => boardSettings.read(pageSection) }
+    : undefined
   // What the Live power display reads: the project's, else the board's default.
   const onBoard = useMemo(() => new Set([...devices.live].filter(([, d]) => d.state === 'present').map(([id]) => id)), [devices.live])
   const powerReadings = useMemo(() => readablePower(project.project.powerDisplay ?? defaultReadings(devices.board, project.project.powerManager === true), powerRuns && project.project.powerManager === true), [project.project.powerDisplay, project.project.powerManager, devices.board, powerRuns])
@@ -846,6 +854,11 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
               )}
               <button aria-label="Undo" data-help="Undoes the last change (Ctrl+Z)." title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={runUndo}><Undo2 aria-hidden="true" /></button>
               <button aria-label="Redo" data-help="Redoes the change that was undone (Ctrl+Y)." title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={runRedo}><Redo2 aria-hidden="true" /></button>
+              {pageRead && (
+                <button aria-label="Read this page" data-help="Reads what this page shows from the board again." title={pageRead.disabled && state !== 'connected' ? 'Connect the board first' : 'Read this page from the board'} disabled={pageRead.disabled} onClick={pageRead.run}>
+                  <RefreshCw aria-hidden="true" />
+                </button>
+              )}
               {(view === 'Devices' || view === 'Project') && (
                 <>
                   {view === 'Devices' && (
@@ -893,6 +906,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
               {ed.busy && <span className="bar-note" role="status">{ed.busy.step}… {ed.busy.done}/{ed.busy.total}</span>}
               {!ed.busy && barNote && <span className="bar-note" role="status" title={barNote.text}>{barNote.text}</span>}
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
+              {view === 'Project' && projectTab === CONNECTIONS_TAB && !routing.connected && <span className="bar-note" title="Connect the board to see and change live routing.">Offline: connect to see live routing</span>}
               <button className={`help-toggle ${help ? 'selected' : ''}`.trim()} aria-label="Help" aria-pressed={help} title={help ? 'Hide the help' : 'Help: outlines on the fields and buttons of this screen, a click shows what each does'} onClick={() => setHelp(!help)}>
                 <CircleHelp aria-hidden="true" />
               </button>
@@ -938,13 +952,13 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                   explain={devices.explain}
                 />
             : view === 'Project' && projectTab === DISPLAY_TAB
-              ? <DisplayScreen devices={profileMode ? boardEditor : devices} onOpenSpi={() => setProjectTab(SPI_TAB)} />
+              ? <DisplayScreen devices={profileMode ? boardEditor : devices} owner={profileMode ? boardProfile : project} locked={profileMode && boardProfile.current.locked} />
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
               ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
             : view === 'Project'
               ? (projectTab === CONNECTIONS_TAB
                 ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)} settings={settingsCards}
-                    wired={wired} />
+                    wired={wired} refresh={routingReads} />
                 : projectTab === BOARDS_TAB
                 ? <BoardsScreen
                     project={project}
