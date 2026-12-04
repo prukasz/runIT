@@ -46,6 +46,9 @@
 
 /* The Project screen */
 .project-list { display: flex; flex-direction: column; gap: 2px; }
+/* In the Project cards a row is as wide and as high as the fields beside it. */
+.project-list .tree-slab-row, .shell .project-list .tree-slab-row { min-height: 32px; margin: 0; padding-block: 0; }
+.project-list .tree-slab-item, .shell .project-list .tree-slab-item { min-height: 30px; height: 30px; }
 .project-changed { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
 .project-summary { padding: 12px 14px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
 .project-summary > .panel-header { margin-bottom: 0; flex-wrap: nowrap; }
@@ -182,3 +185,8 @@
 .board-switch { display: inline-flex; }
 .board-switch-menu { position: fixed; z-index: 30; min-width: 180px; padding: 4px; }
 .shell .board-switch-menu .option-menu-option { width: 100%; height: auto; min-height: 36px; justify-content: flex-start; white-space: nowrap; }
+
+/* Another board's view: the project and that board, two short lines in the card's one height. */
+.project-summary-two { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.project-summary-two > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-summary-two small { font-size: var(--text-sm); font-weight: 400; color: var(--muted); }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Download, FilePlus2, FileUp, FolderOpen, Trash2, X } from 'lucide-react'
+import { Cpu, Download, FilePlus2, FileUp, FolderOpen, Trash2, X } from 'lucide-react'
 import { ActionRow, Button, Card, CardStack, DisclosureSection, EditableField, FormGrid, FormRow, PageShell, Switch, TreeSlab } from '@ui/components'
 import { projectCounts } from './projectFile'
 import { projectBytes } from './projectStore'
@@ -11,10 +11,9 @@ type ProjectState = ReturnType<typeof useProject>
 const sizeLabel = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} kB`)
 const changedLabel = (at: number): string => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-/** What the open project holds: its size as stored, its parts and its other boards. */
+/** What the open project holds: its size as stored and its parts. */
 function Details({ project }: { project: ProjectState }) {
   const counts = projectCounts(project.project)
-  const boards = project.project.boards ?? []
   return (
     <FormGrid>
       <FormRow label="Size"><span>{sizeLabel(projectBytes(project.text))}</span></FormRow>
@@ -22,7 +21,6 @@ function Details({ project }: { project: ProjectState }) {
       <FormRow label="Blocks"><span>{counts.blocks}</span></FormRow>
       <FormRow label="Devices"><span>{counts.devices}</span></FormRow>
       <FormRow label="Actions"><span>{counts.actions}</span></FormRow>
-      <FormRow label="Other boards"><span>{boards.length ? boards.map((b) => `${b.name} (ID ${b.id})`).join(', ') : 'None'}</span></FormRow>
     </FormGrid>
   )
 }
@@ -31,8 +29,12 @@ function Details({ project }: { project: ProjectState }) {
  * The Project screen: the open project (its name, Export, its details) and the projects the app keeps (projectStore.ts): a click
  * opens one, New makes one, Import adds one from a file. Deleting asks for a second click without shifting row layout.
  */
-/** `notice`: what the page shows first (the board holds another profile than the project's). */
-export function ProjectScreen({ project, notice }: { project: ProjectState; notice?: ReactNode }) {
+/**
+ * `notice`: what the page shows first (the board holds another profile than the project's). `of`: the whole project's name in
+ * the view of another board of it, whose part goes by that board's name. The main view lists the project's other boards and a board's view the main project (`onOpenBoard` shows the one clicked).
+ */
+export function ProjectScreen({ project, of, notice, onOpenBoard }: { project: ProjectState; of?: string; notice?: ReactNode; onOpenBoard?: (id: number | 'main') => void }) {
+  const boards = of === undefined ? project.project.boards ?? [] : []
   const [deleting, setDeleting] = useState<string>()
   const projects = [...project.projects].sort((a, b) => b.changed - a.changed)
   return (
@@ -40,9 +42,26 @@ export function ProjectScreen({ project, notice }: { project: ProjectState; noti
       <CardStack>
         {notice}
         <Card title="Project" actions={<Button size="sm" onClick={project.exportFile}><Download aria-hidden="true" />Export</Button>}>
-          <FormRow label="Name">
-            <EditableField value={project.project.name} maxLength={64} aria-label="Project name" onChange={(value) => project.rename(value)} />
+          {of !== undefined && (
+            <FormRow label="Main project" note="The whole project, on the main board; this view is its part for one other board.">
+              <div className="project-list">
+                <TreeSlab icon={<FolderOpen aria-hidden="true" />} label={of} title="Show the main board's view" onClick={() => onOpenBoard?.('main')} />
+              </div>
+            </FormRow>
+          )}
+          <FormRow label={of === undefined ? 'Name' : 'Board'} {...(of === undefined ? {} : { note: "The part of the project for this board goes by the board's name." })}>
+            <EditableField value={project.project.name} maxLength={64} aria-label={of === undefined ? 'Project name' : 'Board name'} onChange={(value) => project.rename(value)} />
           </FormRow>
+          {boards.length > 0 && (
+            <FormRow label="Subprojects" note="The parts of the project for its other boards, each with its own program and devices.">
+              <div className="project-list">
+                {boards.map((b) => (
+                  <TreeSlab key={b.id} icon={<Cpu aria-hidden="true" />} label={b.name} title={`Show ${b.name}'s view`}
+                    badges={<span className="project-changed">ID {b.id}</span>} onClick={() => onOpenBoard?.(b.id)} />
+                ))}
+              </div>
+            </FormRow>
+          )}
           <FormRow label="Run at boot" note="Start the program automatically when the board powers on (saved by Write).">
             <Switch label={project.project.autorun !== false ? 'On' : 'Off'} checked={project.project.autorun !== false}
               onChange={(checked) => project.edit((p) => ({ ...p, autorun: checked }))} />
