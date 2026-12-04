@@ -31,7 +31,7 @@ import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
 import { useAppZoom } from './appSettings/useAppZoom'
 import { SettingsScreen, SettingsSection } from './settings/SettingsScreen'
-import { APP_TAB, BOARD_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, InterfaceTabs, POWER_TAB, SPI_TAB, UART_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
+import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, POWER_TAB, SPI_TAB, UART_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
 import { DisplayScreen } from './display/DisplayScreen'
 import { useRemote } from './remote/useRemote'
 import type { RemoteState } from './remote/useRemote'
@@ -104,18 +104,22 @@ function ViewButton({ name, selected, unread = 0, onSelect }: { name: ViewName; 
   )
 }
 
-function ViewTabs({ view, onView }: { view: ViewName; onView: (view: ViewName) => void }) {
+/** The left panel's tabs; in the board profile mode there is no program, so no Code. */
+function ViewTabs({ view, onView, profile }: { view: ViewName; onView: (view: ViewName) => void; profile: boolean }) {
   return (
     <div className="view-menu" role="tablist" aria-label="Current view">
-      {LEFT_VIEWS.map(({ name }) => <ViewButton key={name} name={name} selected={view === name} onSelect={() => onView(name)} />)}
+      {LEFT_VIEWS.filter(({ name }) => !profile || name !== 'Code').map(({ name }) => <ViewButton key={name} name={name} selected={view === name} onSelect={() => onView(name)} />)}
     </div>
   )
 }
 
-/** The top of the Project view's left panel: the project's name; a click opens its landing page (the list of projects). */
-function ProjectSummary({ name, selected, onOpen }: { name: string; selected: boolean; onOpen: () => void }) {
+/**
+ * The top of the Project view's left panel: the project's name, a click opens its landing page (the list of projects); in the
+ * board profile mode the profile's, its page (the profile as a file).
+ */
+function ProjectSummary({ name, selected, onOpen, profile }: { name: string; selected: boolean; onOpen: () => void; profile: boolean }) {
   return (
-    <div className={`project-summary ${selected ? 'is-selected' : ''}`.trim()} role="button" tabIndex={0} aria-pressed={selected} title="The project and the list of projects"
+    <div className={`project-summary ${selected ? 'is-selected' : ''}`.trim()} role="button" tabIndex={0} aria-pressed={selected} title={profile ? 'The board profile: open, save, read and write it' : 'The project and the list of projects'}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } }}>
       <PanelHeader title={name} />
     </div>
@@ -308,7 +312,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
     onOpenRemoteDevice(remoteDeviceId)
     return true
   }
-  // The Project view's board editor: the same Devices state over the board's profile alone.
+  // The board profile mode's Devices: the same Devices state over the board's profile alone.
   const boardEditor = useDevices(link, state, boardProfile, false, boardProfile, 'board', undefined, undefined, undefined, showError)
   const blocks = useBlocks(project, code.engine, devices)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
@@ -377,28 +381,29 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const settingTabs = projectSections(boardSettings.sections, link.defs.keys.project)
   // The Project view opens on its landing page (the project); a board tab is a page reached from it, not remembered.
   const [projectTab, setProjectTab] = useState<string>(PROJECT_TAB)
-  // The board editor (Project > Board profile) is the Devices view over the board's profile: the toolbar, the panels and the centre act on it.
-  const boardEdit = view === 'Project' && projectTab === BOARD_TAB
-  // The board editor's left panel stays while one of its controllers or displays is open in the centre (its Interfaces or Display
-  // tab): entered with the Board profile tab, left with Project (its Back) or another view.
-  const [profileNav, setProfileNav] = useState(false)
-  useEffect(() => {
-    if (view !== 'Project' || projectTab === PROJECT_TAB) setProfileNav(false)
-    else if (projectTab === BOARD_TAB) setProfileNav(true)
-  }, [view, projectTab])
-  const inProfile = view === 'Project' && (boardEdit || profileNav)
+  // The board profile mode (the Project list's Board profile, again to leave it; the frame in its colour): what the board is, apart from the project. Devices
+  // is the profile's devices (only the board's own, no actions), Project its page (the profile as a file) and the board's tabs
+  // (Connections, Power, Display, Interfaces); no Code, no program, no project settings. Read and Write act on the profile.
+  const [profileMode, setProfileMode] = useState(false)
   const interfaceFree = { uart: freeCount(devices.catalog, devices.devices, project.project, 'uart', devices.board.platform), i2c: freeCount(devices.catalog, devices.devices, project.project, 'i2c', devices.board.platform), spi: freeCount(devices.catalog, devices.devices, project.project, 'spi', devices.board.platform) }
-  // A choice in its list (the profile, a device, Add) brings the Board profile tab back.
-  const profileExplorer = useMemo(() => ({ ...boardEditor, select: (next: Parameters<typeof boardEditor.select>[0]) => { setProjectTab(BOARD_TAB); boardEditor.select(next) } }), [boardEditor])
-  const profileOpened = !inProfile || boardEdit ? undefined : (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB) ? 'interfaces' as const : projectTab === DISPLAY_TAB ? 'display' as const : undefined
   // The Interfaces tabs: the controller chosen on them (a click on its card) and its Remove (InterfacesScreen sets it), for the toolbar.
   const interfacesTab = view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB)
   const [interfaceChosen, setInterfaceChosen] = useState<number | undefined>()
   const interfaceRemove = useRef<(() => void) | undefined>(undefined)
   useEffect(() => setInterfaceChosen(undefined), [projectTab, view])
   const chosenInterface = interfaceChosen === undefined ? undefined : devices.devices.find((d) => d.id === interfaceChosen)
-  const profileEdit = boardEdit
-  const ed = profileEdit ? boardEditor : devices
+  const profileEdit = profileMode
+  const ed = profileMode ? boardEditor : devices
+  /**
+   * Board profile (the Project list's): into the board profile mode, on its page (the profile as a file); in the mode, from another
+   * of its tabs back to that page, and on it out of the mode, back on the project's page.
+   */
+  const toggleProfileMode = () => {
+    boardEditor.select(undefined)
+    if (profileMode && projectTab !== PROJECT_TAB) return setProjectTab(PROJECT_TAB)
+    setProfileMode(!profileMode)
+    setProjectTab(PROJECT_TAB)
+  }
   const runUndo = useCallback(() => {
     const { target, timeline } = popUndo(undoTimelineRef.current, canUndoTarget)
     undoTimelineRef.current = timeline
@@ -453,13 +458,13 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
       const found = board.interpreter.target(ref) as { kind?: string; variable?: string } | undefined
       if (found?.kind === 'variable' && found.variable !== undefined && findVariable(code.tree, found.variable)) {
         const id = found.variable
-        return { kind: 'other', name: pathOf(code.tree, id) ?? id, open: () => { setView('Code'); pickVariable.select(id) } }
+        return { kind: 'other', name: pathOf(code.tree, id) ?? id, open: () => { setProfileMode(false); setView('Code'); pickVariable.select(id) } }
       }
       // A block of the program: the Code view, with it selected.
       const block = found as { kind?: string; block?: string } | undefined
       if (block?.kind === 'block' && block.block !== undefined && blocks.program.blocks.some((b) => b.id === block.block)) {
         const id = block.block
-        return { kind: 'other', name: blocks.nameOf(id), open: () => { setView('Code'); blocks.select(id) } }
+        return { kind: 'other', name: blocks.nameOf(id), open: () => { setProfileMode(false); setView('Code'); blocks.select(id) } }
       }
       const remoteTarget = (boardId: number, devId: number) => {
         const boardEntry = project.project.boards?.find((b) => b.id === boardId)
@@ -510,7 +515,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   const nameOf = (id: number) => devices.devices.find((d) => d.id === id)?.name ?? 'Board'
   const settingsCards = tabSettings.map((s) => <SettingsSection key={s.service.id} title={projectTab !== POWER_TAB} section={s} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />)
   // The Devices view's test panel: the selected device's operations, in the details panel while the connection is not open there.
-  const testDevice = view === 'Devices' || boardEdit ? ed.selectedDevice : undefined
+  const testDevice = view === 'Devices' ? ed.selectedDevice : undefined
   const testId = testDevice?.id
   // The Code view's details panel: the selected block, else the selected variable.
   const codeBlock = view === 'Code' ? blocks.selected?.id : undefined
@@ -562,7 +567,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   // a dialog or a grip is not outside. Listening on `click` (not `pointerdown`) ensures right-aligned buttons like Console's Clear / Remove
   // are never shifted out from under the pointer before `pointerup`.
   useEffect(() => {
-    if (!active || !panels.rightOpen || view === 'Devices' || boardEdit) return
+    if (!active || !panels.rightOpen || view === 'Devices') return
     const press = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest('.right-panel, .panel-resize-handle, .dd-menu, [role="dialog"], [role="menu"], [role="listbox"]')) return
       closeDetails()
@@ -607,7 +612,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   // it appears. Write sends the project to the board from every view; Read (into the project) stands before it in Devices and Project.
   const runButtons = (
     <>
-      {vm.running ? (
+      {profileMode ? null : vm.running ? (
         <button className="status-lost" aria-label="Pause" data-help="Pauses the program on the board; Run goes on from where it paused." disabled={!vm.canStop}
           title={vm.stale ? 'Pause the program: it changed, Run then loads the new one' : vm.real ? 'Pause the program on the board' : 'Pause (a simulation)'} onClick={() => void vm.stop()}>
           <Pause aria-hidden="true" />
@@ -618,7 +623,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
           <Play aria-hidden="true" />
         </button>
       )}
-      {view === 'Code' && (<>
+      {view === 'Code' && !profileMode && (<>
       <button className={vm.live.mode === 'live' ? 'selected' : ''} aria-label="Live view" aria-pressed={vm.live.mode === 'live'} data-help="Shows which blocks act and what the variables and the outputs hold, as it happens. On a running program it only starts watching it." disabled={!vm.canWatch}
         title={vm.live.mode === 'live' ? 'Watching the program live (press to stop watching; it keeps running)' : !vm.canWatch ? 'Connect the board to watch the program' : vm.running && !vm.stale ? 'Watch the running program live' : 'Run the program and watch it live'} onClick={() => void vm.watchLive()}>
         <Eye aria-hidden="true" />
@@ -629,12 +634,12 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
       </button>
       </>)}
       {(view === 'Devices' || view === 'Project') && (
-        <button aria-label="Read from the board" data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back. On the Board profile tab: the profile the board holds, chosen in the list." title={state !== 'connected' ? 'Connect the board first' : boardEdit ? 'Read the profile the board holds (chosen in the profile list)' : 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)'}
+        <button aria-label="Read from the board" data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back. In the board profile mode: the profile the board holds, chosen in the list." title={state !== 'connected' ? 'Connect the board first' : profileMode ? 'Read the profile the board holds (chosen in the profile list)' : 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)'}
           disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
           <HardDriveDownload aria-hidden="true" />
         </button>
       )}
-      <button aria-label="Write to the board" data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. On the Board profile tab: the board's profile, and the board restarts." title={state !== 'connected' ? 'Connect the board first' : boardEdit ? 'Write the board profile to the board (it restarts to create its devices)' : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
+      <button aria-label="Write to the board" data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. In the board profile mode: the board's profile, and the board restarts." title={state !== 'connected' ? 'Connect the board first' : profileMode ? 'Write the board profile to the board (it restarts to create its devices)' : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
         className={ed.pending ? 'toolbar-pending' : undefined} disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.write}>
         <HardDriveUpload aria-hidden="true" />
       </button>
@@ -642,7 +647,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   )
   // The right header's buttons in a row (the collapse toggle, the safe stop, runButtons, the console, the perspective, the link):
   // the open panel is never narrower than they are.
-  const headerButtons = 1 + (vm.running ? 1 : 0) + (view === 'Code' ? 4 : (vm.running ? 1 : 0) + (view === 'Devices' || view === 'Project' ? 2 : 1)) + 1 + (switchable ? 1 : 0) + 1
+  const headerButtons = 1 + (vm.running ? 1 : 0) + (profileMode ? (view === 'Devices' || view === 'Project' ? 2 : 1) : view === 'Code' ? 4 : (vm.running ? 1 : 0) + (view === 'Devices' || view === 'Project' ? 2 : 1)) + 1 + (switchable ? 1 : 0) + 1
   const safeStopButton = (
     <button className="status-lost safe-stop" aria-label="Safe stop" title="Safe stop: the board stops the program and switches off everything" disabled={!vm.canSafeStop} onClick={() => void vm.safeStop()}>
       <span className="safe-stop-label" aria-hidden="true">STOP</span>
@@ -661,10 +666,10 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
   return (
     <ConsoleContext.Provider value={{ console: board, jumps }}>
     <LiveContext.Provider value={vm.live}>
-    <WorkspaceShell hidden={!active} className={`theme-${theme} ${panels.resizing ? 'is-resizing' : ''} ${behind ? 'is-remote' : ''}`}>
+    <WorkspaceShell hidden={!active} className={`theme-${theme} ${panels.resizing ? 'is-resizing' : ''} ${behind ? 'is-remote' : ''} ${profileMode ? 'is-profile' : ''}`}>
       <ExplorerPanel open={panels.leftOpen} width={panels.left}>
         <div className="side-panel-header left-strip">
-          {panels.leftOpen && <ViewTabs view={view} onView={showView} />}
+          {panels.leftOpen && <ViewTabs view={view} onView={showView} profile={profileMode} />}
           <PanelToggle label={panels.leftOpen ? 'Collapse left panel' : 'Expand left panel'} onToggle={() => panels.setLeftOpen(!panels.leftOpen)}
             onDrag={(x) => { if (!panels.leftOpen) panels.setLeftOpen(true); panels.dragLeft(x) }} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
             <PanelLeft aria-hidden="true" />
@@ -673,19 +678,11 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
         {panels.leftOpen
           ? (
             <div className="side-panel-body">
-              {inProfile
+              {view === 'Project'
                 ? (
                   <>
-                    <DevicesExplorer key="board-editor" state={profileExplorer} onBack={() => setProjectTab(PROJECT_TAB)} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }}
-                      onOpenDisplay={() => { boardEditor.select(undefined); setProjectTab(DISPLAY_TAB) }} {...(profileOpened ? { opened: profileOpened } : {})}
-                      interfaceTabs={<InterfaceTabs tab={projectTab} onTab={(tab) => { boardEditor.select(undefined); setProjectTab(tab) }} free={interfaceFree} />} />
-                  </>
-                )
-                : view === 'Project'
-                ? (
-                  <>
-                    <ProjectSummary name={project.project.name} selected={projectTab === PROJECT_TAB} onOpen={() => setProjectTab(PROJECT_TAB)} />
-                    <ProjectTabs sections={settingTabs} state={boardSettings} free={interfaceFree} tab={projectTab} onTab={(tab) => { if (tab === BOARD_TAB) boardEditor.select(undefined); setProjectTab(tab) }} />
+                    <ProjectSummary name={profileMode ? boardProfile.project.name : project.project.name} profile={profileMode} selected={projectTab === PROJECT_TAB} onOpen={() => setProjectTab(PROJECT_TAB)} />
+                    <ProjectTabs sections={settingTabs} state={boardSettings} free={interfaceFree} tab={projectTab} onTab={setProjectTab} profile={profileMode} onProfile={toggleProfileMode} />
                   </>
                 )
                 : view === 'Code'
@@ -695,6 +692,8 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                     <div className="code-left-list">{codePalette === 'blocks' ? <BlockPalette blocks={blocks} /> : <VariablesExplorer code={code} />}</div>
                   </div>
                 )
+                : view === 'Devices' && profileMode
+                ? <DevicesExplorer key="board-profile" state={boardEditor} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }} onOpenDisplay={() => { boardEditor.select(undefined); setView('Project'); setProjectTab(DISPLAY_TAB) }} />
                 : view === 'Devices'
                 ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { setView('Project'); setProjectTab(DISPLAY_TAB) }} />
                 : view === 'Console'
@@ -702,7 +701,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                 : <div className="view-placeholder"><h2>{current.title}</h2><p>{current.note}</p></div>}
             </div>
           )
-          : <div className="side-panel-icons"><ViewTabs view={view} onView={(next) => { showView(next); panels.setLeftOpen(true) }} /></div>}
+          : <div className="side-panel-icons"><ViewTabs view={view} onView={(next) => { showView(next); panels.setLeftOpen(true) }} profile={profileMode} /></div>}
       </ExplorerPanel>
 
       {panels.leftOpen && (
@@ -726,18 +725,18 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                 <>
                   {interfacesTab && (
                     <button className="toolbar-danger" aria-label="Remove the controller" data-help="Takes the chosen controller away: the board profile's out of the profile, the project's turned off. Not while devices are on it."
-                      title={!chosenInterface ? 'Choose a controller (click its card)' : !chosenInterface.system && inProfile ? "The project's controller: removed in the project's Interfaces tab" : chosenInterface.system && boardProfile.current.locked ? 'The board profile is locked: unlock it to remove its controller' : chosenInterface.system ? 'Remove the controller from the board profile (it leaves the board at the next write)' : 'Turn the controller off: off the board and out of the project'}
-                      disabled={!chosenInterface || (chosenInterface.system ? boardProfile.current.locked : inProfile)} onClick={() => interfaceRemove.current?.()}>
+                      title={!chosenInterface ? 'Choose a controller (click its card)' : !chosenInterface.system && profileMode ? "The project's controller: removed in the project's Interfaces tab" : chosenInterface.system && boardProfile.current.locked ? 'The board profile is locked: unlock it to remove its controller' : chosenInterface.system ? 'Remove the controller from the board profile (it leaves the board at the next write)' : 'Turn the controller off: off the board and out of the project'}
+                      disabled={!chosenInterface || (chosenInterface.system ? boardProfile.current.locked : profileMode)} onClick={() => interfaceRemove.current?.()}>
                       <Trash2 aria-hidden="true" />
                     </button>
                   )}
-                  {(view === 'Devices' || boardEdit) && (
-                    <button className="toolbar-danger" aria-label="Remove the device from the project" data-help="Removes the selected device from the project. It leaves the board at the next write." title={ed.locked ? 'The profile is locked: unlock it to remove a device' : ed.selectedDevice && isKnownRemoteDevice(ed.project, ed.selectedDevice) ? 'This device lives on its wired board: remove it there or forget the board' : boardEdit ? 'Remove the selected device from the board profile (it leaves the board at the next write)' : 'Remove the selected device from the project (it leaves the board at the next write)'}
+                  {view === 'Devices' && (
+                    <button className="toolbar-danger" aria-label="Remove the device from the project" data-help="Removes the selected device from the project. It leaves the board at the next write." title={ed.locked ? 'The profile is locked: unlock it to remove a device' : ed.selectedDevice && isKnownRemoteDevice(ed.project, ed.selectedDevice) ? 'This device lives on its wired board: remove it there or forget the board' : profileMode ? 'Remove the selected device from the board profile (it leaves the board at the next write)' : 'Remove the selected device from the project (it leaves the board at the next write)'}
                       disabled={!ed.selectedDevice || ed.selectedDevice.system || isBuiltinType(ed.selectedDevice.type) || isKnownRemoteDevice(ed.project, ed.selectedDevice) || ed.locked} onClick={() => ed.selectedDevice && ed.removeDevice(ed.selectedDevice.id)}>
                       <Trash2 aria-hidden="true" />
                     </button>
                   )}
-                  {(view === 'Devices' || boardEdit) && <DeviceLifecycleButtons device={ed.selectedDevice} state={ed} />}
+                  {view === 'Devices' && <DeviceLifecycleButtons device={ed.selectedDevice} state={ed} />}
                 </>
               )}
               {view === 'Code' && mode === 'canvas' && (
@@ -771,6 +770,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                 </button>
               )}
               {behind && <span className="remote-mark" title="Everything here is the board wired to the main one, reached through it">Remote board</span>}
+              {profileMode && <span className="profile-mark" title="What the board is, apart from the project: Write writes the profile">Board profile</span>}
               <span className="toolbar-spacer" />
               {ed.busy && <span className="bar-note" role="status">{ed.busy.step}… {ed.busy.done}/{ed.busy.total}</span>}
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
@@ -782,6 +782,8 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
         >
           {view === 'Console'
             ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} onShow={setConsoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
+            : view === 'Devices' && profileMode
+            ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
             : view === 'Devices'
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { setView('Project'); setProjectTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && mode === 'details'
@@ -794,7 +796,7 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               ? <AppSettingsScreen zoom={appZoom} theme={theme} onTheme={onTheme} />
             : view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB)
               ? <InterfacesScreen key={projectTab} kind={projectTab === UART_TAB ? 'uart' : projectTab === I2C_TAB ? 'i2c' : 'spi'} project={project} profile={boardEditor} devices={devices} link={link} connected={state === 'connected'}
-                  selected={interfaceChosen} onSelect={setInterfaceChosen} removeRef={interfaceRemove} {...(inProfile ? { inProfile: boardProfile } : {})}
+                  selected={interfaceChosen} onSelect={setInterfaceChosen} removeRef={interfaceRemove} {...(profileMode ? { inProfile: boardProfile } : {})}
                   onOpenDevice={(id) => {
                     const target = devices.devices.find((d) => d.id === id)
                     if (target?.type?.contracts.includes('DISPLAY')) { setView('Project'); setProjectTab(DISPLAY_TAB); return }
@@ -815,15 +817,11 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                   explain={devices.explain}
                 />
             : view === 'Project' && projectTab === DISPLAY_TAB
-              ? <DisplayScreen devices={devices} onOpenSpi={() => setProjectTab(SPI_TAB)} />
+              ? <DisplayScreen devices={profileMode ? boardEditor : devices} onOpenSpi={() => setProjectTab(SPI_TAB)} />
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
               ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
             : view === 'Project'
-              ? (projectTab === BOARD_TAB
-                ? (boardEditor.selection
-                  ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
-                  : <BoardProfileScreen profile={boardProfile} />)
-                : projectTab === CONNECTIONS_TAB
+              ? (projectTab === CONNECTIONS_TAB
                 ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)} settings={settingsCards}
                     {...(wiredProject && wiredProviders && wiredRouting.connected
                       ? { wired: { name: wiredName ?? 'Wired board', routing: wiredRouting, registry: wiredProviders, onName: (id: number, name: string) => setProviderName(wiredProject, id, name) } }
@@ -842,6 +840,8 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
                     }}
                     onAddDevice={(boardId) => { setView('Devices'); devices.select({ kind: 'add', board: boardId }) }}
                   />
+                : profileMode
+                ? <BoardProfileScreen profile={boardProfile} />
                 : <ProjectScreen project={project} />)
               : <div className="view-placeholder"><h2>{current.title}</h2><p>Nothing here yet.</p></div>}
         </MainScreen>
@@ -873,8 +873,8 @@ function Workspace({ perspective, project, wiredProfile, wiredProject, wiredName
               )}
               <PowerLive layout="row" services={devices.services} board={devices.board} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />
               {!covered && testDevice && (ed.pinSelection?.device === testDevice.id
-                ? <PinPanel key={`${boardEdit ? 'board' : 'app'}:${testDevice.id}/${ed.pinSelection.pin}`} device={testDevice} pin={ed.pinSelection.pin} state={ed} />
-                : <DeviceTestPanel key={`${boardEdit ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} />)}
+                ? <PinPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}/${ed.pinSelection.pin}`} device={testDevice} pin={ed.pinSelection.pin} state={ed} />
+                : <DeviceTestPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} />)}
               {!covered && codeBlock !== undefined && <BlockDetails key={codeBlock} blocks={blocks} code={code} />}
               {!covered && codeVariable !== undefined && <VariableDetails code={code} />}
               {debugOpen && !connectionOpen && <DebugPanel settings={runSettings} canStart={vm.canWatch} stale={vm.stale} running={vm.running} stepping={vm.stepping} watching={vm.live.mode === 'debug'} {...(vm.progress ? { progress: vm.progress } : {})}

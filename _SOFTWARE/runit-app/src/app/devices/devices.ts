@@ -756,7 +756,7 @@ export const deviceSections = (defs: LinkDefinitions, catalog: ServiceCatalog, p
     .filter((d) => !d.system || d.defaults.length > 0)
     .map((d) => ({ id: deviceRecordOf(d.id), frames: deviceFrames(defs, catalog, project, d) }))
 
-/** What is wrong with the devices before they go to the board: an ID twice, a cycle of uses (the order is `creationOrder`'s). */
+/** What is wrong with the devices before they go to the board: an ID twice, a cycle of uses (the order is `creationOrder`'s), a controller without pins, a step the board cannot do. */
 export const deviceProblems = (project: ProjectFile, catalog: ServiceCatalog, board: BoardDescriptor): string[] => {
   const problems: string[] = []
   const devices = deviceList(project, catalog, board)
@@ -764,6 +764,8 @@ export const deviceProblems = (project: ProjectFile, catalog: ServiceCatalog, bo
     const twin = devices.findIndex((o) => o.id === d.id)
     if (twin !== i) problems.push(`${d.name} has the ID of ${devices[twin]!.name} (${d.id}).`)
     if (!d.type) problems.push(`${d.name}: no descriptor describes its type.`)
+    // A controller turned on without its pins (a UART's TX and RX) is refused by the board at its CREATE.
+    if (d.type?.controller && d.board === undefined && d.uses.length === 0) problems.push(`${d.name}: no pins set: set them on its Interfaces tab, or turn it off.`)
     for (const use of d.uses) {
       const at = devices.findIndex((o) => o.id === use.pin.device)
       if (at < 0) problems.push(`${d.name}: ${use.use} is on a device the board does not have.`)

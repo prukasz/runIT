@@ -53,9 +53,10 @@ export const fieldValue = (field: WireField, values: FieldValues): FieldInput | 
   return typeof value === 'string' ? ((field.choices?.find((c) => c.name === value)?.value as FieldInput | undefined) ?? value) : value
 }
 
-/** A field the command or CREATE needs and nothing gives: no value, no default, not optional. The form paints it red. */
-export const isMissing = (field: WireField, values: FieldValues): boolean => {
-  if (field.optional) return false
+/** A field the command or CREATE needs and nothing gives: no value, no default, not optional (or optional but named in
+ *  `required`: a controller's pins while it has none). The form paints it red. */
+export const isMissing = (field: WireField, values: FieldValues, required?: ReadonlySet<string>): boolean => {
+  if (field.optional && !required?.has(field.id)) return false
   const v = fieldValue(field, values)
   return v === undefined || v === null || (Array.isArray(v) && v.some((x) => x === null))
 }
@@ -97,7 +98,7 @@ function PinRefControl({ error, disabled, label, value, requires, optional, cont
   const target = candidates.find((d) => d.id === device)
   return (
     <span className="fields-pinref">
-      <ChoiceField<number> aria-label={`${label}: device`} value={device} choices={devices} emptyLabel="No device" placeholder="Choose a device" error={error} disabled={disabled}
+      <ChoiceField<number> aria-label={`${label}: device`} value={device} choices={devices} emptyLabel="No device" placeholder="Choose a device" error={error && device === undefined} disabled={disabled}
         onChange={(id) => { setPicked(id); if (id === undefined || id !== value?.device) onChange(null) }} unavailableLabel={(id) => `Device ${id} (not in the project)`} />
       <ChoiceField<number> aria-label={`${label}: pin`} value={value?.pin} choices={target ? freePins(context, target, value) : []} disabled={disabled || !target} error={error} placeholder={optional ? 'None' : 'Choose a pin'}
         {...(optional ? { emptyLabel: 'None' } : {})}
@@ -235,13 +236,14 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
   return <NumberField aria-label={label} disabled={disabled} value={shown} min={min} max={max} step={field.step ?? (scale !== 1 ? 0.1 : undefined)} integer={integer} onCommit={onChange} />
 }
 
-/** A form of a layout's fields; `onChange` gets every value set so far with the changed one. `disabled` shows them locked (a board device's own settings). */
-export function FieldsForm({ layout, values, onChange, context, hide, disabled = false, grid = true }: { layout: Layout; values: FieldValues; onChange: (values: FieldValues) => void; context: PinContext; hide?: (field: WireField) => boolean; disabled?: boolean; grid?: boolean }) {
+/** A form of a layout's fields; `onChange` gets every value set so far with the changed one. `disabled` shows them locked (a board device's own settings).
+ *  `required` names optional fields painted red while unset too (a controller's pins while it has none). */
+export function FieldsForm({ layout, values, onChange, context, hide, disabled = false, grid = true, required }: { layout: Layout; values: FieldValues; onChange: (values: FieldValues) => void; context: PinContext; hide?: (field: WireField) => boolean; disabled?: boolean; grid?: boolean; required?: ReadonlySet<string> }) {
   const rows = layout.fields.filter((field) => !hide?.(field)).map((field) => {
     const fieldDisabled = disabled || !isFieldEnabled(field, values, layout)
     return (
       <FormRow key={field.id} className={field.pinRef ? 'is-wide' : ''} label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`} note={field.description}>
-        <FieldControl field={field} value={fieldValue(field, values)} context={context} missing={!fieldDisabled && isMissing(field, values)} disabled={fieldDisabled} layout={layout} values={values} onChange={(value) => onChange({ ...values, [field.id]: value })} />
+        <FieldControl field={field} value={fieldValue(field, values)} context={context} missing={!fieldDisabled && isMissing(field, values, required)} disabled={fieldDisabled} layout={layout} values={values} onChange={(value) => onChange({ ...values, [field.id]: value })} />
       </FormRow>
     )
   })

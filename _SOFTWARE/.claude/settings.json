@@ -76,6 +76,20 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/runit-app/tools/check-ui.mjs\" --hook"
+          },
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/tools/ui_check_hook.py\" --edit"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/tools/ui_check_hook.py\" --stop"
           }
         ]
       }

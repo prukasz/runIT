@@ -5,10 +5,10 @@ import type { BoardProfileState } from './useBoardProfile'
 import { useAppPrefs } from '../appSettings/AppPrefs'
 
 /*
- * The page of the Project view's Board profile tab while no device of it is chosen: which profile of the library is the board's
+ * The Project view's landing page in the board profile mode (App.tsx): which profile of the library is the board's
  * (useBoardProfile.ts, profileLibrary.ts), its name (edited in the title, its chip beside it), its lock (unlocking a built-in one makes a copy of it,
  * unless App settings: Edit built-in profiles), New profile (from one of the profiles, chosen), Open… (a `.runit-board.json` file), and
- * Delete (one of the user's) or Restore (a built-in one changed in place). Every change is kept at once. Its devices are in the left panel; the toolbar's Read and Write act on it.
+ * Delete (one of the user's) or Restore (a built-in one changed in place). Every change is kept at once. Its devices are the mode's Devices view; the toolbar's Read and Write act on it.
  */
 /** A profile's chip, inside its name's frame and on hover in the lists. */
 const tagOf = (chip: string | undefined) => (chip ? { tag: chip } : {})

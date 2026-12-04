@@ -11,7 +11,7 @@ import { boardHoldsJson, readBoardProfile, writeBoardProfile } from './boardProf
 import { bootSteps, withBoard } from './boardEditor'
 import { readFromBoard, writeToBoard } from './boardSync'
 import type { SyncProgress } from './boardSync'
-import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, hydrateRemoteDevices, isBuiltinType, lifecycleOf, nextActionId, nextDeviceId, pinNamer, renumberDevice } from './devices'
+import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, lifecycleOf, nextActionId, nextDeviceId, pinNamer, renumberDevice } from './devices'
 import type { DeviceInfo, DeviceOps, RemoteBoardContext } from './devices'
 
 type ProjectState = Pick<ReturnType<typeof useProject>, 'project' | 'edit'>
@@ -40,7 +40,7 @@ export interface DevicesNote {
  * `autoSync`: read the board into the project each time it connects (when the project has nothing unwritten).
  *
  * `profile` is the board's own profile (useBoardProfile.ts). In the app's Devices view (`scope: 'app'`) its devices are the board's
- * system devices. In the Project view's board editor (`scope: 'board'`) the
+ * system devices. In the board profile mode (`scope: 'board'`, App.tsx) the
  * edited project IS the profile: its devices are added, changed and removed like a project's, and Write and Read are the profile's
  * to and from the board; it has no actions and no program. When the board connects, this instance loads the board's profile.
  */
@@ -357,7 +357,9 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
 
   const write = useCallback(() => run(async () => {
     if (scope === 'board') {
-      // The profile, then a restart: only a boot creates the devices.
+      // The profile, then a restart: only a boot creates the devices. What the board would refuse at boot is refused here.
+      const problems = deviceProblems(project.project, catalog, board)
+      if (problems.length > 0) throw new Error(problems[0])
       await writeBoardProfile(link, catalog, profile!.board, project.project, boot)
       await services.call('SYS', 'RESTART')
       setSynced(snapshot)
@@ -396,7 +398,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
   // A board that connects gives the app its profile (SYS_BOARD.MD): what the board is comes from the board, so the editor and the
   // Devices view show it with no click: the library's entry that is that profile, else a new one of the user's (useBoardProfile
   // `load`; the profile edited before keeps its edits in its entry). A board that keeps none gets the app's and restarts (only a
-  // boot creates its devices), once per run of the app. The board editor's instance does it: its project is the profile, and what
+  // boot creates its devices), once per run of the app. The board profile mode's instance does it: its project is the profile, and what
   // it loads is what the board holds.
   const profileLatest = useRef({ project: project.project, snapshot, board: profile?.board, boot, load: profile?.load, explain })
   profileLatest.current = { project: project.project, snapshot, board: profile?.board, boot, load: profile?.load, explain }

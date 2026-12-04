@@ -28,7 +28,8 @@
     "app:start": "vite build && node electron/start.mjs --built",
     "preapp:dist": "npm run sync",
     "app:dist": "vite build && electron-builder",
-    "check:ui": "node tools/check-ui.mjs"
+    "check:ui": "node tools/check-ui.mjs",
+    "shot": "node tools/shot.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",

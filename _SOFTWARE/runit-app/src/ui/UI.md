@@ -37,7 +37,7 @@ All visual tokens live in **one file**: `src/ui/styles/theme.css`.
 
 ## 2. Screen & Card Layout Uniformity
 
-Every screen tab (Project, Board profile, Boards, Connections, Power, Settings, UART, I2C, App settings, Devices) follows one structure:
+Every screen tab (Project, the board profile's page, Boards, Connections, Power, Settings, UART, I2C, App settings, Devices) follows one structure:
 
 - **`PageShell`**: standard scrollable container with unified padding (`20px 24px 32px`), unified column width (`max-width: 820px`), and a top `PanelHeader` whose actions align flush-right.
 - **`Card` + `CardStack`**: all settings groups sit inside `Card`s stacked with `CardStack`:

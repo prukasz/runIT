@@ -11,17 +11,13 @@ import { useErrors } from '../console/useConsole'
  * board is made of, linked to and set to. The services' settings (settings/settings.ts) are tabs of it: a section that belongs to
  * another tab is shown on it (`MERGED_INTO`: the Bluetooth ways' on Connections, the power manager's on Power), every other one
  * is a tab of its own. The sessions' one setting, this board's id, is the Boards tab's own field. Then the Interfaces
- * group, a tab per kind of controller with how many are free; under it the app's own settings.
+ * group, a tab per kind of controller with how many are free; under it the app's own settings. In the board profile mode
+ * (`profile`, App.tsx; Board profile, first under Board, enters it and leaves it) only what the board is made of: Connections,
+ * Power, Display and the Interfaces.
  */
 
 /** The tab id of the project itself: the landing page. */
 export const PROJECT_TAB = 'project'
-
-/**
- * The tab of the board's profile, the board editor: the profile as a file (devices/BoardProfileScreen.tsx) while no device is
- * chosen, else the chosen device (devices/DevicesScreen.tsx over the profile); the left panel lists the profile and its devices.
- */
-export const BOARD_TAB = 'board'
 
 /** The tab of the project's other boards (boards/BoardsScreen.tsx). */
 export const BOARDS_TAB = 'boards'
@@ -89,9 +85,13 @@ export function InterfaceTabs({ tab, onTab, free }: { tab: string | undefined; o
   )
 }
 
-export function ProjectTabs({ tab, onTab, sections, state, free }: {
+export function ProjectTabs({ tab, onTab, sections, state, free, profile = false, onProfile }: {
   tab: string; onTab: (tab: string) => void; sections: readonly SettingSection[]; state: BoardSettingsState
   free: { readonly uart: FreeCount; readonly i2c: FreeCount; readonly spi: FreeCount }
+  /** The board profile mode: the board's tabs alone. */
+  profile?: boolean
+  /** Board profile (first under Board): into the board profile mode, and in it back to the project. */
+  onProfile: () => void
 }) {
   const [boardOpen, setBoardOpen] = useState(true)
   const [appOpen, setAppOpen] = useState(true)
@@ -114,20 +114,21 @@ export function ProjectTabs({ tab, onTab, sections, state, free }: {
   }
   return (
     <div className="settings-tabs">
-      <PaletteSectionHeader label="Board" count={5 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
+      <PaletteSectionHeader label="Board" count={profile ? 4 : 5 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
       {boardOpen && (
         <>
-          {slab(BOARD_TAB, Cpu, 'Board profile', "The board's profile: its devices, their settings and what they do at every start; open, save, read and write it")}
-          {slab(BOARDS_TAB, Network, 'Boards', "This board's id and the board wired to it: its UART, its id and devices")}
+          <TreeSlab icon={<DeviceTile size="small" icon={Cpu} />} label="Board profile" selected={profile && tab === PROJECT_TAB} onClick={onProfile}
+            title={profile ? (tab === PROJECT_TAB ? 'Back to the project' : 'The profile as a file: open, save, read and write it') : "The board profile mode: what the board is (its devices, interfaces, display, power and connections), apart from the project"} />
+          {!profile && slab(BOARDS_TAB, Network, 'Boards', "This board's id and the board wired to it: its UART, its id and devices")}
           {slab(CONNECTIONS_TAB, Waypoints, 'Connections', 'Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways')}
           {slab(POWER_TAB, Zap, 'Power', "The power manager's settings and what the right panel shows of the board's power")}
           {slab(DISPLAY_TAB, Monitor, 'Display', 'SPI/colour displays, backlight, health and LVGL render engine')}
-          {own.map((s) => slab(sectionTab(s), s.service.id === 'LOG' ? ScrollText : SlidersHorizontal, s.title, s.service.description))}
+          {!profile && own.map((s) => slab(sectionTab(s), s.service.id === 'LOG' ? ScrollText : SlidersHorizontal, s.title, s.service.description))}
         </>
       )}
       <InterfaceTabs tab={tab} onTab={onTab} free={free} />
-      <PaletteSectionHeader label="App" count={1} open={appOpen} onToggle={() => setAppOpen(!appOpen)} />
-      {appOpen && slab(APP_TAB, Monitor, 'App settings', 'What belongs to the app on this computer: its look')}
+      {!profile && <PaletteSectionHeader label="App" count={1} open={appOpen} onToggle={() => setAppOpen(!appOpen)} />}
+      {!profile && appOpen && slab(APP_TAB, Monitor, 'App settings', 'What belongs to the app on this computer: its look')}
     </div>
   )
 }

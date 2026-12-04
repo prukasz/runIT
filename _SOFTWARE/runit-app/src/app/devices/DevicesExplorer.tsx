@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
-import { ArrowLeft, FileCog, ListChecks, Monitor, Plug } from 'lucide-react'
+import { ListChecks, Monitor, Plug } from 'lucide-react'
 import { Badge, Button, DeviceTile, PaletteSearch, PaletteSectionHeader, SegmentedSwitch, TreeAction, TreeSlab, matchesSearch } from '@ui/components'
 import { usePersistedChoice } from '@ui/hooks/useStorage'
 import { boardDeviceId, isBuiltinType } from './devices'
@@ -93,18 +92,13 @@ function DisplayRow({ device, state, onOpen, selected = false }: { device: Devic
  * The left panel of the Devices view: the devices (the board's own and the project's, with what the board answers about each)
  * and Add, the UART, I2C, SPI controllers and Display panels apart (managed on their Project tabs); or the actions and Add.
  */
-export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInterface, onOpenDisplay, opened, interfaceTabs }: {
+export function DevicesExplorer({ state, onOpenRemoteDevice, onOpenInterface, onOpenDisplay }: {
   state: DevicesState
-  onBack?: () => void
   onOpenRemoteDevice?: (boardId: number, remoteDeviceId: number) => boolean
   /** Opens the Interfaces tab of a controller's kind. */
   onOpenInterface?: (kind: ControllerKind) => void
   /** Opens the Project → Display tab. */
   onOpenDisplay?: () => void
-  /** The board editor: the Interfaces or Display tab open in the centre (from this list), its row chosen in place of the profile's. */
-  opened?: 'interfaces' | 'display'
-  /** The board editor: its Interfaces group (the Project list's: a tab per kind), in place of a row per controller. */
-  interfaceTabs?: ReactNode
 }) {
   const [tab, setTab] = usePersistedChoice('runit.devices.tab', ['devices', 'actions'] as const, 'devices')
   const [open, setOpen] = useState({ board: state.scope === 'board', project: true, display: true, interfaces: true })
@@ -141,7 +135,7 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
   const displayList = displays.length > 0 && (
     <>
       <PaletteSectionHeader label="Display" count={displays.length} open={q ? true : open.display} onToggle={() => setOpen((o) => ({ ...o, display: !o.display }))} />
-      {(q || open.display) && displays.map((d) => <DisplayRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} selected={opened === 'display'} {...(onOpenDisplay ? { onOpen: onOpenDisplay } : {})} />)}
+      {(q || open.display) && displays.map((d) => <DisplayRow key={`${d.system ? 'b' : 'p'}:${d.id}`} device={d} state={state} selected={false} {...(onOpenDisplay ? { onOpen: onOpenDisplay } : {})} />)}
     </>
   )
   const interfaceList = interfaces.length > 0 && (
@@ -157,21 +151,17 @@ export function DevicesExplorer({ state, onBack, onOpenRemoteDevice, onOpenInter
     if (kind) setTab(kind === 'action' ? 'actions' : 'devices')
   }, [kind, actions])
 
-  // The board editor (Project view): in the switch's place the way back to the project, then the profile itself (its page: the
-  // file, Read and Write) and the board's devices alone as the Board list here, no actions; its controllers and displays apart,
-  // as in Devices: a click opens their tab, where the profile's are edited as the board's.
+  // The board profile mode (App.tsx): the profile's devices alone, the board's own, no actions; its controllers and displays
+  // apart, as in Devices: a click opens their tab, where the profile's are edited as the board's. The profile as a file is the
+  // Project view's landing page in this mode.
   if (state.scope === 'board') {
-    const boardAll = listed
     return (
       <div className="devices-explorer">
-        <Button block title="Back to the project" onClick={onBack}><ArrowLeft aria-hidden="true" />Project</Button>
         <PaletteSearch value={query} onChange={setQuery} placeholder="Filter devices…" label="Filter onboard devices" />
-        <TreeSlab icon={<DeviceTile size="small" icon={FileCog} />} label="Profile" title="The profile as a file: presets, Open, Save, Read and Write"
-          selected={state.selection === undefined && opened === undefined} onClick={() => state.select(undefined)} />
-        <PaletteSectionHeader label="Devices" count={boardAll.length} open={q ? true : open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
-        {(q || open.board) && boardAll.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
+        <PaletteSectionHeader label="Devices" count={listed.length} open={q ? true : open.board} onToggle={() => setOpen((o) => ({ ...o, board: !o.board }))} />
+        {(q || open.board) && listed.map((d) => <DeviceRow key={d.id} device={d} state={state} />)}
         {displayList}
-        {interfaceTabs ?? interfaceList}
+        {interfaceList}
         <Button variant="dashed" block onClick={() => state.select({ kind: 'add' })}>Add device</Button>
       </div>
     )

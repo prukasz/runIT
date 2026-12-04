@@ -121,8 +121,8 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
 
 /** Install and Remove (a project device) and Reset, Suspend, Resume (any device), as icons, live. */
 /**
- * The selected device's lifecycle as buttons of the main toolbar (Devices view, board editor): Install and Remove on the board
- * now (a project device: the board's own are made by the profile at boot, so the board editor has none), Reset, Suspend, Resume.
+ * The selected device's lifecycle as buttons of the main toolbar (Devices view, also in the board profile mode): Install and Remove on the board
+ * now (a project device: the board's own are made by the profile at boot, so the profile mode has none), Reset, Suspend, Resume.
  * Shown with no device chosen too, greyed, so the toolbar keeps its place.
  */
 export function DeviceLifecycleButtons({ device, state }: { device: DeviceInfo | undefined; state: DevicesState }) {

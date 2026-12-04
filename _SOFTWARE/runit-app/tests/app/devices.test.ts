@@ -170,6 +170,12 @@ describe('the devices of the view', () => {
       .toEqual([expect.stringMatching(/the board has no device 40/)])
   })
 
+  it('a controller turned on without its pins is a problem: the board refuses its CREATE', () => {
+    const uart = (config: Record<string, unknown>): ProjectFile => ({ ...emptyProject('Port'), devices: [{ id: 30, type: 'esp32s3_uart', name: 'UART1', config: { uart_num: 1, mode: 1, ...config } as never }] })
+    expect(deviceProblems(uart({}), catalog, board)).toEqual([expect.stringMatching(/^UART1: no pins set/)])
+    expect(deviceProblems(uart({ tx_pin: { device: 0, pin: 17 }, rx_pin: { device: 0, pin: 18 } }), catalog, board)).toEqual([])
+  })
+
   it('a new project device is on the user I2C bus, not the internal one of the board', () => {
     const user = board.devices.find((d) => d.descriptor === 'device_esp32s3_i2c' && d.config.port === 1)!
     expect(baseConfig(catalog.devices.get('pca9685'), board)).toEqual({ i2c_bus: user.id })

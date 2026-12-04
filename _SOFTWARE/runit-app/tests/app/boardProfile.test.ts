@@ -65,6 +65,12 @@ describe('the board\'s profile', () => {
     expect(made).not.toContain(0) // its GPIO is the chip's: the firmware makes it
   })
 
+  it('a board of the chip alone (its GPIO, made by the firmware) has nothing to run at boot: Write stores no record for it', () => {
+    const bare = bundledBoard('esp32_devkit')
+    expect(bare.devices.every((d) => d.id === 0)).toBe(true)
+    expect(boardProfileFrames(defs, catalog, bare)).toEqual([])
+  })
+
   it('never starts the power manager: a project does (its record), with the limits and rails of the profile', () => {
     const key = catalog.service('POWER_MANAGER').key
     expect(frames.filter((f) => f[0] === key)).toHaveLength(0)

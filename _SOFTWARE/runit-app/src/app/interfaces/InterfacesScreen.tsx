@@ -36,7 +36,7 @@ interface Props {
   kind: ControllerKind
   project: ProjectState
   devices: DevicesState
-  /** The board's profile as the board editor has it: onboard controllers are edited there. */
+  /** The board's profile in the board profile mode: onboard controllers are edited there. */
   profile: DevicesState
   link: RunitLink
   connected: boolean
@@ -99,6 +99,8 @@ function DeviceForm({ device, props, kind, locked = false }: { device: DeviceInf
   const hasAdvanced = kind === 'uart' && (kept.type?.config?.fields.some((f) => ADVANCED.has(f.id)) ?? false)
   const change = (config: FieldValues) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)
   if (!kept.type?.config) return null
+  // A controller with no pin set is refused by the board (`deviceProblems`): its pins shown here are red until one is set.
+  const required = kept.board === undefined && kept.uses.length === 0 ? new Set(kept.type.config.fields.filter((f) => f.pinRef && !hide(f)).map((f) => f.id)) : undefined
   const sameVal = (a: unknown, b: unknown): boolean =>
     a === b || (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
   const portValue = portField ? kept.config[portField] : undefined
@@ -131,7 +133,7 @@ function DeviceForm({ device, props, kind, locked = false }: { device: DeviceInf
               disabled={locked} onChange={(b) => change({ ...kept.config, baud: b })} />
           </FormRow>
         )}
-        <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={false} disabled={locked} onChange={change} />
+        <FieldsForm layout={kept.type.config} values={kept.config} context={context} hide={hide} grid={false} disabled={locked} onChange={change} {...(required ? { required } : {})} />
       </div>
       {hasAdvanced && (
         <DisclosureSection label="Advanced">

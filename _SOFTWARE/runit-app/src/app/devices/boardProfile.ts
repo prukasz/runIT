@@ -1,4 +1,4 @@
-import { bundledEnums, createDeviceCall, crc32, deviceCall, frameImage, PIN_REF_SIZE, recordInfo, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
+import { bundledEnums, createDeviceCall, crc32, deviceCall, frameImage, PIN_REF_SIZE, recordInfo, removeRecord, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
 import type { LinkDefinitions, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
 import { parseProject, serializeProject } from '../project/projectFile'
 import type { ProjectFile, Step } from '../project/projectFile'
@@ -142,7 +142,10 @@ export const writeBoardProfile = async (link: RunitLink, catalog: ServiceCatalog
   }
   const info = await jsonInfo(link, catalog)
   if (info.bytes !== json.length || info.crc32 !== crc32(json)) throw new Error('The board\'s profile did not read back whole: connect again to write it again.')
-  await storeRecord(link, catalog, BOARD_RECORD_ID, boardProfileFrames(link.defs, catalog, board, boot))
+  // A profile with nothing to run at boot (only the chip's own GPIO, no pin set up) has no record: the board keeps none.
+  const frames = boardProfileFrames(link.defs, catalog, board, boot)
+  if (frames.length > 0) await storeRecord(link, catalog, BOARD_RECORD_ID, frames)
+  else if (await storedRecord(link, catalog)) await removeRecord(link, catalog, BOARD_RECORD_ID)
 }
 
 /** The profile the board keeps as JSON; none when it keeps none (or not one this app reads). */

@@ -24,4 +24,11 @@ describe('fieldValue', () => {
     expect(fieldValue(plain, {})).toBeUndefined()
     expect(isMissing(plain, {})).toBe(true)
   })
+
+  it('leaves an optional field unset missing only when it is required (a controller with no pin)', () => {
+    const tx = { id: 'tx_pin', label: 'TX pin', type: 'pin', rawType: 'u16', offset: 0, optional: true, pinRef: true } satisfies WireField
+    expect(isMissing(tx, {})).toBe(false)
+    expect(isMissing(tx, {}, new Set(['tx_pin']))).toBe(true)
+    expect(isMissing(tx, { tx_pin: { device: 1, pin: 17 } }, new Set(['tx_pin']))).toBe(false)
+  })
 })

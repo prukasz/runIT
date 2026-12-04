@@ -8,7 +8,7 @@ import type { BoardKind } from './boardDescriptor'
 /*
  * The board profiles the app knows, pure: the bundled boards' (each a devkit or the runIT PCB, locked; changed in place only with
  * App settings: Edit built-in profiles, the change kept over it until Restore) and the user's own (made with Create profile, opened from a file, or read from a board that
- * holds one no entry has). One of them is the profile the Board profile tab edits and writes; a locked one takes no edit.
+ * holds one no entry has). One of them is the profile the board profile mode edits and writes; a locked one takes no edit.
  *
  *   bundledProfiles   the bundled boards' entries as they ship
  *   entriesOf         every entry: the bundled ones (each as changed, when it is), then the user's

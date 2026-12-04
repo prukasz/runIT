@@ -231,7 +231,7 @@ function StartCard({ device, state }: { device: DeviceInfo; state: DevicesState 
 function PinsCard({ device, state }: { device: DeviceInfo; state: DevicesState }) {
   const pins = devicePins(device)
   if (!pins) return null
-  // The board editor shows a pin's name in its own field: only what is reserved is noted there.
+  // The board profile mode shows a pin's name in its own field: only what is reserved is noted there.
   const notes = pinNotes(state.scope === 'board' ? { ...state.board, pinSetup: [] } : state.board, device.id)
   const users = usedBy(state.devices, device.id)
   const errors = useErrors()
@@ -500,7 +500,7 @@ export function DevicesScreen({ state, onOpenRemoteDevice, onOpenBoards }: {
           : (
             <div className="view-placeholder">
               <h2>Devices</h2>
-              <p>Select a device or action on the left, or add a new one.</p>
+              <p>{state.scope === 'board' ? "Select a device of the board's profile on the left, or add one." : 'Select a device or action on the left, or add a new one.'}</p>
             </div>
           )}
     </PageShell>
