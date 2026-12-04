@@ -11,7 +11,7 @@ import { useErrors } from '../console/useConsole'
  * board is made of, linked to and set to. The services' settings (settings/settings.ts) are tabs of it: a section that belongs to
  * another tab is shown on it (`MERGED_INTO`: the Bluetooth ways' on Connections, the power manager's on Power), every other one
  * is a tab of its own. The sessions' one setting, this board's id, is the Boards tab's own field. Then the Interfaces
- * group, a tab per kind of controller with how many are free; under it the app's own settings. In the board profile mode
+ * group, a tab per kind of controller with how many are used; under it the app's own settings. In the board profile mode
  * (`profile`, App.tsx; the board profile's card enters it, the project's leaves it) only what the board is made of: Connections,
  * Power, Display and the Interfaces.
  */
@@ -60,15 +60,15 @@ const differs = (section: SettingSection, state: BoardSettingsState): boolean =>
   section.groups.some((g) => g.recordId !== undefined && state.formDiffers(g)) || section.tables.some((t) => state.tableDiffers(t))
   || (section.record?.editor === 'ble' && state.gattDiffers())
 
-/** How many controllers of a kind are free, of how many. */
+/** How many controllers of a kind are free, of how many (the tabs show the used ones). */
 export interface FreeCount { readonly free: number; readonly total: number }
 
-/** The Interfaces group: a tab per kind of controller with how many are free. The Project view's, and the board profile's (its left panel). */
+/** The Interfaces group: a tab per kind of controller with how many are used. The Project view's, and the board profile's (its left panel). */
 export function InterfaceTabs({ tab, onTab, free }: { tab: string | undefined; onTab: (tab: string) => void; free: { readonly uart: FreeCount; readonly i2c: FreeCount; readonly spi: FreeCount } }) {
   const [open, setOpen] = useState(true)
   const slab = (id: string, Icon: LucideIcon, label: string, title: string, count: FreeCount) => (
     <TreeSlab key={id} icon={<DeviceTile size="small" icon={Icon} />} label={label} title={title} selected={tab === id}
-      badges={<Badge tone="count" size="compact" title={`${count.free} of ${count.total} free`}>{count.free}/{count.total}</Badge>}
+      badges={<Badge tone="count" size="compact" title={`${count.total - count.free} of ${count.total} used`}>{count.total - count.free}/{count.total}</Badge>}
       onClick={() => onTab(id)} />
   )
   return (
@@ -103,7 +103,7 @@ export function ProjectTabs({ tab, onTab, sections, state, free, profile = false
     return (
       <TreeSlab key={id} icon={<DeviceTile size="small" icon={Icon} />} label={label} {...(title ? { title } : {})} selected={tab === id} isError={unread > 0}
         badges={<>
-          {count && <Badge tone="count" size="compact" title={`${count.free} of ${count.total} free`}>{count.free}/{count.total}</Badge>}
+          {count && <Badge tone="count" size="compact" title={`${count.total - count.free} of ${count.total} used`}>{count.total - count.free}/{count.total}</Badge>}
           {changed && <Badge tone="warning" size="compact" title="Not on the board yet">changed</Badge>}
           {unread > 0 && <Badge tone="danger" size="compact" title={`${unread} errors not read (Console)`}>{unread}</Badge>}
         </>}

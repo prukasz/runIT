@@ -52,9 +52,9 @@
 .project-summary > .panel-header svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
 .project-summary > .panel-header h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* One card for both, its two parts sub-cards of it: the project and its board profile are one whole. */
-.project-cards { display: flex; flex-direction: column; gap: 6px; margin: 8px 8px 12px; padding: 8px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--divider)); border-radius: 12px; background: var(--hover); box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); }
+.project-cards { display: flex; flex-direction: column; gap: 6px; margin: 8px 4px 12px; padding: 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--divider)); border-radius: 12px; background: var(--hover); box-shadow: 0 4px 14px var(--shadow); }
 .project-cards > .project-summary:not(.is-selected) { border-color: var(--divider); }
-.project-cards > .project-summary { display: flex; flex-direction: column; justify-content: center; flex: none; height: 48px; padding: 0 10px; }
+.project-cards > .project-summary { display: flex; flex-direction: column; justify-content: center; flex: none; height: 48px; padding: 0 8px; }
 .project-summary.is-profile > .panel-header svg { color: var(--color-purple); }
 /* The two sub-cards are of one height; the board profile is a step quieter. */
 .project-summary.is-profile { background: var(--panel); }
@@ -102,7 +102,6 @@
 .interfaces-summary-item { display: inline-flex; align-items: baseline; gap: 6px; }
 .interfaces-summary-label { color: var(--muted); }
 .interfaces-summary-val { font-family: var(--font-mono); color: var(--active); }
-.interfaces-pick.is-selected > .ui-card { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .interfaces-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 12px; margin-bottom: 8px; border: 1px solid var(--divider); border-radius: 8px; }
 .interfaces-row-item { flex: 1 1 auto; }
 .interfaces-row-item.is-ok { color: var(--status-ok); }

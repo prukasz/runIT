@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import type { MutableRefObject, ReactNode } from 'react'
-import { Cable, CircuitBoard, LifeBuoy, Plug, PlugZap, Power, Radar, Unplug } from 'lucide-react'
+import { Cable, CircuitBoard, LifeBuoy, Plug, PlugZap, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
-import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, SegmentedSwitch, errorText, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, SegmentedSwitch, Switch, errorText, useErrorToast } from '@ui/components'
 import type { Choice } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import type { BoardProfileState } from '../devices/useBoardProfile'
@@ -44,23 +43,19 @@ interface Props {
   remotes?: RemotesState
   mainConnected?: boolean
   onOpenDevice: (id: number) => void
-  /** The controller chosen (a click on its card): the toolbar's Remove acts on it, through `removeRef`. */
-  selected?: number
-  onSelect?: (id: number | undefined) => void
-  removeRef?: MutableRefObject<(() => void) | undefined>
   /** Opened from the board profile: a controller turned on goes into the profile (the board makes it at its next start, after
    *  Write), nothing is changed while the profile is locked, and the project's own (the board link, Install, Turn off) is not here. */
   inProfile?: BoardProfileState
 }
 
-/** Whether Turn on may change what it changes: the profile only while it is unlocked. */
+/** Whether a controller may be turned on: into the profile only while it is unlocked. */
 const canTurnOn = (props: Props): boolean => !props.inProfile?.current.locked
 const turnOnTitle = (props: Props): string =>
   !canTurnOn(props) ? 'The board profile is locked: unlock it to add a controller' : props.inProfile ? 'Add this controller to the board profile (made at its next start, after Write)' : 'Turn it on in the project'
 
-/** A controller's card, chosen by a click (the toolbar's Remove takes it away). */
-function Pick({ device, props, children }: { device: DeviceInfo; props: Props; children: ReactNode }) {
-  return <div className={`interfaces-pick${props.selected === device.id ? ' is-selected' : ''}`} onClick={() => props.onSelect?.(device.id)}>{children}</div>
+/** A controller's on/off switch, the last of its card's actions in both states, so it never moves. */
+function ControllerSwitch({ on, disabled = false, title, onChange }: { on: boolean; disabled?: boolean; title: string; onChange: (on: boolean) => void }) {
+  return <span title={title}><Switch label={on ? 'On' : 'Off'} checked={on} disabled={disabled} onChange={onChange} /></span>
 }
 
 /** An onboard controller (the board profile's) is read only while the profile is locked. */
@@ -177,7 +172,7 @@ function useInstall(props: Props) {
 }
 
 /**
- * Fixed-position controller card actions (buttons never jump or swap positions under the cursor).
+ * Fixed-position controller card actions (the controls never jump or swap positions under the cursor).
  */
 function ControllerActions({ device, props, install, on = [] }: {
   device: DeviceInfo; props: Props; install: ReturnType<typeof useInstall>; on?: readonly DeviceInfo[]
@@ -186,19 +181,22 @@ function ControllerActions({ device, props, install, on = [] }: {
   const kept = keptOf(device, props)
   const present = onBoard(device, props)
 
-  const free = (): boolean => {
-    if (on.length === 0) return true
-    showError(`${kept.name} has ${on.map((d) => d.name).join(', ')} on it: remove them first.`)
-    return false
-  }
-
   if (props.inProfile && !device.system) return <Badge tone="neutral" title="The project's controller: changed in the project's Interfaces tab">project</Badge>
-  if (device.system) return <Badge tone="neutral" title="Defined by the board profile: edited while the profile is unlocked, removed with the toolbar's Remove">profile</Badge>
 
+  // The board's own controller leaves the profile; the project's is uninstalled and leaves the project. Not with devices on it.
   const off = async () => {
+    if (on.length > 0) return showError(`${kept.name} has ${on.map((d) => d.name).join(', ')} on it: remove them first.`)
+    if (device.system) return props.profile.removeDevice(device.id)
     if (props.connected && present && !(await install.uninstall(device.id))) return
     props.devices.removeDevice(device.id)
   }
+  const locked = device.system && props.profile.locked
+  const offTitle = locked ? 'The board profile is locked: unlock it to turn its controller off'
+    : on.length > 0 ? `Remove ${on.map((d) => d.name).join(', ')} from it first`
+    : device.system ? 'Turn off: out of the board profile (it leaves the board at the next write)' : 'Turn off: off the board and out of the project'
+  const toggle = <ControllerSwitch on disabled={locked || on.length > 0 || install.busy} title={offTitle} onChange={() => void off()} />
+
+  if (device.system) return <ActionRow inline><Badge tone="neutral" title="Defined by the board profile: edited while the profile is unlocked">profile</Badge>{toggle}</ActionRow>
 
   return (
     <ActionRow inline>
@@ -212,10 +210,7 @@ function ControllerActions({ device, props, install, on = [] }: {
         onClick={() => void install.install(device.id, kept.type?.id ?? '', kept.config, present)}>
         <PlugZap aria-hidden="true" />Install
       </Button>
-      <Button size="sm" variant="danger" disabled={install.busy} title="Uninstall from the board and remove from the project"
-        onClick={() => { if (free()) void off() }}>
-        <Power aria-hidden="true" />Turn off
-      </Button>
+      {toggle}
     </ActionRow>
   )
 }
@@ -278,20 +273,17 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
   if (held.kind === 'device') {
     const d = held.device
     return (
-      <Pick device={d} props={props}>
         <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={lockedOf(d, props)} />}
           actions={<ControllerActions device={d} props={props} install={install} />}>
           <DeviceForm device={d} props={props} kind="uart" locked={lockedOf(d, props)} />
         </Card>
-      </Pick>
     )
   }
 
   return (
-    <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead="Off"
+    <Card title={controller.label} icon={<Cable aria-hidden="true" />}
       actions={(
         <ActionRow inline>
-          <Button size="sm" disabled={!canTurnOn(props)} title={turnOnTitle(props)} onClick={on}><Power aria-hidden="true" />Turn on</Button>
           {remotes && !props.inProfile && (
             <Button size="sm" variant={linking ? 'primary' : 'default'} aria-pressed={linking}
               title="Use this UART as the link to another runIT board"
@@ -299,6 +291,7 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
               <Cable aria-hidden="true" />Board link
             </Button>
           )}
+          <ControllerSwitch on={false} disabled={!canTurnOn(props)} title={turnOnTitle(props)} onChange={on} />
         </ActionRow>
       )}>
       {linking && remotes && (
@@ -373,20 +366,18 @@ function I2cBusCard({ controller, props }: { controller: Controller; props: Prop
   const held = holder(devices.devices, project.project, controller)
   if (held.kind !== 'device') {
     return (
-      <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead="Off"
-        actions={<Button size="sm" disabled={!canTurnOn(props)} title={turnOnTitle(props)} onClick={() => turnOn(props, controller, install, undefined)}><Power aria-hidden="true" />Turn on</Button>} />
+      <Card title={controller.label} icon={<Radar aria-hidden="true" />}
+        actions={<ControllerSwitch on={false} disabled={!canTurnOn(props)} title={turnOnTitle(props)} onChange={() => turnOn(props, controller, install, undefined)} />} />
     )
   }
   const d = held.device
   const onBus = devicesOnBus(devices.devices, d.id)
   const isLocked = lockedOf(d, props)
   return (
-    <Pick device={d} props={props}>
       <Card title={controller.label} icon={<Radar aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={isLocked} />}
         actions={<ControllerActions device={d} props={props} install={install} on={onBus} />}>
         {isLocked ? <DeviceSummary device={d} props={props} kind="i2c" /> : <DeviceForm device={d} props={props} kind="i2c" locked={false} />}
       </Card>
-    </Pick>
   )
 }
 
@@ -462,14 +453,13 @@ function SpiBusCard({ controller, props }: { controller: Controller; props: Prop
   const held = holder(devices.devices, project.project, controller)
   if (held.kind !== 'device') {
     return (
-      <Card title={controller.label} icon={<CircuitBoard aria-hidden="true" />} subhead="Off"
-        actions={<Button size="sm" disabled={!canTurnOn(props)} title={turnOnTitle(props)} onClick={() => turnOn(props, controller, install, undefined)}><Power aria-hidden="true" />Turn on</Button>} />
+      <Card title={controller.label} icon={<CircuitBoard aria-hidden="true" />}
+        actions={<ControllerSwitch on={false} disabled={!canTurnOn(props)} title={turnOnTitle(props)} onChange={() => turnOn(props, controller, install, undefined)} />} />
     )
   }
   const d = held.device
   const onBus = devicesOnBus(devices.devices, d.id)
   return (
-    <Pick device={d} props={props}>
     <Card title={controller.label} icon={<CircuitBoard aria-hidden="true" />} subhead={<DeviceName device={d} props={props} locked={lockedOf(d, props)} />}
       actions={<ControllerActions device={d} props={props} install={install} on={onBus} />}>
       <DeviceForm device={d} props={props} kind="spi" locked={lockedOf(d, props)} />
@@ -483,7 +473,6 @@ function SpiBusCard({ controller, props }: { controller: Controller; props: Prop
         </FormRow>
       )}
     </Card>
-    </Pick>
   )
 }
 
@@ -514,25 +503,7 @@ function ShadowedInterfacesCard({ list, props }: { list: readonly Controller[]; 
 
 export function InterfacesScreen(props: Props) {
   const list = controllers(props.devices.catalog, props.kind, props.devices.board.platform)
-  const install = useInstall(props)
-  const { showError } = useErrorToast()
-  // The toolbar's Remove: the chosen controller out of the profile (the board's own) or turned off (the project's), not while
-  // devices are on it.
-  const chosen = props.devices.devices.find((d) => d.id === props.selected && isInterfaceType(d.type) && controllerKindOf(d.type) === props.kind)
-  if (props.removeRef) {
-    props.removeRef.current = chosen && (async () => {
-      const kept = keptOf(chosen, props)
-      const on = props.kind === 'uart' ? [] : devicesOnBus(props.devices.devices, chosen.id)
-      if (on.length > 0) return showError(`${kept.name} has ${on.map((d) => d.name).join(', ')} on it: remove them first.`)
-      if (chosen.system) props.profile.removeDevice(chosen.id)
-      else {
-        if (props.connected && onBoard(chosen, props) && !(await install.uninstall(chosen.id))) return
-        props.devices.removeDevice(chosen.id)
-      }
-      props.onSelect?.(undefined)
-    })
-  }
-  const free = list.filter((c) => holder(props.devices.devices, props.project.project, c).kind === 'off').length
+  const used = list.filter((c) => holder(props.devices.devices, props.project.project, c).kind !== 'off').length
   const title = props.kind === 'uart' ? 'UART' : props.kind === 'i2c' ? 'I2C' : 'SPI'
 
   if (props.kind === 'uart') {
@@ -541,7 +512,7 @@ export function InterfacesScreen(props: Props) {
       return held.kind === 'device' && isRaw(held.device) ? [{ device: held.device, label: c.label }] : []
     })
     return (
-      <PageShell title={`${title} · ${free} of ${list.length} free`}>
+      <PageShell title={`${title} · ${used} of ${list.length} used`}>
         <CardStack>
           <ShadowedInterfacesCard list={list} props={props} />
           {list.map((c) => <UartCard key={c.port} controller={c} props={props} />)}
@@ -553,7 +524,7 @@ export function InterfacesScreen(props: Props) {
 
   if (props.kind === 'spi') {
     return (
-      <PageShell title={`${title} · ${free} of ${list.length} free`}>
+      <PageShell title={`${title} · ${used} of ${list.length} used`}>
         <CardStack>
           <ShadowedInterfacesCard list={list} props={props} />
           {list.map((c) => <SpiBusCard key={c.port} controller={c} props={props} />)}
@@ -567,7 +538,7 @@ export function InterfacesScreen(props: Props) {
     return held.kind === 'device' ? [{ device: held.device, label: c.label }] : []
   })
   return (
-    <PageShell title={`${title} · ${free} of ${list.length} free`}>
+    <PageShell title={`${title} · ${used} of ${list.length} used`}>
       <CardStack>
         <ShadowedInterfacesCard list={list} props={props} />
         {list.map((c) => <I2cBusCard key={c.port} controller={c} props={props} />)}
