@@ -12,7 +12,7 @@ import { DEVICE_COMMANDS, isBuiltinType, isBusField, showValue } from '../device
 import type { DeviceInfo } from '../devices/devices'
 import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
 import type { ProjectState } from '../project/useProject'
-import type { RemoteState } from '../remote/useRemote'
+import type { RemotesState } from '../remote/useRemotes'
 import { DeadmanFields } from '../routing/DeadmanFields'
 import { activate, busAddress, controllerKindOf, controllers, devicesOnBus, holder, isInterfaceType, portFieldOf } from './interfaces'
 import type { Controller, ControllerKind } from './interfaces'
@@ -40,10 +40,9 @@ interface Props {
   profile: DevicesState
   link: RunitLink
   connected: boolean
-  /** Present on the main board: the link to the wired board. */
-  remote?: RemoteState
+  /** Present on the main board: its links to the other boards (a UART can be one, each to its own board). */
+  remotes?: RemotesState
   mainConnected?: boolean
-  wiredName?: string
   onOpenDevice: (id: number) => void
   /** The controller chosen (a click on its card): the toolbar's Remove acts on it, through `removeRef`. */
   selected?: number
@@ -240,27 +239,26 @@ const turnOn = (props: Props, controller: Controller, install: ReturnType<typeof
 }
 
 function UartCard({ controller, props }: { controller: Controller; props: Props }) {
-  const { project, devices, remote } = props
+  const { project, devices, remotes } = props
   const [wire, setWire] = useState<BridgeWire>({ ...DEFAULT_WIRE, uart: controller.port })
   const [linking, setLinking] = useState(false)
   const install = useInstall(props)
   const held = holder(devices.devices, project.project, controller)
-  const linkTaken = project.project.uart !== undefined
-  const linkLabel = controllers(devices.catalog, 'uart', devices.board.platform).find((c) => c.port === project.project.uart?.uart)?.label
   const on = () => turnOn(props, controller, install, RAW)
 
   if (held.kind === 'console') return <Card title={controller.label} icon={<Cable aria-hidden="true" />} subhead="System console" />
 
-  if (held.kind === 'link' && remote) {
-    const shown = remote.wire
+  const remote = remotes?.boards.find((r) => r.target.kind === 'uart' && r.target.wire.uart === controller.port)
+  if (held.kind === 'link' && remotes && remote?.target.kind === 'uart') {
+    const shown = remote.target.wire
     const linked = remote.state === 'connected'
-    const board = project.project.boards?.[0]
+    const board = project.project.boards?.find((b) => b.id === remote.board)
     const peer = remote.slavePeer
     const reason = remote.slaveError ?? (!linked ? remote.reason : undefined)
     return (
       <Card title={controller.label} icon={<Cable aria-hidden="true" />}
         subhead={`TX ${shown.tx} · RX ${shown.rx} · ${shown.baud.toLocaleString('en-US')} baud`}
-        actions={<Button size="sm" variant="danger" onClick={() => void remote.disconnect()}><Unplug aria-hidden="true" />Disconnect</Button>}>
+        actions={<Button size="sm" variant="danger" onClick={() => void remotes.disconnect(remote.key)}><Unplug aria-hidden="true" />Disconnect</Button>}>
         <div className="interfaces-row">
           <span className="interfaces-row-item"><strong>{board ? `${board.name} · ID ${board.id}` : 'Board not detected yet'}</strong></span>
           <span className={`interfaces-row-item ${props.mainConnected && peer?.open ? 'is-ok' : 'is-warn'}`.trim()}>
@@ -270,8 +268,8 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
         <DeadmanFields
           deadmanMs={shown.deadmanMs ?? 0}
           safety={shown.safety ?? false}
-          onDeadman={(deadmanMs) => void remote.apply({ ...shown, deadmanMs })}
-          onSafety={(safety) => void remote.apply({ ...shown, safety })}
+          onDeadman={(deadmanMs) => void remotes.apply(remote.key, { kind: 'uart', wire: { ...shown, deadmanMs } })}
+          onSafety={(safety) => void remotes.apply(remote.key, { kind: 'uart', wire: { ...shown, safety } })}
         />
       </Card>
     )
@@ -294,16 +292,16 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
       actions={(
         <ActionRow inline>
           <Button size="sm" disabled={!canTurnOn(props)} title={turnOnTitle(props)} onClick={on}><Power aria-hidden="true" />Turn on</Button>
-          {remote && !props.inProfile && (
-            <Button size="sm" variant={linking ? 'primary' : 'default'} disabled={linkTaken} aria-pressed={linking}
-              title={linkTaken ? `${linkLabel ?? 'Another UART'} is already used as the board link` : 'Use this UART as the link to another runIT board'}
+          {remotes && !props.inProfile && (
+            <Button size="sm" variant={linking ? 'primary' : 'default'} aria-pressed={linking}
+              title="Use this UART as the link to another runIT board"
               onClick={() => setLinking((l) => !l)}>
               <Cable aria-hidden="true" />Board link
             </Button>
           )}
         </ActionRow>
       )}>
-      {linking && remote && (
+      {linking && remotes && (
         <>
           <FormGrid>
             <FormRow label="TX pin" note="Connects to the other board's RX."><NumberField aria-label="TX pin" integer min={0} max={48} value={wire.tx} onCommit={(tx) => tx !== undefined && setWire({ ...wire, tx })} /></FormRow>
@@ -317,14 +315,13 @@ function UartCard({ controller, props }: { controller: Controller; props: Props 
             onSafety={(safety) => setWire({ ...wire, safety })}
           />
           <ActionRow>
-            <Button size="sm" variant="primary" disabled={!props.mainConnected} title={props.mainConnected ? undefined : 'Connect this board first'} onClick={() => { remote.connect(wire); setLinking(false) }}>
+            <Button size="sm" variant="primary" title={props.mainConnected ? undefined : 'Kept in the project: it links when this board connects'} onClick={() => { remotes.connect({ kind: 'uart', wire }); setLinking(false) }}>
               <Plug aria-hidden="true" />Connect
             </Button>
             <Button size="sm" onClick={() => setLinking(false)}>Cancel</Button>
           </ActionRow>
         </>
       )}
-      {!linking && remote && linkTaken && <ScreenNote>{linkLabel ?? 'Another UART'} is currently used as the board link.</ScreenNote>}
     </Card>
   )
 }

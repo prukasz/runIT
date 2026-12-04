@@ -50,9 +50,14 @@ static err_h xfer_error(const esp_i2c_t* c, uint8_t addr, esp_err_t rc) {
   }
 }
 
-// ERR_I2C_DEV_NOT_FOUND when nothing acks, ERR_I2C_BUS_STUCK when the bus timed out.
+/* ERR_I2C_DEV_NOT_FOUND when nothing acks, ERR_I2C_BUS_STUCK when the bus timed out. An ack counts only twice in a row:
+ * the driver's probe now and then reports one before its address is on the wire (about one address in a hundred, after
+ * a NACK), and a scan of an empty bus would find chips. */
 static err_h probe(const esp_i2c_t* c, uint8_t addr) {
   esp_err_t rc = i2c_master_probe(c->bus, addr, CONFIG_ESP_I2C_PROBE_TIMEOUT_MS);
+  if (rc == ESP_OK) {
+    rc = i2c_master_probe(c->bus, addr, CONFIG_ESP_I2C_PROBE_TIMEOUT_MS);
+  }
   switch (rc) {
     case ESP_OK:
       return NULL;

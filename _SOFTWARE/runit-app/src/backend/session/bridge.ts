@@ -21,18 +21,25 @@ import { Sessions } from './sessions'
  *   const remote = new RunitLink(new BridgePlatform(master, () => wire))
  *   await remote.connect(REMOTE_BOARD, { retry: true })
  *
- * Opening makes the UART on the master anew (a device under `BRIDGE_DEVICE`; the firmware makes a framed UART's provider by
+ * Opening makes the UART on the master anew (a device under `bridgeDevice` of its controller; the firmware makes a framed UART's provider by
  * itself, PROVIDER_UART.MD) and links it with the bridge both ways. It is made at run time: a master that restarts loses it, and
  * the link's next attempt makes it again. A master that drops closes the tunnel, so this link drops with it and comes back with it.
  */
 
-/** The master's device ID of the bridge's UART: the last one, which no project device is given before every other is taken. */
+/**
+ * The master's device ID of the bridge's UART on UART1: the last one, which no project device is given before every other is
+ * taken. A board link on another UART takes the IDs under it, one per controller (`bridgeDevice`), so several wired boards each
+ * have their own.
+ */
 export const BRIDGE_DEVICE = 63
+
+/** The master's device ID of the bridge's UART on controller `uart` (UART1: `BRIDGE_DEVICE`, UART2: the one under it). */
+export const bridgeDevice = (uart: number): number => BRIDGE_DEVICE + 1 - uart
 
 /** A UART device's provider: this plus the device's ID (PROVIDER_UART.MD "Made with the device"). */
 const UART_PROVIDER_BASE = 0x40
-/** The provider id of the master's bridge/slave UART (`UART_PROVIDER_BASE + BRIDGE_DEVICE`). */
-export const BRIDGE_UART_PROVIDER = UART_PROVIDER_BASE + BRIDGE_DEVICE
+/** The provider id of the master's bridge/slave UART on controller `uart` (`UART_PROVIDER_BASE + bridgeDevice(uart)`). */
+export const bridgeUartProvider = (uart: number): number => UART_PROVIDER_BASE + bridgeDevice(uart)
 /** The master's provider of the bridge characteristic (`RUNIT_PROVIDER_BLE_BRIDGE`, runit_ids.h). */
 export const BRIDGE_PROVIDER = 0x06
 /** The provider id of the master's outgoing BLE central link to a slave board (below FIRST_WAY_PROVIDER 0x10). */
@@ -220,7 +227,7 @@ export class BridgePlatform implements BlePlatform {
   private async createUart(): Promise<void> {
     const wire = this.wire()
     const uart = uartDeviceType(this.catalog)
-    const create = createDeviceCall(this.catalog, BRIDGE_DEVICE, uart.id, {
+    const create = createDeviceCall(this.catalog, bridgeDevice(wire.uart), uart.id, {
       uart_num: wire.uart,
       mode: enumValue('sys_uart_mode_e', 'SYS_UART_MODE_FRAMED'),
       baud: wire.baud,
@@ -236,7 +243,7 @@ export class BridgePlatform implements BlePlatform {
 
   /** Detaches any master session on the bridge UART provider (no-op when none is attached). */
   async detachSession(): Promise<void> {
-    await this.services.call('SESSION', 'DETACH', { provider: BRIDGE_UART_PROVIDER }, { side: 'write', timeoutMs: 1000, label: 'bridge SESSION DETACH' }).catch(() => undefined)
+    await this.services.call('SESSION', 'DETACH', { provider: bridgeUartProvider(this.wire().uart) }, { side: 'write', timeoutMs: 1000, label: 'bridge SESSION DETACH' }).catch(() => undefined)
   }
 
   /** The UART on the master and its two links with the bridge, made anew (app ↔ slave tunnel). */
@@ -245,7 +252,7 @@ export class BridgePlatform implements BlePlatform {
     await this.createUart()
     const port = (provider: number) => (this.master.defs.providerPortKind << 8) | provider
     const bridge = port(BRIDGE_PROVIDER)
-    const uart = port(BRIDGE_UART_PROVIDER)
+    const uart = port(bridgeUartProvider(this.wire().uart))
     for (const [from, to] of [[bridge, uart], [uart, bridge]] as const) {
       await this.services.call('DATA_MATRIX', 'CONNECT', { from, to }, { side: 'write' })
     }
@@ -258,7 +265,7 @@ export class BridgePlatform implements BlePlatform {
     await this.createUart()
     const wire = this.wire()
     await this.services.call('SESSION', 'ATTACH', {
-      provider: BRIDGE_UART_PROVIDER,
+      provider: bridgeUartProvider(wire.uart),
       flags: enumValue('session_flag', 'SYS_SESSION_SLAVE') | (wire.safety ? enumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
       deadman_ms: wire.deadmanMs ?? 0,
       modules: Uint8Array.from([]),
@@ -270,10 +277,11 @@ export class BridgePlatform implements BlePlatform {
     await this.detachSession()
     const lifecycle = this.catalog.byContractId.get(this.catalog.lifecycleContractId!)!
     const { value } = await this.services.device(this.catalog.allDevices!, lifecycle.id, 'LIST', undefined, { side: 'read', label: 'devices LIST (bridge)' })
-    const there = (value as readonly Record<string, unknown>[]).find((row) => Number(row.id) === BRIDGE_DEVICE)
+    const id = bridgeDevice(this.wire().uart)
+    const there = (value as readonly Record<string, unknown>[]).find((row) => Number(row.id) === id)
     if (!there) return
-    if (Number(there.type_id) !== uartDeviceType(this.catalog).typeId) throw new Error(`The main board's device ${BRIDGE_DEVICE} is not a UART: the bridge needs that ID.`)
-    await this.services.device(BRIDGE_DEVICE, lifecycle.id, 'REMOVE', undefined, { side: 'write', label: 'bridge UART REMOVE' })
+    if (Number(there.type_id) !== uartDeviceType(this.catalog).typeId) throw new Error(`The main board's device ${id} is not a UART: the bridge needs that ID.`)
+    await this.services.device(id, lifecycle.id, 'REMOVE', undefined, { side: 'write', label: 'bridge UART REMOVE' })
   }
 }
 
@@ -321,9 +329,10 @@ export class ProxyPlatform implements BlePlatform {
     this.sessions = new Sessions(master, this.services)
   }
 
-  /** Provider id of the active slave transport (`BRIDGE_BLE_PROVIDER` or `BRIDGE_UART_PROVIDER`). */
+  /** Provider id of the slave transport (`BRIDGE_BLE_PROVIDER`, or the bridge UART's of its controller). */
   activeProvider(): number {
-    return this.target().kind === 'ble' ? BRIDGE_BLE_PROVIDER : BRIDGE_UART_PROVIDER
+    const t = this.target()
+    return t.kind === 'ble' ? BRIDGE_BLE_PROVIDER : bridgeUartProvider(t.wire.uart)
   }
 
   get heard(): number {

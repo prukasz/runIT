@@ -27,6 +27,8 @@ Index of knowledge that is not obvious from the code. Detail lives in the linked
 - **App and the board after a hot reload:** `useLink` (`src/app/connection/`) keeps its connection in a ref, not a `useMemo` (Fast Refresh re-runs every `useMemo`, and a new link was an idle one under a screen still showing "connected"). A hot reload keeps the connected link; a change to a backend file takes effect at the next page reload.
 - **Descriptors:** `templates/sync.sh` publishes them to `runit-app/generated/` (the bundle `templates/generate_bundle.py` copies from `runit-esp/components/`); the app (`runit-app/`) reads them. The firmware C in `runit-esp/components/` outranks any descriptor. Block descriptors publish `state_len` (compared with the C by `crosscheck.py`), every device variant names its `op`, and the Kconfig limits are in `runit-app/generated/common/limits.json` (`#@limit` markers, `generate_limits.py`). A device block's `op` on the wire is the full u16 `(contract_id << 8) | op` (`0xFF00 | op` for a device's own command), not the descriptor's bare `op`.
 
+- `i2c_master_probe` (ESP-IDF v6.1) now and then reports an ack before its address is on the wire, after a NACKed probe: `device_esp_i2c` counts an ack only twice in a row. A transfer's result goes through the same driver events (not checked on a real chip).
+
 ## Decisions
 
 Record new architecture decisions as short ADRs in `docs/adr/` (one file each: context, decision, consequence).

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { Download, FilePlus2, FileUp, FolderOpen, Trash2, X } from 'lucide-react'
 import { ActionRow, Button, Card, CardStack, DisclosureSection, EditableField, FormGrid, FormRow, PageShell, Switch, TreeSlab } from '@ui/components'
 import { projectCounts } from './projectFile'
@@ -30,12 +31,14 @@ function Details({ project }: { project: ProjectState }) {
  * The Project screen: the open project (its name, Export, its details) and the projects the app keeps (projectStore.ts): a click
  * opens one, New makes one, Import adds one from a file. Deleting asks for a second click without shifting row layout.
  */
-export function ProjectScreen({ project }: { project: ProjectState }) {
+/** `notice`: what the page shows first (the board holds another profile than the project's). */
+export function ProjectScreen({ project, notice }: { project: ProjectState; notice?: ReactNode }) {
   const [deleting, setDeleting] = useState<string>()
   const projects = [...project.projects].sort((a, b) => b.changed - a.changed)
   return (
     <PageShell title={project.project.name}>
       <CardStack>
+        {notice}
         <Card title="Open project" actions={<Button size="sm" onClick={project.exportFile}><Download aria-hidden="true" />Export</Button>}>
           <FormRow label="Name">
             <EditableField value={project.project.name} maxLength={64} aria-label="Project name" onChange={(value) => project.rename(value)} />

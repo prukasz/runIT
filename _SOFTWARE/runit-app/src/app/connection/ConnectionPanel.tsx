@@ -11,8 +11,8 @@ const CONNECT_VIEW: Partial<Record<LinkState, { label: string; tone: string; Ico
   connected: { label: 'Connected', tone: 'is-ok', Icon: Check },
 }
 
-/** The right panel when the connection button is open: which board (its name and address), Connect / Disconnect, the boards nearby (desktop app), connecting automatically, forgetting the board. */
-export function ConnectionPanel({ state, board, searching, bluetoothOff, reason, available, scan, auto, onAuto, sync, onSync, onConnect, onDisconnect, onForget, onChoose, onCancelScan }: {
+/** The right panel when the connection button is open: which board (its name and address), Connect / Disconnect, the boards nearby (desktop app), connecting automatically, forgetting the board, and the project the connected board runs. */
+export function ConnectionPanel({ state, board, searching, bluetoothOff, reason, available, scan, auto, onAuto, sync, onSync, onConnect, onDisconnect, onForget, onChoose, onCancelScan, runs }: {
   state: LinkState
   board?: RememberedBoard
   /** Looking for the remembered board (connection.ts). */
@@ -33,6 +33,8 @@ export function ConnectionPanel({ state, board, searching, bluetoothOff, reason,
   onForget: () => void
   onChoose: (id: string) => void
   onCancelScan: () => void
+  /** The project the connected board runs (its tag), as text. */
+  runs?: string
 }) {
   const up = state === 'connected' || state === 'reconnecting'
   // Searching is something to stop: the same button ends it, named Stop looking while there is no link yet. With the computer's
@@ -47,8 +49,8 @@ export function ConnectionPanel({ state, board, searching, bluetoothOff, reason,
       <div className="connection-board">
         <span className="connection-board-label">My board</span>
         <span className="connection-device">{board?.name ?? 'no board'}</span>
-        {board?.address && <span className="connection-board-label" title="The board's Bluetooth address: the desktop app finds it by this">{board.address}</span>}
       </div>
+      <span className="connection-address" title="The board's Bluetooth address: the desktop app finds it by this">{board?.address ?? '\u00a0'}</span>
       {!available && <p className="connection-error">This browser has no Web Bluetooth. Use Chrome or Edge.</p>}
       {reason && state !== 'connected' && <p className={searching ? undefined : 'connection-error'}>{reason}</p>}
       <div className="connection-actions">
@@ -75,6 +77,7 @@ export function ConnectionPanel({ state, board, searching, bluetoothOff, reason,
       <div className="connection-actions">
         <Button block disabled={!available || !board} onClick={onForget}>Forget device</Button>
       </div>
+      {runs && <p>Runs: {runs}</p>}
     </div>
   )
 }

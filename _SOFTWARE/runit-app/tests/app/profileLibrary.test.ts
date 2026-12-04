@@ -1,45 +1,47 @@
 import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog } from '../../src/backend'
-import { bundledId, bundledProfiles, chipLabel, entriesOf, freeName, nameTaken, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from '../../src/app/devices/profileLibrary'
-import { serializeProject } from '../../src/app/project/projectFile'
-import type { ProfileLibrary } from '../../src/app/devices/profileLibrary'
+import { bundledId, bundledProfiles, chipLabel, EMPTY_LIBRARY, entriesOf, entryOf, freeName, nameTaken, parseLibrary, serializeLibrary, withAdded, withEntry, withLoaded, withoutEntry } from '../../src/app/devices/profileLibrary'
+import { adoptProfiles, embeddedProfiles, profileIdsOf } from '../../src/app/devices/projectProfiles'
+import { emptyProject, parseProject, serializeProject } from '../../src/app/project/projectFile'
 
 const catalog = bundledServiceCatalog()
 const bundled = bundledProfiles(catalog)
-const start: ProfileLibrary = { selected: bundledId('pcb'), own: [] }
+const start = EMPTY_LIBRARY
 
 describe('profile library', () => {
-  it('lists the bundled boards first, locked', () => {
+  it('lists the bundled boards first, locked; an id gone falls back to the board a project starts on', () => {
     expect(bundled.map((e) => e.id)).toEqual(['bundled:pcb', 'bundled:devkit', 'bundled:esp32_devkit'])
     expect(bundled.every((e) => e.locked && e.bundled)).toBe(true)
-    expect(selectedOf(start, bundled).id).toBe('bundled:pcb')
+    expect(entryOf(start, bundled, undefined, bundledId('devkit')).id).toBe('bundled:devkit')
+    expect(entryOf(start, bundled, 'own:9', bundledId('pcb')).id).toBe('bundled:pcb')
+    expect(entryOf(start, bundled, 'own:9').id).toBe('bundled:pcb')
   })
 
-  it('adds a profile as the user\'s own, unlocked and chosen, and keeps its edits', () => {
+  it("adds a profile as the user's own, unlocked, and keeps its edits", () => {
     const added = withAdded(start, bundled, { ...bundled[1]!.project, name: 'My devkit' })
-    const own = selectedOf(added, bundled)
-    expect(own).toMatchObject({ bundled: false, locked: false })
+    const own = entryOf(added.library, bundled, added.id)
+    expect(own).toMatchObject({ id: added.id, bundled: false, locked: false })
     expect(own.project.name).toBe('My devkit')
-    const edited = withChosen(added, bundled, (e) => ({ ...e, project: { ...e.project, name: 'Bench devkit' } }))
-    expect(selectedOf(edited, bundled).project.name).toBe('Bench devkit')
-    // Delete: gone, the fallback chosen.
-    expect(withoutChosen(edited, bundled, 'bundled:pcb')).toEqual(start)
+    const edited = withEntry(added.library, { ...own, project: { ...own.project, name: 'Bench devkit' } })
+    expect(entryOf(edited, bundled, added.id).project.name).toBe('Bench devkit')
+    // Delete: gone.
+    expect(withoutEntry(edited, added.id)).toEqual(start)
   })
 
   it('keeps a built-in profile changed in place over it until Restore', () => {
-    const unlocked = withChosen(start, bundled, (e) => ({ ...e, locked: false }))
-    const edited = withChosen(unlocked, bundled, (e) => ({ ...e, project: { ...e.project, name: 'My PCB' } }))
+    const pcb = entryOf(start, bundled, 'bundled:pcb')
+    const edited = withEntry(start, { ...pcb, locked: false, project: { ...pcb.project, name: 'My PCB' } })
     const entries = entriesOf(edited, bundled)
     expect(entries).toHaveLength(bundled.length)
     expect(entries[0]).toMatchObject({ id: 'bundled:pcb', bundled: true, locked: false, project: { name: 'My PCB' } })
     expect(parseLibrary(serializeLibrary(edited))).toEqual(edited)
-    // Restore: as it ships, still chosen.
-    expect(withoutChosen(edited, bundled, 'bundled:devkit')).toEqual(start)
-    expect(selectedOf(start, bundled)).toBe(bundled[0])
+    // Restore: as it ships.
+    expect(withoutEntry(edited, 'bundled:pcb')).toEqual(start)
+    expect(entryOf(start, bundled, 'bundled:pcb')).toBe(bundled[0])
   })
 
   it("reads a stored entry with a built-in board's id as that board changed, listed once", () => {
-    const text = JSON.stringify({ selected: 'bundled:pcb', own: [{ id: 'bundled:pcb', locked: false, project: serializeProject({ ...bundled[0]!.project, name: 'runIT' }) }] })
+    const text = JSON.stringify({ own: [{ id: 'bundled:pcb', locked: false, project: serializeProject({ ...bundled[0]!.project, name: 'runIT' }) }] })
     const entries = entriesOf(parseLibrary(text)!, bundled)
     expect(entries.map((e) => e.id)).toEqual(bundled.map((e) => e.id))
     expect(entries[0]).toMatchObject({ bundled: true, project: { name: 'runIT' } })
@@ -47,8 +49,8 @@ describe('profile library', () => {
 
   it('gives no two profiles the same name', () => {
     const name = bundled[1]!.project.name
-    const once = withAdded(start, bundled, bundled[1]!.project)
-    const twice = withAdded(once, bundled, bundled[1]!.project)
+    const once = withAdded(start, bundled, bundled[1]!.project).library
+    const twice = withAdded(once, bundled, bundled[1]!.project).library
     expect(entriesOf(twice, bundled).slice(-2).map((e) => e.project.name)).toEqual([`${name} 2`, `${name} 3`])
     const entries = entriesOf(twice, bundled)
     expect(nameTaken(entries, ` ${name.toLowerCase()} `)).toBe(true)
@@ -61,19 +63,55 @@ describe('profile library', () => {
     expect(chipLabel(catalog, undefined)).toBeUndefined()
   })
 
-  it('chooses the entry a board\'s profile is, else adds it', () => {
-    expect(withLoaded(start, bundled, bundled[2]!.project)).toEqual({ ...start, selected: 'bundled:esp32_devkit' })
+  it("finds the entry a board's profile is, else adds it", () => {
+    expect(withLoaded(start, bundled, bundled[2]!.project)).toEqual({ library: start, id: 'bundled:esp32_devkit' })
     const other = { ...bundled[1]!.project, name: 'From the board' }
     const loaded = withLoaded(start, bundled, other)
-    expect(entriesOf(loaded, bundled)).toHaveLength(bundled.length + 1)
-    expect(selectedOf(loaded, bundled).project.name).toBe('From the board')
+    expect(entriesOf(loaded.library, bundled)).toHaveLength(bundled.length + 1)
+    expect(entryOf(loaded.library, bundled, loaded.id).project.name).toBe('From the board')
     // The same profile again is that entry, not another.
-    expect(withLoaded(loaded, bundled, other)).toEqual(loaded)
+    expect(withLoaded(loaded.library, bundled, other)).toEqual(loaded)
   })
 
-  it('reads back what it stores, a stale choice falls back to the first bundled', () => {
-    const library = { ...withAdded(start, bundled, bundled[1]!.project), own: withAdded(start, bundled, bundled[1]!.project).own.map((e) => ({ ...e, locked: true })) }
+  it('reads back what it stores', () => {
+    const added = withAdded(start, bundled, bundled[1]!.project).library
+    const library = { own: added.own.map((e) => ({ ...e, locked: true })) }
     expect(parseLibrary(serializeLibrary(library))).toEqual(library)
-    expect(selectedOf({ selected: 'own:9', own: [] }, bundled).id).toBe('bundled:pcb')
+  })
+})
+
+describe("a project's profiles", () => {
+  const mine = withAdded(start, bundled, { ...bundled[1]!.project, name: 'Arm devkit' })
+  const project = {
+    ...emptyProject('Two boards'),
+    profile: 'bundled:pcb',
+    boards: [{ id: 2, name: 'Arm', project: { ...emptyProject('Arm'), profile: mine.id } }],
+  }
+
+  it('names one profile per board: its own and each other board\'s', () => {
+    expect(profileIdsOf(project)).toEqual(['bundled:pcb', mine.id])
+  })
+
+  it("puts in the file the user's profiles it names, not a bundled one as it ships", () => {
+    const embedded = embeddedProfiles(project, mine.library, bundled)
+    expect(embedded.map((e) => e.id)).toEqual([mine.id])
+    const read = parseProject(serializeProject(project, embedded))
+    expect(read.ok && read.profiles?.map((p) => p.project.name)).toEqual(['Arm devkit'])
+    // A bundled board changed in place travels too.
+    const pcb = entryOf(mine.library, bundled, 'bundled:pcb')
+    const changed = withEntry(mine.library, { ...pcb, project: { ...pcb.project, name: 'My PCB' } })
+    expect(embeddedProfiles(project, changed, bundled).map((e) => e.id)).toEqual(['bundled:pcb', mine.id])
+  })
+
+  it('takes the profiles a file brings into the library and names them by their ids there', () => {
+    const embedded = embeddedProfiles(project, mine.library, bundled)
+    // Another app: an empty library gets the profile, the project names its new id.
+    const there = withAdded(start, bundled, { ...bundled[0]!.project, name: 'Something else' }).library
+    const adopted = adoptProfiles(project, embedded, there, bundled)
+    const id = adopted.project.boards![0]!.project!.profile!
+    expect(entryOf(adopted.library, bundled, id).project.name).toBe('Arm devkit')
+    expect(adopted.project.profile).toBe('bundled:pcb')
+    // The same app: the entry is there already, nothing added.
+    expect(adoptProfiles(project, embedded, mine.library, bundled)).toEqual({ project, library: mine.library })
   })
 })

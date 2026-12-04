@@ -14,16 +14,18 @@ import type { BoardDescriptor } from '../devices/boardDescriptor'
  * stand under it once; More shows the readings that are not in the short view.
  */
 
-export function PowerLive({ services, devices, readings, connected, layout }: {
+export function PowerLive({ services, devices, readings, connected, layout, onBoard }: {
   services: Services
   board: BoardDescriptor
   devices: readonly DeviceInfo[]
   readings: readonly PowerReading[]
   connected: boolean
   layout: 'column' | 'row'
+  /** The IDs of the devices the board holds. */
+  onBoard: ReadonlySet<number>
 }) {
   const [more, setMore] = usePersistedFlag('runit.power.more', false)
-  const values = usePowerLive(services, readings, connected, more, devices)
+  const values = usePowerLive(services, readings, connected, more, devices, onBoard)
   if (!connected || readings.length === 0) return null
   const shown = readings.map((reading, i) => ({ reading, i })).filter(({ reading }) => more || reading.main)
   // Consecutive readings of one name are one group: the name once, then their values.

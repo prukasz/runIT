@@ -1,26 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bundledServiceCatalog } from '@backend'
 import type { ServiceCatalog } from '@backend'
-import { readStored, writeStored } from '@ui/hooks/useStorage'
-import { editTracked, redoTracked, startTracked, undoTracked } from '../project/history'
+import { editTracked, redoTracked, resetTracked, startTracked, undoTracked } from '../project/history'
 import type { TrackedHistory } from '../project/history'
-import { parseProject, serializeProject } from '../project/projectFile'
+import { parseProject } from '../project/projectFile'
 import { chooseFile } from '../project/useProject'
 import type { ProjectFile } from '../project/projectFile'
 import { boardFromProfile, withBoard } from './boardEditor'
 import { bundledBoard } from './boardDescriptor'
 import type { BoardDescriptor, BoardKind } from './boardDescriptor'
-import { bundledId, bundledProfiles, chipLabel, entriesOf, nameTaken, parseLibrary, selectedOf, serializeLibrary, withAdded, withChosen, withLoaded, withoutChosen } from './profileLibrary'
-import type { ProfileLibrary } from './profileLibrary'
-import type { Perspective } from '../remote/remote'
+import { bundledId, bundledProfiles, chipLabel, entriesOf, entryOf, nameTaken, withAdded, withEntry, withLoaded, withoutEntry } from './profileLibrary'
+import type { ProfileEntry } from './profileLibrary'
+import { changeProfileLibrary, profileLibrary, useProfileLibrary } from './profileStore'
 import { useAppPrefs } from '../appSettings/AppPrefs'
 
 /*
  * The board's profile in the app (boardEditor.ts): the devices of the board and their boot packages, written to the board
- * (SYS_BOARD.MD). It is one entry of the profile library (profileLibrary.ts), kept in the app's own storage: a bundled board's
- * (locked: unlocking one makes a copy of it, the user's; with App settings: Edit built-in profiles it is changed in place, until Restore) or one of the user's (Create profile, Open…, or read from a board). A board that connects gives its own (useDevices.ts:
- * `load`). Edited like a project's devices, with its own undo; a locked profile takes no edit. `board` is the descriptor the rest of
- * the app uses.
+ * (SYS_BOARD.MD). It is the entry of the app's profile library (profileLibrary.ts, profileStore.ts) the project names
+ * (`ProjectFile.profile`; each board's view its own project's): a bundled board's (locked: unlocking one makes a copy of it, the
+ * user's; with App settings: Edit built-in profiles it is changed in place, until Restore) or one of the user's (Create profile,
+ * Open…, read from a board, or brought by an imported project). Choosing another is an edit of the project. Edited like a
+ * project's devices, with its own undo; a locked profile takes no edit. `board` is the descriptor the rest of the app uses.
  */
 
 /** A board profile's file: a project file whose devices are the board's (devices/boardEditor.ts). */
@@ -32,63 +32,73 @@ export interface ProfileState {
   readonly edit: (change: (project: ProjectFile) => ProjectFile, key?: string) => void
 }
 
-/** Where the library of a perspective is kept, and the bundled board it starts on. */
-const libraryKey = (of: Perspective): string => (of === 'remote' ? 'runit.remote.profiles' : 'runit.board.profiles')
-const startKind = (of: Perspective): BoardKind => (of === 'remote' ? 'devkit' : 'pcb')
-
-const readLibrary = (of: Perspective): ProfileLibrary =>
-  readStored(libraryKey(of), parseLibrary, { selected: bundledId(startKind(of)), own: [] })
-
-/** The board descriptor of a perspective's chosen profile, as stored. */
-export const readStoredBoard = (of: Perspective, catalog: ServiceCatalog): BoardDescriptor => {
-  const base = bundledBoard(startKind(of))
-  return boardFromProfile(withBoard(selectedOf(readLibrary(of), bundledProfiles(catalog)).project, base), base, catalog)
+/** The board descriptor of the profile `id` names (`start`'s bundled board when it names none), as the library keeps it. */
+export const storedBoard = (id: string | undefined, start: BoardKind, catalog: ServiceCatalog): BoardDescriptor => {
+  const base = bundledBoard(start)
+  return boardFromProfile(withBoard(entryOf(profileLibrary(), bundledProfiles(catalog), id, bundledId(start)).project, base), base, catalog)
 }
 
-/** `of`: whose profile: the main board's starts as the runIT PCB, the remote board's (a devkit wired to it) as the devkit. */
-export function useBoardProfile(of: Perspective = 'main', onError?: (text: string) => void) {
-  const base = useMemo(() => bundledBoard(startKind(of)), [of])
+/**
+ * `owner`: the project that names the profile (the whole one on the main board, a board's own on another); `start`: the bundled
+ * board it starts on while it names none (the runIT PCB on the main board, the devkit on a board wired to it).
+ */
+export function useBoardProfile(owner: ProfileState, start: BoardKind, onError?: (text: string) => void) {
+  const base = useMemo(() => bundledBoard(start), [start])
   const catalog = useMemo(bundledServiceCatalog, [])
   const bundled = useMemo(() => bundledProfiles(catalog), [catalog])
-  const [library, setLibrary] = useState(() => readLibrary(of))
+  const library = useProfileLibrary()
   const { builtInEdits } = useAppPrefs()
-  const entry = selectedOf(library, bundled)
+  const fallback = bundledId(start)
+  const entry = entryOf(library, bundled, owner.project.profile, fallback)
   // A bundled profile is locked while built-in edits are off, whatever its entry keeps.
   const current = useMemo(() => (entry.bundled && !builtInEdits && !entry.locked ? { ...entry, locked: true } : entry), [entry, builtInEdits])
-  const [tracked, setTracked] = useState<TrackedHistory<ProjectFile>>(() => startTracked(current.project))
+  const project = entry.project
+
+  // The profile's own undo: its states as edited here; another profile chosen, or the entry changed elsewhere, starts it again.
+  const [tracked, setTracked] = useState<TrackedHistory<ProjectFile>>(() => startTracked(project))
+  const trackedRef = useRef(tracked)
+  trackedRef.current = tracked
+  useEffect(() => {
+    if (trackedRef.current.history.present !== project) setTracked((t) => resetTracked(t, project))
+  }, [entry.id, project])
   const { history, recordSeq, resetSeq } = tracked
-  const project = history.present
-  useEffect(() => writeStored(libraryKey(of), serializeLibrary(library)), [of, library])
-  // An edit is kept in the profile's entry.
-  useEffect(() => { if (entry.project !== project) setLibrary((l) => withChosen(l, bundled, (e) => ({ ...e, project }))) }, [entry, project, bundled])
 
-  /** Makes `next` the chosen library, the profile it chooses the one edited (a new undo history). */
-  const choose = useCallback((next: ProfileLibrary) => {
-    setLibrary(next)
-    setTracked(startTracked(selectedOf(next, bundled).project))
+  const latest = useRef({ current, entry, onError, builtInEdits })
+  latest.current = { current, entry, onError, builtInEdits }
+  /** The history moved to `next`: its present is the entry's profile, kept in the library at once. */
+  const apply = useCallback((next: TrackedHistory<ProjectFile>) => {
+    if (next === trackedRef.current) return
+    trackedRef.current = next
+    setTracked(next)
+    const id = latest.current.entry.id
+    changeProfileLibrary((l) => withEntry(l, { ...entryOf(l, bundled, id), project: next.history.present }))
   }, [bundled])
-
-  const latest = useRef({ current, onError, builtInEdits })
-  latest.current = { current, onError, builtInEdits }
   const edit = useCallback((change: (project: ProjectFile) => ProjectFile, editKey?: string) => {
     const { current: now, onError: tell } = latest.current
     if (now.locked) return tell?.(`The profile ${now.project.name} is locked: unlock it in Project: Board profile to change it${now.bundled && !latest.current.builtInEdits ? ' (a built-in one: unlocking makes a copy)' : ''}.`)
-    const at = Date.now()
-    setTracked((t) => editTracked(t, change, editKey, at))
-  }, [])
-  const undo = useCallback(() => { if (!latest.current.current.locked) setTracked(undoTracked) }, [])
-  const redo = useCallback(() => { if (!latest.current.current.locked) setTracked(redoTracked) }, [])
+    apply(editTracked(trackedRef.current, change, editKey, Date.now()))
+  }, [apply])
+  const undo = useCallback(() => { if (!latest.current.current.locked) apply(undoTracked(trackedRef.current)) }, [apply])
+  const redo = useCallback(() => { if (!latest.current.current.locked) apply(redoTracked(trackedRef.current)) }, [apply])
 
-  const select = useCallback((id: string) => choose({ ...library, selected: id }), [choose, library])
+  /** Makes profile `id` the one the project runs (an edit of the project). */
+  const { edit: editOwner } = owner
+  const select = useCallback((id: string) => editOwner((p) => (p.profile === id ? p : { ...p, profile: id }), 'profile'), [editOwner])
+  /** Adds `profile` to the library as the user's own and makes it the project's. */
+  const adopt = useCallback((profile: ProjectFile) => {
+    const added = withAdded(profileLibrary(), bundled, profile)
+    changeProfileLibrary(() => added.library)
+    select(added.id)
+  }, [bundled, select])
   /** A new profile of the user's, unlocked and chosen, from the profile `from` (the chosen one by default). */
   const create = useCallback((from?: string) => {
     const source = from === undefined || from === current.id ? project : entriesOf(library, bundled).find((e) => e.id === from)?.project ?? project
-    choose(withAdded(library, bundled, { ...source, name: `${source.name} (copy)` }))
-  }, [choose, library, bundled, current.id, project])
+    adopt({ ...source, name: `${source.name} (copy)` })
+  }, [adopt, library, bundled, current.id, project])
   /** Locks or unlocks the chosen profile; a bundled one, while built-in edits are off, stays as it ships: unlocking it makes a copy. */
   const setLocked = useCallback((locked: boolean) => {
-    if (current.bundled && !builtInEdits) { if (!locked) create() } else setLibrary((l) => withChosen(l, bundled, (e) => ({ ...e, locked })))
-  }, [current.bundled, builtInEdits, create, bundled])
+    if (current.bundled && !builtInEdits) { if (!locked) create() } else changeProfileLibrary((l) => withEntry(l, { ...entryOf(l, bundled, entry.id), locked }))
+  }, [current.bundled, builtInEdits, create, bundled, entry.id])
   /** Renames the chosen profile; false (nothing changed) when the name is empty or another profile's. */
   const rename = useCallback((name: string): boolean => {
     if (!name.trim() || nameTaken(entriesOf(library, bundled), name, current.id)) return false
@@ -97,12 +107,18 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
   }, [edit, library, bundled, current.id])
   /** A bundled profile changed (unlocked or edited): Restore has something to take back. */
   const changed = current.bundled && library.own.some((e) => e.id === current.id)
-  /** Not on a locked profile: deletes one of the user's (the profile it starts on is chosen), or restores a changed bundled one. */
+  /** Not on a locked profile: deletes one of the user's (the project runs the board it starts on), or restores a changed bundled one. */
   const remove = useCallback(() => {
-    if (!current.locked && (!current.bundled || changed)) choose(withoutChosen(library, bundled, bundledId(startKind(of))))
-  }, [choose, current, changed, library, bundled, of])
-  /** The profile a board holds, chosen (profileLibrary.ts `withLoaded`). */
-  const load = useCallback((loaded: ProjectFile) => choose(withLoaded(library, bundled, withBoard(loaded, base))), [choose, library, bundled, base])
+    if (current.locked || (current.bundled && !changed)) return
+    changeProfileLibrary((l) => withoutEntry(l, current.id))
+    if (!current.bundled) select(fallback)
+  }, [current, changed, select, fallback])
+  /** The profile a board holds, made the project's (profileLibrary.ts `withLoaded`: the entry that is it, else a new one). */
+  const load = useCallback((loaded: ProjectFile) => {
+    const found = withLoaded(profileLibrary(), bundled, withBoard(loaded, base))
+    changeProfileLibrary(() => found.library)
+    select(found.id)
+  }, [bundled, base, select])
 
   /** Opens a profile file (`runit-app/profiles/` has the bundled boards'): it is added as the user's own and chosen. */
   const open = useCallback(async () => {
@@ -110,14 +126,14 @@ export function useBoardProfile(of: Perspective = 'main', onError?: (text: strin
     if (!file) return
     const read = parseProject(file.text)
     if (!read.ok) return onError?.(`${file.name}: ${read.error}`)
-    choose(withAdded(library, bundled, withBoard(read.project, base)))
-  }, [choose, library, base, onError])
+    adopt(withBoard(read.project, base))
+  }, [adopt, base, onError])
 
   /** The descriptor the app works with: the bundled board's static parts and the profile's devices. */
   const board = useMemo(() => boardFromProfile(project, base, catalog), [project, base, catalog])
   /** The board without any device: the static parts alone (the editor's own view of the board). */
   const bare = useMemo(() => ({ ...board, devices: [] }), [board])
-  const entries = useMemo(() => entriesOf(library, bundled), [library, bundled])
+  const entries: ProfileEntry[] = useMemo(() => entriesOf(library, bundled), [library, bundled])
   return {
     project, edit, load, entries, current, changed, select,
     /** The name of a profile's chip (`chipLabel`). */

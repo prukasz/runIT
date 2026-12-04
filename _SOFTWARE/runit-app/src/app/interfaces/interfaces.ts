@@ -7,7 +7,7 @@ import type { DeviceInfo } from '../devices/devices'
 /*
  * The chip's interface controllers, pure: every UART, I2C and SPI controller the descriptors publish (`controller` metadata in
  * device_*.json, matched to the board's MCU `platform`), always all of them, each off or held by something: a device of this board
- * (the board's own or the project's), the console (UART0), or the link to the wired board (`ProjectFile.uart`).
+ * (the board's own or the project's), the console (UART0), or a link to another board (`ProjectFile.links`, one per controller).
  */
 
 export type ControllerKind = ControllerKindId
@@ -70,7 +70,7 @@ export const controllers = (catalog: ServiceCatalog, kind: ControllerKind, platf
 export const holderOf = (devices: readonly DeviceInfo[], controller: Controller): DeviceInfo | undefined =>
   devices.find((d) => d.board === undefined && d.type?.id === controller.typeId && Number(d.config[controller.portField]) === controller.port)
 
-/** What holds a controller: a device, the console, the link to the wired board, or nothing. */
+/** What holds a controller: a device, the console, a link to another board, or nothing. */
 export type Holder =
   | { readonly kind: 'device'; readonly device: DeviceInfo }
   | { readonly kind: 'console' }
@@ -80,7 +80,7 @@ export type Holder =
 export const holder = (devices: readonly DeviceInfo[], project: ProjectFile, controller: Controller): Holder => {
   const device = holderOf(devices, controller)
   if (device) return { kind: 'device', device }
-  if (controller.kind === 'uart' && project.uart?.uart === controller.port) return { kind: 'link' }
+  if (controller.kind === 'uart' && project.links?.some((l) => l.kind === 'uart' && l.wire.uart === controller.port)) return { kind: 'link' }
   if (controller.kind === 'uart' && controller.port === CONSOLE_UART) return { kind: 'console' }
   return { kind: 'off' }
 }

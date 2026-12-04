@@ -19,9 +19,10 @@ export type PowerValues = readonly unknown[]
 
 const callKey = (r: PowerReading): string => `${readKey(r.read)}:${JSON.stringify(r.args ?? {})}`
 
-export function usePowerLive(services: Services, readings: readonly PowerReading[], on: boolean, more: boolean, devices?: readonly DeviceInfo[]): PowerValues {
+export function usePowerLive(services: Services, readings: readonly PowerReading[], on: boolean, more: boolean, devices?: readonly DeviceInfo[], onBoard?: ReadonlySet<number>): PowerValues {
   const [values, setValues] = useState<PowerValues>([])
-  const deviceIdsKey = devices ? devices.map((d) => d.id).join(',') : undefined
+  // The devices asked: the project's, and, when the board was asked what it holds (`onBoard`), only those it has.
+  const deviceIdsKey = devices ? devices.filter((d) => !onBoard || onBoard.has(d.id)).map((d) => d.id).join(',') : undefined
   useEffect(() => {
     if (!on) {
       setValues((v) => (v.length === 0 ? v : []))

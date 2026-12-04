@@ -1,15 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Bluetooth, Cable, Link2, RefreshCw, Terminal, Trash2, Wifi } from 'lucide-react'
-import type { SessionPeer } from '@backend'
+import type { RunitLink, SessionPeer } from '@backend'
 import { ActionRow, Button, Card, CardStack, DisclosureSection, EditableField, PageShell, PanelHeader, ScreenNote, SegmentedSwitch, ToggleChip, errorText, useErrorToast } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
+import { buildProviderRegistry } from './providerRegistry'
 import type { ProviderRegistry } from './providerRegistry'
+import type { ProjectFile } from '../project/projectFile'
+import type { DeviceInfo } from '../devices/devices'
 import { chipLinks, chipState, sessionModules } from './connections'
 import type { Endpoint } from './connections'
 import { DeadmanFields } from './DeadmanFields'
-import { PROV_TYPE, providerPort, SESSION_ROLE, standardModulePorts } from './routing'
+import { PROV_TYPE, providerPort, SESSION_ROLE, standardModulePorts, uartProviderNames } from './routing'
 import type { LiveProvider, MatrixLink, ModulePortSpec } from './routing'
+import { useRouting } from './useRouting'
 import type { RoutingState } from './useRouting'
 import './Routing.css'
 
@@ -223,43 +227,59 @@ function BoardProviders({ routing, registry, onName }: { routing: RoutingState; 
   )
 }
 
-/** The board wired to this one, as the Connections window shows it: its name, its routing and the names of its providers. */
+/** Another board linked to this one, as the Connections window shows it: its name, its link, its part of the project and its devices. */
 export interface WiredConnections {
+  readonly id: number
   readonly name: string
-  readonly routing: RoutingState
-  readonly registry: ProviderRegistry
+  readonly link: RunitLink
+  readonly connected: boolean
+  readonly project: ProjectFile
+  readonly devices: readonly DeviceInfo[]
   readonly onName: (id: number, name: string) => void
 }
 
-export function ConnectionsScreen({ routing, registry, onName, wired, settings }: {
+/** That board's providers over its own link: read when it connects and at each Read (`refresh`). */
+function WiredProviders({ board, refresh }: { board: WiredConnections; refresh: number }) {
+  const { showError } = useErrorToast()
+  const names = useMemo(() => ({ ...uartProviderNames(board.devices), ...board.project.providerNames }), [board.devices, board.project.providerNames])
+  const routing = useRouting(board.link, board.connected, names, showError)
+  const registry = useMemo(() => buildProviderRegistry({ live: routing.snapshot.providers, project: board.project, devices: board.devices }), [routing.snapshot.providers, board.project, board.devices])
+  const { refresh: read } = routing
+  useEffect(() => { if (refresh > 0) void read() }, [refresh, read])
+  if (!routing.connected) return null
+  return (
+    <>
+      <PanelHeader className="ui-page-section-head" title={board.name} />
+      <BoardProviders routing={routing} registry={registry} onName={board.onName} />
+    </>
+  )
+}
+
+export function ConnectionsScreen({ routing, registry, onName, wired = [], settings }: {
   registry: ProviderRegistry
   routing: RoutingState
   onName: (id: number, name: string) => void
-  /** Present while the wired board is linked. */
-  wired?: WiredConnections
+  /** The other boards linked to this one (each shown while it is connected). */
+  wired?: readonly WiredConnections[]
   /** This board's Bluetooth settings, under its providers (the Project view's Connections tab). */
   settings?: ReactNode
 }) {
-  const busy = !routing.connected || !!routing.busy || !!wired?.routing.busy
+  const busy = !routing.connected || !!routing.busy
+  const [refresh, setRefresh] = useState(0)
   return (
     <PageShell
       title="Connections"
       className="connections"
       actions={(
-        <Button size="sm" disabled={busy} title={routing.connected ? 'Read current providers and links from the board' : 'Connect the board first'} onClick={() => { void routing.refresh(); void wired?.routing.refresh() }}>
-          <RefreshCw aria-hidden="true" className={routing.busy || wired?.routing.busy ? 'spinning' : undefined} />Read
+        <Button size="sm" disabled={busy} title={routing.connected ? 'Read current providers and links from the board' : 'Connect the board first'} onClick={() => { void routing.refresh(); setRefresh((n) => n + 1) }}>
+          <RefreshCw aria-hidden="true" className={routing.busy ? 'spinning' : undefined} />Read
         </Button>
       )}
     >
       {!routing.connected && <ScreenNote>Offline preview: connect the board to inspect or change live routing.</ScreenNote>}
       <BoardProviders routing={routing} registry={registry} onName={onName} />
       {settings}
-      {wired && (
-        <>
-          <PanelHeader className="ui-page-section-head" title={wired.name} />
-          <BoardProviders routing={wired.routing} registry={wired.registry} onName={wired.onName} />
-        </>
-      )}
+      {wired.map((board) => <WiredProviders key={board.id} board={board} refresh={refresh} />)}
     </PageShell>
   )
 }

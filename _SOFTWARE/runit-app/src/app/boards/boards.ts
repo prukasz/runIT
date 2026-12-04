@@ -1,14 +1,17 @@
 import { createDeviceCall, requestFrame } from '@backend'
 import type { LinkDefinitions, ServiceCatalog } from '@backend'
-import type { KnownBoardDevice, ProjectBoard, ProjectDevice, ProjectFile, Step } from '../project/projectFile'
+import { boardProject } from '../project/projectFile'
+import type { BoardLink, KnownBoardDevice, ProjectBoard, ProjectDevice, ProjectFile, Step } from '../project/projectFile'
+import { linkKey } from '../remote/remote'
 import { boardDeviceId, configPins, deviceList, deviceRecordOf, nextDeviceId, stepFrame } from '../devices/devices'
 import { isInterfaceType } from '../interfaces/interfaces'
-import type { Section } from '../devices/devices'
+import type { DeviceInfo, RemoteBoardContext, Section } from '../devices/devices'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 
 /*
- * The other boards of the project, pure (no link, no UI): boards wired to this one by its UART (`ProjectFile.uart`), each
- * remembered once detected (its id is the one the board says), and the devices a project puts on them.
+ * The other boards of the project, pure (no link, no UI): boards linked to this one (`ProjectFile.links`: a UART of its, its BLE
+ * central), each remembered once detected (its id is the one the board says) with the link it came on, and the devices a project
+ * puts on them.
  *
  *   devices   a project device on another board (`ProjectDevice.board`) is created there with its config and start commands, its
  *             ids those of that board (`boardSections`), and is an alias on this board (devices.ts `remoteFrame`).
@@ -39,27 +42,123 @@ export const boardProblems = (project: ProjectFile, ownId: number | undefined, c
 }
 
 /**
- * Remembers the detected wired board in `project`: adds it when the project has none, else updates the one it has (the board on
- * the UART: its id, profile and known devices; the name the user gave it and its own project stay; the devices on it follow a
- * new id). Returns `undefined` when nothing changed.
+ * The board the app connects to, by the tag it was written with (boardSync.ts `ProjectTag`): the project to open (`open`, another
+ * one of the list), which board of it this is: the main one, or another (its id: its view runs over this connection, as it does
+ * through the main board), and what it runs as text (`runs`: the project, with the board's name when another). A tag of a project
+ * the app does not have, or of a board that project no longer has, is the main board of the open project.
  */
-export const rememberWiredBoard = (
+export const connectedBoard = (
+  tag: { readonly project: string; readonly name: string; readonly board?: number } | undefined,
+  current: string,
+  projects: readonly string[],
+  read: (id: string) => ProjectFile | undefined,
+): { readonly open?: string; readonly board: 'main' | number; readonly runs?: string } => {
+  if (!tag) return { board: 'main' }
+  const target = projects.includes(tag.project) ? read(tag.project) : undefined
+  if (!target) return { board: 'main', runs: `${tag.name}, a project this app does not have` }
+  const other = tag.board === undefined ? undefined : target.boards?.find((b) => b.id === tag.board)
+  return {
+    ...(tag.project === current ? {} : { open: tag.project }),
+    board: other ? other.id : 'main',
+    runs: other ? `${target.name} · ${other.name}` : target.name,
+  }
+}
+
+/** Whether the board was never found on a link: no BLE address, no devices read from it (made with the board away, `addBoard`). */
+const neverFound = (b: ProjectBoard): boolean => !b.ble && !b.knownDevices
+
+/**
+ * Adds a board made with the board away: the lowest id the project's boards and this board (`ownId`) do not have, a name of its
+ * own, an empty part of the project. Returns the project and its id.
+ */
+export const addBoard = (project: ProjectFile, ownId = project.boardId): { readonly project: ProjectFile; readonly id: number } => {
+  const boards = project.boards ?? []
+  let id = 1
+  while (id === ownId || boards.some((b) => b.id === id)) id++
+  let n = boards.length + 1
+  while (boards.some((b) => b.name === `Board ${n}`)) n++
+  return { project: { ...project, boards: [...boards, { id, name: `Board ${n}` }] }, id }
+}
+
+/** Board `from` given id `to` (the id the real board has): its devices here and its link follow. */
+export const withBoardId = (project: ProjectFile, from: number, to: number): ProjectFile => from === to ? project : ({
+  ...project,
+  boards: (project.boards ?? []).map((b) => (b.id === from ? { ...b, id: to } : b)),
+  devices: project.devices.map((d) => (d.board === from ? { ...d, board: to } : d)),
+  ...(project.links ? { links: project.links.map((l) => (l.board === from ? { ...l, board: to } : l)) } : {}),
+})
+
+/** Board `id` on link `key` (none: on no link): the board found on that link is this one. */
+export const withBoardLink = (project: ProjectFile, id: number, key: string | undefined): ProjectFile => ({
+  ...project,
+  ...(project.links ? {
+    links: project.links.map((l): BoardLink => {
+      if (linkKey(l) === key) return { ...l, board: id }
+      if (l.board !== id) return l
+      const { board: _old, ...rest } = l
+      return rest
+    }),
+  } : {}),
+})
+
+/**
+ * The part of `project` one board runs: board `board`'s part, or (none) the main board's: the project without its other boards,
+ * their links and the aliases of their devices. What a board written with another project brings as its part here.
+ */
+export const partOf = (project: ProjectFile, board?: number): ProjectFile => {
+  if (board !== undefined) return boardProject(project, board)
+  const { boards: _boards, links: _links, ...own } = project
+  const devices = project.devices.filter((d) => d.board === undefined)
+  return { ...own, devices, pinAliases: project.pinAliases.filter((a) => devices.some((d) => d.id === a.device)) }
+}
+
+/** Whether a board's part holds nothing yet: no device, no block, no variable. */
+const emptyPart = (part: ProjectFile | undefined): boolean => !part || (part.devices.length === 0 && part.program.blocks.length === 0 && part.program.variables.length === 0)
+
+/**
+ * Remembers the board detected on link `key` in `project`: the board that link had, else the board its tag names (`detected.tag`,
+ * written with this project, `projectId`), else the one with its id or its BLE address, else the first board never found that is
+ * on no link (made with the board away), is updated (its id, BLE identity and known devices; the name the user gave it and its own project stay; the devices on it follow
+ * a new id), else it is added; the link names it. Returns `undefined` when nothing changed.
+ */
+export const rememberBoard = (
   project: ProjectFile,
-  detected: { readonly id: number; readonly name?: string; readonly ble?: ProjectBoard['ble']; readonly profile?: string; readonly knownDevices?: ProjectBoard['knownDevices'] },
+  key: string,
+  detected: {
+    readonly id: number
+    readonly name?: string
+    readonly ble?: ProjectBoard['ble']
+    readonly knownDevices?: ProjectBoard['knownDevices']
+    /** The project it was written with, and which board of it it is (boardSync.ts `ProjectTag`). */
+    readonly tag?: { readonly project: string; readonly board?: number }
+    /** Its part in that project, when that is another project (`partOf`): this board's part while it has none. */
+    readonly part?: ProjectFile
+  },
+  projectId?: string,
 ): ProjectFile | undefined => {
   const boards = project.boards ?? []
-  const current = boards[0]
+  const links = project.links ?? []
+  const link = links.find((l) => linkKey(l) === key)
+  const tagged = detected.tag && detected.tag.project === projectId && detected.tag.board !== undefined ? detected.tag.board : undefined
+  const current = boards.find((b) => b.id === link?.board) ?? boards.find((b) => b.id === tagged) ?? boards.find((b) => b.id === detected.id)
+    ?? (detected.ble ? boards.find((b) => b.ble?.addr === detected.ble!.addr) : undefined)
+    ?? boards.find((b) => neverFound(b) && !links.some((l) => l.board === b.id))
   const facts = {
     id: detected.id,
     ...(detected.ble !== undefined ? { ble: detected.ble } : {}),
-    ...(detected.profile !== undefined ? { profile: detected.profile } : {}),
     ...(detected.knownDevices && detected.knownDevices.length > 0 ? { knownDevices: detected.knownDevices } : {}),
+    ...(detected.part && emptyPart(current?.project) ? { project: detected.part } : {}),
   }
-  if (!current) return { ...project, boards: [{ name: detected.name?.trim() || detected.ble?.name?.trim() || `Board ${detected.id}`, ...facts }] }
+  const nextLinks: BoardLink[] = links.map((l) => (linkKey(l) === key ? { ...l, board: detected.id } : l))
+  if (!current) {
+    const added: ProjectBoard = { name: detected.name?.trim() || detected.ble?.name?.trim() || `Board ${detected.id}`, ...facts }
+    return { ...project, boards: [...boards, added], ...(link ? { links: nextLinks } : {}) }
+  }
   const next: ProjectBoard = { ...current, ...facts }
-  if (JSON.stringify(current) === JSON.stringify(next)) return undefined
+  const sameLink = link?.board === detected.id
+  if (sameLink && JSON.stringify(current) === JSON.stringify(next)) return undefined
   const devices = current.id === next.id ? project.devices : project.devices.map((d) => (d.board === current.id ? { ...d, board: next.id } : d))
-  return { ...project, boards: [next, ...boards.slice(1)], devices }
+  return { ...project, boards: boards.map((b) => (b === current ? next : b)), devices, ...(link ? { links: nextLinks } : {}) }
 }
 
 /** The name of a board of the project by its id. */
@@ -106,11 +205,11 @@ export const boardSections = (defs: LinkDefinitions, catalog: ServiceCatalog, pr
 }
 
 /**
- * The devices the wired board has: those of its profile (with the names the profile gives them), then those it made since (a row
+ * The devices another board has: those of its profile (with the names the profile gives them), then those it made since (a row
  * of its registry's LIST, `{ id, type_id }`), named by that board's own project when present, else by their type and id. A row
  * whose type this app does not know is left out.
  */
-export const wiredBoardDevices = (
+export const linkedBoardDevices = (
   catalog: ServiceCatalog,
   profile: readonly KnownBoardDevice[],
   rows: readonly { readonly id: unknown; readonly type_id: unknown }[],
@@ -129,30 +228,44 @@ export const wiredBoardDevices = (
 }
 
 /**
- * The project with every device the wired board has (`knownDevices`, but its bus and port controllers, which stay its own) as an
- * alias on this board: those not there yet get the next free id here and the board's name in theirs. `undefined` when all are there.
+ * The devices board `other` has once its part of the project is written: those of its profile and of its part (`planned`, its
+ * view's `deviceList`, made with the board away or not), then those last read from it (`knownDevices`) that are not among them.
  */
-export const withWiredAliases = (project: ProjectFile, catalog: ServiceCatalog, board: BoardDescriptor): ProjectFile | undefined => {
-  const wired = project.boards?.[0]
-  if (!wired?.knownDevices) return undefined
+export const boardDevicesOf = (other: ProjectBoard, planned: readonly DeviceInfo[] = []): KnownBoardDevice[] => {
+  const found: KnownBoardDevice[] = planned.filter((d) => d.board === undefined && d.type).map((d) => ({ id: d.id, type: d.type!.id, name: d.name }))
+  for (const known of other.knownDevices ?? []) if (!found.some((d) => d.id === known.id)) found.push(known)
+  return found
+}
+
+/**
+ * The project with every device each other board has (`boardDevicesOf`, but its bus and port controllers, which stay its own) as
+ * an alias on this board: those not there yet get the next free id here and the board's name in theirs. `planned`: each board's
+ * devices by its part of the project (`RemoteBoardContext`). `undefined` when all are there.
+ */
+export const withBoardAliases = (project: ProjectFile, catalog: ServiceCatalog, board: BoardDescriptor, planned: readonly RemoteBoardContext[] = []): ProjectFile | undefined => {
   let next = project
-  for (const known of wired.knownDevices) {
-    const type = catalog.devices.get(known.type)
-    if (!type || isInterfaceType(type)) continue
-    if (devicesOn(next, wired.id).some((d) => boardDeviceId(d) === known.id)) continue
-    const name = known.name.toLowerCase().includes(wired.name.toLowerCase()) ? known.name : `${wired.name} ${known.name}`
-    next = { ...next, devices: [...next.devices, { id: nextDeviceId(next, board), type: known.type, name, board: wired.id, remoteId: known.id }] }
+  for (const other of project.boards ?? []) {
+    for (const known of boardDevicesOf(other, planned.find((p) => p.boardId === other.id)?.devices)) {
+      const type = catalog.devices.get(known.type)
+      if (!type || isInterfaceType(type)) continue
+      if (devicesOn(next, other.id).some((d) => boardDeviceId(d) === known.id)) continue
+      const name = known.name.toLowerCase().includes(other.name.toLowerCase()) ? known.name : `${other.name} ${known.name}`
+      next = { ...next, devices: [...next.devices, { id: nextDeviceId(next, board), type: known.type, name, board: other.id, remoteId: known.id }] }
+    }
   }
   return next === project ? undefined : next
 }
 
-/** Whether a remote alias in the project mirrors a device currently known on its board (`knownDevices`). */
-export const isKnownRemoteDevice = (project: ProjectFile, device: { readonly id: number; readonly board?: number; readonly remoteId?: number }): boolean => {
+/**
+ * Whether an alias in the project mirrors a device its board has (`boardDevicesOf`: last read, or of its part of the project,
+ * `remoteDevices` of a hydrated alias): such an alias comes back by itself, so it is not removed here.
+ */
+export const isKnownRemoteDevice = (project: ProjectFile, device: { readonly id: number; readonly board?: number; readonly remoteId?: number; readonly remoteDevices?: readonly DeviceInfo[] }): boolean => {
   if (device.board === undefined) return false
   const target = project.boards?.find((b) => b.id === device.board)
-  if (!target?.knownDevices) return false
+  if (!target) return false
   const remoteId = boardDeviceId(device)
-  return target.knownDevices.some((kd) => kd.id === remoteId)
+  return boardDevicesOf(target, device.remoteDevices).some((kd) => kd.id === remoteId)
 }
 
 /** One section of the Devices explorer for a remote board: the board's id, its name, and the devices on it. */
@@ -196,7 +309,7 @@ export const remoteDeviceLabel = (deviceName: string, boardName: string): string
 }
 
 /** Removes board `boardId` from the project together with all remote aliases on it and their pin aliases. */
-export const forgetWiredBoard = (project: ProjectFile, boardId: number): ProjectFile => {
+export const forgetBoard = (project: ProjectFile, boardId: number): ProjectFile => {
   const dropped = new Set(devicesOn(project, boardId).map((d) => d.id))
   const remainingBoards = (project.boards ?? []).filter((b) => b.id !== boardId)
   const { boards: _old, ...rest } = project

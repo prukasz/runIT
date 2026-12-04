@@ -1,6 +1,6 @@
 import { createEngine } from '@engine'
 import type { LoadFrame } from '@engine'
-import { ACTIONS_COMMANDS, bleLinkFrames, deviceCall, linksRecordId, listRecords, onboardActionIds, PROVIDER_COMMANDS, removeRecord, requestFrame, runRecord, serviceCall, Services, storeRecord } from '@backend'
+import { ACTIONS_COMMANDS, bleLinkFrames, deviceCall, linksRecordId, listRecords, onboardActionIds, PROVIDER_COMMANDS, readRecord, removeRecord, requestFrame, runRecord, serviceCall, Services, storeRecord } from '@backend'
 import type { LinkDefinitions, RunitLink, ServiceCatalog } from '@backend'
 import type { ProjectFile } from '../project/projectFile'
 import { programDeviceDiagnostics } from '../code/useBlocks'
@@ -27,6 +27,8 @@ import type { BoardDescriptor } from './boardDescriptor'
  *           `ACTIONS RUN` for the VM program records is stored so firmware replays them at every boot after the board profile
  *           (`sys_board_boot_project`), each section is run live now, and the project's actions are stored as user records.
  *           Stale device, settings and project-class records are removed so they do not come back.
+ *           The project's tag (`PROJECT_TAG_RECORD_ID`: its id in the app's list, its name, which board of it this is) is stored
+ *           too, so a board that connects opens the project it runs (`readProjectTag`).
  *   read    nothing: the board keeps no copy of the project (its profile has its own tab, boardProfile.ts).
  */
 
@@ -100,12 +102,8 @@ export const projectBootFrames = (catalog: ServiceCatalog, sections: readonly Se
   ...programSections.map((s) => requestFrame(serviceCall(catalog, ACTIONS_COMMANDS.service, ACTIONS_COMMANDS.run, { [ACTIONS_COMMANDS.field.id]: s.id }).request)),
 ]
 
-/** Writes the devices, the settings, the VM program (autorun at boot) and the actions to the board. Resolves with a line for the user. */
-export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, project: ProjectFile, onProgress?: (p: SyncProgress) => void): Promise<string> => {
-  const defs = link.defs
-  const problems = [...deviceProblems(project, catalog, board), ...boardProblems(project, link.session?.boardId, catalog),
-    ...gattProblems(project.settings.gatt ?? [])]
-  if (problems.length > 0) throw new Error(problems[0])
+/** The records a write of `project` stores and runs at boot, each as a section: settings, devices, VM program, BLE link, boot list. */
+export const projectRecords = (defs: LinkDefinitions, catalog: ServiceCatalog, board: BoardDescriptor, project: ProjectFile) => {
   // The project's power manager is started first (its record), then its settings can be taken; without it the board has none.
   const settings = [
     ...(project.powerManager ? [powerManagerSection(catalog, board)] : []),
@@ -113,6 +111,51 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   ]
   const sections = [...settings, ...deviceSections(defs, catalog, project, board)]
   const program = programBootSections(defs, catalog, board, project)
+  const ble = project.links?.find((l) => l.kind === 'ble')
+  const links: Section | undefined = ble?.kind === 'ble' ? { id: linksRecordId(), frames: bleLinkFrames(defs, catalog, ble.link) } : undefined
+  const boot: Section | undefined = sections.length > 0 || program.sections.length > 0
+    ? { id: PROJECT_RECORD_ID, frames: projectBootFrames(catalog, sections, program.sections) }
+    : undefined
+  return { settings, sections, program, links, boot }
+}
+
+/** Which project the board runs, and which board of it this one is: the main one (no `board`) or another (its id there). */
+export interface ProjectTag {
+  /** The project's id in the app's list (projectStore.ts). */
+  readonly project: string
+  readonly name: string
+  readonly board?: number
+}
+
+/**
+ * The record that names the project the board was last written with (`ProjectTag`, one frame of its JSON): a project-class record
+ * no boot list runs (SYS_ACTIONS.MD: the store checks framing only), read when the board connects to open that project.
+ */
+export const PROJECT_TAG_RECORD_ID = ((PROJECT_CLASS << 24) | 0xffffff) >>> 0
+
+const projectTagFrames = (tag: ProjectTag): Uint8Array[] => [new TextEncoder().encode(JSON.stringify(tag))]
+
+/** The project tag the board holds; undefined when it holds none (never written, or by another app) or it is not readable. */
+export const readProjectTag = async (link: RunitLink, catalog: ServiceCatalog): Promise<ProjectTag | undefined> => {
+  try {
+    // LIST first: the board logs an error for an INFO or a READ of a record it does not hold (a board never written so).
+    if (!(await listRecords(link, catalog)).includes(PROJECT_TAG_RECORD_ID)) return undefined
+    const [frame] = await readRecord(link, catalog, PROJECT_TAG_RECORD_ID)
+    const data = JSON.parse(new TextDecoder().decode(frame)) as Record<string, unknown>
+    if (typeof data.project !== 'string' || typeof data.name !== 'string' || (data.board !== undefined && typeof data.board !== 'number')) return undefined
+    return { project: data.project, name: data.name, ...(typeof data.board === 'number' ? { board: data.board } : {}) }
+  } catch {
+    return undefined
+  }
+}
+
+/** Writes the devices, the settings, the VM program (autorun at boot) and the actions to the board. Resolves with a line for the user. */
+export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, project: ProjectFile, tag: ProjectTag, onProgress?: (p: SyncProgress) => void): Promise<string> => {
+  const defs = link.defs
+  const problems = [...deviceProblems(project, catalog, board), ...boardProblems(project, link.session?.boardId, catalog),
+    ...gattProblems(project.settings.gatt ?? [])]
+  if (problems.length > 0) throw new Error(problems[0])
+  const { settings, sections, program, links, boot } = projectRecords(defs, catalog, board, project)
 
   // Stop any running VM before sweeping devices so it cannot call devices being removed/recreated.
   if (defs.keys.vm !== undefined) {
@@ -134,18 +177,18 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   }
 
   const ids = await listRecords(link, catalog)
-  const kept = new Set([...sections.map((s) => s.id), ...program.sections.map((s) => s.id)])
+  const kept = new Set([...sections.map((s) => s.id), ...program.sections.map((s) => s.id), PROJECT_TAG_RECORD_ID])
+  await storeRecord(link, catalog, PROJECT_TAG_RECORD_ID, projectTagFrames(tag))
   for (const section of sections) await storeRecord(link, catalog, section.id, section.frames)
   for (const section of program.sections) await storeRecord(link, catalog, section.id, section.frames)
   // Persist (or let stale cleanup remove) the BLE central slave link record (replayed at boot before SYS_ACTIONS_ID_PROJECT).
-  if (project.bleLink) {
-    const linksId = linksRecordId()
-    kept.add(linksId)
-    await storeRecord(link, catalog, linksId, bleLinkFrames(defs, catalog, project.bleLink))
+  if (links) {
+    kept.add(links.id)
+    await storeRecord(link, catalog, links.id, links.frames)
   }
   // Store (or clear) the project boot list so firmware replays settings, devices and the VM program in order at every boot.
-  if (sections.length > 0 || program.sections.length > 0) {
-    await storeRecord(link, catalog, PROJECT_RECORD_ID, projectBootFrames(catalog, sections, program.sections))
+  if (boot) {
+    await storeRecord(link, catalog, boot.id, boot.frames)
   } else if (ids.includes(PROJECT_RECORD_ID)) {
     await removeRecord(link, catalog, PROJECT_RECORD_ID)
   }

@@ -7,17 +7,20 @@ import type { BoardKind } from './boardDescriptor'
 
 /*
  * The board profiles the app knows, pure: the bundled boards' (each a devkit or the runIT PCB, locked; changed in place only with
- * App settings: Edit built-in profiles, the change kept over it until Restore) and the user's own (made with Create profile, opened from a file, or read from a board that
- * holds one no entry has). One of them is the profile the board profile mode edits and writes; a locked one takes no edit.
+ * App settings: Edit built-in profiles, the change kept over it until Restore) and the user's own (made with Create profile, opened
+ * from a file, read from a board, or brought by an imported project). The library is the app's; which entry a board runs is its
+ * project's (`ProjectFile.profile`, the entry's id): a project names one profile per board.
  *
  *   bundledProfiles   the bundled boards' entries as they ship
  *   entriesOf         every entry: the bundled ones (each as changed, when it is), then the user's
- *   withChosen        the library with the chosen entry changed (a bundled one kept as changed)
- *   withoutChosen     the library without the chosen entry: one of the user's deleted, a bundled one as it ships again
- *   parseLibrary / serializeLibrary   the stored form (the user's profiles as project files, which one is chosen)
+ *   entryOf           the entry of an id; `fallback`'s when the id is gone
+ *   withEntry         the library with an entry changed (a bundled one kept as changed)
+ *   withoutEntry      the library without an entry: one of the user's deleted, a bundled one as it ships again
+ *   withAdded         the library with a profile added as the user's own, and its id
+ *   withLoaded        the entry that is a profile (a board's, an imported project's), else that profile added
+ *   parseLibrary / serializeLibrary   the stored form (the user's profiles as project files)
  *   chipLabel         the name of a profile's chip (its `platform`), shown with it
  *   nameTaken / freeName   no two profiles share a name: a rename to a taken one is refused, an added profile gets a free one
- *   withLoaded        the library with a profile a board gave chosen: the entry that is that profile, else a new one of the user's
  */
 
 export interface ProfileEntry {
@@ -28,10 +31,11 @@ export interface ProfileEntry {
 }
 
 export interface ProfileLibrary {
-  readonly selected: string
   /** The user's own profiles, and the bundled ones changed. */
   readonly own: readonly ProfileEntry[]
 }
+
+export const EMPTY_LIBRARY: ProfileLibrary = { own: [] }
 
 const BUNDLED_KINDS: readonly BoardKind[] = ['pcb', 'devkit', 'esp32_devkit']
 
@@ -53,23 +57,25 @@ export const chipLabel = (catalog: ServiceCatalog, platform: string | undefined)
 export const entriesOf = (library: ProfileLibrary, bundled: readonly ProfileEntry[]): ProfileEntry[] =>
   [...bundled.map((b) => library.own.find((e) => e.id === b.id) ?? b), ...library.own.filter((e) => !e.bundled)]
 
-/** The chosen entry; the first bundled one when the chosen id is gone. */
-export const selectedOf = (library: ProfileLibrary, bundled: readonly ProfileEntry[]): ProfileEntry =>
-  entriesOf(library, bundled).find((e) => e.id === library.selected) ?? bundled[0]!
+/** The entry of `id`; the bundled board `fallback`'s (else the first bundled) when no entry has it. */
+export const entryOf = (library: ProfileLibrary, bundled: readonly ProfileEntry[], id: string | undefined, fallback?: string): ProfileEntry => {
+  const entries = entriesOf(library, bundled)
+  return entries.find((e) => e.id === id) ?? entries.find((e) => e.id === fallback) ?? bundled[0]!
+}
 
 export const serializeLibrary = (library: ProfileLibrary): string =>
-  JSON.stringify({ selected: library.selected, own: library.own.map((e) => ({ id: e.id, locked: e.locked, project: serializeProject(e.project) })) })
+  JSON.stringify({ own: library.own.map((e) => ({ id: e.id, locked: e.locked, project: serializeProject(e.project) })) })
 
 /** The stored library; undefined when the text is not one. A profile that does not read is left out. */
 export const parseLibrary = (text: string): ProfileLibrary | undefined => {
-  const raw = JSON.parse(text) as { selected?: unknown; own?: unknown }
-  if (typeof raw.selected !== 'string' || !Array.isArray(raw.own)) return undefined
+  const raw = JSON.parse(text) as { own?: unknown }
+  if (!Array.isArray(raw.own)) return undefined
   const own = raw.own.flatMap((e: { id?: unknown; locked?: unknown; project?: unknown }): ProfileEntry[] => {
     if (typeof e.id !== 'string' || typeof e.project !== 'string') return []
     const read = parseProject(e.project)
     return read.ok ? [{ id: e.id, project: read.project, locked: e.locked === true, bundled: isBundledId(e.id) }] : []
   })
-  return { selected: raw.selected, own }
+  return { own }
 }
 
 const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -93,29 +99,25 @@ export const newProfileId = (library: ProfileLibrary): string => {
   return `own:${n}`
 }
 
-/** The library with `project` added as the user's own (unlocked) and chosen, under a name no other profile has. */
-export const withAdded = (library: ProfileLibrary, bundled: readonly ProfileEntry[], project: ProjectFile): ProfileLibrary => {
+/** The library with `project` added as the user's own (unlocked) under a name no other profile has, and its id. */
+export const withAdded = (library: ProfileLibrary, bundled: readonly ProfileEntry[], project: ProjectFile): { readonly library: ProfileLibrary; readonly id: string } => {
   const id = newProfileId(library)
   const named = { ...project, name: freeName(entriesOf(library, bundled), project.name) }
-  return { selected: id, own: [...library.own, { id, project: named, locked: false, bundled: false }] }
+  return { library: { own: [...library.own, { id, project: named, locked: false, bundled: false }] }, id }
 }
 
-/** The library with the chosen entry changed by `change`; a bundled one is kept as changed. */
-export const withChosen = (library: ProfileLibrary, bundled: readonly ProfileEntry[], change: (entry: ProfileEntry) => ProfileEntry): ProfileLibrary => {
-  const next = change(selectedOf(library, bundled))
-  const kept = library.own.some((e) => e.id === next.id)
-  return { selected: next.id, own: kept ? library.own.map((e) => (e.id === next.id ? next : e)) : [...library.own, next] }
+/** The library with `entry` in it as changed; a bundled one is kept as changed. */
+export const withEntry = (library: ProfileLibrary, entry: ProfileEntry): ProfileLibrary => {
+  const kept = library.own.some((e) => e.id === entry.id)
+  return { own: kept ? library.own.map((e) => (e.id === entry.id ? entry : e)) : [...library.own, entry] }
 }
 
-/** The library without the chosen entry: one of the user's is deleted (`fallback` chosen), a bundled one is as it ships again. */
-export const withoutChosen = (library: ProfileLibrary, bundled: readonly ProfileEntry[], fallback: string): ProfileLibrary => {
-  const chosen = selectedOf(library, bundled)
-  return { selected: chosen.bundled ? chosen.id : fallback, own: library.own.filter((e) => e.id !== chosen.id) }
-}
+/** The library without entry `id`: one of the user's is deleted, a bundled one is as it ships again. */
+export const withoutEntry = (library: ProfileLibrary, id: string): ProfileLibrary => ({ own: library.own.filter((e) => e.id !== id) })
 
-/** The library with the profile a board holds chosen: the entry that is that profile, else that profile added as the user's own. */
-export const withLoaded = (library: ProfileLibrary, bundled: readonly ProfileEntry[], project: ProjectFile): ProfileLibrary => {
+/** The entry that is `project` (a board's profile, one an imported project brings), else `project` added as the user's own. */
+export const withLoaded = (library: ProfileLibrary, bundled: readonly ProfileEntry[], project: ProjectFile): { readonly library: ProfileLibrary; readonly id: string } => {
   const text = serializeProject(project)
   const same = entriesOf(library, bundled).find((e) => serializeProject(e.project) === text)
-  return same ? { ...library, selected: same.id } : withAdded(library, bundled, project)
+  return same ? { library, id: same.id } : withAdded(library, bundled, project)
 }

@@ -5,11 +5,14 @@ import type { CatalogEntry, FieldValues, LinkState, RunitLink } from '@backend'
 import type { ProfileState, BoardProfileState } from './useBoardProfile'
 import type { useProject } from '../project/useProject'
 import { parseProject, serializeProject } from '../project/projectFile'
-import type { ProjectAction, ProjectDevice, Step } from '../project/projectFile'
+import type { ProjectAction, ProjectDevice, ProjectFile, Step } from '../project/projectFile'
+import { profileDiff } from './profileDiff'
+import { boardLinkKind } from '../remote/remote'
 import { EMPTY_LAYOUT } from '../code/canvas/layout'
 import { boardHoldsJson, readBoardProfile, writeBoardProfile } from './boardProfile'
 import { bootSteps, withBoard } from './boardEditor'
 import { readFromBoard, writeToBoard } from './boardSync'
+import type { ProjectTag } from './boardSync'
 import type { SyncProgress } from './boardSync'
 import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, lifecycleOf, nextActionId, nextDeviceId, pinNamer, renumberDevice } from './devices'
 import type { DeviceInfo, DeviceOps, RemoteBoardContext } from './devices'
@@ -39,12 +42,17 @@ export interface DevicesNote {
 /**
  * `autoSync`: read the board into the project each time it connects (when the project has nothing unwritten).
  *
+ * `tag`: which project this is and which board of it (boardSync.ts `ProjectTag`), written with the project so a board that
+ * connects opens it.
+ *
  * `profile` is the board's own profile (useBoardProfile.ts). In the app's Devices view (`scope: 'app'`) its devices are the board's
  * system devices. In the board profile mode (`scope: 'board'`, App.tsx) the
  * edited project IS the profile: its devices are added, changed and removed like a project's, and Write and Read are the profile's
  * to and from the board; it has no actions and no program. When the board connects, this instance loads the board's profile.
  */
-export function useDevices(link: RunitLink, linkState: LinkState, project: ProjectState, autoSync = false, profile?: BoardProfileState, scope: 'app' | 'board' = 'app', remoteContext?: RemoteBoardContext, onBeforeWrite?: () => void, onAfterWrite?: () => Promise<void>, onError?: (text: string) => void) {
+export function useDevices(link: RunitLink, linkState: LinkState, project: ProjectState, autoSync = false, profile?: BoardProfileState, scope: 'app' | 'board' = 'app', remoteContext?: readonly RemoteBoardContext[], onBeforeWrite?: () => void, onAfterWrite?: () => Promise<void>, onError?: (text: string) => void, tag?: ProjectTag, connection?: { readonly foreign: boolean; readonly onWritten: () => void }) {
+  // The connected board runs another project than the open one: nothing is put on it until a Write.
+  const foreign = connection?.foreign === true
   const catalog = useMemo(bundledServiceCatalog, [])
   const board = scope === 'board' ? profile!.bare : profile!.board
   const boot = useMemo(() => bootSteps(profile!.project), [profile!.project])
@@ -94,10 +102,8 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
   const { boards, actions } = project.project
   const interpreter = useMemo(() => {
     const remoteDevice = (boardId: number, devId: number): { name: string; pinAliases?: ReadonlyMap<number, string> } | undefined => {
-      if (remoteContext?.boardId === boardId) {
-        const found = remoteContext.devices.find((d) => d.id === devId)
-        if (found) return found
-      }
+      const found = remoteContext?.find((r) => r.boardId === boardId)?.devices.find((d) => d.id === devId)
+      if (found) return found
       const known = boards?.find((b) => b.id === boardId)?.knownDevices?.find((k) => k.id === devId)
       if (known) return { name: known.name }
       const alias = devices.find((d) => d.board === boardId && boardDeviceId(d) === devId)
@@ -171,26 +177,23 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
   const remoteTried = useRef(new Set<string>())
   useEffect(() => { remoteTried.current.clear() }, [connected])
   useEffect(() => {
-    if (!connected || scope !== 'app' || busy !== undefined) return
+    if (!connected || foreign || scope !== 'app' || busy !== undefined) return
     const wiredBoards = new Set((project.project.boards ?? []).map((b) => b.id))
     if (wiredBoards.size === 0) return
-    const hasBleBoard = project.project.boards?.some((b) => !!b.ble) ?? false
-    const linkKind: 'wired' | 'wireless' = (project.project.bleLink || hasBleBoard) && !project.project.uart ? 'wireless' : 'wired'
+    const tried = (d: ProjectDevice) => `${d.id}:${d.board}:${boardDeviceId(d)}:${d.type}:${boardLinkKind(project.project, d.board!)}`
     const missing = project.project.devices.filter((d) => {
       if (d.board === undefined || !wiredBoards.has(d.board)) return false
-      const known = live.get(d.id)
-      const key = `${d.id}:${d.board}:${boardDeviceId(d)}:${d.type}:${linkKind}`
-      return known?.state === 'missing' && !remoteTried.current.has(key)
+      return live.get(d.id)?.state === 'missing' && !remoteTried.current.has(tried(d))
     })
     if (missing.length === 0) return
-    for (const d of missing) remoteTried.current.add(`${d.id}:${d.board}:${boardDeviceId(d)}:${d.type}:${linkKind}`)
+    for (const d of missing) remoteTried.current.add(tried(d))
     let alive = true
     void (async () => {
       let installed = false
       for (const d of missing) {
         if (!alive) return
         try {
-          await services.createRemote(d.id, d.type, d.board!, boardDeviceId(d), linkKind)
+          await services.createRemote(d.id, d.type, d.board!, boardDeviceId(d), boardLinkKind(project.project, d.board!))
           installed = true
         } catch {
           // Leave in remoteTried until reconnect so we do not loop on a refusal.
@@ -199,7 +202,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       if (alive && installed) void probe()
     })()
     return () => { alive = false }
-  }, [connected, scope, busy, project.project.boards, project.project.devices, project.project.bleLink, project.project.uart, live, services, probe])
+  }, [connected, foreign, scope, busy, project.project.boards, project.project.devices, project.project.links, live, services, probe])
 
   // The board says when a device is suspended or resumed (the DEVICE events, SYS_DEVICE.MD): the view follows it without
   // asking. A sweep (the safe state, a critical fault, every device at once) comes as one event from SYS_DEVICE_ID_NONE: then
@@ -345,7 +348,9 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     setBusy({ step: 'Starting', done: 0, total: 1 })
     setNote(undefined)
     try {
-      setNote({ tone: 'info', text: await work() })
+      const text = await work()
+      // A line for what the user asked; the read at connect stays quiet.
+      if (userAction) setNote({ tone: 'info', text })
     } catch (failure) {
       const msg = explain(failure)
       setNote({ tone: 'error', text: msg })
@@ -355,6 +360,13 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     }
   }, [explain, onError])
 
+  // An info line is for the moment: it goes by itself.
+  useEffect(() => {
+    if (note?.tone !== 'info') return
+    const timer = window.setTimeout(() => setNote((n) => (n === note ? undefined : n)), 8000)
+    return () => window.clearTimeout(timer)
+  }, [note])
+
   const write = useCallback(() => run(async () => {
     if (scope === 'board') {
       // The profile, then a restart: only a boot creates the devices. What the board would refuse at boot is refused here.
@@ -363,19 +375,21 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       await writeBoardProfile(link, catalog, profile!.board, project.project, boot)
       await services.call('SYS', 'RESTART')
       setSynced(snapshot)
+      setHeld(undefined)
       return 'The profile is on the board; it restarts to create its devices.'
     }
     onBeforeWrite?.()
     try {
-      const text = await writeToBoard(link, catalog, board, project.project, setBusy)
+      const text = await writeToBoard(link, catalog, board, project.project, tag!, setBusy)
       await onAfterWrite?.()
       setSynced(snapshot)
+      connection?.onWritten()
       return text
     } catch (err) {
       await onAfterWrite?.()
       throw err
     }
-  }, true), [run, scope, link, catalog, board, project.project, snapshot, boot, profile, services, onBeforeWrite, onAfterWrite])
+  }, true), [run, scope, link, catalog, board, project.project, snapshot, boot, profile, services, onBeforeWrite, onAfterWrite, tag, connection])
 
   const read = useCallback((userAction = true) => run(async () => {
     if (scope === 'board') {
@@ -384,6 +398,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       const read = withBoard(stored, profile!.base)
       profile!.load(read)
       setSynced(serializeProject(read))
+      setHeld(undefined)
       return `Read the profile from the board: ${read.name}.`
     }
     const result = await readFromBoard()
@@ -395,30 +410,30 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     return result.notes.join(' ')
   }, userAction), [run, scope, link, catalog, edit, profile])
 
-  // A board that connects gives the app its profile (SYS_BOARD.MD): what the board is comes from the board, so the editor and the
-  // Devices view show it with no click: the library's entry that is that profile, else a new one of the user's (useBoardProfile
-  // `load`; the profile edited before keeps its edits in its entry). A board that keeps none gets the app's and restarts (only a
-  // boot creates its devices), once per run of the app. The board profile mode's instance does it: its project is the profile, and what
-  // it loads is what the board holds.
-  const profileLatest = useRef({ project: project.project, snapshot, board: profile?.board, boot, load: profile?.load, explain })
-  profileLatest.current = { project: project.project, snapshot, board: profile?.board, boot, load: profile?.load, explain }
+  // A board that connects says which profile it holds (SYS_BOARD.MD): the same as the project's (most connections) is told by length
+  // and CRC; another one is read whole and kept (`held`) to show what differs (`mismatch`), never taken by itself: the project says
+  // which profile its board runs, the user writes it (Write) or takes the board's (`useBoardProfile`, the library's entry that is it,
+  // else a new one of the user's). A board that keeps none gets the project's and restarts (only a boot creates its devices), once
+  // per run of the app. The board profile mode's instance does it: its project is the profile.
+  const [held, setHeld] = useState<ProjectFile | undefined>()
+  const profileLatest = useRef({ project: project.project, snapshot, board: profile?.board, boot, explain })
+  profileLatest.current = { project: project.project, snapshot, board: profile?.board, boot, explain }
   const profileProvisioned = useRef(false)
   useEffect(() => {
     if (!connected || scope !== 'board') return
     void (async () => {
       try {
-        // The same profile (most connections) is told by length and CRC; only another one is read whole.
         const before = profileLatest.current
-        if (await boardHoldsJson(link, catalog, before.project)) return setSynced(before.snapshot)
+        if (await boardHoldsJson(link, catalog, before.project)) { setHeld(undefined); return setSynced(before.snapshot) }
         const stored = await readBoardProfile(link, catalog)
         const now = profileLatest.current
         if (stored) {
           const loaded = withBoard(stored, profile!.base)
           const text = serializeProject(loaded)
-          if (text === serializeProject(now.project)) return setSynced(text)
-          now.load!(loaded)
           setSynced(text)
-          setNote({ tone: 'info', text: `Loaded the board's profile: ${loaded.name}.` })
+          if (text === serializeProject(now.project)) return setHeld(undefined)
+          setHeld(loaded)
+          setNote({ tone: 'error', text: `The board holds another profile (${loaded.name}): Write puts the project's on it, or take the board's.` })
           return
         }
         if (profileProvisioned.current) return setNote({ tone: 'error', text: 'The board does not hold the profile written to it.' })
@@ -434,6 +449,20 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     // Only when the link comes up: what else it uses is read from `profileLatest`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected])
+  useEffect(() => { if (!connected) setHeld(undefined) }, [connected])
+  /** The board's profile and what differs from the project's, while they differ. */
+  const mismatch = useMemo(() => {
+    if (!held) return undefined
+    const changes = profileDiff(project.project, held, (type) => catalog.devices.get(type)?.label ?? type)
+    return changes.length > 0 ? { board: held, changes } : undefined
+  }, [held, project.project, catalog])
+  /** Makes the board's profile the project's (the library's entry that is it, else a new one of the user's). */
+  const takeBoardProfile = useCallback(() => {
+    if (!held) return
+    profile!.load(held)
+    setHeld(undefined)
+    setNote({ tone: 'info', text: `The project runs the board's profile now: ${held.name}.` })
+  }, [held, profile])
 
   // A board that has just connected (again, after a restart or a drop) is read into the project, so what the app shows is what the
   // board has. Not over changes that are not written yet: those are the user's, Read does it by hand (Undo goes back).
@@ -459,7 +488,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     scope, project: project.project, locked: scope === 'board' && Boolean(profile?.current.locked), catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
     live, ops, probe, refreshOps, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
     updateDevice, addDevice, removeDevice, setDefaults, addAction, updateAction, removeAction,
-    write: () => void write(), read: () => void read(), pending, busy, note, clearNote: () => setNote(undefined),
+    write: () => void write(), read: () => void read(), pending, busy, note, clearNote: () => setNote(undefined), mismatch, takeBoardProfile,
   }
 }
 

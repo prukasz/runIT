@@ -2,6 +2,7 @@ import { bundledEnums, createDeviceCall, createRemoteDeviceCall, deviceCall, dev
 import type { CatalogEntry, CommandDef, DevicePins, FieldRanges, FieldValues, LinkDefinitions, PinRef, ServiceCall, ServiceCatalog, Side, WireField } from '@backend'
 import type { ProjectDevice, ProjectFile, Step } from '../project/projectFile'
 import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
+import { boardLinkKind } from '../remote/remote'
 import { BATCH_READS } from './livePins'
 import type { LiveKind } from './livePins'
 
@@ -75,26 +76,27 @@ export interface DeviceInfo {
   readonly remoteDevices?: readonly DeviceInfo[]
 }
 
-/** A remote board's own descriptor and devices, used on the master to filter pins and show pin names of its ghost aliases. */
+/** Another board's own descriptor and devices, used on the main board to filter pins and show pin names of its aliases there. */
 export interface RemoteBoardContext {
-  readonly boardId?: number
+  readonly boardId: number
   readonly board: BoardDescriptor
   readonly devices: readonly DeviceInfo[]
 }
 
 /**
- * Hydrates remote ghost devices on a wired board with that board's actual pin modes (`defaults`), pin names (`pinAliases`),
+ * Hydrates the aliases of devices on other boards with that board's actual pin modes (`defaults`), pin names (`pinAliases`),
  * board descriptor (`remoteBoard`) and devices (`remoteDevices`) so Code blocks filter pins accurately.
  */
 export const hydrateRemoteDevices = (
   devices: readonly DeviceInfo[],
   project: ProjectFile,
-  remote?: RemoteBoardContext,
+  remotes: readonly RemoteBoardContext[] = [],
 ): DeviceInfo[] => {
-  if (!remote) return [...devices]
-  const wiredIds = new Set((project.boards ?? []).map((b) => b.id))
+  if (remotes.length === 0) return [...devices]
+  const ids = new Set((project.boards ?? []).map((b) => b.id))
   return devices.map((d) => {
-    if (d.board === undefined || !wiredIds.has(d.board)) return d
+    const remote = d.board === undefined || !ids.has(d.board) ? undefined : remotes.find((r) => r.boardId === d.board)
+    if (!remote) return d
     const real = remote.devices.find((r) => r.id === boardDeviceId(d))
     return {
       ...d,
@@ -727,9 +729,7 @@ export const remoteFrame = (
 export const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, project: ProjectFile, device: DeviceInfo): Uint8Array[] => {
   const own = project.devices.find((d) => d.id === device.id)
   if (own?.board !== undefined) {
-    const boardBle = project.boards?.find((b) => b.id === own.board)?.ble
-    const link: 'wired' | 'wireless' = (project.bleLink || boardBle) && !project.uart ? 'wireless' : 'wired'
-    return [remoteFrame(defs, catalog, { ...own, board: own.board }, link)]
+    return [remoteFrame(defs, catalog, { ...own, board: own.board }, boardLinkKind(project, own.board))]
   }
   const frames: Uint8Array[] = device.system || !own ? [] : [installFrame(defs, catalog, own)]
   // System devices survive the REMOVE sweep on re-Write: a pin configured on an earlier Write (or live) refuses a second

@@ -50,6 +50,9 @@ html { font-family: var(--font-sans); line-height: 1.5; -webkit-text-size-adjust
 .toolbar-spacer { flex: 1; }
 
 .shell :is(.main-action-bar, .side-panel-header, .side-panel-icons) button { flex: none; width: var(--bar-button); height: var(--bar-button); border-radius: var(--bar-radius); }
+/* A narrow main bar: its gaps, then its buttons, give way before any of them leaves it. */
+.shell .main-action-bar { column-gap: clamp(2px, 1.6%, 10px); }
+.shell .main-action-bar button { flex: 0 1 var(--bar-button); min-width: 28px; }
 .shell :is(.main-action-bar, .side-panel-header, .side-panel-icons) svg { width: var(--bar-icon); height: var(--bar-icon); stroke-width: var(--bar-stroke); }
 
 /* The resize handle: a zero-width item of the flex row at the panel's edge, its hit area reaching over the whole gap, three dots in

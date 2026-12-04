@@ -259,7 +259,7 @@ const defaultsOf = (g: SettingGroup): FieldValues =>
   Object.fromEntries(g.layout.fields.filter((f) => typeof f.default === 'number').map((f) => [f.id, f.default as number]))
 
 /** Gives a provider its name in the project; an empty name takes it out. */
-export const setProviderName = (project: ProjectState, id: number, name: string): void =>
+export const setProviderName = (project: Pick<ProjectState, 'edit'>, id: number, name: string): void =>
   project.edit((p) => {
     const { [String(id)]: _, ...rest } = p.providerNames ?? {}
     return { ...p, providerNames: name.trim() ? { ...rest, [String(id)]: name } : rest }

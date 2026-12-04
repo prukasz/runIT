@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyProject, parseProject, PROJECT_VERSION, projectCounts, projectFileName, serializeProject } from '../../src/app/project/projectFile'
 import type { ProjectFile } from '../../src/app/project/projectFile'
 import { amend, editTracked, record, redo, redoTracked, resetTracked, startHistory, startTracked, undo, undoTracked } from '../../src/app/project/history'
+import { withBoardProjectsOf } from '../../src/app/project/useProject'
 import { dropTarget, isTextInputTarget, popRedo, popUndo, pushTarget, startTimeline } from '../../src/app/project/undoTimeline'
 
 const sample: ProjectFile = {
@@ -69,6 +70,19 @@ describe('the project file', () => {
 })
 
 describe('undo and redo', () => {
+  it("the main board's undo leaves each board's own project as it is now; a board brought back keeps its own", () => {
+    const arm = (name: string): ProjectFile => emptyProject(name)
+    const past: ProjectFile = { ...emptyProject('Two'), boards: [{ id: 2, name: 'Arm', project: arm('Arm v1') }] }
+    const now: ProjectFile = { ...emptyProject('Two, renamed'), boards: [{ id: 2, name: 'Arm', project: arm('Arm v2') }] }
+    const back = withBoardProjectsOf(past, now)
+    expect(back.name).toBe('Two')
+    expect(back.boards![0]!.project!.name).toBe('Arm v2')
+    // A board the present lacks (forgotten since) comes back with its own project.
+    expect(withBoardProjectsOf(past, emptyProject('Two'))).toBe(past)
+    // Nothing of a board's changed: the same state.
+    expect(withBoardProjectsOf(now, now)).toBe(now)
+  })
+
   it('undo goes back, redo forward, a new edit drops what was undone', () => {
     let h = startHistory(1)
     h = record(h, 2)

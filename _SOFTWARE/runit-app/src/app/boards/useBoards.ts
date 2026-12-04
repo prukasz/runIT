@@ -4,22 +4,31 @@ import type { LinkState, RunitLink, ServiceCatalog } from '@backend'
 import { normalAddress } from '../connection/board'
 import type { RememberedBoard } from '../connection/board'
 import { readBoardProfile } from '../devices/boardProfile'
-import type { KnownBoardDevice } from '../project/projectFile'
+import { withBoard } from '../devices/boardEditor'
+import type { BoardDescriptor } from '../devices/boardDescriptor'
+import type { KnownBoardDevice, ProjectFile } from '../project/projectFile'
 import type { ProjectState } from '../project/useProject'
-import type { RemoteState } from '../remote/useRemote'
+import type { RemotesState } from '../remote/useRemotes'
 import { DEVICE_COMMANDS, lifecycleOf } from '../devices/devices'
-import { rememberWiredBoard, wiredBoardDevices } from './boards'
+import { readProjectTag } from '../devices/boardSync'
+import { readProjectText } from '../project/projectStore'
+import { linkedBoardDevices, partOf, rememberBoard } from './boards'
 
 /*
- * What the app keeps of the boards by itself, whichever screen is open: this board's id, BLE MAC and BLE name as the board
- * says them when it connects (a new id or BLE name is written only when the user gives one, BoardsScreen.tsx), and the linked
- * slave board, detected over its link (its id, BLE MAC/name, profile, and devices: the profile's and those its registry lists,
- * LIST, made since) and remembered in the project.
+ * What the app keeps of the boards by itself, whichever screen is open: this board's id, BLE MAC and BLE name as the board says
+ * them when it connects (a new id or BLE name is written only when the user gives one, BoardsScreen.tsx), and each linked board,
+ * detected over its link (its id, BLE MAC/name, the profile it holds, and its devices: the profile's and those its registry lists,
+ * LIST, made since, and the project it was written with, `readProjectTag`) and remembered in the project with the link it came on:
+ * as the board of this project its tag names, and, written with another project of the list, with that project's part while its
+ * own part here is empty (it opens the project the board runs).
  */
 
-/** The wired board's profile as last read: a line for the user and its devices. */
-export interface WiredProfile {
-  readonly text: string
+/** A linked board as last read: the profile it holds (none: it keeps none) and its devices. */
+export interface LinkedBoard {
+  readonly id: number
+  readonly profile?: ProjectFile
+  /** The profile could not be read. */
+  readonly unread?: boolean
   readonly devices: readonly KnownBoardDevice[]
 }
 
@@ -30,16 +39,20 @@ const readBleName = async (link: RunitLink, catalog: ServiceCatalog): Promise<st
   return name || undefined
 }
 
+/** `base`: the bundled board a linked board's profile is read over (its static parts). `refreshKey`: a change reads every board again. */
 export function useBoards(
   project: ProjectState,
   main: RunitLink,
   mainState: LinkState,
-  remote: RemoteState,
+  remotes: RemotesState,
   catalog: ServiceCatalog,
+  base: BoardDescriptor,
   refreshKey = 0,
   mainBoard?: RememberedBoard,
 ) {
-  const { edit } = project
+  const { edit, current } = project
+  const currentRef = useRef(current)
+  currentRef.current = current
   const ownId = mainState === 'connected' ? main.session?.boardId : undefined
   const ownAddress = mainState === 'connected' && mainBoard?.address ? normalAddress(mainBoard.address) : undefined
   useEffect(() => {
@@ -49,7 +62,7 @@ export function useBoards(
       const nextAddr = ownAddress ?? p.bleAddress
       if (nextId === p.boardId && nextAddr === p.bleAddress) return p
       return { ...p, ...(nextId !== undefined ? { boardId: nextId } : {}), ...(nextAddr !== undefined ? { bleAddress: nextAddr } : {}) }
-    }, 'wired-board')
+    }, 'boards')
   }, [ownId, ownAddress, edit])
 
   useEffect(() => {
@@ -57,7 +70,7 @@ export function useBoards(
     let alive = true
     readBleName(main, catalog).then((name) => {
       if (!alive || !name) return
-      edit((p) => (p.bleName === name ? p : { ...p, bleName: name }), 'wired-board')
+      edit((p) => (p.bleName === name ? p : { ...p, bleName: name }), 'boards')
     }, () => undefined)
     return () => { alive = false }
   }, [mainState, main, catalog, edit])
@@ -65,68 +78,51 @@ export function useBoards(
   const projectRef = useRef(project.project)
   projectRef.current = project.project
 
-  const remoteConnected = remote.on && remote.state === 'connected'
-  const remoteId = remoteConnected ? remote.link.session?.boardId : undefined
-  const lastRemoteId = useRef<number | undefined>(undefined)
-  const [profile, setProfile] = useState<WiredProfile & { readonly name?: string; readonly bleName?: string }>()
+  // Each link whose board is connected is read once per board id (and again on `refreshKey`), then remembered in the project.
+  const [read, setRead] = useState<ReadonlyMap<string, LinkedBoard>>(new Map())
+  const reading = useRef(new Set<string>())
+  const connected = remotes.boards.filter((r) => r.state === 'connected' && r.link.session?.boardId !== undefined)
+  const wanted = connected.map((r) => `${r.key}#${r.link.session!.boardId}#${refreshKey}`).join('|')
+  const { finishDetect } = remotes
   useEffect(() => {
-    if (remoteId === undefined) {
-      lastRemoteId.current = undefined
-      setProfile(undefined)
-      return
-    }
-    if (lastRemoteId.current !== remoteId) {
-      lastRemoteId.current = remoteId
-      setProfile(undefined)
-    }
-    let alive = true
-    const listed = async () => {
-      if (catalog.allDevices === undefined) return []
-      const { value } = await new Services(remote.link, catalog).device(catalog.allDevices, lifecycleOf(catalog).id, DEVICE_COMMANDS.list, undefined, { side: 'read', label: 'wired board devices LIST' })
-      return value as readonly { readonly id: unknown; readonly type_id: unknown }[]
-    }
-    Promise.allSettled([readBoardProfile(remote.link, catalog), listed(), readBleName(remote.link, catalog)]).then(([profileResult, listResult, bleNameResult]) => {
-      if (!alive) return
-      const read = profileResult.status === 'fulfilled' ? profileResult.value : undefined
-      const rows = listResult.status === 'fulfilled' ? listResult.value : []
-      const bleName = bleNameResult.status === 'fulfilled' ? bleNameResult.value : undefined
-      const ownDevices = projectRef.current.boards?.[0]?.project?.devices ?? []
-      const devices = wiredBoardDevices(catalog, read ? read.devices.map((d) => ({ id: d.id, type: d.type, name: d.name })) : [], rows, ownDevices)
-      const text = profileResult.status === 'rejected'
-        ? 'Not read'
-        : read
-          ? `${read.name}, ${read.devices.length} devices`
-          : 'None: its view writes one'
-      setProfile({ text, ...(read ? { name: read.name } : {}), ...(bleName ? { bleName } : {}), devices })
-    })
-    return () => { alive = false }
-  }, [remoteId, remote.link, catalog, refreshKey])
-
-  // The detected board goes into the project (or updates the one it has); detection is over once it is there.
-  const { finishDetect, detecting, bleLink } = remote
-  const remembered = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    if (remoteId === undefined || !profile) return
-    const ble = bleLink ? { ...bleLink, ...(profile.bleName ? { name: profile.bleName } : {}) } : undefined
-    const key = JSON.stringify([remoteId, profile, ble])
-    if (remembered.current !== key) {
-      remembered.current = key
-      edit((p) => {
-        const updated = rememberWiredBoard(p, {
-          id: remoteId,
-          ...(profile.bleName ? { name: profile.bleName } : profile.name ? { name: profile.name } : {}),
+    const live = new Set(connected.map((r) => r.key))
+    setRead((m) => ([...m.keys()].every((k) => live.has(k)) ? m : new Map([...m].filter(([k]) => live.has(k)))))
+    for (const remote of connected) {
+      const id = remote.link.session!.boardId!
+      const tag = `${remote.key}#${id}#${refreshKey}`
+      if (reading.current.has(tag)) continue
+      reading.current.add(tag)
+      const listed = async () => {
+        if (catalog.allDevices === undefined) return []
+        const { value } = await new Services(remote.link, catalog).device(catalog.allDevices, lifecycleOf(catalog).id, DEVICE_COMMANDS.list, undefined, { side: 'read', label: 'linked board devices LIST' })
+        return value as readonly { readonly id: unknown; readonly type_id: unknown }[]
+      }
+      void Promise.allSettled([readBoardProfile(remote.link, catalog), listed(), readBleName(remote.link, catalog), readProjectTag(remote.link, catalog)]).then(([profileResult, listResult, bleNameResult, tagResult]) => {
+        const stored = profileResult.status === 'fulfilled' ? profileResult.value : undefined
+        const rows = listResult.status === 'fulfilled' ? listResult.value : []
+        const bleName = bleNameResult.status === 'fulfilled' ? bleNameResult.value : undefined
+        const tag = tagResult.status === 'fulfilled' ? tagResult.value : undefined
+        const other = tag && tag.project !== currentRef.current ? readProjectText(tag.project) : undefined
+        const part = other ? partOf(other, tag!.board) : undefined
+        const ownDevices = projectRef.current.boards?.find((b) => b.id === id)?.project?.devices ?? []
+        const devices = linkedBoardDevices(catalog, stored ? stored.devices.map((d) => ({ id: d.id, type: d.type, name: d.name })) : [], rows, ownDevices)
+        const profile = stored ? withBoard(stored, base) : undefined
+        setRead((m) => new Map(m).set(remote.key, { id, ...(profile ? { profile } : {}), ...(profileResult.status === 'rejected' ? { unread: true } : {}), devices }))
+        const ble = remote.target.kind === 'ble' ? { ...remote.target.link, ...(bleName ? { name: bleName } : {}) } : undefined
+        edit((p) => rememberBoard(p, remote.key, {
+          id,
+          ...(bleName ? { name: bleName } : profile ? { name: profile.name } : {}),
           ...(ble ? { ble } : {}),
-          profile: profile.text,
-          ...(profile.devices.length > 0 ? { knownDevices: profile.devices } : {}),
-        }) ?? p
-        if (ble && updated.bleLink && updated.bleLink.addr === ble.addr && updated.bleLink.name !== ble.name) {
-          return { ...updated, bleLink: ble }
-        }
-        return updated
-      }, 'wired-board')
+          ...(devices.length > 0 ? { knownDevices: devices } : {}),
+          ...(tag ? { tag } : {}),
+          ...(part ? { part } : {}),
+        }, currentRef.current) ?? p, 'boards')
+        finishDetect(remote.key)
+      })
     }
-    if (detecting) finishDetect()
-  }, [remoteId, profile, bleLink, edit, detecting, finishDetect])
+    // `connected` is `wanted`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, catalog, base, edit, finishDetect])
 
-  return { profile }
+  return { read }
 }

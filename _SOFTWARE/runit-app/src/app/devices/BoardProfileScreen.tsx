@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { FolderOpen, Lock, LockOpen, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { ActionRow, Button, Card, CardStack, ChoiceField, EditableField, FormRow, PageShell } from '@ui/components'
 import type { BoardProfileState } from './useBoardProfile'
@@ -14,7 +15,8 @@ import { useAppPrefs } from '../appSettings/AppPrefs'
 const tagOf = (chip: string | undefined) => (chip ? { tag: chip } : {})
 const descriptionOf = (chip: string | undefined) => (chip ? { description: `Chip: ${chip}` } : {})
 
-export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) {
+/** `notice`: what the page shows first (the board holds another profile than the project's). */
+export function BoardProfileScreen({ profile, notice }: { profile: BoardProfileState; notice?: ReactNode }) {
   const { current } = profile
   const locked = current.locked
   const { builtInEdits } = useAppPrefs()
@@ -26,6 +28,7 @@ export function BoardProfileScreen({ profile }: { profile: BoardProfileState }) 
   return (
     <PageShell title="Board profile">
       <CardStack>
+        {notice}
         <Card
           title={<EditableField className="devices-title" value={draft ?? profile.project.name} maxLength={48} aria-label="Profile name" disabled={locked} {...tagOf(profile.chipOf(profile.project))}
             error={draft !== undefined} {...(draft !== undefined ? { title: draft.trim() ? `Another profile is named ${draft.trim()}` : 'A profile needs a name' } : {})}

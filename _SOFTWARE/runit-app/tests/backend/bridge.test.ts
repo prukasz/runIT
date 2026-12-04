@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bleLinkFrames, BRIDGE_BLE_PROVIDER, BRIDGE_DEVICE, BRIDGE_PROVIDER, BridgePlatform, bundledServiceCatalog, decodeBleScan, DEFAULT_WIRE, formatBleAddr, linksRecordId, parseBleAddr, ProxyPlatform, readProviderFrame, REMOTE_BOARD, RunitLink, serviceCall } from '@backend'
+import { bleLinkFrames, BRIDGE_BLE_PROVIDER, BRIDGE_DEVICE, BRIDGE_PROVIDER, BridgePlatform, bridgeDevice, bridgeUartProvider, bundledServiceCatalog, decodeBleScan, DEFAULT_WIRE, formatBleAddr, linksRecordId, parseBleAddr, ProxyPlatform, readProviderFrame, REMOTE_BOARD, RunitLink, serviceCall } from '@backend'
 import { answer, defs, FakeBoard, until } from './fakes'
 
 /*
@@ -91,6 +91,23 @@ describe('the board behind the main one', () => {
     const expectedAttach = serviceCall(catalog, 'SESSION', 'ATTACH', { provider: 0x40 + BRIDGE_DEVICE, flags: 0x02, deadman_ms: 0, modules: Uint8Array.from([]) }, 'write').request
     const attach = main.requests.find((r) => r.key === expectedAttach.key && [...r.data].join(',') === [...expectedAttach.body].join(','))
     expect(attach).toBeDefined()
+    await master.close()
+  })
+
+  it("a link on another UART has a bridge device and a slave session of its own, under UART1's", async () => {
+    expect(bridgeDevice(1)).toBe(BRIDGE_DEVICE)
+    expect(bridgeDevice(2)).toBe(BRIDGE_DEVICE - 1)
+    expect(bridgeUartProvider(2)).toBe(0x40 + BRIDGE_DEVICE - 1)
+    const { main } = boards()
+    const master = new RunitLink(main, OPTIONS)
+    await master.connect(main.device)
+    const wire = { ...DEFAULT_WIRE, uart: 2, tx: 4, rx: 5 }
+    await new BridgePlatform(master, () => wire, catalog).attachSlave()
+    expect(main.requests.some((r) => r.key === defs.keys.sys_device && r.data[0] === defs.dir.write && r.data[1] === bridgeDevice(2))).toBe(true)
+    expect(main.requests.some((r) => r.key === defs.keys.sys_device && r.data[0] === defs.dir.write && r.data[1] === BRIDGE_DEVICE)).toBe(false)
+    const expectedAttach = serviceCall(catalog, 'SESSION', 'ATTACH', { provider: bridgeUartProvider(2), flags: 0x02, deadman_ms: 0, modules: Uint8Array.from([]) }, 'write').request
+    expect(main.requests.some((r) => r.key === expectedAttach.key && [...r.data].join(',') === [...expectedAttach.body].join(','))).toBe(true)
+    expect(new ProxyPlatform(master, () => ({ kind: 'uart', wire }), catalog).activeProvider()).toBe(bridgeUartProvider(2))
     await master.close()
   })
 

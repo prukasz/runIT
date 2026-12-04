@@ -39,7 +39,8 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
   const [pmBusy, setPmBusy] = useState(false)
 
   useEffect(() => {
-    if (!connected) {
+    // Asked only while the project runs one: a board with none answers an error and logs it.
+    if (!connected || project.project.powerManager !== true) {
       setLiveRunning(undefined)
       return
     }
@@ -51,7 +52,7 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
         if (failure instanceof CommandError && failure.code === 'device-error') setLiveRunning(false)
       })
     return () => { cancelled = true }
-  }, [connected, services])
+  }, [connected, services, project.project.powerManager])
 
   const powerManagerOn = project.project.powerManager === true
 
@@ -106,7 +107,7 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
           help="The project's power manager (LAYOUT/RAIL to start, STOP to stop), with the board's limits and rails. Toggling while connected applies immediately; Write keeps it across restarts."
           actions={(
             <ActionRow inline>
-              {connected && (
+              {connected && powerManagerOn && (
                 <Badge tone={liveRunning ? 'success' : 'neutral'} size="compact">
                   {liveRunning === undefined ? 'checking…' : liveRunning ? 'running' : 'stopped'}
                 </Badge>

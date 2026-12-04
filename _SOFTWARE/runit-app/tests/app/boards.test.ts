@@ -5,8 +5,9 @@ import type { ProjectFile } from '../../src/app/project/projectFile'
 import { boardType, deviceList, deviceRecordOf, deviceSections, hydrateRemoteDevices, pinIoEvents, SINGLE_TYPES } from '../../src/app/devices/devices'
 import { createEngine } from '../../src/engine'
 import { blockPinChoices, deviceChoicesFor, eventChoicesFor, eventPinChoices } from '../../src/app/code/useBlocks'
-import { boardProblems, boardSections, forgetWiredBoard, isKnownRemoteDevice, rememberWiredBoard, remoteBoardGroups, remoteDeviceLabel, wiredBoardDevices, withWiredAliases } from '../../src/app/boards/boards'
+import { addBoard, boardDevicesOf, connectedBoard, partOf, boardProblems, boardSections, forgetBoard, isKnownRemoteDevice, rememberBoard, remoteBoardGroups, remoteDeviceLabel, linkedBoardDevices, withBoardAliases, withBoardId, withBoardLink } from '../../src/app/boards/boards'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
+import { boardLinkKind } from '../../src/app/remote/remote'
 
 const defs = bundledLinkDefinitions()
 const catalog = bundledServiceCatalog()
@@ -58,80 +59,101 @@ describe('the other boards of a project', () => {
     expect(boardProblems({ ...project, boards: [] }, 1, catalog).some((p) => /does not have/.test(p))).toBe(true)
   })
 
-  it('keeps the boards, the id of this board, the UART, the BLE link and where each device is in the project file', () => {
-    const full: ProjectFile = { ...project, boardId: 1, uart: { uart: 1, tx: 17, rx: 18, baud: 921600 } }
+  it('keeps the boards, the id of this board, its links and where each device is in the project file', () => {
+    const wire = { uart: 1, tx: 17, rx: 18, baud: 921600 }
+    const full: ProjectFile = { ...project, boardId: 1, links: [{ kind: 'uart', wire, board: 2 }] }
     const parsed = parseProject(serializeProject(full))
     expect(parsed.ok && parsed.project.boards).toEqual(project.boards)
-    expect(parsed.ok && parsed.project).toMatchObject({ boardId: 1, uart: full.uart })
+    expect(parsed.ok && parsed.project).toMatchObject({ boardId: 1, links: full.links })
     expect(parsed.ok && parsed.project.devices[0]).toMatchObject({ board: 2, remoteId: gpio.id })
-    expect(parseProject(serializeProject({ ...project, uart: { uart: 1 } as never })).ok).toBe(false)
+    expect(parseProject(serializeProject({ ...project, links: [{ kind: 'uart', wire: { uart: 1 } as never }] })).ok).toBe(false)
 
     const bleProj: ProjectFile = {
       ...project,
       boardId: 1,
       bleAddress: '94:a9:90:db:32:3e',
       bleName: 'runit-master',
-      bleLink: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0, name: 'Arm' },
+      links: [{ kind: 'ble', link: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0, name: 'Arm' }, board: 2 }],
       boards: [{ id: 2, name: 'Arm', ble: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0, name: 'runit-slave' } }],
     }
     const parsedBle = parseProject(serializeProject(bleProj))
     expect(parsedBle.ok && parsedBle.project.bleAddress).toBe('94:A9:90:DB:32:3E')
     expect(parsedBle.ok && parsedBle.project.bleName).toBe('runit-master')
-    expect(parsedBle.ok && parsedBle.project.bleLink).toEqual(bleProj.bleLink)
+    expect(parsedBle.ok && parsedBle.project.links).toEqual(bleProj.links)
     expect(parsedBle.ok && parsedBle.project.boards?.[0]?.ble).toEqual(bleProj.boards![0]!.ble)
     expect(parseProject(serializeProject({ ...project, bleAddress: 'not-a-mac' })).ok).toBe(false)
-    expect(parseProject(serializeProject({ ...project, bleLink: { addr: 'bad', addrType: 0 } as never })).ok).toBe(false)
+    expect(parseProject(serializeProject({ ...project, links: [{ kind: 'ble', link: { addr: 'bad', addrType: 0 } }] })).ok).toBe(false)
     expect(parseProject(serializeProject({ ...project, boards: [{ id: 2, name: 'Arm', ble: { addr: 'bad', addrType: 0 } as never }] })).ok).toBe(false)
-    // A BLE-linked board creates WIRELESS remote aliases (even after Disconnect, while boards[0].ble is remembered).
+    // A BLE-linked board creates WIRELESS remote aliases (even after Disconnect, while its BLE identity is remembered).
     const bleSections = deviceSections(defs, catalog, bleProj, board)
     const bleAlias = bleSections.find((s) => s.id === deviceRecordOf(20))!
     expect(readDeviceFrame(catalog, bleAlias.frames[0]!)!.args).toMatchObject({ flags: catalog.remoteFlags.wireless })
-    const disconnectedBle: ProjectFile = { ...bleProj, bleLink: undefined }
+    const { links: _gone, ...disconnectedBle } = bleProj
     const discAlias = deviceSections(defs, catalog, disconnectedBle, board).find((s) => s.id === deviceRecordOf(20))!
     expect(readDeviceFrame(catalog, discAlias.frames[0]!)!.args).toMatchObject({ flags: catalog.remoteFlags.wireless })
+  })
+
+  it("tells each board's link apart: a board on a UART is wired, one on the BLE central wireless, whatever the others are", () => {
+    const two: ProjectFile = {
+      ...project,
+      boards: [{ id: 2, name: 'Arm' }, { id: 3, name: 'Leg', ble: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0 } }],
+      links: [{ kind: 'uart', wire: { uart: 1, tx: 17, rx: 18, baud: 921600 }, board: 2 }, { kind: 'ble', link: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0 }, board: 3 }],
+    }
+    expect(boardLinkKind(two, 2)).toBe('wired')
+    expect(boardLinkKind(two, 3)).toBe('wireless')
+    expect(boardLinkKind({ ...two, links: [] }, 3)).toBe('wireless')
+    expect(boardLinkKind({ ...two, links: [] }, 2)).toBe('wired')
   })
 
   it('holds the project of each board: read with its mistakes named after the board, edited in place', () => {
     expect(boardProject(project, 2)).toEqual(emptyProject('Arm'))
     const inner = { ...emptyProject('Arm side'), program: { variables: [{ kind: 'value' as const, id: 'a', name: 'a', type: 'i32' as const, count: 1 }, { kind: 'value' as const, id: 'b', name: 'a', type: 'i32' as const, count: 1 }], blocks: [] } }
     const nested = withBoardProject(project, 2, inner)
+    // A part goes by its board's name, whichever of the two is changed.
+    expect(nested.boards![0]!.name).toBe('Arm side')
+    expect(boardProject({ ...nested, boards: [{ ...nested.boards![0]!, name: 'Leg' }] }, 2).name).toBe('Leg')
     expect(boardProject(nested, 2)).toBe(inner)
     expect(nested.devices).toBe(project.devices)
     const parsed = parseProject(serializeProject(nested))
     expect(parsed.ok && boardProject(parsed.project, 2).name).toBe('Arm side')
-    expect(parsed.ok && parsed.problems.some((p) => p.startsWith('Arm: '))).toBe(true)
+    expect(parsed.ok && parsed.problems.some((p) => p.startsWith('Arm side: '))).toBe(true)
   })
 
-  it('remembers a detected wired board, round-trips it, and creates WIRED aliases for its devices', () => {
-    const base = emptyProject('Wired')
-    const first = rememberWiredBoard(base, {
+  it('remembers a board detected on a link, round-trips it, and creates WIRED aliases for its devices', () => {
+    const uart1 = { kind: 'uart' as const, wire: { uart: 1, tx: 17, rx: 18, baud: 921600 } }
+    const base: ProjectFile = { ...emptyProject('Wired'), links: [uart1] }
+    const first = rememberBoard(base, 'uart:1', {
       id: 1,
       name: 'runIT devkit',
-      profile: 'runIT devkit, 3 devices',
       knownDevices: [{ id: gpio.id, type: gpioType, name: 'ESP32-S3 GPIO' }],
     })!
     expect(first.boards).toEqual([
-      { id: 1, name: 'runIT devkit', profile: 'runIT devkit, 3 devices', knownDevices: [{ id: gpio.id, type: gpioType, name: 'ESP32-S3 GPIO' }] },
+      { id: 1, name: 'runIT devkit', knownDevices: [{ id: gpio.id, type: gpioType, name: 'ESP32-S3 GPIO' }] },
     ])
+    expect(first.links).toEqual([{ ...uart1, board: 1 }])
     // Same detection again changes nothing.
-    expect(rememberWiredBoard(first, {
+    expect(rememberBoard(first, 'uart:1', {
       id: 1,
       name: 'runIT devkit',
-      profile: 'runIT devkit, 3 devices',
       knownDevices: [{ id: gpio.id, type: gpioType, name: 'ESP32-S3 GPIO' }],
     })).toBeUndefined()
-    // Preserves a custom name and moves devices if the detected board id changed.
+    // Preserves a custom name and moves devices if the board on that link says another id.
     const renamed: ProjectFile = {
       ...first,
       boards: first.boards!.map((b) => ({ ...b, name: 'Slave A' })),
       devices: [{ id: 20, type: gpioType, name: 'Slave A GPIO', board: 1, remoteId: gpio.id }],
     }
-    const moved = rememberWiredBoard(renamed, { id: 3, name: 'runIT devkit', profile: 'runIT devkit, 3 devices' })!
+    const moved = rememberBoard(renamed, 'uart:1', { id: 3, name: 'runIT devkit' })!
     expect(moved.boards![0]).toMatchObject({ id: 3, name: 'Slave A' })
+    expect(moved.links).toEqual([{ ...uart1, board: 3 }])
     expect(moved.devices[0]!.board).toBe(3)
     expect(boardProblems(moved, 2, catalog)).toEqual([])
     const parsed = parseProject(serializeProject(moved))
     expect(parsed.ok && parsed.project.boards).toEqual(moved.boards)
+    // A second board on another UART is a board of its own, the first one kept.
+    const second = rememberBoard({ ...moved, links: [...moved.links!, { kind: 'uart', wire: { uart: 2, tx: 4, rx: 5, baud: 921600 } }] }, 'uart:2', { id: 4, name: 'runIT devkit' })!
+    expect(second.boards!.map((b) => [b.id, b.name])).toEqual([[3, 'Slave A'], [4, 'runIT devkit']])
+    expect(second.links!.map((l) => l.board)).toEqual([3, 4])
     // CREATE_REMOTE on a wired board carries the WIRED flag.
     const sections = deviceSections(defs, catalog, moved, board)
     const alias = sections.find((s) => s.id === deviceRecordOf(20))!
@@ -155,7 +177,7 @@ describe('the other boards of a project', () => {
         ],
       }],
     }
-    const remoteCtx = { board: remoteBoard, devices: deviceList(remoteProject, catalog, remoteBoard) }
+    const remoteCtx = [{ boardId: 3, board: remoteBoard, devices: deviceList(remoteProject, catalog, remoteBoard) }]
     const engine = createEngine()
     const ioType = engine.catalog.require('io')
     const hydrated = hydrateRemoteDevices(deviceList(moved, catalog, board), moved, remoteCtx)
@@ -170,27 +192,21 @@ describe('the other boards of a project', () => {
     const fallingCode = catalog.contracts.get('IO')!.events.find((e) => e.id === 'FALLING')!.code!
     expect(eventChoicesFor(state, 20, undefined).some((e) => e.code === fallingCode)).toBe(true)
     expect(eventPinChoices(state, remoteGpio, fallingCode)).toEqual([4])
-    // The board on the UART updates the one the project has, its name and its own project kept.
-    const updated = rememberWiredBoard(withBoardProject(project, 2, emptyProject('Arm side')), { id: 2, name: 'runIT devkit', profile: 'runIT devkit, 3 devices' })!
-    expect(updated.boards).toEqual([{ id: 2, name: 'Arm', profile: 'runIT devkit, 3 devices', project: emptyProject('Arm side') }])
-    // Remembered BLE MAC/addrType/name stays on ProjectBoard across subsequent updates without ble.
-    const bleBoard = rememberWiredBoard(emptyProject('BLE'), {
-      id: 2,
-      ble: { addr: '80:B5:4E:C7:78:42', addrType: 0, name: 'runit-slave' },
-      profile: 'esp32s3-devkit, 1 devices',
-    })!
-    expect(bleBoard.boards).toEqual([{
-      id: 2,
-      name: 'runit-slave',
-      ble: { addr: '80:B5:4E:C7:78:42', addrType: 0, name: 'runit-slave' },
-      profile: 'esp32s3-devkit, 1 devices',
-    }])
-    const keptBle = rememberWiredBoard(bleBoard, { id: 2, profile: 'esp32s3-devkit, 2 devices' })!
-    expect(keptBle.boards![0]!.ble).toEqual({ addr: '80:B5:4E:C7:78:42', addrType: 0, name: 'runit-slave' })
+    // The board with that id updates the one the project has, its name and its own project kept.
+    const updated = rememberBoard({ ...withBoardProject(project, 2, emptyProject('Arm side')), links: [uart1] }, 'uart:1', { id: 2, name: 'runIT devkit', knownDevices: [{ id: 7, type: 'servo', name: 'Wrist' }] })!
+    expect(updated.boards).toEqual([{ id: 2, name: 'Arm side', knownDevices: [{ id: 7, type: 'servo', name: 'Wrist' }], project: emptyProject('Arm side') }])
+    // A BLE board is found by its address when it says another id; its BLE identity stays across updates without one.
+    const ble = { addr: '80:B5:4E:C7:78:42', addrType: 0, name: 'runit-slave' }
+    const bleBoard = rememberBoard({ ...emptyProject('BLE'), links: [{ kind: 'ble', link: ble }] }, 'ble:80:B5:4E:C7:78:42', { id: 2, ble })!
+    expect(bleBoard.boards).toEqual([{ id: 2, name: 'runit-slave', ble }])
+    const keptBle = rememberBoard(bleBoard, 'ble:80:B5:4E:C7:78:42', { id: 2, knownDevices: [{ id: 7, type: 'servo', name: 'Wrist' }] })!
+    expect(keptBle.boards![0]!.ble).toEqual(ble)
+    const renumbered = rememberBoard({ ...bleBoard, links: [] }, 'ble:80:B5:4E:C7:78:42', { id: 5, ble })!
+    expect(renumbered.boards).toEqual([{ id: 5, name: 'runit-slave', ble }])
   })
 })
 
-describe('the devices of the wired board', () => {
+describe('the devices of a linked board', () => {
   const servo = catalog.devices.get('servo')!
   const i2c = [...catalog.devices.values()].find((d) => d.controller?.kind === 'i2c')!
 
@@ -201,7 +217,7 @@ describe('the devices of the wired board', () => {
       { id: 7, type_id: servo.typeId },
       { id: 8, type_id: servo.typeId },
     ]
-    expect(wiredBoardDevices(catalog, profile, rows, [{ id: 8, name: 'Wrist' }])).toEqual([
+    expect(linkedBoardDevices(catalog, profile, rows, [{ id: 8, name: 'Wrist' }])).toEqual([
       ...profile,
       { id: 7, type: 'servo', name: `${servo.label} 7` },
       { id: 8, type: 'servo', name: 'Wrist' },
@@ -209,11 +225,11 @@ describe('the devices of the wired board', () => {
   })
 
   it('a row of a type the app does not know is left out', () => {
-    expect(wiredBoardDevices(catalog, [], [{ id: 9, type_id: 0xfffe }])).toEqual([])
+    expect(linkedBoardDevices(catalog, [], [{ id: 9, type_id: 0xfffe }])).toEqual([])
   })
 
   it('adds aliases automatically for every non-interface known device and skips duplicates or unknown types', () => {
-    const base = rememberWiredBoard(emptyProject('Wired'), {
+    const base = rememberBoard(emptyProject('Wired'), 'uart:1', {
       id: 2,
       name: 'Board 2',
       knownDevices: [
@@ -223,13 +239,13 @@ describe('the devices of the wired board', () => {
         { id: 9, type: 'does_not_exist', name: 'Ghost' },
       ],
     })!
-    const aliased = withWiredAliases(base, catalog, board)!
+    const aliased = withBoardAliases(base, catalog, board)!
     expect(aliased.devices.map((d) => ({ type: d.type, name: d.name, board: d.board, remoteId: d.remoteId }))).toEqual([
       { type: gpioType, name: 'Board 2 ESP32-S3 GPIO', board: 2, remoteId: gpio.id },
       { type: 'servo', name: 'Board 2 Wrist', board: 2, remoteId: 7 },
     ])
     // Second run finds everything already there.
-    expect(withWiredAliases(aliased, catalog, board)).toBeUndefined()
+    expect(withBoardAliases(aliased, catalog, board)).toBeUndefined()
     // Known remote devices are distinguished from manually added ones.
     expect(isKnownRemoteDevice(aliased, aliased.devices[0]!)).toBe(true)
     expect(isKnownRemoteDevice(aliased, { id: 99, board: 2, remoteId: 50 })).toBe(false)
@@ -237,7 +253,7 @@ describe('the devices of the wired board', () => {
   })
 
   it('groups remote devices into one section per board with concise labels and forgets the board with its aliases', () => {
-    const base = rememberWiredBoard(emptyProject('Sections'), {
+    const base = rememberBoard(emptyProject('Sections'), 'uart:1', {
       id: 2,
       name: 'Board 2',
       knownDevices: [
@@ -245,7 +261,7 @@ describe('the devices of the wired board', () => {
         { id: 7, type: 'servo', name: 'Wrist' },
       ],
     })!
-    const withAliases = withWiredAliases(base, catalog, board)!
+    const withAliases = withBoardAliases(base, catalog, board)!
     const withLocal: ProjectFile = {
       ...withAliases,
       devices: [
@@ -267,9 +283,107 @@ describe('the devices of the wired board', () => {
     expect(remoteDeviceLabel('Board 2', 'Board 2')).toBe('Board 2')
     expect(remoteDeviceLabel('Custom name', 'Board 2')).toBe('Custom name')
 
-    const forgotten = forgetWiredBoard(withLocal, 2)
+    const forgotten = forgetBoard(withLocal, 2)
     expect(forgotten.boards).toBeUndefined()
     expect(forgotten.devices.map((d) => d.id)).toEqual([50, 51])
     expect(forgotten.pinAliases).toEqual([{ device: 50, pin: 0, name: 'Local pin' }])
   })
 })
+
+describe('a board made with it away', () => {
+  const wire = { uart: 1, tx: 17, rx: 18, baud: 115200 }
+  const base: ProjectFile = { ...emptyProject('Offline'), boardId: 1 }
+
+  it('gets the lowest id this board and the others do not have, and a name of its own', () => {
+    const one = addBoard(base)
+    expect(one.id).toBe(2)
+    const two = addBoard(one.project)
+    expect(two.id).toBe(3)
+    expect(two.project.boards!.map((b) => b.name)).toEqual(['Board 1', 'Board 2'])
+  })
+
+  it('takes the id the real board has, its devices here and its link with it', () => {
+    const made: ProjectFile = { ...addBoard(base).project, devices: [{ id: 20, type: gpioType, name: 'Board 1 GPIO', board: 2, remoteId: gpio.id }], links: [{ kind: 'uart', wire, board: 2 }] }
+    const moved = withBoardId(made, 2, 7)
+    expect(moved.boards![0]!.id).toBe(7)
+    expect(moved.devices[0]!.board).toBe(7)
+    expect(moved.links![0]!.board).toBe(7)
+  })
+
+  it('is put on a link, and taken off it', () => {
+    const made: ProjectFile = { ...addBoard(base).project, links: [{ kind: 'uart', wire }] }
+    const on = withBoardLink(made, 2, 'uart:1')
+    expect(on.links![0]!.board).toBe(2)
+    expect(withBoardLink(on, 2, undefined).links![0]).toEqual({ kind: 'uart', wire })
+  })
+
+  it('is the board a new link finds when no board has its id', () => {
+    const made: ProjectFile = { ...addBoard(base).project, links: [{ kind: 'uart', wire }] }
+    const found = rememberBoard(made, 'uart:1', { id: 5, knownDevices: [{ id: gpio.id, type: gpioType, name: 'GPIO' }] })!
+    expect(found.boards).toHaveLength(1)
+    expect(found.boards![0]).toMatchObject({ id: 5, name: 'Board 1' })
+    expect(found.links![0]!.board).toBe(5)
+  })
+
+  it("has its devices here at once: its profile's and its part's, as aliases", () => {
+    const made = addBoard(base).project
+    const own = { ...emptyProject('Board 1'), devices: [{ id: 30, type: 'servo', name: 'Gripper', config: { pwm_pin: { device: gpio.id, pin: 6 }, servo_type: 0, byte_mode: 0, invert: 0, angle_min_deg: 0, angle_max_deg: 180, default_pos: 90, min_us: 500, max_us: 2400, deadband_us: 0 } }] }
+    const planned = deviceList(own, catalog, board)
+    const devices = boardDevicesOf(made.boards![0]!, planned)
+    expect(devices.map((d) => d.id)).toContain(30)
+    expect(devices.map((d) => d.id)).toContain(gpio.id)
+    const aliased = withBoardAliases(made, catalog, board, [{ boardId: 2, board, devices: planned }])!
+    const gripper = aliased.devices.find((d) => d.remoteId === 30)!
+    expect(gripper).toMatchObject({ board: 2, name: 'Board 1 Gripper' })
+    // Such an alias comes back by itself: it is not removed here.
+    expect(isKnownRemoteDevice(aliased, { ...gripper, remoteDevices: planned })).toBe(true)
+  })
+})
+
+describe('a board written with a project', () => {
+  const wire = { uart: 1, tx: 17, rx: 18, baud: 115200 }
+
+  it('is the board of this project its tag names, whatever its id now', () => {
+    const made: ProjectFile = { ...project, boards: [{ id: 2, name: 'Arm' }, { id: 3, name: 'Leg' }], links: [{ kind: 'uart', wire }] }
+    const found = rememberBoard(made, 'uart:1', { id: 9, tag: { project: 'p1', board: 3 } }, 'p1')!
+    expect(found.boards!.map((b) => `${b.id}:${b.name}`)).toEqual(['2:Arm', '9:Leg'])
+    // A tag of another project names no board here.
+    const other = rememberBoard(made, 'uart:1', { id: 2, tag: { project: 'p2', board: 3 } }, 'p1')!
+    expect(other.links![0]!.board).toBe(2)
+  })
+
+  it("brings the part it runs of another project while its part here is empty", () => {
+    const q: ProjectFile = { ...project, name: 'Gripper', boards: [{ id: 2, name: 'Arm' }], devices: [...project.devices, { id: 40, type: 'servo', name: 'Claw', config: {} }], links: [{ kind: 'uart', wire, board: 2 }] }
+    const main = partOf(q)
+    expect(main.boards).toBeUndefined()
+    expect(main.links).toBeUndefined()
+    expect(main.devices.map((d) => d.id)).toEqual([40])
+    const here: ProjectFile = { ...emptyProject('Robot'), links: [{ kind: 'uart', wire }] }
+    const found = rememberBoard(here, 'uart:1', { id: 5, tag: { project: 'q' }, part: main }, 'p1')!
+    expect(found.boards![0]!.project!.name).toBe('Gripper')
+    // A part made here stays.
+    const own = { ...emptyProject('Mine'), devices: [{ id: 41, type: 'servo', name: 'Mine', config: {} }] }
+    const kept = rememberBoard({ ...here, boards: [{ id: 5, name: 'Hand', project: own }] }, 'uart:1', { id: 5, tag: { project: 'q' }, part: main }, 'p1')!
+    expect(kept.boards![0]!.project!.name).toBe('Mine')
+  })
+})
+
+describe('the board the app connects to', () => {
+  const robot: ProjectFile = { ...emptyProject('Robot'), boards: [{ id: 2, name: 'Arm' }] }
+  const read = (id: string) => (id === 'robot' ? robot : id === 'other' ? emptyProject('Other') : undefined)
+
+  const tag = (project: string, board?: number) => ({ project, name: 'As written', ...(board === undefined ? {} : { board }) })
+
+  it('opens the project its tag names, as the board of it the tag names', () => {
+    expect(connectedBoard(tag('robot'), 'other', ['robot', 'other'], read)).toEqual({ open: 'robot', board: 'main', runs: 'Robot' })
+    expect(connectedBoard(tag('robot', 2), 'other', ['robot', 'other'], read)).toEqual({ open: 'robot', board: 2, runs: 'Robot · Arm' })
+    expect(connectedBoard(tag('robot', 2), 'robot', ['robot'], read)).toEqual({ board: 2, runs: 'Robot · Arm' })
+  })
+
+  it('is the main board of the open project without a tag, with a project the app lacks, or a board gone from it', () => {
+    expect(connectedBoard(undefined, 'robot', ['robot'], read)).toEqual({ board: 'main' })
+    expect(connectedBoard(tag('gone', 2), 'robot', ['robot'], read)).toEqual({ board: 'main', runs: 'As written, a project this app does not have' })
+    expect(connectedBoard(tag('robot', 7), 'robot', ['robot'], read)).toEqual({ board: 'main', runs: 'Robot' })
+  })
+})
+

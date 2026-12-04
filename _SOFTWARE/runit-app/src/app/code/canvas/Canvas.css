@@ -9,7 +9,7 @@
 .canvas-origin::after { left: 0; top: 5.5px; width: 12px; height: 1px; }
 .canvas-marquee { position: absolute; z-index: 6; border: 1px dashed var(--accent); border-radius: 2px; background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
 .canvas-snap-marker { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border: 1.5px solid var(--accent); border-radius: 50%; pointer-events: none; transition: left 60ms ease-out, top 60ms ease-out; }
-.canvas-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border: 1px dashed var(--divider); border-radius: 8px; background: color-mix(in srgb, var(--panel) 80%, transparent); color: var(--muted); font-size: var(--text-sm); white-space: nowrap; pointer-events: none; }
+.canvas-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border: 1px dashed var(--divider); border-radius: 8px; background: color-mix(in srgb, var(--panel) 80%, transparent); color: var(--muted); font-size: var(--text-sm); width: max-content; max-width: calc(100% - 32px); text-align: center; pointer-events: none; }
 .canvas-zoom { position: absolute; right: 10px; bottom: 8px; display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--divider); border-radius: 7px; background: var(--panel); box-shadow: 0 2px 8px var(--shadow); cursor: default; }
 .canvas-zoom button { width: 28px; height: 28px; }
 .canvas-zoom svg { width: 15px; height: 15px; }
@@ -152,7 +152,6 @@
 .link-arrow-head { fill: var(--color-orange); stroke: var(--color-orange); stroke-width: 1; stroke-linejoin: round; }
 
 @media (max-width: 600px) {
-  .canvas-hint { white-space: normal; width: 80%; text-align: center; }
 }
 
 /* Live: a program watched on the board (run/live.ts). A block lights while it acts and for the hold time after; its wires and the values they carry with it. */

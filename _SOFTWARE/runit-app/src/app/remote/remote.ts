@@ -1,7 +1,33 @@
-/* Which board the app shows, and what it tells the user when the remote board does not come. Pure. */
+import type { BlePlatform, RemoteTarget } from '@backend'
+import type { ProjectFile } from '../project/projectFile'
 
-/** Which of the two boards the app shows: the one it is connected to, or the one behind it. */
-export type Perspective = 'main' | 'remote'
+/* Which board the app shows, how a link to another board is told apart, and what it tells the user when that board does not come. Pure. */
+
+/** Which board the app shows: the one it is connected to (`main`), or another board of the project (its id), reached through it. */
+export type Perspective = 'main' | number
+
+/** The platform of a board's view while the board is on no link: nothing to open, so its view works on its part of the project alone. */
+export const AWAY_PLATFORM: BlePlatform = {
+  available: false,
+  requestDevice: () => Promise.reject(new Error('The board is not linked.')),
+  knownDevices: () => Promise.resolve([]),
+  forget: () => Promise.resolve(),
+  open: () => Promise.reject(new Error('The board is not linked.')),
+}
+
+/** A link's key: its controller (`uart:1`) or the BLE board's address (`ble:AA:BB:…`); one link per key. */
+export const linkKey = (target: RemoteTarget): string =>
+  target.kind === 'uart' ? `uart:${target.wire.uart}` : `ble:${target.link.addr.toUpperCase()}`
+
+/** A link as the user reads it: `UART1`, `Bluetooth`. */
+export const linkName = (target: RemoteTarget): string => (target.kind === 'uart' ? `UART${target.wire.uart}` : 'Bluetooth')
+
+/** How this board reaches board `id` (CREATE_REMOTE's link, SYS_REMOTE.MD): its BLE central, or a UART (`wired`). */
+export const boardLinkKind = (project: ProjectFile, id: number): 'wired' | 'wireless' => {
+  const link = project.links?.find((l) => l.board === id)
+  if (link) return link.kind === 'ble' ? 'wireless' : 'wired'
+  return project.boards?.find((b) => b.id === id)?.ble ? 'wireless' : 'wired'
+}
 
 /**
  * Why the remote board is not there. `heard`: packets that came from it in the last attempt. A board that is heard but opens no

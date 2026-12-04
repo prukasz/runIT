@@ -43,8 +43,9 @@ describe('the interface controllers', () => {
     const devices = (p: ProjectFile) => deviceList(p, catalog, board)
     expect(holder(devices(empty), empty, uart0!).kind).toBe(uart0!.port === CONSOLE_UART ? 'console' : 'off')
     expect(holder(devices(empty), empty, uart1!).kind).toBe('off')
-    const linked = { ...empty, uart: { uart: 1, tx: 17, rx: 18, baud: 921600 } }
+    const linked: ProjectFile = { ...empty, links: [{ kind: 'uart', wire: { uart: 1, tx: 17, rx: 18, baud: 921600 } }, { kind: 'uart', wire: { uart: 2, tx: 4, rx: 5, baud: 921600 } }] }
     expect(holder(devices(linked), linked, uart1!).kind).toBe('link')
+    expect(holder(devices(linked), linked, uart2!).kind).toBe('link')
     const { project, id } = activate(empty, board, catalog, uart2!, 1)
     expect(project.devices.find((d) => d.id === id)).toMatchObject({ type: UART_TYPE, name: uart2!.label, config: { uart_num: 2, mode: 1 } })
     const held = holder(devices(project), project, uart2!)
