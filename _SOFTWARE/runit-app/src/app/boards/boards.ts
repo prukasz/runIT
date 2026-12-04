@@ -17,9 +17,6 @@ import type { BoardDescriptor } from '../devices/boardDescriptor'
  *             ids those of that board (`boardSections`), and is an alias on this board (devices.ts `remoteFrame`).
  */
 
-/** The service commands this file sends (SYS descriptors). */
-export const BOARD_COMMANDS = { system: 'SYS', restart: 'RESTART' } as const
-
 /**
  * What is wrong with the boards: an id twice, this board's id, a device on a board the project does not have, a device using a
  * pin of a device on another board (a pin is wired on its own board).
@@ -28,7 +25,7 @@ export const boardProblems = (project: ProjectFile, ownId: number | undefined, c
   const boards = project.boards ?? []
   const problems: string[] = []
   boards.forEach((b, i) => {
-    if (ownId !== undefined && b.id === ownId) problems.push(`${b.name} has the id of the board the app is connected to (${b.id}): give this board another id.`)
+    if (ownId !== undefined && b.id === ownId) problems.push(`${b.name} has the id of the board the app is connected to (${b.id}).`)
     if (boards.findIndex((o) => o.id === b.id) !== i) problems.push(`${b.name} has the id of ${boards.find((o) => o.id === b.id)!.name} (${b.id}).`)
   })
   const boardOf = (device: number) => project.devices.find((d) => d.id === device)?.board
@@ -68,26 +65,51 @@ export const connectedBoard = (
 /** Whether the board was never found on a link: no BLE address, no devices read from it (made with the board away, `addBoard`). */
 const neverFound = (b: ProjectBoard): boolean => !b.ble && !b.knownDevices
 
+/** The lowest board id neither a board of the project nor `taken` has. */
+const freeId = (project: ProjectFile, taken?: number): number => {
+  let id = 1
+  while (id === taken || project.boards?.some((b) => b.id === id)) id++
+  return id
+}
+
+/**
+ * The id to give the main board, which says `id`: none while it has one no other board of the project has; else the project's
+ * for it, or the lowest free one.
+ */
+export const mainBoardId = (project: ProjectFile, id: number): number | undefined => {
+  const taken = (n: number) => !!project.boards?.some((b) => b.id === n)
+  if (id !== 0 && !taken(id)) return undefined
+  return project.boardId && !taken(project.boardId) ? project.boardId : freeId(project)
+}
+
+/**
+ * The id to give the board found on link `key`: none while it has one of its own. A board with none, or with the main board's
+ * or that of a board with another BLE address, gets the one of the project's board it is (the link's, its BLE address's, the
+ * first never found), else the lowest free one.
+ */
+export const linkedBoardId = (project: ProjectFile, key: string, found: { readonly id: number; readonly addr?: string }, mainId?: number): number | undefined => {
+  const boards = project.boards ?? []
+  const links = project.links ?? []
+  const other = (b: ProjectBoard) => !!found.addr && !!b.ble && b.ble.addr !== found.addr
+  if (found.id !== 0 && found.id !== mainId && !boards.some((b) => b.id === found.id && other(b))) return undefined
+  const link = links.find((l) => linkKey(l) === key)
+  const entry = boards.find((b) => b.id === link?.board && !other(b))
+    ?? (found.addr ? boards.find((b) => b.ble?.addr === found.addr) : undefined)
+    ?? boards.find((b) => neverFound(b) && !links.some((l) => l.board === b.id))
+  return entry && entry.id !== mainId ? entry.id : freeId(project, mainId)
+}
+
 /**
  * Adds a board made with the board away: the lowest id the project's boards and this board (`ownId`) do not have, a name of its
  * own, an empty part of the project. Returns the project and its id.
  */
 export const addBoard = (project: ProjectFile, ownId = project.boardId): { readonly project: ProjectFile; readonly id: number } => {
   const boards = project.boards ?? []
-  let id = 1
-  while (id === ownId || boards.some((b) => b.id === id)) id++
+  const id = freeId(project, ownId)
   let n = boards.length + 1
   while (boards.some((b) => b.name === `Board ${n}`)) n++
   return { project: { ...project, boards: [...boards, { id, name: `Board ${n}` }] }, id }
 }
-
-/** Board `from` given id `to` (the id the real board has): its devices here and its link follow. */
-export const withBoardId = (project: ProjectFile, from: number, to: number): ProjectFile => from === to ? project : ({
-  ...project,
-  boards: (project.boards ?? []).map((b) => (b.id === from ? { ...b, id: to } : b)),
-  devices: project.devices.map((d) => (d.board === from ? { ...d, board: to } : d)),
-  ...(project.links ? { links: project.links.map((l) => (l.board === from ? { ...l, board: to } : l)) } : {}),
-})
 
 /** Board `id` on link `key` (none: on no link): the board found on that link is this one. */
 export const withBoardLink = (project: ProjectFile, id: number, key: string | undefined): ProjectFile => ({

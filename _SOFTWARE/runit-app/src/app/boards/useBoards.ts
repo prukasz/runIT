@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Services } from '@backend'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Services, Sessions } from '@backend'
 import type { LinkState, RunitLink, ServiceCatalog } from '@backend'
 import { normalAddress } from '../connection/board'
 import type { RememberedBoard } from '../connection/board'
@@ -12,11 +12,14 @@ import type { RemotesState } from '../remote/useRemotes'
 import { DEVICE_COMMANDS, lifecycleOf } from '../devices/devices'
 import { readProjectTag } from '../devices/boardSync'
 import { readProjectText } from '../project/projectStore'
-import { linkedBoardDevices, partOf, rememberBoard } from './boards'
+import { linkedBoardDevices, linkedBoardId, mainBoardId, partOf, rememberBoard } from './boards'
 
 /*
+ * The app gives the boards their ids (`mainBoardId`, `linkedBoardId`): the board takes it with no restart. With a program
+ * running and other boards linked it asks first (`ask`), since their sessions with it start over.
+ *
  * What the app keeps of the boards by itself, whichever screen is open: this board's id, BLE MAC and BLE name as the board says
- * them when it connects (a new id or BLE name is written only when the user gives one, BoardsScreen.tsx), and each linked board,
+ * them when it connects (a new BLE name is written only when the user gives one, BoardsScreen.tsx), and each linked board,
  * detected over its link (its id, BLE MAC/name, the profile it holds, and its devices: the profile's and those its registry lists,
  * LIST, made since, and the project it was written with, `readProjectTag`) and remembered in the project with the link it came on:
  * as the board of this project its tag names, and, written with another project of the list, with that project's part while its
@@ -39,6 +42,23 @@ const readBleName = async (link: RunitLink, catalog: ServiceCatalog): Promise<st
   return name || undefined
 }
 
+/** An id waiting for the user's yes: giving it now touches a running program. */
+export interface IdQuestion {
+  readonly id: number
+  readonly give: () => void
+  readonly later: () => void
+}
+
+/** Whether the program on `link`'s board runs. A board that does not say runs none. */
+const programRuns = async (link: RunitLink, catalog: ServiceCatalog): Promise<boolean> => {
+  try {
+    const { value } = await new Services(link, catalog).call('VM', 'STATUS', undefined, { timeoutMs: 1500, label: 'VM STATUS' })
+    return !!(value as { readonly running?: unknown } | undefined)?.running
+  } catch {
+    return false
+  }
+}
+
 /** `base`: the bundled board a linked board's profile is read over (its static parts). `refreshKey`: a change reads every board again. */
 export function useBoards(
   project: ProjectState,
@@ -55,15 +75,37 @@ export function useBoards(
   currentRef.current = current
   const ownId = mainState === 'connected' ? main.session?.boardId : undefined
   const ownAddress = mainState === 'connected' && mainBoard?.address ? normalAddress(mainBoard.address) : undefined
+  const projectRef = useRef(project.project)
+  projectRef.current = project.project
+
+  const [ask, setAsk] = useState<IdQuestion | undefined>()
+  /** Gives the board on `link` id `id`; `linked` boards share its sessions. */
+  const giveId = useCallback(async (link: RunitLink, id: number, linked: boolean, after?: () => void) => {
+    const write = () => {
+      new Sessions(link).setBoardId(id).then(after, () => undefined)
+    }
+    if (linked && await programRuns(link, catalog)) {
+      setAsk({ id, give: () => { setAsk(undefined); write() }, later: () => setAsk(undefined) })
+    } else write()
+  }, [catalog])
+
+  const newOwnId = ownId === undefined ? undefined : mainBoardId(project.project, ownId)
+  const hasLinks = remotes.boards.length > 0
   useEffect(() => {
-    if (ownId === undefined && ownAddress === undefined) return
+    if (newOwnId !== undefined) void giveId(main, newOwnId, hasLinks)
+  }, [newOwnId, main, giveId, hasLinks])
+
+  useEffect(() => {
+    // An id still to be given is not the project's.
+    const keptId = newOwnId === undefined ? ownId : undefined
+    if (keptId === undefined && ownAddress === undefined) return
     edit((p) => {
-      const nextId = ownId ?? p.boardId
+      const nextId = keptId ?? p.boardId
       const nextAddr = ownAddress ?? p.bleAddress
       if (nextId === p.boardId && nextAddr === p.bleAddress) return p
       return { ...p, ...(nextId !== undefined ? { boardId: nextId } : {}), ...(nextAddr !== undefined ? { bleAddress: nextAddr } : {}) }
     }, 'boards')
-  }, [ownId, ownAddress, edit])
+  }, [ownId, newOwnId, ownAddress, edit])
 
   useEffect(() => {
     if (mainState !== 'connected') return
@@ -74,9 +116,6 @@ export function useBoards(
     }, () => undefined)
     return () => { alive = false }
   }, [mainState, main, catalog, edit])
-
-  const projectRef = useRef(project.project)
-  projectRef.current = project.project
 
   // Each link whose board is connected is read once per board id (and again on `refreshKey`), then remembered in the project.
   const [read, setRead] = useState<ReadonlyMap<string, LinkedBoard>>(new Map())
@@ -92,6 +131,13 @@ export function useBoards(
       const tag = `${remote.key}#${id}#${refreshKey}`
       if (reading.current.has(tag)) continue
       reading.current.add(tag)
+      const address = remote.target.kind === 'ble' ? remote.target.link.addr : undefined
+      const give = linkedBoardId(projectRef.current, remote.key, { id, ...(address ? { addr: address } : {}) }, main.session?.boardId)
+      if (give !== undefined) {
+        // Read under its new id: the link opens again on it.
+        void giveId(remote.link, give, true, () => remotes.reconnect(remote.key))
+        continue
+      }
       const listed = async () => {
         if (catalog.allDevices === undefined) return []
         const { value } = await new Services(remote.link, catalog).device(catalog.allDevices, lifecycleOf(catalog).id, DEVICE_COMMANDS.list, undefined, { side: 'read', label: 'linked board devices LIST' })
@@ -122,7 +168,7 @@ export function useBoards(
     }
     // `connected` is `wanted`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wanted, catalog, base, edit, finishDetect])
+  }, [wanted, catalog, base, edit, finishDetect, giveId, main])
 
-  return { read }
+  return { read, ask }
 }

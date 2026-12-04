@@ -413,7 +413,12 @@ export class RunitLink {
       if (this.helloWaiter) {
         this.helloWaiter(hello)
         this.helloWaiter = undefined
-      } else if (known && (known.bootId !== hello.bootId || known.boardId !== hello.id)) this.reopenSession('The board restarted.')
+      } else if (known && known.bootId !== hello.bootId) this.reopenSession('The board restarted.')
+      else if (known && known.boardId !== hello.id) {
+        // The same start under another id (the app gave it one): the session goes on.
+        this.sessionInfo = { ...known, boardId: hello.id }
+        this.statusHandlers.forEach((handler) => handler(this.status))
+      }
       return
     }
     if (frame.data[0] === this.defs.control.noSession && this.sessionInfo) this.reopenSession('The board ended the session.')

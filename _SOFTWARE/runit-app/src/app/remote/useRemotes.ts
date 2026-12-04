@@ -21,6 +21,8 @@ import { linkKey, remoteReason } from './remote'
 const OPEN_TIMEOUT_MS = 10_000
 const SLAVE_POLL_MS = 2500
 const RETRY_MS = 10_000
+/** A board takes a new id a tick after its answer, and the main board's session with it starts over. */
+const ID_TAKEN_MS = 500
 
 /** One link as the app shows it. */
 export interface RemoteBoard {
@@ -240,6 +242,14 @@ export function useRemotes(
     await Promise.all([...helds.current.values()].map((held) => attach(held, held.target.kind === 'ble')))
   }, [master, attach])
 
+  /** Link `key`'s board took another id: its session and its proxied link are made again, a moment later (the board takes it). */
+  const reconnect = useCallback((key: string) => {
+    setTimeout(() => {
+      const held = helds.current.get(key)
+      if (held) void attach(held, false)
+    }, ID_TAKEN_MS)
+  }, [attach])
+
   const boards: RemoteBoard[] = list.map((l) => {
     const held = helds.current.get(linkKey(l))!
     return {
@@ -254,7 +264,7 @@ export function useRemotes(
       detecting: held.detecting,
     }
   })
-  return { boards, connect, disconnect, apply, finishDetect, beginMasterWrite, reattachSlaves }
+  return { boards, connect, disconnect, reconnect, apply, finishDetect, beginMasterWrite, reattachSlaves }
 }
 
 export type RemotesState = ReturnType<typeof useRemotes>

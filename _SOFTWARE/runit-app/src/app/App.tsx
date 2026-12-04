@@ -75,6 +75,7 @@ import { PowerLive } from './power/PowerLive'
 import { SafeStateButton, SafeStateNotice } from './SafeState'
 import { PowerDisplayScreen } from './power/PowerDisplayScreen'
 import { UnknownProject } from './devices/UnknownProject'
+import { BoardIdQuestion } from './boards/BoardIdQuestion'
 import { readBoardProfile } from './devices/boardProfile'
 import { withBoard } from './devices/boardEditor'
 import { bundledProfiles, withLoaded } from './devices/profileLibrary'
@@ -256,7 +257,7 @@ function AppContent() {
   const masterState: LinkState = main.state !== 'connected' ? main.state : identified === 'main' ? 'connected' : 'connecting'
   const remotes = useRemotes(main.link, masterState, project.project.links, editLinks)
   const devkit = useMemo(() => bundledBoard('devkit'), [])
-  const { read: linked } = useBoards(project, main.link, masterState, remotes, catalog, devkit, boardsRefresh, main.board)
+  const { read: linked, ask: idQuestion } = useBoards(project, main.link, masterState, remotes, catalog, devkit, boardsRefresh, main.board)
   // Every board of the project has its view, found on a link or not yet (made with it away): one with no link is over `away`,
   // a link that never opens, so its part of the project is made and kept, and written when the board is linked.
   const away = useMemo(() => new RunitLink(AWAY_PLATFORM, { defs: main.link.defs }), [main.link])
@@ -277,6 +278,7 @@ function AppContent() {
         <BoardWorkspace key={board.id} id={board.id} whole={project} {...(remote && direct !== board.id ? { remote } : {})} {...(direct === board.id ? { powerRuns: read?.power === true } : {})} conn={direct === board.id ? own : remote ? undefined : idle} active={perspective === board.id} onRemoteWritten={refreshBoards}
           {...(pendingRemoteDevice?.board === board.id ? { initialDevice: pendingRemoteDevice.device } : {})} {...common} />
       ))}
+      {idQuestion && <BoardIdQuestion question={idQuestion} />}
       {asking && read?.tag && (
         <UnknownProject name={read.tag.name} open={project.project.name} onCreate={() => void startBoardProject()}
           onKeep={() => setRead({ ...read, keep: true })} onDisconnect={() => void main.disconnect()} />

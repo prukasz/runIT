@@ -46,6 +46,7 @@ static struct {
   board_timer_t timer;
   const sys_session_sub_t* subs[2];  // the rows of a slave's session, of a master's
   uint8_t sub_count[2];
+  bool id_due;  // a new board id was saved: the next tick takes it
 } s_state;
 
 #define FOR_EACH_SESSION(s) for (session_t* s = s_state.sessions; s < s_state.sessions + CONFIG_SYS_SESSION_MAX; s++)
@@ -207,12 +208,13 @@ err_h sys_session_broadcast(cmd_in_t req, uint8_t flags) {
  * A session's end and its hello
  * ------------------------------------------------------------------------- */
 
-// `silent`: the dead-man's silence ended it (GONE says so: the peer is gone, its link may still be up).
-static void end_session(session_t* s, bool silent) {
+// `silent`: the dead-man's silence ended it (GONE says so: the peer is gone, its link may still be up). `renamed`: one
+// side took another id, nothing was lost: GONE without the safety flag.
+static void end_session(session_t* s, bool silent, bool renamed) {
   portENTER_CRITICAL(&s_lock);
   const bool was_open = s->open;
   const uint8_t peer = s->peer;
-  const uint8_t safety = s->safety ? 1u : 0u;
+  const uint8_t safety = s->safety && !renamed ? 1u : 0u;
   const uint8_t provider = s->provider;
   s->open = false;
   s->silent_ms = 0;
@@ -242,14 +244,15 @@ static void on_hello(session_t* s, uint8_t src, const uint8_t* body, uint32_t le
   const session_t* same = src != CMD_SRC_NONE ? open_with(src) : NULL;
   const bool bad = !(board || client) || (src != CMD_SRC_NONE && src == board_id());  // nobody's, or this board's
   const bool twice = same != NULL && same != s;                                      // another open session has it
-  const bool restarted = s->open && (s->hello.boot_id != hello.boot_id || s->peer != src);
+  const bool restarted = s->open && s->hello.boot_id != hello.boot_id;
+  const bool renamed = s->open && !restarted && s->peer != src;  // the same start of the peer, under another id
   portEXIT_CRITICAL(&s_lock);
   if (bad || twice) {
     err_report(ERR_NEW(ERR_SESSION_ID_TAKEN, .board = src));
     return;
   }
-  if (restarted) {
-    end_session(s, false);  // what it had here is gone
+  if (restarted || renamed) {
+    end_session(s, false, renamed);  // what it had here is gone
   }
 
   portENTER_CRITICAL(&s_lock);
@@ -294,7 +297,7 @@ static void line_in(data_matrix_port_t* self, data_matrix_port_id_t from, uint8_
     return;
   }
   if (op == SYS_SESSION_NO_SESSION) {
-    end_session(s, false);
+    end_session(s, false, false);
     send_hello(s);
     return;
   }
@@ -391,13 +394,40 @@ static err_h on_provider_event(const sys_event_t* event, void* ctx) {
       send_hello(s);
     }
   } else {
-    end_session(s, false);  // DOWN, REMOVED
+    end_session(s, false, false);  // DOWN, REMOVED
   }
   return NULL;
 }
 
+// This board took another id: every open session hears it in a hello. A board's session stays open (the peer starts its
+// side over), and what this board's modules hold for that peer starts over too: GONE, without safety, then REACHED.
+static void renamed_self(void) {
+  FOR_EACH_SESSION(s) {
+    portENTER_CRITICAL(&s_lock);
+    const bool open = s->used && s->open;
+    const uint8_t peer = s->peer;
+    const uint8_t provider = s->provider;
+    portEXIT_CRITICAL(&s_lock);
+    if (!open) {
+      continue;  // its repeated hello says the new id
+    }
+    send_hello(s);
+    if (peer <= CMD_SRC_BOARD_LAST) {
+      router_request_fail_to(SYS_SESSION_PORT(provider, MODULE_ID_ROUTER));
+      err_report(SYS_EVENT_PUBLISH(SESSION_EV_GONE, peer, 0, .safety = 0u, .provider = provider, .silent = 0u));
+      err_report(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, peer, 0));
+    }
+  }
+}
+
 static void on_tick(void* arg) {
   (void)arg;
+  // A saved id is taken a tick after it is seen, so the answer to the command that saved it leaves under the old one.
+  if (s_state.id_due) {
+    board_id_apply();
+    renamed_self();
+  }
+  s_state.id_due = board_id_pending();
   FOR_EACH_SESSION(s) {
     bool end = false;
     bool ping = false;
@@ -419,7 +449,7 @@ static void on_tick(void* arg) {
     }
     portEXIT_CRITICAL(&s_lock);
     if (end) {
-      end_session(s, true);
+      end_session(s, true, false);
     } else if (ping) {
       send_control(s, SYS_SESSION_PING, NULL, 0);
     } else if (hello && board) {
@@ -593,7 +623,7 @@ err_h sys_session_detach(uint8_t provider) {
   session_t* s = on_provider(provider);
   portEXIT_CRITICAL(&s_lock);
   if (s != NULL) {
-    end_session(s, false);
+    end_session(s, false, false);
     unregister_ports(s);
     portENTER_CRITICAL(&s_lock);
     s->used = false;

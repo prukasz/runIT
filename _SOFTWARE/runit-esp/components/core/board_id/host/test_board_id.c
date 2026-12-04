@@ -45,7 +45,11 @@ static void test_save_reload_and_validation(void) {
 
   /* Valid board ID persisted and loaded on next init */
   TEST_ASSERT_NULL(board_id_save(0x42u));
-  TEST_ASSERT_EQUAL_UINT8(CONFIG_BOARD_ID_DEFAULT, board_id());  /* takes effect next boot */
+  TEST_ASSERT_EQUAL_UINT8(CONFIG_BOARD_ID_DEFAULT, board_id());  /* not until it is taken */
+  TEST_ASSERT_TRUE(board_id_pending());
+  board_id_apply();
+  TEST_ASSERT_EQUAL_UINT8(0x42u, board_id());
+  TEST_ASSERT_FALSE(board_id_pending());
   TEST_ASSERT_NULL(board_id_init());
   TEST_ASSERT_EQUAL_UINT8(0x42u, board_id());
 

@@ -5,7 +5,7 @@ import type { ProjectFile } from '../../src/app/project/projectFile'
 import { boardType, deviceList, deviceRecordOf, deviceSections, hydrateRemoteDevices, pinIoEvents, SINGLE_TYPES } from '../../src/app/devices/devices'
 import { createEngine } from '../../src/engine'
 import { blockPinChoices, deviceChoicesFor, eventChoicesFor, eventPinChoices } from '../../src/app/code/useBlocks'
-import { addBoard, boardDevicesOf, connectedBoard, partOf, boardProblems, boardSections, forgetBoard, isKnownRemoteDevice, rememberBoard, remoteBoardGroups, remoteDeviceLabel, linkedBoardDevices, withBoardAliases, withBoardId, withBoardLink } from '../../src/app/boards/boards'
+import { addBoard, boardDevicesOf, connectedBoard, partOf, boardProblems, boardSections, forgetBoard, isKnownRemoteDevice, rememberBoard, remoteBoardGroups, remoteDeviceLabel, linkedBoardDevices, linkedBoardId, mainBoardId, withBoardAliases, withBoardLink } from '../../src/app/boards/boards'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import { boardLinkKind } from '../../src/app/remote/remote'
 
@@ -302,12 +302,23 @@ describe('a board made with it away', () => {
     expect(two.project.boards!.map((b) => b.name)).toEqual(['Board 1', 'Board 2'])
   })
 
-  it('takes the id the real board has, its devices here and its link with it', () => {
-    const made: ProjectFile = { ...addBoard(base).project, devices: [{ id: 20, type: gpioType, name: 'Board 1 GPIO', board: 2, remoteId: gpio.id }], links: [{ kind: 'uart', wire, board: 2 }] }
-    const moved = withBoardId(made, 2, 7)
-    expect(moved.boards![0]!.id).toBe(7)
-    expect(moved.devices[0]!.board).toBe(7)
-    expect(moved.links![0]!.board).toBe(7)
+  it('the app gives the main board an id only when it has none or another board has it', () => {
+    const project = addBoard(base).project
+    expect(mainBoardId(project, 7)).toBeUndefined()
+    expect(mainBoardId(project, 0)).toBe(1)
+    expect(mainBoardId(project, 2)).toBe(1)
+    expect(mainBoardId(addBoard(emptyProject('New')).project, 0)).toBe(2)
+  })
+
+  it('the app gives a linked board with no id the one of the board it is', () => {
+    const made = addBoard(base).project
+    expect(linkedBoardId(made, 'uart:1', { id: 0 }, 1)).toBe(2)
+    expect(linkedBoardId(made, 'uart:1', { id: 5 }, 1)).toBeUndefined()
+    expect(linkedBoardId(made, 'uart:1', { id: 1 }, 1)).toBe(2)
+    const known: ProjectFile = { ...base, boards: [{ id: 2, name: 'A', ble: { addr: 'aa', addrType: 0, name: 'a' } }] }
+    expect(linkedBoardId(known, 'ble', { id: 2, addr: 'bb' }, 1)).toBe(3)
+    expect(linkedBoardId(known, 'ble', { id: 0, addr: 'aa' }, 1)).toBe(2)
+    expect(linkedBoardId(known, 'ble', { id: 2, addr: 'aa' }, 1)).toBeUndefined()
   })
 
   it('is put on a link, and taken off it', () => {

@@ -220,6 +220,18 @@ describe('the session', () => {
     await link.close()
   })
 
+  it('a HELLO with another board id and the same boot id is the board given an id: the session goes on', async () => {
+    const board = new FakeBoard()
+    const link = await linkTo(board)
+    const seen: LinkStatus[] = []
+    link.onStatus((s) => seen.push(s))
+    board.boardId = 7
+    board.notify(board.hello())
+    await until(() => link.session?.boardId === 7)
+    expect(seen.every((s) => s.state === 'connected')).toBe(true)
+    await link.close()
+  })
+
   it('a HELLO with another boot id is a restart: the session opens again with the new one', async () => {
     const board = new FakeBoard()
     const link = await linkTo(board)

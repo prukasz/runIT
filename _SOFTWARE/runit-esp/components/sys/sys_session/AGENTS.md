@@ -18,6 +18,7 @@ Spec: `SYS_SESSION.MD` (this folder).
 - A session goes only by DETACH: nothing it notices (a timeout, a provider down or removed) detaches it; it ends and waits. The provider's state comes from its events (UP: the hello; DOWN, REMOVED: the end; CREATED: the links again) and `sys_data_provider_state` at the attach; nothing else of the provider is read.
 - The board's identity (its id, boot id, build) is `board_id`'s (BOARD_ID.MD): the session reads it, never keeps or saves its own. Nothing here includes ESP-IDF headers beyond FreeRTOS.
 - A session tells who is reached and gone by events (`sys_session_events.h`), never by a hook table: a module that needs it subscribes inline. A session is made by ATTACH (the board's record) or `sys_session_attach` at boot: nothing else attaches or detaches one.
+- A new board id is no restart: neither side's safety state follows from it (SYS_SESSION.MD "A new id").
 - The dead-man is the session's own time (attach, `sys_session_deadman_set`); a session without it never ends by silence. The safety flag only goes with `SESSION_EV_GONE`: what it does (the safe state) is `sys_system`'s.
 - Keep it small: no state that only guards against a caller's mistake, no limit or counter nobody reads, no second path. A control frame a full queue refuses is lost; the hello and the ping repeat.
 - Five headers, no more: `sys_session.h` (wire format and use), `sys_session_events.h`, `router/sys_session_router.h`, `errors/sys_session_errors.h`, `internal/sys_session_internal.h`.

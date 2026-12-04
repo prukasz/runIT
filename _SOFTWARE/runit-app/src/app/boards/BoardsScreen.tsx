@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeftRight, Bluetooth, Cable, Cpu, Plus, Radar, Trash2, Unplug } from 'lucide-react'
-import { bleScanRead, bleScanStart, Sessions } from '@backend'
+import { bleScanRead, bleScanStart } from '@backend'
 import type { RunitLink, ScannedBleBoard, Services } from '@backend'
-import { ActionRow, Button, Card, CardStack, FieldError, FormRow, NumberField, PageShell, ScreenNote, SelectField, TextField, errorText, useErrorToast } from '@ui/components'
+import { ActionRow, Button, Card, CardStack, FieldError, FormRow, PageShell, ScreenNote, SelectField, TextField, errorText, useErrorToast } from '@ui/components'
 import type { ProjectState } from '../project/useProject'
 import { serializeProject } from '../project/projectFile'
 import type { ProjectBoard } from '../project/projectFile'
@@ -10,7 +10,7 @@ import type { RemoteBoard, RemotesState } from '../remote/useRemotes'
 import { linkName } from '../remote/remote'
 import { bundledId, bundledProfiles, entryOf } from '../devices/profileLibrary'
 import { useProfileLibrary } from '../devices/profileStore'
-import { addBoard, BOARD_COMMANDS, boardProblems, devicesOn, forgetBoard, withBoardId, withBoardLink } from './boards'
+import { addBoard, boardProblems, devicesOn, forgetBoard, withBoardLink } from './boards'
 import type { LinkedBoard } from './useBoards'
 
 /*
@@ -124,18 +124,6 @@ export function BoardsScreen({ project, link, services, connected, bleAddress, r
     }
   }
 
-  /** Gives this board id `id`: the board keeps it and takes it at its next start, so it restarts. */
-  const setOwnId = async (id: number) => {
-    if (id === ownId) return
-    try {
-      await new Sessions(link, services).setBoardId(id)
-      if (remotes) project.edit((p) => ({ ...p, boardId: id }))
-      await services.call(BOARD_COMMANDS.system, BOARD_COMMANDS.restart, undefined, { side: 'write' })
-    } catch (e) {
-      showError(errorText(e))
-    }
-  }
-
   const library = useProfileLibrary()
   const bundled = bundledProfiles(services.catalog)
   const setBoard = (id: number, change: Partial<ProjectBoard>, key?: string) => project.edit((p) => ({
@@ -192,16 +180,9 @@ export function BoardsScreen({ project, link, services, connected, bleAddress, r
         <FormRow label="Name">
           <TextField aria-label="Board name" value={b.name} onChange={(event) => setBoard(b.id, { name: event.target.value }, `board-name:${b.id}`)} />
         </FormRow>
-        {up ? (
-          <FormRow label="Board ID" note="Reported by the board.">
-            <span>{b.id}</span>
-          </FormRow>
-        ) : (
-          <FormRow label="Board ID" note="The id the board has (its view's Boards page sets it): a board found with this id is this one.">
-            <NumberField aria-label="Board ID" integer min={1} max={link.defs.src.boardLast} value={b.id}
-              onCommit={(v) => v !== undefined && v !== b.id && !boards.some((o) => o.id === v) && project.edit((p) => withBoardId(p, b.id, v))} />
-          </FormRow>
-        )}
+        <FormRow label="Board ID" note="Given by the app.">
+          <span>{b.id}</span>
+        </FormRow>
         {!up && remotes!.boards.length > 0 && (
           <FormRow label="Link" note="The link it is found on. A new link finds a board by its id, else the first board never found.">
             <SelectField aria-label="Link" value={remote?.key ?? ''} onChange={(event) => project.edit((p) => withBoardLink(p, b.id, event.target.value || undefined))}>
@@ -238,13 +219,8 @@ export function BoardsScreen({ project, link, services, connected, bleAddress, r
         )}
 
         <Card title="This board" icon={<Cpu aria-hidden="true" />}>
-          <FormRow
-            label="Board ID"
-            note={connected ? 'Changing the ID writes it to the board and restarts it.' : 'Connect the board to change its ID.'}
-            hint={ownId === 0 ? 'Default ID is 0. Set a unique ID before linking other boards.' : undefined}
-          >
-            <NumberField aria-label="Board ID" integer min={0} max={link.defs.src.boardLast} disabled={!connected}
-              value={ownId ?? (remotes ? project.project.boardId : undefined)} onCommit={(v) => v !== undefined && void setOwnId(v)} />
+          <FormRow label="Board ID" note="Given by the app when the board is connected.">
+            <span>{ownId ?? project.project.boardId ?? '-'}</span>
           </FormRow>
           <FormRow
             label="BLE name"

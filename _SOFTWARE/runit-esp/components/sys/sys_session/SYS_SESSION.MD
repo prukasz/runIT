@@ -61,11 +61,15 @@ A PUSH's `seq` is the session's count of the PUSH frames it sent in that **class
 1. Attached, and when the provider is up (at attach, or its UP event), the board sends HELLO: `[hdr CONTROL, src its id, MODULE_ID_SESSION][HELLO][boot_id u32, build_id u32]`: `boot_id` random per boot, `build_id` the first 4 bytes of its firmware's ELF SHA-256 (whether a board runs the same build). A client sends its hello with its own id as `src` and `build_id` 0.
 2. The session **opens** when the peer's hello has come (an id it may say, that no other open session has). A client is answered every hello (it may have missed ours: a BLE client not subscribed yet); a board its first only, so two boards do not answer each other for ever. `SESSION_EV_REACHED` is published. A refused hello changes nothing and is no sign of life.
 3. Until then only HELLO and NO_SESSION pass. Anything else on a session not open here is answered NO_SESSION with the hello, so a peer that missed a restart (UART has no disconnect) or this board's timeout starts over at once. NO_SESSION from the peer ends this side too, and this board says hello. Every other frame of the peer is its sign of life.
-4. A hello on an open session is its sign of life; a new `boot_id` or id ends it first: the peer restarted, so what it had here is gone.
+4. A hello on an open session is its sign of life; a new `boot_id` ends it first: the peer restarted, so what it had here is gone. The same `boot_id` under another id ends it the same way, but `SESSION_EV_GONE` carries no safety: the peer was given a new id ("A new id").
 5. **A session ends** when its provider goes down or is removed, its peer says a new `boot_id`, NO_SESSION comes, it is detached, or, with the dead-man on, nothing is received for its time: the calls through it fail (`router_request_fail_to` of its command sub-port: `ERR_ROUTER_CALL_DOWN`), `SESSION_EV_GONE` is published. The session stays attached, empty, until the next hello: a session never goes by itself, only by DETACH. Without the dead-man silence ends nothing: a peer that disappears with no sign is noticed by its calls timing out.
 6. A session not open says hello again every second: the peer may have started after this board, and a board answers only the hello it gets. A board's session (slave or master) says NO_SESSION before it: a board answers only the first hello of a session, so one that still holds its side open (this side ended by the dead-man, attached again, the cable out a while) would take the hello as a sign of life and never answer; NO_SESSION ends its side, it says its hello, and both open.
 
 One board timer (every 10 ms) does it all: the dead-man's pings and ends, the hellos.
+
+## A new id
+
+A saved board id (`board_id_pending`) is taken by the timer a tick after it sees it, so the write's answer leaves under the old one. Then every open session says hello with the new id. A client learns it from that hello. A board's session stays open here; the peer ends its side (same `boot_id`, other id: no safety) and opens it again, and this board publishes `SESSION_EV_GONE` (no safety) and `SESSION_EV_REACHED` for that peer, so watches and remote devices on both sides subscribe again. A call on the way to a board fails.
 
 ## The dead-man
 
@@ -91,7 +95,7 @@ The frames and the table are in `sys_session_router.h`; `contract_session.json` 
 
 | Command | Side | Request / answer |
 |---|---|---|
-| ID | read / write | `sys_session_id_args_t` `{u8 board_id}` (0: none, 1..0xEF): `board_id()`; the write is `board_id_save`, the board's from the next start |
+| ID | read / write | `sys_session_id_args_t` `{u8 board_id}` (0: none, 1..0xEF): `board_id()`; the write is `board_id_save`, the board's a tick later ("A new id") |
 | PEERS | read | → `u8 count`, then `sys_session_info_t` per session, 11 B: `u8 provider`, `u8 open`, `u8 peer_id` (`CMD_SRC_NONE` before its hello), `u8 safety`, `u32 build_id`, `u16 deadman_ms` (0: none), `u8 role` (`SYS_SESSION_SLAVE`, `SYS_SESSION_MASTER` or 0: a client) |
 | ATTACH | write | `sys_session_attach_args_t` `{u8 provider, u8 flags, u16 deadman_ms}`, then a `u8` module per sub-port (none with the slave or master flag) |
 | DETACH | write | `sys_session_detach_args_t` `{u8 provider}` |
