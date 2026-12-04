@@ -169,17 +169,13 @@ function ProviderCard({ registry, provider, session, others, links, modules, rou
 
   return (
     <Card
-      title={registry.name(provider.id)}
+      title={<EditableField className="connections-name" value={provider.name ?? ''} maxLength={32} placeholder={registry.name(provider.id)} aria-label={`Name of ${registry.name(provider.id)}`} onChange={(name) => onName(provider.id, name)} />}
       icon={<Icon aria-hidden="true" />}
       {...(provider.up ? {} : { subhead: 'Down' })}
       actions={!provider.system
         ? <Button size="sm" variant="danger" disabled={busy} title={`Remove ${registry.name(provider.id)}`} onClick={() => void routing.removeProvider(provider.id)}><Trash2 aria-hidden="true" />Remove</Button>
         : undefined}
     >
-      <div className="connections-head">
-        <EditableField className="connections-name" value={provider.name ?? ''} maxLength={32} placeholder={registry.name(provider.id)} aria-label={`Name of ${registry.name(provider.id)}`} onChange={(name) => onName(provider.id, name)} />
-      </div>
-
       <div className="connections-label">{session ? 'Routes (session)' : 'Routes'}</div>
       <div className="connections-chips">
         {modules.map((m) => {

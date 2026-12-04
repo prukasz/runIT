@@ -361,8 +361,8 @@ export function PinPanel({ device, pin, state }: { device: DeviceInfo; pin: numb
               {needsMode ? <p className="devices-hint">Set the Mode to an input first: the interrupt needs a configured input pin.</p> : (
               <>
               <FormGrid>
-                <FormRow className="is-wide" label="Interrupt">
-                  <ChoiceField<number> aria-label="Interrupt" value={start.interrupt?.mode ?? 0} choices={intrChoices} onChange={(mode) => setInterrupt({ mode: mode ?? 0 })} />
+                <FormRow className="is-wide" label="Trigger">
+                  <ChoiceField<number> aria-label="Trigger" value={start.interrupt?.mode ?? 0} choices={intrChoices} onChange={(mode) => setInterrupt({ mode: mode ?? 0 })} />
                 </FormRow>
                 {!analog && (
                   <FormRow label="Debounce">

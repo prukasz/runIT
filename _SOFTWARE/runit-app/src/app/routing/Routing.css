@@ -5,17 +5,15 @@
   min-height: 36px;
 }
 
-.connections-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
+/* The card's title is the name field: with no name of its own the default one reads as a title, not as a hint. */
 .connections-name {
   flex: 1 1 160px;
   min-width: 0;
+}
+
+.connections-name .editable-field-input::placeholder {
+  color: var(--active);
+  opacity: 1;
 }
 
 .connections-label {

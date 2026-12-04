@@ -158,7 +158,7 @@ function GattEditor({ section, state, registry }: { section: SettingSection; sta
               <FormGrid>
                 <FormRow label="Characteristic UUID" note="16-bit UUID used for client writes and board notifications."><HexField aria-label="Characteristic UUID" min={1} max={0xffff} digits={4} value={c.chr} onCommit={(chr) => setChar(i, k, (o) => ({ ...o, chr }))} /></FormRow>
                 <FormRow label="Framing" note="Framed mode supports sessions; off transfers raw byte streams.">
-                  <Switch label="Framed" checked={c.framed} onChange={(framed) => setChar(i, k, (o) => ({ ...o, framed }))} />
+                  <Switch label={c.framed ? 'On' : 'Off'} checked={c.framed} onChange={(framed) => setChar(i, k, (o) => ({ ...o, framed }))} />
                 </FormRow>
                 <FormRow label="Description" note="BLE user description visible to clients (max 15 characters).">
                   <TextField aria-label="Characteristic description" maxLength={15} value={c.name} onChange={(event) => setChar(i, k, (o) => ({ ...o, name: event.target.value }))} />

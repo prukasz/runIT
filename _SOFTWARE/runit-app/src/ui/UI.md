@@ -63,8 +63,8 @@ UI elements must stay visually stable during interactions:
    - In the open right panel header, place conditional `STOP` on the left of right-aligned `.header-icons` so `Play/Pause`, `Eye`, `Bug`, `Write`, `Console`, and `Bluetooth` stay at fixed coordinates when starting a program.
 2. **Never insert transient status/error banners above `<CardStack>` or inside button rows.**
    - Clicking a chip, button, or icon must never push cards or command lists down and back up.
-3. **Switch labels must stay constant.**
-   - Avoid flipping switch text between different widths (e.g. `Allowed` ↔ `Not allowed`); use concise static labels (`Use sliders`, `Framed`, `Safe state`, `Listen`).
+3. **A switch never says its row's label again.**
+   - In a labelled row (`FormRow`, a card's title) it says its state, `On` / `Off`; on its own it says what it turns on (`Listen`, `Subscribe`). Never two texts of different widths (e.g. `Allowed` ↔ `Not allowed`).
 
 ---
 
