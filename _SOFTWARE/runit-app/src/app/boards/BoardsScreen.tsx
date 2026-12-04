@@ -16,7 +16,7 @@ import type { LinkedBoard } from './useBoards'
 /*
  * The Project view's Boards page: this board's id (read when it connects; a new one is written to the board, which restarts) and,
  * on the main board, the other boards of the project: one card each (its link, the profile it holds beside the one its project
- * runs, its devices here, Open its view), the links whose board is not detected yet, Add board (a board made with it away: its
+ * runs, its devices here, Open its view), the links whose board is not detected yet, Add a board (Offline: a board made with it away, its
  * view, profile and devices are there at once; its id and link are set until it is found) and Scan to link one over BLE (the
  * main board has one BLE central; UART links are made in Interfaces, one per controller).
  */
@@ -275,34 +275,31 @@ export function BoardsScreen({ project, link, services, connected, bleAddress, r
         ))}
 
         {remotes && (
-          <Card title="Add a board" icon={<Plus aria-hidden="true" />}
-            subhead="A board of the project made with it away: its view, its profile and its devices (here too) at once. Link it later; its part of the project is written when it is."
-            actions={(
-              <Button size="sm" onClick={() => {
-                const own = ownId ?? project.project.boardId
-                const { id } = addBoard(project.project, own)
-                project.edit((p) => addBoard(p, own).project)
-                onOpenBoard?.(id)
-              }}><Plus aria-hidden="true" />Add board</Button>
-            )} />
-        )}
-
-        {remotes && !hasBle && (
           <Card
-            title="Connect slave board (BLE)"
-            icon={<Bluetooth aria-hidden="true" />}
-            subhead="Scan from the main board for nearby runIT boards and attach one over Bluetooth. Reconnects automatically after reset."
+            title="Add a board"
+            icon={<Plus aria-hidden="true" />}
+            subhead="Scan: the main board looks for boards nearby over Bluetooth. Offline: set one up now and link it later."
             actions={(
-              <Button size="sm" variant="primary" disabled={!connected || scanning} onClick={() => void startScan()}>
-                <Radar aria-hidden="true" />{scanning ? 'Scanning…' : 'Scan'}
-              </Button>
+              <ActionRow inline>
+                <Button size="sm" title="Add a board that is away: its view, profile and devices are made now and written once it is linked" onClick={() => {
+                  const own = ownId ?? project.project.boardId
+                  const { id } = addBoard(project.project, own)
+                  project.edit((p) => addBoard(p, own).project)
+                  onOpenBoard?.(id)
+                }}><Plus aria-hidden="true" />Offline</Button>
+                <Button size="sm" variant="primary" disabled={!connected || scanning || hasBle}
+                  title={hasBle ? 'The main board has one Bluetooth link: disconnect that board first' : !connected ? 'Connect the main board first' : 'Look for boards nearby'}
+                  onClick={() => void startScan()}>
+                  <Radar aria-hidden="true" />{scanning ? 'Scanning…' : 'Scan'}
+                </Button>
+              </ActionRow>
             )}
           >
-            {!connected && <ScreenNote>Connect the main board first to scan for slave boards. (UART board links are configured in Interfaces.)</ScreenNote>}
-            {connected && scanned !== undefined && scanned.length === 0 && !scanning && (
-              <ScreenNote>No runIT boards found nearby. Make sure the slave board is powered on and not connected to another client.</ScreenNote>
+            {!connected && <ScreenNote>Scanning needs the main board connected. A UART link is set up in Interfaces.</ScreenNote>}
+            {connected && !hasBle && scanned !== undefined && scanned.length === 0 && !scanning && (
+              <ScreenNote>No runIT boards found nearby. Make sure the board is powered on and not connected to another client.</ScreenNote>
             )}
-            {connected && scanned && scanned.map((dev) => (
+            {connected && !hasBle && scanned && scanned.map((dev) => (
               <FormRow key={`${dev.addrType}:${dev.addr}`} label={dev.name} note={`${dev.addr} · ${dev.rssi} dBm`}>
                 <Button size="sm" variant="primary" onClick={() => { setScanning(false); remotes.connect({ kind: 'ble', link: { addr: dev.addr, addrType: dev.addrType, name: dev.name } }) }}>
                   Connect
