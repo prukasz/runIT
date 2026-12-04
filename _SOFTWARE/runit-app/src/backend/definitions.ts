@@ -210,6 +210,8 @@ export interface ErrorField {
   /** The enum group of `enums.json` the value is a member of. */
   readonly enum_ref?: string
   readonly unit?: string
+  /** A number with no name is shown so. */
+  readonly format?: 'hex'
 }
 
 export interface ErrorInfo {

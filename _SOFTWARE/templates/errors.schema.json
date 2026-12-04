@@ -269,6 +269,12 @@
           "$ref": "#/$defs/idKind",
           "description": "Co znaczy liczba w polu: kluczowe dla UI, aby przypisać błąd do urządzenia, pinu, zmiennej, bloku."
         },
+        "format": {
+          "type": "string",
+          "enum": [
+            "hex"
+          ]
+        },
         "unit": {
           "type": "string",
           "description": "Opcjonalna jednostka fizyczna wartości (np. 'Hz', 'mV', 'mA', 'B')."

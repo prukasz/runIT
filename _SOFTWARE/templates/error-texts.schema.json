@@ -64,6 +64,12 @@
                   "type": "string",
                   "description": "Grupa w enums.json, z której pochodzą wartości pola."
                 },
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "hex"
+                  ]
+                },
                 "unit": {
                   "type": "string"
                 },

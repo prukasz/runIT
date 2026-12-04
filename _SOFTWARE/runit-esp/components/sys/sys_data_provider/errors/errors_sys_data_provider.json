@@ -28,6 +28,7 @@
       }
     },
     "ERR_PROV_UNKNOWN_OP": {
+      "fields": { "op": { "format": "hex" } },
       "message": "Provider does not support operation {op}",
       "hint": "The app and the firmware do not agree on this connection's commands: update both to the same build."
     },

@@ -19,6 +19,7 @@
       "hint": "Write it again."
     },
     "ERR_ACTION_CRC": {
+      "fields": { "got": { "format": "hex" }, "want": { "format": "hex" } },
       "message": "The record is damaged (checksum {got}, expected {want})",
       "hint": "Write it again."
     },

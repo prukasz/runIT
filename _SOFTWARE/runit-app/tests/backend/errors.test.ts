@@ -88,7 +88,7 @@ describe('reading an error', () => {
     const where = interpreter.read(record([['ERR_ROUTER_KEY', { key }], ['ERR_ROUTER_OP', { code: command.op! }], ['ERR_ROUTER_NO_KEY']]))!.where
     expect(where).toEqual([`In ${entry.label}`, `In ${command.label}`])
     // an op the router does not have: the number is what the message is about
-    expect(interpreter.read(record([['ERR_ROUTER_KEY', { key }], ['ERR_ROUTER_UNKNOWN_OP', { code: 0xee }]]))!.message).toBe('There is no command 238 here')
+    expect(interpreter.read(record([['ERR_ROUTER_KEY', { key }], ['ERR_ROUTER_UNKNOWN_OP', { code: 0xee }]]))!.message).toBe('There is no command 0xEE here')
 
     const member = (group: string, name: string) => enums[group]!.members.find((m) => m.name === name)!
     const vm = member('module_id', 'MODULE_ID_VM')

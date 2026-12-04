@@ -47,6 +47,7 @@
       "hint": "Check the wiring and the power of the module."
     },
     "ERR_I2C_REG": {
+      "fields": { "reg": { "format": "hex" } },
       "message": "At register {reg}"
     },
     "ERR_I2C_ADDR_TAKEN": {

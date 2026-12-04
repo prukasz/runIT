@@ -61,7 +61,7 @@ ID_KIND_INFO = {
     "action": {"alias": "Action", "description": "A stored action by its ID"},
     "project_section": {"alias": "Project section", "description": "A section of the stored project by its ID"},
     "router_key": {"alias": "Command target", "description": "A router key"},
-    "router_op": {"alias": "Command", "description": "A command of a router by its op code", "scope": "router_key"},
+    "router_op": {"alias": "Command", "description": "A command of a router by its op code", "format": "hex", "scope": "router_key"},
     "peer": {"alias": "Sender", "description": "Who sent a command (cmd_src): a board, a client or this board"},
     "board": {"alias": "Board", "description": "A board by its id among the wired boards"},
     "port": {"alias": "Connection", "description": "A data matrix port: its kind in the high byte, a module's number or a provider's id in the low one", "format": "hex"},
@@ -255,7 +255,7 @@ def apply_texts(module, tags, path):
             field = fields.get(name)
             if not field:
                 fail(f"{where}: {tag['name']} has no field {name}")
-            for key in ("id_kind", "of", "enum_ref", "unit"):
+            for key in ("id_kind", "of", "enum_ref", "unit", "format"):
                 if key in override:
                     field[key] = override[key]
             if override.get("id_kind") is None and "id_kind" in override:

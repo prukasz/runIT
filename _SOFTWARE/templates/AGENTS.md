@@ -44,6 +44,8 @@ Generators are named `generate_<what>.py`, take `--check` and share their helper
 
 ### Errors: what a user reads, what an error is about
 
+A field of an error whose number reads in hex (a register, a checksum) says `"format": "hex"` under the error's `fields`; the app shows it padded to the field's size.
+
 Each error module has `errors_<module name>.json` next to the header of its map, in the `errors/` folder of its component (`runit-esp/components/sys/bus/sys_i2c_contract/errors/errors_sys_i2c.json`; the VM's is `vm/errors/`, one for `vm_core` and `vm_blocks`; schema `error-texts.schema.json`), written by hand:
 
 ```json

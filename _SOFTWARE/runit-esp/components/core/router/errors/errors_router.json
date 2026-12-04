@@ -21,7 +21,8 @@
       "hint": "The app and the firmware do not agree on the commands: update both to the same build.",
       "fields": {
         "code": {
-          "id_kind": null
+          "id_kind": null,
+          "format": "hex"
         }
       }
     }
