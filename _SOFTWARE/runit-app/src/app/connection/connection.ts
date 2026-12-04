@@ -59,7 +59,7 @@ export interface ConnectionState {
 }
 
 /** A scan that did not see the board is tried again after this pause. */
-export const SEARCH_PAUSE_MS = 2000
+export const SEARCH_PAUSE_MS = 500
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const cancelled = (error: unknown): boolean => /cancel/i.test(message(error))

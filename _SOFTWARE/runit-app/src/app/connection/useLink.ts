@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { RunitLink, Services, WebBluetoothPlatform, bundledLinkDefinitions } from '@backend'
 import type { LinkState } from '@backend'
 import { readStored, writeStored } from '@ui/hooks/useStorage'
@@ -32,7 +32,10 @@ const store: BoardStore = {
 /** One attempt to open: a scan for the board (`SCAN_MS`) and its connection fit in it. */
 const OPEN_TIMEOUT_MS = SCAN_MS + 12_000
 
-/** One connection for the page's life: a hot reload re-runs the hooks, and a new link would be an idle one under a connected screen. */
+/**
+ * One connection for the page's life, kept outside the components: a hot reload or a screen mounted anew would otherwise make a
+ * second one beside the first, whose scans cancel each other (each then taken for Bluetooth being off).
+ */
 interface Held {
   readonly connection: BoardConnection
   readonly scanner: DesktopScanner | undefined
@@ -49,10 +52,10 @@ const make = (): Held => {
   return { connection, scanner, available: platform.available }
 }
 
+const page = globalThis as { __runitConnection?: Held }
+
 export function useLink(auto: boolean) {
-  const held = useRef<Held | undefined>(undefined)
-  held.current ??= make()
-  const { connection, scanner, available } = held.current
+  const { connection, scanner, available } = (page.__runitConnection ??= make())
   const [state, setState] = useState<ConnectionState>(connection.current)
   const [scan, setScan] = useState<readonly ScanResult[]>([])
   useEffect(() => connection.subscribe(setState), [connection])
