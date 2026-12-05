@@ -23,6 +23,13 @@ typedef struct sys_screen_driver_s {
     void *(*widget_create)(uint8_t type, void *parent, uint8_t id);
     /** @brief Deletes `obj` and every object inside it, each with its sys_screen_engine_deleted */
     void (*destroy)(void *obj);
+    /**
+     * @brief Sets property `prop` (sys_screen_prop_e) of widget `obj` to `data`, checked already: one of the widget's
+     * type, `len` its size (a text: up to CONFIG_SYS_SCREEN_TEXT_MAX), the pool's room for what it copies.
+     */
+    void (*set)(void *obj, uint8_t prop, const void *data, uint32_t len);
+    /** @brief Shows screen `obj` on the display */
+    void (*show)(void *obj);
 } sys_screen_driver_t;
 
 /**

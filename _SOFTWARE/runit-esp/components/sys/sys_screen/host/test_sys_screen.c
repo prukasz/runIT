@@ -23,6 +23,7 @@ ERR_MODULE_DEFINE(MODULE_ID_RENDER, ERR_SYS_RENDER_MAP)
 static int s_lock_depth;
 static int s_unlocked_calls; /* calls into the engine or the pool check made without the render lock */
 static bool s_pool_full;
+static uint32_t s_pool_need; /* what the last pool check was asked */
 
 void sys_render_lock(void)
 {
@@ -39,6 +40,7 @@ err_h sys_render_pool_check(uint32_t need)
     if (s_lock_depth == 0) {
         s_unlocked_calls++;
     }
+    s_pool_need = need;
     ERR_CHECK(!s_pool_full, ERR_RENDER_POOL_BELOW_RESERVE, .free = 0, .need = need, .reserve = 0);
     return NULL;
 }
@@ -97,10 +99,40 @@ static void fake_destroy(void *obj)
     }
 }
 
+/* What the engine was last told to set and to show */
+static int s_set_n;
+static int s_set_obj; /* index of the object */
+static uint8_t s_set_prop;
+static uint32_t s_set_len;
+static uint8_t s_set_data[CONFIG_SYS_SCREEN_TEXT_MAX + 1];
+static int s_shown = -1; /* index of the screen shown */
+
+static void fake_set(void *obj, uint8_t prop, const void *data, uint32_t len)
+{
+    if (s_lock_depth == 0) {
+        s_unlocked_calls++;
+    }
+    s_set_n++;
+    s_set_obj = (int)((fake_obj_t *)obj - s_objs);
+    s_set_prop = prop;
+    s_set_len = len;
+    memcpy(s_set_data, data, len);
+}
+
+static void fake_show(void *obj)
+{
+    if (s_lock_depth == 0) {
+        s_unlocked_calls++;
+    }
+    s_shown = (int)((fake_obj_t *)obj - s_objs);
+}
+
 const sys_screen_driver_t sys_screen_driver = {
     .screen_create = fake_screen_create,
     .widget_create = fake_widget_create,
     .destroy = fake_destroy,
+    .set = fake_set,
+    .show = fake_show,
 };
 
 static int alive_objects(void)
@@ -138,6 +170,8 @@ void setUp(void)
     s_create_fails = false;
     s_pool_full = false;
     s_unlocked_calls = 0;
+    s_set_n = 0;
+    s_shown = -1;
 }
 
 void tearDown(void)
@@ -330,6 +364,129 @@ static void test_the_reset_of_the_render_adapter_removes_every_object(void)
     }
 }
 
+/* ---- set and show ---------------------------------------------------------------------------------------------- */
+
+/* Screen 1 with container 2, label 3 and bar 4 in it */
+static void make_widgets(void)
+{
+    TEST_ASSERT_NULL(sys_screen_new(1));
+    TEST_ASSERT_NULL(sys_screen_add(2, SYS_SCREEN_TYPE_CONTAINER, 1));
+    TEST_ASSERT_NULL(sys_screen_add(3, SYS_SCREEN_TYPE_LABEL, 1));
+    TEST_ASSERT_NULL(sys_screen_add(4, SYS_SCREEN_TYPE_BAR, 1));
+}
+
+static void test_set_gives_the_engine_the_value(void)
+{
+    make_widgets();
+    const uint8_t pos[] = {0x0A, 0x00, 0xFE, 0xFF}; /* x 10, y -2 */
+    TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_POS, pos, sizeof(pos)));
+    TEST_ASSERT_EQUAL_INT(1, s_set_obj);
+    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_PROP_POS, s_set_prop);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(pos, s_set_data, sizeof(pos));
+    TEST_ASSERT_EQUAL_UINT32(0, s_pool_need); /* nothing it copies: only the reserve */
+    const uint8_t value[] = {42, 0, 0, 0};
+    TEST_ASSERT_NULL(sys_screen_set(4, SYS_SCREEN_PROP_VALUE, value, sizeof(value)));
+    TEST_ASSERT_EQUAL_INT(3, s_set_obj);
+    TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_SIZE, pos, sizeof(pos))); /* every widget has a size */
+    TEST_ASSERT_EQUAL_INT(3, s_set_n);
+}
+
+static void test_a_text_up_to_text_max_and_the_pool_asked_for_its_copy(void)
+{
+    make_widgets();
+    TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_TEXT, "21.5 C", 6));
+    TEST_ASSERT_EQUAL_UINT32(6, s_set_len);
+    TEST_ASSERT_EQUAL_MEMORY("21.5 C", s_set_data, 6);
+    TEST_ASSERT_EQUAL_UINT32(7, s_pool_need); /* its bytes and the NUL the engine adds */
+    TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_TEXT, NULL, 0)); /* an empty text */
+    static uint8_t text[CONFIG_SYS_SCREEN_TEXT_MAX + 1];
+    memset(text, 'x', sizeof(text));
+    TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_TEXT, text, CONFIG_SYS_SCREEN_TEXT_MAX));
+    err_h e = sys_screen_set(3, SYS_SCREEN_PROP_TEXT, text, sizeof(text));
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_LEN, e);
+    TEST_ASSERT_EQUAL_UINT16(CONFIG_SYS_SCREEN_TEXT_MAX + 1, ERR_DATA(e, ERR_SCREEN_PROP_LEN)->len);
+    TEST_ASSERT_EQUAL_UINT16(CONFIG_SYS_SCREEN_TEXT_MAX, ERR_DATA(e, ERR_SCREEN_PROP_LEN)->need);
+    err_free(e);
+    TEST_ASSERT_EQUAL_INT(3, s_set_n);
+}
+
+static void test_a_fixed_value_takes_its_size_exactly(void)
+{
+    make_widgets();
+    const uint8_t five[5] = {0};
+    const uint32_t lens[] = {0, 3, 5};
+    for (unsigned i = 0; i < ARRAY_LEN(lens); i++) {
+        err_h e = sys_screen_set(4, SYS_SCREEN_PROP_VALUE, five, lens[i]);
+        TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_LEN, e);
+        TEST_ASSERT_EQUAL_UINT16(lens[i], ERR_DATA(e, ERR_SCREEN_PROP_LEN)->len);
+        TEST_ASSERT_EQUAL_UINT16(4, ERR_DATA(e, ERR_SCREEN_PROP_LEN)->need);
+        err_free(e);
+    }
+    TEST_ASSERT_EQUAL_INT(0, s_set_n);
+}
+
+static void test_only_a_property_of_the_widgets_type(void)
+{
+    make_widgets();
+    const uint8_t four[4] = {0};
+    const struct {
+        uint8_t id;
+        uint8_t prop;
+    } bad[] = {
+        {2, SYS_SCREEN_PROP_TEXT},  /* a container has no text */
+        {3, SYS_SCREEN_PROP_VALUE}, /* a label has no value */
+        {4, SYS_SCREEN_PROP_TEXT},  /* a bar has no text */
+        {1, SYS_SCREEN_PROP_POS},   /* a screen has none */
+        {3, 0},
+        {3, SYS_SCREEN_PROP_LAST + 1},
+    };
+    for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
+        err_h e = sys_screen_set(bad[i].id, bad[i].prop, four, sizeof(four));
+        TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_UNKNOWN, e);
+        TEST_ASSERT_EQUAL_UINT8(bad[i].prop, ERR_DATA(e, ERR_SCREEN_PROP_UNKNOWN)->prop);
+        err_free(e);
+    }
+    TEST_ASSERT_EQUAL_INT(0, s_set_n);
+}
+
+static void test_set_of_no_widget_or_without_data(void)
+{
+    make_widgets();
+    err_h e = sys_screen_set(9, SYS_SCREEN_PROP_TEXT, "a", 1);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_NO_OBJECT, e);
+    err_free(e);
+    e = sys_screen_set(0, SYS_SCREEN_PROP_TEXT, "a", 1);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_ID_OUT_OF_RANGE, e);
+    err_free(e);
+    e = sys_screen_set(3, SYS_SCREEN_PROP_TEXT, NULL, 1);
+    TEST_ASSERT_ERR_TAG(ERR_NULL_PTR, e);
+    err_free(e);
+    s_pool_full = true;
+    e = sys_screen_set(3, SYS_SCREEN_PROP_TEXT, "a", 1);
+    TEST_ASSERT_ERR_TAG(ERR_RENDER_POOL_BELOW_RESERVE, e);
+    err_free(e);
+    TEST_ASSERT_EQUAL_INT(0, s_set_n);
+}
+
+static void test_show_loads_a_screen_only(void)
+{
+    make_widgets();
+    TEST_ASSERT_NULL(sys_screen_new(10));
+    TEST_ASSERT_NULL(sys_screen_show(10));
+    TEST_ASSERT_EQUAL_INT(4, s_shown);
+    err_h e = sys_screen_show(3);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_NOT_A_SCREEN, e);
+    TEST_ASSERT_EQUAL_UINT8(3, ERR_DATA(e, ERR_SCREEN_NOT_A_SCREEN)->id);
+    err_free(e);
+    e = sys_screen_show(9);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_NO_OBJECT, e);
+    err_free(e);
+    e = sys_screen_show(MAX + 1);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_ID_OUT_OF_RANGE, e);
+    err_free(e);
+    TEST_ASSERT_EQUAL_INT(4, s_shown);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -346,5 +503,11 @@ int main(void)
     RUN_TEST(test_remove_of_a_screen_takes_all_of_it);
     RUN_TEST(test_an_object_the_engine_deletes_by_itself_frees_its_id);
     RUN_TEST(test_the_reset_of_the_render_adapter_removes_every_object);
+    RUN_TEST(test_set_gives_the_engine_the_value);
+    RUN_TEST(test_a_text_up_to_text_max_and_the_pool_asked_for_its_copy);
+    RUN_TEST(test_a_fixed_value_takes_its_size_exactly);
+    RUN_TEST(test_only_a_property_of_the_widgets_type);
+    RUN_TEST(test_set_of_no_widget_or_without_data);
+    RUN_TEST(test_show_loads_a_screen_only);
     return UNITY_END();
 }

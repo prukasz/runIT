@@ -1,8 +1,8 @@
 /**
  * @file
  * @brief sys_screen: the static table of objects (a slot per ID: the engine's object, its type, its parent), the checks
- *        of new, add and remove, and the engine's call back when an object goes. Everything runs under the render
- *        lock; the engine is reached only through sys_screen_driver.
+ *        of new, add, remove, set and show, and the engine's call back when an object goes. Everything runs under the
+ *        render lock; the engine is reached only through sys_screen_driver.
  */
 #include <stdbool.h>
 
@@ -19,6 +19,29 @@ ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
 
 /** @brief The most screens at once */
 #define SCREENS_MAX ((uint8_t)CONFIG_SYS_SCREEN_SCREENS_MAX)
+
+/** @brief The longest text, bytes without the NUL */
+#define TEXT_MAX ((uint32_t)CONFIG_SYS_SCREEN_TEXT_MAX)
+
+/** @brief The bit of a type in a property's set of types (a slot's type: 0 for a screen) */
+#define TYPE_BIT(type) (1u << (type))
+
+/** @brief Every widget type */
+#define WIDGETS (TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER) | TYPE_BIT(SYS_SCREEN_TYPE_LABEL) | TYPE_BIT(SYS_SCREEN_TYPE_BAR))
+
+/** @brief What a property takes: its value's size and the types that have it */
+typedef struct {
+    uint8_t len;    /**< The value's bytes; 0: a text, up to TEXT_MAX */
+    uint32_t types; /**< TYPE_BIT of every type that has it */
+} prop_t;
+
+/** @brief The properties, by sys_screen_prop_e: a new one is a row here and a case of the engine's set */
+static const prop_t k_props[SYS_SCREEN_PROP_LAST + 1] = {
+    [SYS_SCREEN_PROP_POS] = {.len = 4u, .types = WIDGETS},
+    [SYS_SCREEN_PROP_SIZE] = {.len = 4u, .types = WIDGETS},
+    [SYS_SCREEN_PROP_TEXT] = {.len = 0u, .types = TYPE_BIT(SYS_SCREEN_TYPE_LABEL)},
+    [SYS_SCREEN_PROP_VALUE] = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_BAR)},
+};
 
 /** @brief One slot of the table: the object under an ID */
 typedef struct {
@@ -153,6 +176,34 @@ err_h sys_screen_remove(uint8_t id)
     RENDER_GUARD();
     ERR_CHECK(id_used(id), ERR_SCREEN_NO_OBJECT, .id = id);
     sys_screen_driver.destroy(slot(id)->obj);
+    return NULL;
+}
+
+err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32_t len)
+{
+    ERR_CHECK(id_in_range(id), ERR_SCREEN_ID_OUT_OF_RANGE, .id = id, .max = OBJECTS_MAX);
+    ERR_CHECK(data != NULL || len == 0u, ERR_NULL_PTR);
+    RENDER_GUARD();
+    ERR_CHECK(id_used(id), ERR_SCREEN_NO_OBJECT, .id = id);
+    const uint8_t type = slot(id)->type;
+    ERR_CHECK(prop >= 1u && prop <= SYS_SCREEN_PROP_LAST && (k_props[prop].types & TYPE_BIT(type)) != 0u,
+              ERR_SCREEN_PROP_UNKNOWN, .id = id, .type = type, .prop = prop);
+    const bool text = k_props[prop].len == 0u;
+    const uint32_t need = text ? TEXT_MAX : k_props[prop].len;
+    ERR_CHECK(text ? len <= need : len == need, ERR_SCREEN_PROP_LEN, .id = id, .prop = prop,
+              .len = (uint16_t)(len > UINT16_MAX ? UINT16_MAX : len), .need = (uint16_t)need);
+    ERR_TRY(sys_render_pool_check(text ? len + 1u : 0u));
+    sys_screen_driver.set(slot(id)->obj, prop, data, len);
+    return NULL;
+}
+
+err_h sys_screen_show(uint8_t id)
+{
+    ERR_CHECK(id_in_range(id), ERR_SCREEN_ID_OUT_OF_RANGE, .id = id, .max = OBJECTS_MAX);
+    RENDER_GUARD();
+    ERR_CHECK(id_used(id), ERR_SCREEN_NO_OBJECT, .id = id);
+    ERR_CHECK(slot(id)->parent == SYS_SCREEN_ID_NONE, ERR_SCREEN_NOT_A_SCREEN, .id = id);
+    sys_screen_driver.show(slot(id)->obj);
     return NULL;
 }
 

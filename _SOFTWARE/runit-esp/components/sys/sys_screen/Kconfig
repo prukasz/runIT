@@ -18,4 +18,13 @@ menu "sys_screen"
         help
           The most screens at once; each takes one of the objects' IDs.
 
+    #@limit @alias Text length @unit B
+    config SYS_SCREEN_TEXT_MAX
+        int "Longest text (bytes)"
+        default 64
+        range 1 505
+        help
+          The most bytes of a label's text, UTF-8 without its NUL. The engine
+          copies a text into its pool; at most a command's data less its head.
+
 endmenu

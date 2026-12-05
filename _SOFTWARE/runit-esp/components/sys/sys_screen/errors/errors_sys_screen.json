@@ -29,6 +29,18 @@
     "ERR_SCREEN_CREATE_FAILED": {
       "message": "No memory for screen object {id}",
       "hint": "Give the screen more memory or use fewer objects."
+    },
+    "ERR_SCREEN_PROP_UNKNOWN": {
+      "message": "Screen object {id} has no {prop}",
+      "hint": "Set a property its type has."
+    },
+    "ERR_SCREEN_PROP_LEN": {
+      "message": "Screen object {id}: {prop} got {len} bytes, it takes {need}",
+      "hint": "Send the value in the property's size; a text at most {need} bytes."
+    },
+    "ERR_SCREEN_NOT_A_SCREEN": {
+      "message": "Screen object {id} is a widget, not a screen",
+      "hint": "Show a screen."
     }
   }
 }
