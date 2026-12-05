@@ -3,10 +3,12 @@ import { ChoiceField, FormGrid, FormRow, HexField, NumberField, Slider, Switch, 
 import type { Choice } from '@ui/components'
 import { bundledServiceCatalog, PIN_REF_SIZE } from '@backend'
 import type { FieldInput, FieldValues, Layout, PinRef, WireField } from '@backend'
-import { boardDeviceId, deviceChannels, devicePins, isReserved, noPinReady, offersMember, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, usedBy } from './devices'
+import { boardDeviceId, deviceChannels, devicePins, pinList, isReserved, noPinReady, offersMember, pinChoiceLabel, pinHint, pinNamer, pinNumber, pinNotes, pinReady, usedBy } from './devices'
 import type { DeviceInfo } from './devices'
 import { useAppPrefs } from '../appSettings/AppPrefs'
 import type { BoardDescriptor } from './boardDescriptor'
+import { RAW } from '@engine/compiler'
+import { hexBytes } from '@ui/hex'
 
 /*
  * The fields of a layout as a form: a device's config, a command's arguments. Each field gets the control its descriptor
@@ -35,9 +37,6 @@ export interface PinContext {
 /** "No pin" (`SYS_IO_PIN_NONE` in enums.json): its device and pin numbers, which a `device` / `pin` pair shows as None. */
 const PIN_NONE = bundledServiceCatalog().pinNone
 
-const RAW_RANGE: Partial<Record<string, readonly [number, number]>> = {
-  u8: [0, 0xff], i8: [-0x80, 0x7f], u16: [0, 0xffff], i16: [-0x8000, 0x7fff], u32: [0, 0xffffffff], i32: [-0x80000000, 0x7fffffff],
-}
 const WIDTH: Partial<Record<string, number>> = { u8: 1, i8: 1, u16: 2, i16: 2, u32: 4, i32: 4, u64: 8, i64: 8, float: 4, double: 8 }
 
 /** The value a choice gives the form: a string member by its label, a number by its value. */
@@ -80,7 +79,7 @@ const freePins = (context: PinContext, d: DeviceInfo, current: PinRef | null): C
   const notes = pinNotes(ownerBoard, boardDeviceId(d))
   // Every pin something uses, the device's own other fields too (its TX is not its RX); the field's own pin stays (`current`).
   const users = d.remoteDevices ? usedBy(d.remoteDevices, boardDeviceId(d)) : usedBy(context.devices, d.id)
-  return Array.from({ length: pins.count }, (_, pin) => pin)
+  return pinList(pins)
     .filter((pin) => (current?.device === d.id && current.pin === pin) || (!users.some((u) => u.use.pin.pin === pin) && ((d.board !== undefined && !d.remoteBoard) || !isReserved(ownerBoard, boardDeviceId(d), pin))))
     .map((pin): Choice<number> => {
       const note = notes.get(pin)
@@ -143,7 +142,7 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
     const ownerBoard = own.remoteBoard ?? context.board
     const users = own.remoteDevices ? usedBy(own.remoteDevices, boardDeviceId(own)) : usedBy(context.devices, own.id)
     // The pins the board keeps for itself are not offered; a command that changes the pin is offered only the pins nobody else manages.
-    const choices = Array.from({ length: pins.count }, (_, pin) => pin)
+    const choices = pinList(pins)
       .filter((pin) => ((own.board !== undefined && !own.remoteBoard) || !isReserved(ownerBoard, boardDeviceId(own), pin)) && (!context.changesPin || !users.some((u) => u.use.pin.pin === pin)))
       // Only the pins in a state the command wants: it would be refused on any other (a LEVEL write on a pin with no mode).
       .filter((pin) => !context.pinStates || pinReady(context.pinStates(pin), field.pinState))
@@ -179,7 +178,7 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
     const choices = none
       ? [{ value: PIN_NONE.pin, label: 'None' }]
       : target && devicePins(target)
-      ? Array.from({ length: devicePins(target)!.count }, (_, pin): Choice<number> => {
+      ? pinList(devicePins(target)).map((pin): Choice<number> => {
           const hint = pinHint(target, pin)
           // A pin the board does not name takes the type's name for it (a motor driver's channel: Bridge A (OUT1+OUT2)).
           const typeName = target.pinAliases.has(pin) ? undefined : devicePins(target)!.labels?.[pin]
@@ -206,10 +205,12 @@ function FieldControl({ field, value, onChange, context, missing, disabled, layo
   if (field.rawType === 'string') return <TextField aria-label={label} disabled={disabled} value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value)} />
   if (field.rawType === 'bytes') {
     const bytes = Array.isArray(value) ? (value as number[]) : []
-    return <TextField aria-label={`${label} (hex)`} disabled={disabled} placeholder="00 01 ff" defaultValue={bytes.map((b) => b.toString(16).padStart(2, '0')).join(' ')}
+    return <TextField aria-label={`${label} (hex)`} disabled={disabled} placeholder="00 01 ff" defaultValue={hexBytes(bytes)}
       onChange={(event) => { const parts = event.target.value.trim().split(/[\s,]+/).filter(Boolean).map((h) => parseInt(h, 16)); if (parts.every((b) => b >= 0 && b <= 0xff)) onChange(parts) }} />
   }
-  const [lo, hi] = RAW_RANGE[field.rawType] ?? [undefined, undefined]
+  // The raw type's own range (the engine's); a float has none.
+  const raw = field.rawType === 'float' ? undefined : RAW[field.rawType as keyof typeof RAW]
+  const [lo, hi] = [raw?.min, raw?.max]
   // A scaled field shows the wire value divided by its scale: a servo's position in degrees, tenths on the wire.
   const scale = field.scale ?? 1
   const min = field.min ?? (lo === undefined ? undefined : lo / scale)

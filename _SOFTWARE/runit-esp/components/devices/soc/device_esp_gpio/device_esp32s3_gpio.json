@@ -36,7 +36,8 @@
   ],
   "provides": {
     "pins": {
-      "count": 45,
+      "count": 49,
+      "absent": [22, 23, 24, 25],
       "modes": [
         "input",
         "input_pullup",

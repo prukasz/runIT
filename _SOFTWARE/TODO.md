@@ -1,23 +1,5 @@
 # TODO
 
-## Simplify runit-app
-
-Logic a review of `runit-app/src` found written more than once. Hooks and screens have no unit tests: a change there is checked by the type check and by looking at the screen.
-
-### Written more than once
-
-- `link.ts`: `disconnect()` and `lost()` repeat the same teardown.
-- Output keys `<block>:out<n>` / `:eno` built as text in `compile.ts` and parsed back in `watch.ts` and `src/backend/errors/program.ts`: a typed map instead.
-- Engine: the little-endian switches of `wire/format/codec.ts` and `compiler/block/values.ts` as a table; variant field pins made in `fromGenerated.ts` and again in `shape.ts`; the data-record frame loop in `wire/load/frames.ts` and `wire/load/runtime.ts`; the expression language rebuilt per block outside the Engine's cache; `utf8Length` three times.
-- Screens: busy / try / error toast / finally, "REMOVE if present, then CREATE" and `live.get(id)?.state === 'present'` in Display, Interfaces, I2C, Serial, Power, DeviceTestPanel and DevicesScreen: one `useBusy` and `install` / `uninstall` / `isPresent` on `DevicesState`. Device presets copied into three screens (they differ already); hex parsing in about eight places (`I2cTransfer` could use `HexField`); integer ranges declared again beside the engine's `RAW`.
-- `DisplayScreen.tsx` types rotations, pool and refresh limits, the backlight maximum and "no device" by hand: they are in the RENDER / DISPLAY descriptors.
-- `PowerDisplayScreen.tsx` rebuilds `FieldsForm`; `PowerLive`'s `board` prop is unused.
-- Undo: `useBoardProfile` and `useBoardView` hold the same mirrored history; the undo timeline in `App.tsx` (about 110 lines) as one `useUndoTimeline`, with the same fallback for undo and redo.
-- `App.tsx`: the remote-device lookup also in `useDevices`; `setView` + `select` / `setProjectTab` repeated as `openDevice` / `openTab`; `refreshSettingsRef` only works around hook order.
-- `useDevices` takes 12 positional parameters, `ConnectionPanel` 17 props; theme and zoom go through every `Workspace` (`AppPrefsProvider` holds them).
-- Canvas: the pin picker copies `LinkWindows`' window and rows; a block's rectangle computed in about seven places; the viewport held in `useBlocks` state and in `CanvasSurface`; drag written in `CanvasBlockView` and `FreeChip`; three selections that are one union.
-- Code editors: the group stepper and `dropVariable` handlers twice in `BlockDetails.tsx`; "compile, then needed inputs" four times in `ExpressionEditor.tsx`; suggestion ranking beside the kit's `searchScore`; `blockLabel` in the backend and `useCode` beside `blockName`.
-
 ## Keep the project on the board
 
 A board holds its project's tag and its board profile, not the project: an app that does not have it can only start an empty one under that name.

@@ -1,6 +1,5 @@
 import { Card, CardStack, FormRow, PageShell, ScreenNote, SegmentedSwitch, Slider, Switch } from '@ui/components'
 import { useAppPrefs } from './AppPrefs'
-import type { useAppZoom } from './useAppZoom'
 
 /*
  * The Project view's App settings tab: local preferences for this computer (not stored in the project or on the board).
@@ -8,8 +7,9 @@ import type { useAppZoom } from './useAppZoom'
 
 const percent = (factor: number) => `${Math.round(factor * 100)} %`
 
-export function AppSettingsScreen({ zoom, theme, onTheme }: { zoom: ReturnType<typeof useAppZoom>; theme: 'dark' | 'light'; onTheme: (theme: 'dark' | 'light') => void }) {
+export function AppSettingsScreen() {
   const prefs = useAppPrefs()
+  const { theme, setTheme: onTheme, zoom } = prefs
   return (
     <PageShell>
       <CardStack>

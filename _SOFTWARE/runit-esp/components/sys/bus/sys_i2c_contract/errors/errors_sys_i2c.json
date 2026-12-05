@@ -54,6 +54,9 @@
       "message": "{addr} on {bus} is already used by {owner}",
       "hint": "Two devices cannot share an address: change one of them (its address pins or setting).",
       "fields": {
+        "addr": {
+          "of": "bus"
+        },
         "owner": {
           "id_kind": "device"
         }
@@ -63,6 +66,9 @@
       "message": "{addr} on {bus} belongs to {owner}: only that device can use or free it",
       "hint": "Use {owner} to talk to this address, or remove {owner} first.",
       "fields": {
+        "addr": {
+          "of": "bus"
+        },
         "owner": {
           "id_kind": "device"
         }

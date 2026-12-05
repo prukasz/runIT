@@ -62,7 +62,7 @@ export class Engine {
     this.catalog = Catalog.fromGenerated(options.definitions.input)
     this.limits = { ...DEFAULT_LIMITS, ...options.limits }
     // the formula codecs come from the firmware's opcode enums; a codec given for the same editor replaces them
-    this.codecs = codecRegistry(...expressionCodecs(this.catalog, options.definitions.input.enums), ...(options.codecs ?? []))
+    this.codecs = codecRegistry(...expressionCodecs(this.catalog, (blockType) => this.expression(blockType)), ...(options.codecs ?? []))
   }
 
   /** The project as the frames that load it, with every problem found. */

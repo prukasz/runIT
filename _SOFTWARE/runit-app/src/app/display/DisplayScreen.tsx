@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Activity, Play, PlugZap, RotateCcw, Sparkles, Square, Unplug } from 'lucide-react'
-import type { FieldValues } from '@backend'
+import { bundledEnums } from '@backend'
+import type { CatalogEntry, FieldValues } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, Slider, Switch, useErrorToast } from '@ui/components'
 import type { Choice } from '@ui/components'
 import type { ProjectFile } from '../project/projectFile'
@@ -10,20 +11,17 @@ import { spiBus, withScreen } from './display'
 import { DEVICE_COMMANDS, baseConfig, showAnswer } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { DevicesState } from '../devices/useDevices'
+import { useBusy } from '../useBusy'
+import { PresetField } from '../devices/PresetField'
 
-const DEVICE_NONE = 0xff
+/** No device (`SYS_DEVICE_ID_NONE` in enums.json): an empty adapter's display, a screen with no touch. */
+const DEVICE_NONE = bundledEnums().device_id!.members.find((m) => m.name === 'SYS_DEVICE_ID_NONE')!.value
 
-const ROTATION_CHOICES: readonly Choice<number>[] = [
-  { value: 0, label: '0° (Portrait)' },
-  { value: 1, label: '90° (Landscape)' },
-  { value: 2, label: '180° (Portrait flip)' },
-  { value: 3, label: '270° (Landscape flip)' },
-]
+/** The field a write of a command of a service or contract takes, as its descriptor gives it (choices, range, default). */
+const writeField = (entry: CatalogEntry, command: string, id: string) =>
+  entry.commands.get(command)!.write!.args!.fields.find((f) => f.id === id)!
 
 type RenderPhase = 'idle' | 'stopped' | 'running'
-
-const sameVal = (a: unknown, b: unknown): boolean =>
-  a === b || (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
 
 /** The screen's panel: its wiring/presets, live Install/Uninstall/Reset, backlight PWM slider and health read. */
 function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
@@ -36,10 +34,11 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
   const { showError } = useErrorToast()
   const type = device.type
   const live = devices.live.get(device.id)
-  const present = devices.connected && live?.state === 'present'
+  const present = devices.isPresent(device.id)
   const own = devices.project.devices.find((d) => d.id === device.id)
-  const [busy, setBusy] = useState(false)
-  const [brightness, setBrightness] = useState<number>(typeof device.config.brightness_default === 'number' ? device.config.brightness_default : 4095)
+  const { busy, run: go } = useBusy(devices.explain, devices.probe)
+  const backlight = writeField(devices.services.catalog.contract('DISPLAY'), 'BACKLIGHT', 'brightness_duty')
+  const [brightness, setBrightness] = useState<number>(typeof device.config.brightness_default === 'number' ? device.config.brightness_default : backlight.max!)
   const [healthText, setHealthText] = useState<string | undefined>()
 
   useEffect(() => {
@@ -59,29 +58,14 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
     return () => { cancelled = true }
   }, [present, device.id, devices.services])
 
-  const go = async (work: () => Promise<unknown>) => {
-    setBusy(true)
-    try {
-      await work()
-    } catch (failure) {
-      showError(devices.explain(failure))
-    } finally {
-      setBusy(false)
-      void devices.probe()
-    }
-  }
-
   const install = () => own && go(async () => {
-    if (present) {
-      await onBeforeRemove?.()
-      await devices.services.device(device.id, devices.lifecycle.id, DEVICE_COMMANDS.remove)
-    }
-    await devices.services.create(own.id, own.type, own.config)
+    if (present) await onBeforeRemove?.()
+    await devices.install(own)
   })
 
   const uninstall = () => go(async () => {
     await onBeforeRemove?.()
-    await devices.services.device(device.id, devices.lifecycle.id, DEVICE_COMMANDS.remove)
+    await devices.uninstall(device.id)
   })
   const reset = () => go(() => devices.services.device(device.id, devices.lifecycle.id, DEVICE_COMMANDS.reset))
 
@@ -98,8 +82,6 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
     if (command) setHealthText(showAnswer(command, 'read', value, devices.nameOf, devices.pinName, device.id))
   })
 
-  const presets = (type?.presets ?? []).map((p): Choice<string> => ({ value: p.id, label: p.label, ...(p.description ? { description: p.description } : {}) }))
-  const activePreset = (type?.presets ?? []).find((p) => Object.entries(p.values).every(([k, v]) => sameVal(device.config[k], v)))?.id
   const context = { devices: devices.devices, own: device, board: devices.board }
 
   return (
@@ -112,9 +94,9 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
               disabled={!present || busy}
               value={brightness}
               min={0}
-              max={4095}
+              max={backlight.max!}
               step={64}
-              format={(n) => `${Math.round((n / 4095) * 100)}%`}
+              format={(n) => `${Math.round((n / backlight.max!) * 100)}%`}
               onChange={changeBrightness}
             />
           </FormRow>
@@ -129,18 +111,10 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
                 <EditableField value={device.name} maxLength={48} aria-label="Display name"
                   onChange={(name) => devices.updateDevice(device.id, (d) => ({ ...d, name }), `device-name:${device.id}`)} />
               </FormRow>
-              {presets.length > 0 && (
+              {type.presets && type.presets.length > 0 && (
                 <FormRow label="Preset">
-                  <ChoiceField<string>
-                    aria-label="Display preset"
-                    value={activePreset}
-                    choices={presets}
-                    placeholder="Apply a preset…"
-                    onChange={(id) => {
-                      const preset = type.presets?.find((p) => p.id === id)
-                      if (preset) devices.updateDevice(device.id, (d) => ({ ...d, config: { ...d.config, ...preset.values } }))
-                    }}
-                  />
+                  <PresetField label="Display preset" devices={devices.devices} presets={type.presets} config={device.config}
+                    onApply={(values) => devices.updateDevice(device.id, (d) => ({ ...d, config: { ...d.config, ...values } }))} />
                 </FormRow>
               )}
             </FormGrid>
@@ -204,12 +178,15 @@ export function DisplayScreen({ devices, owner, locked = false }: {
   const displays = devices.devices.filter((d) => d.type?.contracts?.includes('DISPLAY'))
 
   const [displayId, setDisplayId] = useState<number | undefined>(() => displays[0]?.id)
-  const [poolKb, setPoolKb] = useState<number>(32)
-  const [refreshHz, setRefreshHz] = useState<number>(30)
+  const pool = writeField(devices.services.catalog.service('RENDER'), 'INSTALL', 'heap_bytes')
+  const refresh = writeField(devices.services.catalog.service('RENDER'), 'INSTALL', 'refresh_hz')
+  const rotations = writeField(devices.services.catalog.service('RENDER'), 'ROTATION', 'rotation').choices!.map((c): Choice<number> => ({ value: Number(c.value), label: c.label, ...(c.description ? { description: c.description } : {}) }))
+  const [poolKb, setPoolKb] = useState<number>(Number(pool.default) / 1024)
+  const [refreshHz, setRefreshHz] = useState<number>(Number(refresh.default))
   const [rotation, setRotation] = useState<number>(0)
   const [phase, setPhase] = useState<RenderPhase>('idle')
   const [installedDisplay, setInstalledDisplay] = useState<number | undefined>()
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useBusy(devices.explain)
 
   // Keep selected display aligned when displays are added or removed.
   const firstDisplayId = displays[0]?.id
@@ -235,8 +212,8 @@ export function DisplayScreen({ devices, owner, locked = false }: {
           if (typeof rec.display === 'number' && rec.display !== DEVICE_NONE) {
             setInstalledDisplay(rec.display)
             setDisplayId(rec.display)
-            if (typeof rec.heap_bytes === 'number' && rec.heap_bytes >= 32768) setPoolKb(Math.round(rec.heap_bytes / 1024))
-            if (typeof rec.refresh_hz === 'number' && rec.refresh_hz >= 1) setRefreshHz(rec.refresh_hz)
+            if (typeof rec.heap_bytes === 'number' && rec.heap_bytes >= pool.min!) setPoolKb(Math.round(rec.heap_bytes / 1024))
+            if (typeof rec.refresh_hz === 'number' && rec.refresh_hz >= refresh.min!) setRefreshHz(rec.refresh_hz)
             setPhase((prev) => (prev === 'idle' ? 'running' : prev))
             const rotRes = await devices.services.call('RENDER', 'ROTATION', undefined, { side: 'read' })
             if (!cancelled && rotRes.value && typeof rotRes.value === 'object' && !Array.isArray(rotRes.value)) {
@@ -254,21 +231,10 @@ export function DisplayScreen({ devices, owner, locked = false }: {
     }
     void sync()
     return () => { cancelled = true }
-  }, [devices.connected, devices.services, devices.explain, showError])
+  }, [devices.connected, devices.services, devices.explain, showError, pool, refresh])
 
-  const selectedPresent = displayId !== undefined && devices.connected && devices.live.get(displayId)?.state === 'present'
+  const selectedPresent = displayId !== undefined && devices.isPresent(displayId)
   const renderInstalled = installedDisplay !== undefined && phase !== 'idle'
-
-  const run = async (work: () => Promise<void>) => {
-    setBusy(true)
-    try {
-      await work()
-    } catch (failure) {
-      showError(devices.explain(failure))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const installAndStartTest = () => {
     if (displayId === undefined) return
@@ -276,7 +242,7 @@ export function DisplayScreen({ devices, owner, locked = false }: {
       // The display itself is put on the board first, when it is not there yet.
       const own = devices.project.devices.find((d) => d.id === displayId)
       if (!selectedPresent && own) {
-        await devices.services.create(own.id, own.type, own.config)
+        await devices.install(own)
         void devices.probe()
       }
       await devices.services.call('RENDER', 'RESET', undefined, { side: 'write' })
@@ -328,7 +294,7 @@ export function DisplayScreen({ devices, owner, locked = false }: {
   const displayChoices: Choice<number>[] = displays.map((d) => ({
     value: d.id,
     label: `#${d.id} · ${d.name}`,
-    description: devices.connected ? (devices.live.get(d.id)?.state === 'present' ? 'Installed on board' : 'Not installed on board') : undefined,
+    description: devices.connected ? (devices.isPresent(d.id) ? 'Installed on board' : 'Not installed on board') : undefined,
   }))
 
   const statusTone = phase === 'running' ? 'success' : phase === 'stopped' ? 'warning' : 'neutral'
@@ -390,7 +356,7 @@ export function DisplayScreen({ devices, owner, locked = false }: {
               <ChoiceField<number>
                 aria-label="LVGL screen rotation"
                 value={rotation}
-                choices={ROTATION_CHOICES}
+                choices={rotations}
                 disabled={busy}
                 onChange={changeRotation}
               />
@@ -399,24 +365,24 @@ export function DisplayScreen({ devices, owner, locked = false }: {
               <NumberField
                 aria-label="LVGL pool in KB"
                 value={poolKb}
-                min={32}
-                max={200}
+                min={pool.min! / 1024}
+                max={pool.max! / 1024}
                 step={8}
                 integer
                 disabled={busy}
-                onCommit={(v) => setPoolKb(Math.max(32, Math.min(200, v)))}
+                onCommit={(v) => setPoolKb(Math.max(pool.min! / 1024, Math.min(pool.max! / 1024, v)))}
               />
             </FormRow>
             <FormRow label="Refresh rate (Hz)">
               <NumberField
                 aria-label="LVGL refresh rate in Hz"
                 value={refreshHz}
-                min={1}
-                max={60}
+                min={refresh.min}
+                max={refresh.max}
                 step={1}
                 integer
                 disabled={busy}
-                onCommit={(v) => setRefreshHz(Math.max(1, Math.min(60, v)))}
+                onCommit={(v) => setRefreshHz(Math.max(refresh.min!, Math.min(refresh.max!, v)))}
               />
             </FormRow>
           </FormGrid>

@@ -25,7 +25,7 @@ export { formatPath, resolvePath } from './paths/paths'
 export type { ObjectPath, PathStep, Resolution, Target } from './paths/paths'
 export { concretePins } from './program/pins'
 export type { ConcretePin, ConcretePins } from './program/pins'
-export { newBlock } from './program/program'
+export { blockTitle, newBlock } from './program/program'
 export type { BlockInstance, FieldValue, Project, Source, Target as OutputTarget } from './program/program'
 export {
   addVariable,

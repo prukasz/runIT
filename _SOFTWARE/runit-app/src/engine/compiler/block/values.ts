@@ -1,4 +1,5 @@
 import type { Field, RawType, FieldScalar } from '../../catalog/types'
+import { LE } from '../../wire/format/bytes'
 
 /*
  * A field's value as the bytes of the block's state: the descriptor says where (`offset`), how wide and of what kind
@@ -69,32 +70,8 @@ export const wireNumber = (field: Field, given: FieldScalar | undefined): ValueR
 }
 
 /** Writes a number into `bytes` at `offset` as `raw`, little-endian. */
-export const writeRaw = (bytes: Uint8Array, offset: number, raw: Exclude<RawType, 'bytes'>, value: number): void => {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  switch (raw) {
-    case 'u8':
-      view.setUint8(offset, value)
-      break
-    case 'i8':
-      view.setInt8(offset, value)
-      break
-    case 'u16':
-      view.setUint16(offset, value, true)
-      break
-    case 'i16':
-      view.setInt16(offset, value, true)
-      break
-    case 'u32':
-      view.setUint32(offset, value >>> 0, true)
-      break
-    case 'i32':
-      view.setInt32(offset, value, true)
-      break
-    case 'float':
-      view.setFloat32(offset, value, true)
-      break
-  }
-}
+export const writeRaw = (bytes: Uint8Array, offset: number, raw: Exclude<RawType, 'bytes'>, value: number): void =>
+  LE[raw === 'float' ? 'f32' : raw].set(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), offset, value)
 
 /** The 32 bits a float has: how a device block keeps a constant of a scaled argument (`k[]`: "the bits of a float"). */
 export const floatBits = (value: number): number => {

@@ -44,11 +44,10 @@ export const watchPlan = (result: CompileResult, limits: VmLimits = DEFAULT_LIMI
     }
   }
   // Priority: the flow, then the variables, then the block outputs.
-  // `result.ids.outputs` is keyed by `doneKey` / `outputKey` already.
-  for (const [key, object] of result.ids.outputs) if (key.endsWith(':eno')) want(object, key)
+  for (const [block, { eno }] of result.ids.outputs) if (eno !== undefined) want(eno, doneKey(block))
   for (const [variable, object] of result.ids.variables) want(object, variableKey(variable))
   // An output the user named is the variable's object: its output key goes to the same object.
-  for (const [key, object] of result.ids.outputs) if (!key.endsWith(':eno')) want(object, key)
+  for (const [block, { out }] of result.ids.outputs) out.forEach((object, index) => object !== undefined && want(object, outputKey(block, index)))
 
   const children = new Map<number, number[]>()
   const ptr = new Set(ir.objects.filter((o) => o.type === 'ptr').map((o) => o.id))

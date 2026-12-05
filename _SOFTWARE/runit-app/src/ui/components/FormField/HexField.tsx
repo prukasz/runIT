@@ -1,15 +1,11 @@
 import { useEffect, useState } from 'react'
 import { TextField } from './FormField'
+import { hexNumber, parseHexNumber } from '../../hex'
 import './HexField.css'
 
-const formatHex = (value: number, digits: number): string =>
-  `0x${value.toString(16).toUpperCase().padStart(digits, '0')}`
-
 const parseHexValue = (raw: string, min: number, max: number): number | undefined => {
-  const cleaned = raw.trim().replace(/^0x/i, '')
-  if (!/^[0-9a-f]+$/i.test(cleaned)) return undefined
-  const n = parseInt(cleaned, 16)
-  return Number.isInteger(n) && n >= min && n <= max ? n : undefined
+  const n = parseHexNumber(raw)
+  return n !== undefined && n >= min && n <= max ? n : undefined
 }
 
 /**
@@ -44,7 +40,7 @@ export function HexField({
   onCommit: (value: number) => void
 }) {
   const pad = digits ?? (max <= 0xff ? 2 : max <= 0xffff ? 4 : 8)
-  const formatted = value === undefined ? '' : formatHex(value, pad)
+  const formatted = value === undefined ? '' : hexNumber(value, pad)
   const [draft, setDraft] = useState(formatted)
 
   useEffect(() => {
@@ -56,7 +52,7 @@ export function HexField({
 
   const commit = () => {
     if (parsed !== undefined) {
-      setDraft(formatHex(parsed, pad))
+      setDraft(hexNumber(parsed, pad))
       if (parsed !== value) onCommit(parsed)
     } else {
       setDraft(formatted)
@@ -71,7 +67,7 @@ export function HexField({
       className={`hex-field ${className}`.trim()}
       disabled={disabled}
       value={draft}
-      placeholder={placeholder ?? formatHex(Math.max(0, min), pad)}
+      placeholder={placeholder ?? hexNumber(Math.max(0, min), pad)}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {

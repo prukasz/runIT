@@ -2,14 +2,14 @@ import { useMemo, useRef, useState } from 'react'
 import { newBlock, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Catalog, Diagnostic, Engine, ObjectPath, Project } from '@engine'
 import { onboardActions } from '@backend'
-import { boardDeviceId, changesPin, devicePins, isReserved, pinIoEvents, pinReady, pinStateOf, usedBy } from '../devices/devices'
+import { boardDeviceId, changesPin, devicePins, pinList, isReserved, pinIoEvents, pinReady, pinStateOf, usedBy } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { DevicesState, LiveDevice } from '../devices/useDevices'
 import type { ProjectFile } from '../project/projectFile'
 import type { useProject } from '../project/useProject'
 import { blockName, copyBlocks, newBlockId, removeBlocks } from './blocks'
 import type { BlockContext } from './blocks'
-import { blockShape, chipFor, DEFAULT_VIEWPORT, freeSpot, GRID, newChipId, positionOf, screenToCanvas, snapPoint, withoutBlocks } from './canvas/layout'
+import { blockRect, blockShape, chipFor, DEFAULT_VIEWPORT, freeSpot, GRID, newChipId, positionOf, screenToCanvas, snapPoint, withoutBlocks } from './canvas/layout'
 import type { CanvasLayout, Point, Viewport } from './canvas/layout'
 
 /** What a palette entry places: a block type, and for a device block its variant (`io#set_level`). */
@@ -30,14 +30,13 @@ export const decodePlacement = (text: string): Placement => {
  * wants (`pin_state`) when the project starts, so the board does not refuse it. A block that runs no known command is offered every pin.
  */
 export const blockPinChoices = (state: Pick<DevicesState, 'catalog' | 'board' | 'devices'>, type: BlockType, variant: string | undefined, field: string, device: DeviceInfo): number[] => {
-  const count = devicePins(device)?.count ?? 0
   const operation = variantOf(type, variant)?.operation
   const command = operation && (operation.source === 'contract' ? state.catalog.contracts.get(operation.of) : device.type)?.commands.get(operation.command)
   const side = operation && state.catalog.sideOfDir(operation.dir)
   const wants = side && command?.[side]?.args?.fields.find((f) => f.id === field)?.pinState
   const ownerBoard = device.remoteBoard ?? state.board
   const users = device.remoteDevices ? usedBy(device.remoteDevices, boardDeviceId(device)) : usedBy(state.devices, device.id)
-  return Array.from({ length: count }, (_, pin) => pin)
+  return pinList(devicePins(device))
     .filter((pin) => (device.board !== undefined && !device.remoteBoard) || !isReserved(ownerBoard, boardDeviceId(device), pin))
     .filter((pin) => !command || !side || !changesPin(side) || !users.some((u) => u.use.pin.pin === pin))
     .filter((pin) => pinReady(pinStateOf(device, ownerBoard, pin, !device.type?.pins?.fixedModes), wants))
@@ -149,7 +148,7 @@ export interface EventChoice {
 export const eventChoicesFor = (state: Pick<DevicesState, 'catalog' | 'devices'>, device: number | undefined, channel: number | undefined): EventChoice[] => {
   const info = device === undefined ? undefined : state.devices.find((d) => d.id === device)
   const contracts = device === undefined ? [...state.catalog.contracts.keys()] : info?.type?.contracts ?? []
-  const pins = channel !== undefined ? [channel] : Array.from({ length: devicePins(info)?.count ?? 0 }, (_, pin) => pin)
+  const pins = channel !== undefined ? [channel] : pinList(devicePins(info))
   const raised = info ? new Set(pins.flatMap((pin) => pinIoEvents(info, pin))) : undefined
   return contracts.flatMap((c) => {
     const entry = state.catalog.contracts.get(c)
@@ -161,7 +160,7 @@ export const eventChoicesFor = (state: Pick<DevicesState, 'catalog' | 'devices'>
 
 /** The pins an event's pin setting offers on `device`: for an IO event the pins whose interrupt raises it, else every pin. */
 export const eventPinChoices = (state: Pick<DevicesState, 'catalog'>, device: DeviceInfo, event: number | undefined): number[] => {
-  const pins = Array.from({ length: devicePins(device)?.count ?? 0 }, (_, pin) => pin)
+  const pins = pinList(devicePins(device))
   const io = state.catalog.contracts.get('IO')?.events.find((e) => e.code === event)
   return io ? pins.filter((pin) => pinIoEvents(device, pin).includes(io.id)) : pins
 }
@@ -175,7 +174,8 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
   const layout = project.project.canvas
   const catalog = engine.catalog
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([])
-  const [viewport, setViewport] = useState<Viewport | undefined>()
+  /** Where the canvas was last looked at (the surface sets it); nothing before it was first shown. */
+  const viewport = useRef<Viewport | undefined>(undefined)
   /** Size of the canvas on screen (the surface sets it): where the middle of the view is. */
   const surfaceSize = useRef({ width: 0, height: 0 })
   /** What is being dragged from the palette (a drag carries only its data types until the drop): the canvas shows where it lands. */
@@ -231,7 +231,7 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
   const selectMany = (ids: readonly string[], add = false) => setSelectedIds((now) => (add ? [...now, ...ids.filter((id) => !now.includes(id))] : [...ids]))
 
   /** Where the blocks sit, as rectangles, for finding a free spot. */
-  const rects = () => program.blocks.map((b) => ({ ...positionOf(layout, program.blocks, b.id), ...blockShape(ctx, b) }))
+  const rects = () => program.blocks.map((b) => blockRect(positionOf(layout, program.blocks, b.id), blockShape(ctx, b)))
 
   /**
    * A new block of this type (and variant), selected: at `at` (a drop on the canvas), or near the middle of the view, moved down past
@@ -249,7 +249,7 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
       ...(type.editor && type.opcodes ? { editor: { text: '' } } : {}),
     })
     const size = blockShape(ctx, block)
-    const view = viewport ?? DEFAULT_VIEWPORT
+    const view = viewport.current ?? DEFAULT_VIEWPORT
     const spot = at ?? freeSpot(screenToCanvas(view, { x: surfaceSize.current.width / 2 - size.width / 2, y: surfaceSize.current.height / 3 }), size, rects())
     edit((p) => ({ ...p, program: { ...p.program, blocks: [...p.program.blocks, block] }, canvas: { ...p.canvas, blocks: { ...p.canvas.blocks, [id]: spot } } }))
     select(id)
@@ -302,7 +302,7 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
   return {
     engine, catalog, ctx, program, layout, compiled, devices,
     selectedIds, selected, select, toggle, selectMany,
-    viewport, setViewport, surfaceSize, paletteDrag,
+    viewport, surfaceSize, paletteDrag,
     armed, arm: setArmed,
     selecting, setSelecting,
     add, update, remove, moveTo, moveBy,

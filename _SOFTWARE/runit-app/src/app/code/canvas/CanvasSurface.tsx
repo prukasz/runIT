@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react'
 import { Crosshair, Minus, Plus, X } from 'lucide-react'
 import { draftForVariable, newBlock, toPath } from '@engine'
 import type { BlockInstance, ObjectPath, Source } from '@engine'
-import { MenuOption, OptionMenu, TypeLead } from '@ui/components'
+import { OptionMenu } from '@ui/components'
 import { useErrors } from '../../console/useConsole'
 import { blockDiagnostics, blockPinName, blockSource, chipLabel, connect, connectWithFlow, disconnect, fits, isBlockTarget, pinsOf, sameTarget, sentBy, sourceLabel } from '../blocks'
 import type { BlockPin, PinTarget, Sent, Wire } from '../blocks'
@@ -12,13 +12,13 @@ import type { BlocksState, Placement } from '../useBlocks'
 import { decodePlacement } from '../useBlocks'
 import { VARIABLE_DRAG_TYPE } from '../VariablesExplorer'
 import { CanvasBlockView } from './CanvasBlockView'
-import { pinLead } from '../PathEditor'
 import { CanvasScopes } from './CanvasScopes'
 import { CanvasWires } from './CanvasWires'
 import { FreeChip } from './FreeChip'
-import { blockShape, canvasToScreen, CHIP_HEIGHT, CHIP_WIDTH, chipFor, collides, GRID, landingSpot, nearestFreeSpot, positionOf, screenToCanvas, snapPoint, zoomAt } from './layout'
-import type { BlockShape, Point, Viewport } from './layout'
-import { LinkWindows } from './LinkWindows'
+import { blockRect, blockShape, canvasToScreen, CHIP_HEIGHT, CHIP_WIDTH, chipFor, collides, GRID, landingSpot, nearestFreeSpot, overlaps, positionOf, screenToCanvas, snapPoint, zoomAt } from './layout'
+import { DEFAULT_VIEWPORT, union } from './layout'
+import type { BlockShape, Point, Rect, Viewport } from './layout'
+import { LinkWindows, PinRow, windowSpot } from './LinkWindows'
 import { scopesOf } from './scopes'
 import type { PickerRow, SourceChoice } from './LinkWindows'
 import './Canvas.css'
@@ -49,6 +49,8 @@ const PICKER_WIDTH = 220
 
 const isEditing = (target: EventTarget | null): boolean => target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select, [contenteditable="true"]'))
 
+type Mark = { readonly kind: 'wire'; readonly wire: Wire } | { readonly kind: 'chip'; readonly target: PinTarget } | { readonly kind: 'free'; readonly id: string }
+
 interface Picker {
   readonly source: Source
   readonly block: string
@@ -74,16 +76,13 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const list = program.blocks
   const errors = useErrors()
   const surfaceRef = useRef<HTMLDivElement>(null)
-  const [viewport, setViewportState] = useState<Viewport>(blocks.viewport ?? { x: 0, y: 0, zoom: 1 })
+  // Drawn from this state; the ref is what handlers read between renders, and `blocks` keeps it for the next time the canvas shows.
+  const [viewport, setViewportState] = useState<Viewport>(blocks.viewport.current ?? DEFAULT_VIEWPORT)
   const viewportRef = useRef(viewport)
   const setViewport = (next: Viewport) => {
     viewportRef.current = next
+    blocks.viewport.current = next
     setViewportState(next)
-  }
-  const saveTimer = useRef<number | undefined>(undefined)
-  const save = (delay = 0) => {
-    window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => blocks.setViewport(viewportRef.current), delay)
   }
   const [ghost, setGhost] = useState<{ at: Point; shape?: BlockShape }>()
   const pressAt = useRef<Point | undefined>(undefined)
@@ -92,11 +91,13 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const [cursor, setCursor] = useState<Point>()
   const [draft, setDraft] = useState<{ from: { block: string; pin: BlockPin }; at: Point }>()
   const [picker, setPicker] = useState<Picker>()
-  const [selectedWire, setSelectedWire] = useState<Wire>()
+  /** What is selected besides blocks: a wire, a chip on a pin, or a free chip. */
+  const [mark, setMark] = useState<Mark>()
+  const selectedWire = mark?.kind === 'wire' ? mark.wire : undefined
+  const selectedChip = mark?.kind === 'chip' ? mark.target : undefined
+  const selectedFree = mark?.kind === 'free' ? mark.id : undefined
   const [chipPress, setChipPress] = useState<{ target: PinTarget; path: ObjectPath; start: Point; pulled: boolean }>()
   const [chipGhost, setChipGhost] = useState<{ at: Point; label: string }>()
-  const [selectedChip, setSelectedChip] = useState<PinTarget>()
-  const [selectedFree, setSelectedFree] = useState<string>()
   const [chipDraft, setChipDraft] = useState<{ id: string; at: Point }>()
   const [link, setLink] = useState<{ from: string; to: string; source: number }>()
   const [marquee, setMarquee] = useState<{ from: Point; to: Point }>()
@@ -109,13 +110,14 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const shapes = useMemo(() => new Map(list.map((b) => [b.id, blockShape(ctx, b)])), [list, ctx])
   const shapeOf = (b: BlockInstance) => shapes.get(b.id) ?? blockShape(ctx, b)
   const place = (id: string) => positionOf(layout, list, id)
+  const rectOf = (b: BlockInstance, at: Point = place(b.id)): Rect => blockRect(at, shapeOf(b))
   // A block from the palette lands at the free spot nearest to where it is put: never on another block.
   const addAt = (placement: Placement, wanted: Point) => {
     const type = ctx.catalog.get(placement.type)
     const shape = type && blockShape(ctx, newBlock('', type.id, placement.variant ? { variant: placement.variant } : {}))
     blocks.add(placement, shape ? landingSpot(wanted, shape, layout, list, shapeOf) : snapPoint(wanted))
   }
-  const scopes = useMemo(() => scopesOf(ctx.catalog, list, (b) => ({ ...positionOf(layout, list, b.id), ...shapes.get(b.id)! })), [ctx.catalog, list, layout, shapes])
+  const scopes = useMemo(() => scopesOf(ctx.catalog, list, (b) => blockRect(positionOf(layout, list, b.id), shapes.get(b.id)!)), [ctx.catalog, list, layout, shapes])
   // The selected block, for the resize observer (it reads it when a panel opens, after this render).
   const latest = useRef<{ selected?: { at: Point; width: number } }>({})
   const selectedBlock = selectedIds.length === 1 ? list.find((b) => b.id === selectedIds[0]) : undefined
@@ -125,20 +127,15 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
 
   // First shown in this session: centred on the blocks (on the origin when there are none).
   useLayoutEffect(() => {
-    if (blocks.viewport) return
+    if (blocks.viewport.current) return
     const surface = surfaceRef.current
     if (!surface) return
     let middle = { x: 0, y: 0 }
     if (list.length) {
-      const boxes = list.map((b) => ({ at: place(b.id), shape: shapeOf(b) }))
-      const left = Math.min(...boxes.map((b) => b.at.x))
-      const top = Math.min(...boxes.map((b) => b.at.y))
-      const right = Math.max(...boxes.map((b) => b.at.x + b.shape.width))
-      const bottom = Math.max(...boxes.map((b) => b.at.y + b.shape.height))
-      middle = { x: (left + right) / 2, y: (top + bottom) / 2 }
+      const box = union(list.map((b) => rectOf(b)))
+      middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     }
     setViewport({ zoom: 1, x: Math.round(surface.clientWidth / 2 - middle.x), y: Math.round(surface.clientHeight / 2 - middle.y) })
-    save()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -169,33 +166,22 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
       }
       if (view === viewportRef.current) return
       setViewport(view)
-      save(200)
     })
     observer.observe(surface)
     return () => observer.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const clearPicks = () => {
-    setSelectedWire(undefined)
-    setSelectedChip(undefined)
-    setSelectedFree(undefined)
-  }
+  const clearPicks = () => setMark(undefined)
 
-  const removeSelectedWire = (): boolean => {
-    if (selectedFree) {
-      blocks.removeChip(selectedFree)
-      setSelectedFree(undefined)
-      return true
+  const removeMark = (): boolean => {
+    if (!mark) return false
+    if (mark.kind === 'free') blocks.removeChip(mark.id)
+    else {
+      const target = mark.kind === 'chip' ? mark.target : mark.wire.to
+      blocks.update(target.block, (b) => disconnect(b, target))
     }
-    if (selectedChip) {
-      blocks.update(selectedChip.block, (b) => disconnect(b, selectedChip))
-      setSelectedChip(undefined)
-      return true
-    }
-    if (!selectedWire) return false
-    blocks.update(selectedWire.to.block, (b) => disconnect(b, selectedWire.to))
-    setSelectedWire(undefined)
+    setMark(undefined)
     return true
   }
 
@@ -217,7 +203,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
         blocks.select(undefined)
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         if (event.ctrlKey || event.metaKey || event.altKey) return
-        if (removeSelectedWire()) event.preventDefault()
+        if (removeMark()) event.preventDefault()
         else if (selectedIds.length) {
           event.preventDefault()
           blocks.remove(selectedIds)
@@ -249,7 +235,6 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
       setViewport(zoomAt(viewportRef.current, Math.exp(-event.deltaY * WHEEL_ZOOM), local(event.clientX, event.clientY)))
-      save(200)
     }
     surface.addEventListener('wheel', onWheel, { passive: false })
     return () => surface.removeEventListener('wheel', onWheel)
@@ -259,9 +244,8 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const blockAt = (point: Point, except?: string): BlockInstance | undefined =>
     [...list].reverse().find((b) => {
       if (b.id === except) return false
-      const at = place(b.id)
-      const shape = shapeOf(b)
-      return point.x >= at.x - 12 && point.x <= at.x + shape.width + 12 && point.y >= at.y && point.y <= at.y + shape.height
+      const r = rectOf(b)
+      return point.x >= r.x - 12 && point.x <= r.x + r.width + 12 && point.y >= r.y && point.y <= r.y + r.height
     })
 
   /** The pin (an input, an output or the Run when strip) under a screen point, by the data attributes the block view puts on them. */
@@ -376,11 +360,8 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const selectInside = (a: Point, b: Point) => {
     const from = screenToCanvas(viewportRef.current, { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) })
     const to = screenToCanvas(viewportRef.current, { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) })
-    const inside = list.filter((block) => {
-      const at = place(block.id)
-      const shape = shapeOf(block)
-      return at.x < to.x && at.x + shape.width > from.x && at.y < to.y && at.y + shape.height > from.y
-    })
+    const box = { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y }
+    const inside = list.filter((block) => overlaps(rectOf(block), box))
     blocks.selectMany(inside.map((block) => block.id), true)
   }
 
@@ -392,8 +373,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
       if (!press.pulled) {
         // A click: the chip is selected (Delete takes it off) and its block's details open.
         blocks.select(press.target.block)
-        setSelectedChip(press.target)
-        setSelectedWire(undefined)
+        setMark({ kind: 'chip', target: press.target })
         return
       }
       // Pulled onto a pin: it moves there. Onto a block: its pins are offered. Onto the open canvas: it comes off as a free chip,
@@ -443,13 +423,12 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
     setMarquee(undefined)
     if (!pointers.current.size) {
       setPanning(false)
-      save()
     }
   }
 
   const startWire = (block: string, pin: BlockPin, event: React.PointerEvent) => {
     surfaceRef.current?.setPointerCapture(event.pointerId)
-    setSelectedWire(undefined)
+    setMark(undefined)
     setPicker(undefined)
     setDraft({ from: { block, pin }, at: screenToCanvas(viewportRef.current, local(event.clientX, event.clientY)) })
   }
@@ -501,12 +480,10 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const zoomButton = (factor: number) => {
     const rect = surfaceRef.current!.getBoundingClientRect()
     setViewport(zoomAt(viewportRef.current, factor, { x: rect.width / 2, y: rect.height / 2 }))
-    save()
   }
   const recenter = () => {
     const rect = surfaceRef.current!.getBoundingClientRect()
     setViewport({ zoom: 1, x: Math.round(rect.width / 2 / GRID) * GRID, y: Math.round(rect.height / 2 / GRID) * GRID })
-    save()
   }
 
   const cell = GRID * viewport.zoom
@@ -557,13 +534,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const pickerPins = pickerBlock ? pinsOf(ctx.catalog, pickerBlock) : undefined
   // The pin menu is a window over the block, as wide as it (at least PICKER_WIDTH), kept inside the canvas.
   const pickerRows = pickerPins ? 1 + pickerPins.inputs.length + (picker?.source.kind === 'variable' ? pickerPins.outputs.length : 0) : 0
-  const pickerWidth = pickerBlock ? Math.max(PICKER_WIDTH, shapeOf(pickerBlock).width * viewport.zoom) : PICKER_WIDTH
-  const pickerAt = pickerBlock && (() => {
-    const at = canvasToScreen(viewport, place(pickerBlock.id))
-    const room = blocks.surfaceSize.current
-    const inside = (value: number, size: number, total: number) => (total > 0 ? Math.max(8, Math.min(value, total - size - 8)) : value)
-    return { x: inside(at.x, pickerWidth, room.width), y: inside(at.y, 31 * (pickerRows + 1), room.height) }
-  })()
+  const pickerSpot = pickerBlock && windowSpot(place(pickerBlock.id), shapeOf(pickerBlock), viewport, blocks.surfaceSize.current, pickerRows, PICKER_WIDTH)
   const failed = (id: string) => errors?.console.aboutTarget((t) => isBlockTarget(t, id)).some((e) => !e.read) ?? false
   const problem = (id: string) => blockDiagnostics(blocks.compiled.diagnostics, id).filter((d) => d.severity === 'error').map((d) => d.message).join(' ') || undefined
 
@@ -626,8 +597,8 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
             const chip = layout.chips.find((c) => c.id === chipDraft.id)
             return chip && { from: { x: chip.x + CHIP_WIDTH, y: chip.y + CHIP_HEIGHT / 2 }, to: chipDraft.at }
           })()}
-          onSelect={(wire) => { clearPicks(); setSelectedWire(wire); blocks.select(undefined) }}
-          onSelectPin={(target) => { clearPicks(); setSelectedChip(target); blocks.select(undefined) }}
+          onSelect={(wire) => { setMark({ kind: 'wire', wire }); blocks.select(undefined) }}
+          onSelectPin={(target) => { setMark({ kind: 'chip', target }); blocks.select(undefined) }}
         />
         {list.map((block) => (
           <CanvasBlockView
@@ -666,14 +637,13 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
               // A block of a selected group takes the whole group along, as one undo step.
               // Blocks never land on one another: a single block settles at the nearest free spot, a group that would cover another block stays where it was.
               const at = place(block.id)
-              const rectOf = (b: BlockInstance, p: Point) => ({ ...p, ...shapeOf(b) })
               if (selectedIds.length > 1 && selectedIds.includes(block.id)) {
                 const by = { x: to.x - at.x, y: to.y - at.y }
                 const moved = list.filter((b) => selectedIds.includes(b.id)).map((b) => { const p = place(b.id); return rectOf(b, snapPoint({ x: p.x + by.x, y: p.y + by.y })) })
-                const others = list.filter((b) => !selectedIds.includes(b.id)).map((b) => rectOf(b, place(b.id)))
+                const others = list.filter((b) => !selectedIds.includes(b.id)).map((b) => rectOf(b))
                 if (!collides(moved, others)) blocks.moveBy(selectedIds, by)
               } else {
-                const others = list.filter((b) => b.id !== block.id).map((b) => rectOf(b, place(b.id)))
+                const others = list.filter((b) => b.id !== block.id).map((b) => rectOf(b))
                 blocks.moveTo({ [block.id]: nearestFreeSpot(to, shapeOf(block), others) })
               }
             }}
@@ -706,7 +676,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
               full={full}
               selected={selectedFree === chip.id}
               zoom={viewport.zoom}
-              onSelect={() => { clearPicks(); setSelectedFree(chip.id); blocks.select(undefined) }}
+              onSelect={() => { setMark({ kind: 'free', id: chip.id }); blocks.select(undefined) }}
               onMove={(to) => blocks.moveChip(chip.id, to)}
               onDropAt={(x, y) => dropVariable(chip.path, x, y, { fromFree: chip.id, ask: false })}
               onWireStart={(event) => {
@@ -721,33 +691,23 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
         {ghost && <div className="canvas-block-ghost" aria-hidden="true" style={{ left: ghost.at.x, top: ghost.at.y, width: ghost.shape?.width ?? 6 * GRID, height: ghost.shape?.height ?? 3 * GRID }} />}
       </div>
       {chipGhost && <div className="canvas-chip is-ghost" aria-hidden="true" style={{ left: chipGhost.at.x, top: chipGhost.at.y }}>{chipGhost.label}</div>}
-      {picker && pickerBlock && pickerPins && pickerAt && (
-        <OptionMenu className="wire-picker is-target" aria-label={`Connect to ${blocks.nameOf(pickerBlock.id)}`} style={{ left: pickerAt.x, top: pickerAt.y, width: pickerWidth }} onCancel={() => setPicker(undefined)}>
+      {picker && pickerBlock && pickerPins && pickerSpot && (
+        <OptionMenu className="wire-picker is-target" aria-label={`Connect to ${blocks.nameOf(pickerBlock.id)}`} style={{ left: pickerSpot.at.x, top: pickerSpot.at.y, width: pickerSpot.width }} onCancel={() => setPicker(undefined)}>
           <div className="wire-picker-head">
             <span title={`${picker.label} → ${blocks.nameOf(pickerBlock.id)}`}>{picker.label} → {blocks.nameOf(pickerBlock.id)}</span>
             <button type="button" className="wire-picker-icon" title="Cancel" aria-label="Cancel" onClick={() => setPicker(undefined)}><X aria-hidden="true" /></button>
           </div>
           {picker.sent !== 'object' && (
-            <MenuOption className="wire-picker-row is-en" title="The block runs only while this is true" onChoose={() => pick({ block: pickerBlock.id, side: 'en' })}>
-              <TypeLead kind="bool" /><span className="wire-picker-label">Run when</span>
-            </MenuOption>
+            <PinRow value="bool" label="Run when" className="is-en" title="The block runs only while this is true" onChoose={() => pick({ block: pickerBlock.id, side: 'en' })} />
           )}
           {pickerPins.inputs.map((p) => {
             const target: PinTarget = { block: pickerBlock.id, side: 'in', index: p.index }
             const now = pickerBlock.inputs[p.index]
-            return (
-              <MenuOption key={`in${p.index}`} className="wire-picker-row" disabled={!takes(target, picker.source)} title={now ? `Now ${label(now)}` : 'Unwired'} onChoose={() => pick(target)}>
-                <TypeLead kind={pinLead(p.pin.value)} /><span className="wire-picker-label">{p.pin.alias}</span>
-              </MenuOption>
-            )
+            return <PinRow key={`in${p.index}`} value={p.pin.value} label={p.pin.alias} disabled={!takes(target, picker.source)} title={now ? `Now ${label(now)}` : 'Unwired'} onChoose={() => pick(target)} />
           })}
           {picker.source.kind === 'variable' && pickerPins.outputs.map((p) => {
             const target: PinTarget = { block: pickerBlock.id, side: 'out', index: p.index }
-            return (
-              <MenuOption key={`out${p.index}`} className="wire-picker-row is-output" disabled={!takes(target, picker.source)} title="The block writes the variable" onChoose={() => pick(target)}>
-                <TypeLead kind={pinLead(p.pin.value)} /><span className="wire-picker-label">{p.pin.alias}</span><span className="wire-picker-detail">writes it</span>
-              </MenuOption>
-            )
+            return <PinRow key={`out${p.index}`} value={p.pin.value} label={p.pin.alias} detail="writes it" className="is-output" disabled={!takes(target, picker.source)} title="The block writes the variable" onChoose={() => pick(target)} />
           })}
         </OptionMenu>
       )}
@@ -772,7 +732,7 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
         />
       )}
       {marquee && <div className="canvas-marquee" aria-hidden="true" style={{ left: Math.min(marquee.from.x, marquee.to.x), top: Math.min(marquee.from.y, marquee.to.y), width: Math.abs(marquee.to.x - marquee.from.x), height: Math.abs(marquee.to.y - marquee.from.y) }} />}
-      {(selectedWire || selectedChip || selectedFree) && <div className="canvas-wire-hint">{selectedFree ? 'Chip selected: Delete removes it from the canvas (the pins keep the variable)' : 'Selected: Delete takes it off, Esc keeps it'}</div>}
+      {mark && <div className="canvas-wire-hint">{selectedFree ? 'Chip selected: Delete removes it from the canvas (the pins keep the variable)' : 'Selected: Delete takes it off, Esc keeps it'}</div>}
       {marker && !panning && !ghost && !draft && !blocks.armed && <div className="canvas-snap-marker" aria-hidden="true" style={{ left: marker.x, top: marker.y }} />}
       {picked && !blocks.armed && !picker && <div className="canvas-hint is-placing" aria-hidden="true">Click a block to put {label({ kind: 'variable', path: picked })} on one of its pins · a click on the empty canvas lets it go</div>}
       {blocks.armed && armedType && <div className="canvas-hint is-placing" aria-hidden="true">Click where {armedType.alias} goes · Esc puts it back</div>}

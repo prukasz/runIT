@@ -317,7 +317,6 @@
         "device_op",
         "pin",
         "channel",
-        "i2c_bus",
         "i2c_address",
         "vm_object",
         "vm_accessor",

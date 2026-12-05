@@ -1,4 +1,5 @@
 import type { CompileResult } from '@engine/compiler'
+import { blockTitle } from '@engine/model'
 import type { Project, Variable } from '@engine/model'
 import { bundledBlockTypes, bundledEnums } from '../definitions'
 import type { Ref, RefResolver, RefTarget } from './interpret'
@@ -42,25 +43,21 @@ export const programRefs = (project: Project, result: Pick<CompileResult, 'ids' 
   const variableOf = new Map([...result.ids.variables].map(([variable, object]) => [object, variable]))
   const blockOf = new Map([...result.ids.blocks].map(([block, id]) => [id, block]))
   const outputOf = new Map<number, { block: string; kind: 'output' | 'eno'; index: number }>()
-  for (const [key, object] of result.ids.outputs) {
-    const m = /^(.*):(?:out(\d+)|(eno))$/.exec(key)
-    if (m) outputOf.set(object, { block: m[1]!, kind: m[3] ? 'eno' : 'output', index: Number(m[2] ?? 0) })
+  for (const [block, { out, eno }] of result.ids.outputs) {
+    out.forEach((object, index) => object !== undefined && outputOf.set(object, { block, kind: 'output', index }))
+    if (eno !== undefined) outputOf.set(eno, { block, kind: 'eno', index: 0 })
   }
   const instances = new Map(project.blocks.map((b) => [b.id, b]))
   const irBlocks = new Map((result.ir?.blocks ?? []).map((b) => [b.id, b]))
 
-  const blockBase = (b: Project['blocks'][number]): string => {
+  const typeName = (b: Project['blocks'][number]): string | undefined => {
     const wireId = result.ids.blocks.get(b.id)
     const type = wireId !== undefined ? irBlocks.get(wireId)?.type : undefined
-    return b.name?.trim() || (type !== undefined && blockTypes.get(type)) || b.type
+    return type !== undefined ? blockTypes.get(type) : undefined
   }
   const blockLabel = (id: number): string | undefined => {
     const instance = instances.get(blockOf.get(id) ?? '')
-    if (!instance) return undefined
-    const own = blockBase(instance)
-    if (instance.name?.trim()) return own
-    const alike = project.blocks.filter((b) => !b.name?.trim() && blockBase(b) === own)
-    return alike.length > 1 ? `${own} ${alike.indexOf(instance) + 1}` : own
+    return instance && blockTitle(project.blocks, instance, typeName)
   }
   const pinLabel = (kind: 'input' | 'output' | 'enable' | 'eno', index: number) => (kind === 'eno' ? 'ENO' : `${kind} ${index + 1}`)
   const block = (id: number, pin?: { kind: 'input' | 'output' | 'enable' | 'eno'; index: number }): RefTarget | undefined => {

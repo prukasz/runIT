@@ -14,12 +14,14 @@ import { LiveBadge } from './DevicesExplorer'
 import { StepList } from './StepList'
 import { boardNameOf } from '../boards/boards'
 import { PinLiveCell } from './PinLive'
-import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, DEVICE_COMMANDS, devicePins, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, startSettings, stepCall, usedBy } from './devices'
+import { admittedSeverities, defaultsDeviceId, pinModeLabel, pinStartOf, baseConfig, DEVICE_COMMANDS, devicePins, pinList, extraSettingCommands, isBuiltinType, isBusField, isLiveSettingsStep, isPinStart, liveSettingsArgs, liveSettingsOf, PIN_START_COMMANDS, pinHint, pinNotes, pinNumber, POLICY, startSettings, stepCall, usedBy } from './devices'
 import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo } from './devices'
 import type { DevicesState } from './useDevices'
 import { ActionCommandAdder } from './DeviceTestPanel'
 import './Devices.css'
+import { useBusy } from '../useBusy'
+import { PresetField } from './PresetField'
 
 
 /*
@@ -34,7 +36,7 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
   const context = { devices: state.devices, own: device, board: state.board }
   const live = liveSettingsOf(type)
   const liveIds = new Set((live?.write?.args?.fields ?? []).map((f) => f.id))
-  const present = state.connected && state.live.get(device.id)?.state === 'present'
+  const present = state.isPresent(device.id)
   const [read, setRead] = useState<FieldValues | undefined>()
   useEffect(() => {
     setRead(undefined)
@@ -88,16 +90,11 @@ function SettingsCard({ device, state }: { device: DeviceInfo; state: DevicesSta
       </Card>
     )
   }
-  const sameVal = (a: unknown, b: unknown): boolean =>
-    a === b || (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
-  const presets = (type.presets ?? []).map((p): Choice<string> => ({ value: p.id, label: p.label, ...(p.description ? { description: p.description } : {}) }))
-  const activePreset = (type.presets ?? []).find((p) => Object.entries(p.values).every(([k, v]) => sameVal(device.config[k], v)))?.id
   return (
     <Card title="Settings" actions={<Button size="sm" onClick={() => state.updateDevice(device.id, (d) => ({ ...d, config: baseConfig(type, state.board, state.scope) }))}><RotateCcw aria-hidden="true" />Defaults</Button>}>
-      {presets.length > 0 && (
+      {type.presets && type.presets.length > 0 && (
         <ActionRow>
-          <ChoiceField<string> aria-label="Preset" value={activePreset} choices={presets} placeholder="Apply a preset…"
-            onChange={(id) => { const preset = type.presets?.find((p) => p.id === id); if (preset) state.updateDevice(device.id, (d) => ({ ...d, config: { ...d.config, ...preset.values } })) }} />
+          <PresetField presets={type.presets} devices={state.devices} config={device.config} onApply={(values) => state.updateDevice(device.id, (d) => ({ ...d, config: { ...d.config, ...values } }))} />
         </ActionRow>
       )}
       <FieldsForm layout={type.config} values={device.config} context={context} hide={state.scope === 'board' ? undefined : isBusField} onChange={(config) => {
@@ -115,7 +112,7 @@ function OwnSettingCard({ device, command, state }: { device: DeviceInfo; comman
   const type = device.type!
   const layout = command.write!.args!
   const context = { devices: state.devices, own: device, board: state.board }
-  const present = state.connected && state.live.get(device.id)?.state === 'present'
+  const present = state.isPresent(device.id)
   const [read, setRead] = useState<FieldValues | undefined>()
   useEffect(() => {
     setRead(undefined)
@@ -238,7 +235,7 @@ function PinsCard({ device, state }: { device: DeviceInfo; state: DevicesState }
   return (
     <Card title="Pins">
       <div className="devices-pins">
-        {Array.from({ length: pins.count }, (_, pin) => {
+        {pinList(pins).map((pin) => {
           const stepDevice = defaultsDeviceId(device)
           const mode = pinModeLabel(device.defaults, stepDevice, pin)
           const interrupt = pinStartOf(device.defaults, stepDevice, pin).interrupt
@@ -389,18 +386,10 @@ const stepRequest = (state: DevicesState, step: Step): Request =>
   step.kind === 'frame' ? frameRequest(Uint8Array.from(step.bytes)) : stepCall(state.services.link.defs, state.catalog, step).request
 
 function ActionScreen({ action, state }: { action: ProjectAction; state: DevicesState }) {
-  const { showError } = useErrorToast()
-  const [busy, setBusy] = useState(false)
-  const runNow = async () => {
-    setBusy(true)
-    try {
-      for (const step of action.steps) await state.services.link.request(stepRequest(state, step), { label: `action ${action.name}` })
-    } catch (failure) {
-      showError(state.explain(failure))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { busy, run } = useBusy(state.explain)
+  const runNow = () => run(async () => {
+    for (const step of action.steps) await state.services.link.request(stepRequest(state, step), { label: `action ${action.name}` })
+  })
   return (
     <>
       <PanelHeader

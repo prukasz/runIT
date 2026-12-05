@@ -13,6 +13,7 @@ import { bundledEnums, withRanges } from '@backend'
 import { answers, boardDeviceId, changesPin, commandGroups, defaultsDeviceId, DEVICE_COMMANDS, devicePins, hasGpioModes, isDisabledIntrMode, isLiveRead, isWindowIntrMode, kindOfModeValue, numericFieldSpec, offersIntrMode, PIN_MODE_MEMBER, PIN_START_COMMANDS, pinNumber, pinLiveSteps, pinReady, pinStartOf, pinStateOf, showAnswer, sideLabel, usedBy, withPinStart } from './devices'
 import type { DeviceInfo, PinInterrupt, PinStart } from './devices'
 import type { DevicesState } from './useDevices'
+import { useBusy } from '../useBusy'
 
 /**
  * One side of a command: its arguments, Send (live), and for a write Add to start and Add to action (a record holds writes only);
@@ -28,7 +29,7 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
   // Under a pin (its panel) the command is for that pin: the pin field is set and not shown.
   const [args, setArgs] = useState<FieldValues>(fixedPin ? { [fixedPin.field]: fixedPin.value } : {})
   const [answer, setAnswer] = useState<string | undefined>()
-  const [sending, setSending] = useState(false)
+  const { busy: sending, run } = useBusy(state.explain)
   // A bus scan is shown as a list of addresses, each with the device the board keeps there.
   const [scan, setScan] = useState<readonly number[] | undefined>()
   const layout = withRanges(command[side]?.args, command.id, device.ranges)
@@ -53,11 +54,10 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
   const readyNow = !pinField || typeof chosen !== 'number' || pinReady(stateNow(chosen), pinField.pinState)
   const readyAtStart = !pinField || typeof chosen !== 'number' || pinReady(stateAtStart(chosen), pinField.pinState)
   const notAtStart = "The pin has no such mode when the project starts: add its Set mode to the start commands first (the pin's panel)."
-  const send = async () => {
-    setSending(true)
+  const send = () => {
     setAnswer(undefined)
     setScan(undefined)
-    try {
+    return run(async () => {
       const { value } = await state.services.device(device.id, entry.id, command.id, layout ? resolvedArgs : undefined, { side })
       const bitmap = entry.id === I2C_SCAN.contract && command.id === I2C_SCAN.command ? scanBitmap(value) : undefined
       if (entry.id === 'IO' && write && typeof resolvedArgs.pin === 'number') {
@@ -67,11 +67,7 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
       if (bitmap) setScan(scanAddresses(bitmap))
       else setAnswer(showAnswer(command, side, value, state.nameOf, state.pinName, device.id))
       if (entry === state.lifecycle) void state.probe()
-    } catch (failure) {
-      showError(state.explain(failure))
-    } finally {
-      setSending(false)
-    }
+    })
   }
   const actions: Choice<number>[] = [...state.project.actions.map((a) => ({ value: a.id, label: a.name })), { value: -1, label: 'New action' }]
   const addToAction = (id: number | undefined) => {
@@ -126,40 +122,24 @@ function CommandTester({ device, entry, command, side, state, fixedPin, addTo }:
  * Shown with no device chosen too, greyed, so the toolbar keeps its place.
  */
 export function DeviceLifecycleButtons({ device, state }: { device: DeviceInfo | undefined; state: DevicesState }) {
-  const { showError } = useErrorToast()
-  const [busy, setBusy] = useState(false)
+  const { busy, run: go } = useBusy(state.explain, state.probe)
   const own = device && state.scope === 'app' ? state.project.devices.find((d) => d.id === device.id) : undefined
   const known = device ? state.live.get(device.id) : undefined
   const present = known?.state === 'present'
   const suspended = present && known.suspended
   const off = !device || !state.connected || busy
   const send = (command: string) => state.services.device(device!.id, state.lifecycle.id, command)
-  const go = async (work: () => Promise<unknown>) => {
-    setBusy(true)
-    try {
-      await work()
-    } catch (failure) {
-      showError(state.explain(failure))
-    } finally {
-      setBusy(false)
-      void state.probe()
-    }
-  }
-  const install = async (d: ProjectDevice) => {
-    if (d.board === undefined) return state.services.create(d.id, d.type, d.config)
-    return state.services.createRemote(d.id, d.type, d.board, boardDeviceId(d), 'wired')
-  }
   return (
     <>
       {state.scope === 'app' && (
         <>
           <button aria-label="Install the device on the board" data-help="Installs the selected project device on the board now (CREATE)." disabled={off || !own || present}
             title={!device ? 'Choose a device' : !own ? 'Only a project device is installed from here' : present ? 'Already on board: remove first to reinstall' : 'Install on board now'}
-            onClick={() => own && void go(() => install(own))}>
+            onClick={() => own && void go(() => state.install(own))}>
             <PlugZap aria-hidden="true" />
           </button>
           <button className="toolbar-danger" aria-label="Uninstall the device from the board" data-help="Takes the selected project device off the board now; it stays in the project." disabled={off || !own || !present}
-            title="Take off the board now (refused while another device uses it); it stays in the project" onClick={() => void go(() => send(DEVICE_COMMANDS.remove))}>
+            title="Take off the board now (refused while another device uses it); it stays in the project" onClick={() => void go(() => state.uninstall(own!.id))}>
             <Unplug aria-hidden="true" />
           </button>
         </>

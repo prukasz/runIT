@@ -168,6 +168,17 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   }
 
   const setPin = (target: PinTarget, source: Source | null) => change((b) => (source ? connect(b, target, source) : disconnect(b, target)))
+  /** A variable dragged from the tree onto an input's pin. */
+  const dropOn = (target: PinTarget) => ({
+    onDragOver: (event: React.DragEvent) => { if (event.dataTransfer.types.includes(VARIABLE_DRAG_TYPE)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } },
+    onDrop: (event: React.DragEvent) => {
+      const draft = draftForVariable(tree, event.dataTransfer.getData(VARIABLE_DRAG_TYPE))
+      const path = draft && toPath(draft)
+      if (!path) return
+      event.preventDefault()
+      setPin(target, { kind: 'variable', path })
+    },
+  })
   const pathEditor = (target: PinTarget, title: string, value: Parameters<typeof pinLead>[0], path: ObjectPath | undefined) => (
     <PathEditor key={`${target.side}:${target.index}`} tree={tree} title={title} value={value} path={path} selected={chosen}
       onChange={(p) => {
@@ -263,20 +274,13 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
         <div ref={pinsRef}>
           <Card title="Pins" actions={(
             <span className="block-group-actions">
-              {inputGroup && (
-                <span className="block-group" title={`${inputGroup.alias}: ${inputGroup.min} to ${inputGroup.max}`}>
-                  <Button size="icon-sm" aria-label={`One ${inputGroup.alias.toLowerCase()} less`} disabled={inputGroup.count <= inputGroup.min} onClick={() => change((b) => withGroupCount(type, b, 'inputs', inputGroup.count - 1))}><Minus aria-hidden="true" /></Button>
-                  <span>{inputGroup.count} {inputGroup.alias.toLowerCase()}s</span>
-                  <Button size="icon-sm" aria-label={`One ${inputGroup.alias.toLowerCase()} more`} disabled={inputGroup.count >= inputGroup.max} onClick={() => change((b) => withGroupCount(type, b, 'inputs', inputGroup.count + 1))}><Plus aria-hidden="true" /></Button>
+              {([['inputs', inputGroup], ['outputs', outputGroup]] as const).map(([side, group]) => group && (
+                <span key={side} className="block-group" title={`${group.alias}: ${group.min} to ${group.max}`}>
+                  <Button size="icon-sm" aria-label={`One ${group.alias.toLowerCase()} less`} disabled={group.count <= group.min} onClick={() => change((b) => withGroupCount(type, b, side, group.count - 1))}><Minus aria-hidden="true" /></Button>
+                  <span>{group.count} {group.alias.toLowerCase()}s</span>
+                  <Button size="icon-sm" aria-label={`One ${group.alias.toLowerCase()} more`} disabled={group.count >= group.max} onClick={() => change((b) => withGroupCount(type, b, side, group.count + 1))}><Plus aria-hidden="true" /></Button>
                 </span>
-              )}
-              {outputGroup && (
-                <span className="block-group" title={`${outputGroup.alias}: ${outputGroup.min} to ${outputGroup.max}`}>
-                  <Button size="icon-sm" aria-label={`One ${outputGroup.alias.toLowerCase()} less`} disabled={outputGroup.count <= outputGroup.min} onClick={() => change((b) => withGroupCount(type, b, 'outputs', outputGroup.count - 1))}><Minus aria-hidden="true" /></Button>
-                  <span>{outputGroup.count} {outputGroup.alias.toLowerCase()}s</span>
-                  <Button size="icon-sm" aria-label={`One ${outputGroup.alias.toLowerCase()} more`} disabled={outputGroup.count >= outputGroup.max} onClick={() => change((b) => withGroupCount(type, b, 'outputs', outputGroup.count + 1))}><Plus aria-hidden="true" /></Button>
-                </span>
-              )}
+              ))}
             </span>
           )}>
             {pins.inputs.length === 0 && pins.outputs.length === 0 && <p className="block-muted">{type.integration !== 'core' && !variant ? 'Choose an operation: it decides the pins.' : 'This block has no pins.'}</p>}
@@ -286,16 +290,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                 const target: PinTarget = { block: block.id, side: 'in', index: p.index }
                 const open = active?.side === 'in' && active.index === p.index
                 const setting = standsFor(p.pin) === undefined ? undefined : fields.find((f) => f.id === standsFor(p.pin))
-                const dropVariable = {
-                  onDragOver: (event: React.DragEvent) => { if (event.dataTransfer.types.includes(VARIABLE_DRAG_TYPE)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } },
-                  onDrop: (event: React.DragEvent) => {
-                    const draft = draftForVariable(tree, event.dataTransfer.getData(VARIABLE_DRAG_TYPE))
-                    const path = draft && toPath(draft)
-                    if (!path) return
-                    event.preventDefault()
-                    setPin(target, { kind: 'variable', path })
-                  },
-                }
+                const dropVariable = dropOn(target)
                 // Unwired, a setting's input is its choice itself; the link button wires a variable instead (the one picked in the tree at once).
                 if (setting && !source) {
                   return (
@@ -323,14 +318,7 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                         setActive(target)
                       }}
                       onKeyDown={(event) => { if (event.key === 'Enter') setActive(target) }}
-                      onDragOver={(event) => { if (event.dataTransfer.types.includes(VARIABLE_DRAG_TYPE)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }}
-                      onDrop={(event) => {
-                        const draft = draftForVariable(tree, event.dataTransfer.getData(VARIABLE_DRAG_TYPE))
-                        const path = draft && toPath(draft)
-                        if (!path) return
-                        event.preventDefault()
-                        setPin(target, { kind: 'variable', path })
-                      }}>
+                      {...dropVariable}>
                       {source ? `← ${sourceLabel(ctx, source)}` : chosen ? `← use ${chosenName}` : standsFor(p.pin) ? 'its setting' : missing(p.index) ? 'required' : 'not wired'}
                     </span>
                     {source && <button type="button" className="block-pin-clear" aria-label={`Unwire ${p.pin.alias}`} title="Unwire" onClick={() => { setPin(target, null); if (open) setActive(undefined) }}><X aria-hidden="true" /></button>}

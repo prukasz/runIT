@@ -1,3 +1,4 @@
+import { utf8Length } from '../format/bytes'
 import { arenaUsage } from './arena'
 import { DEFAULT_LIMITS } from './limits'
 import type { VmLimits } from './limits'
@@ -13,8 +14,6 @@ export interface ProgramProblem {
   readonly where: { readonly kind: 'program' | 'object' | 'data' | 'accessor' | 'block'; readonly id?: number }
   readonly message: string
 }
-
-const utf8Length = (text: string): number => new TextEncoder().encode(text).length
 
 /** The most a retained object adds to the stored record: head 4 + name + value (VM_CORE.MD, `CONFIG_VM_RETAIN_MAX_BYTES`). */
 const RETAIN_RECORD_BASE = 2

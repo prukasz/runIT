@@ -9,6 +9,7 @@ import { boardProject, emptyProject, parseProject, PROJECT_EXTENSION, projectFil
 import type { ProjectFile } from './projectFile'
 import { newProjectId, readIndex, readProjectText, removeProjectText, writeIndex, writeProjectText } from './projectStore'
 import type { ProjectIndex } from './projectStore'
+import { useTrackedHistory } from './useTrackedHistory'
 
 /*
  * The open project and the list of projects the app keeps (projectStore.ts): its undo history, New, Import and Export, switching
@@ -218,27 +219,12 @@ export type ProjectState = ReturnType<typeof useProject>
 export function useBoardView(main: ProjectState, id: number): ProjectState {
   const { editQuiet } = main
   const project = useMemo(() => boardProject(main.project, id), [main.project, id])
-  const [tracked, setTracked] = useState<TrackedHistory<ProjectFile>>(() => startTracked(project))
-  const trackedRef = useRef(tracked)
-  trackedRef.current = tracked
-  useEffect(() => {
-    if (trackedRef.current.history.present !== project) setTracked((t) => resetTracked(t, project))
-  }, [project])
-  const apply = useCallback((next: TrackedHistory<ProjectFile>) => {
-    if (next === trackedRef.current) return
-    trackedRef.current = next
-    setTracked(next)
-    editQuiet((p) => withBoardProject(p, id, next.history.present))
-  }, [editQuiet, id])
-  const edit = useCallback<ProjectState['edit']>((change, key) => apply(editTracked(trackedRef.current, change, key, Date.now())), [apply])
+  const { edit, undo, redo, canUndo, canRedo, recordSeq, resetSeq } = useTrackedHistory(project, (present) => editQuiet((p) => withBoardProject(p, id, present)))
   const rename = useCallback((name: string) => edit((p) => (p.name === name ? p : { ...p, name }), 'name'), [edit])
-  const undo = useCallback(() => apply(undoTracked(trackedRef.current)), [apply])
-  const redo = useCallback(() => apply(redoTracked(trackedRef.current)), [apply])
-  const { history, recordSeq, resetSeq } = tracked
   return {
     ...main, project, edit, rename, undo, redo,
     editQuiet: (change) => editQuiet((p) => withBoardProject(p, id, change(boardProject(p, id)))),
     editReported: (change) => main.editReported((p) => withBoardProject(p, id, change(boardProject(p, id)))),
-    canUndo: history.past.length > 0, canRedo: history.future.length > 0, recordSeq, resetSeq,
+    canUndo, canRedo, recordSeq, resetSeq,
   }
 }

@@ -57,6 +57,14 @@ export interface CompileOptions {
   readonly allEnableOuts?: boolean
 }
 
+/** The objects a block writes: a user variable's, or one of the block's own. */
+export interface BlockObjects {
+  /** By output pin; none where the pin has no object. */
+  readonly out: readonly (number | undefined)[]
+  /** Its When done, when something reads it (or every block's, `allEnableOuts`). */
+  readonly eno?: number
+}
+
 export interface CompileResult {
   /** No errors: the program can be uploaded. */
   readonly ok: boolean
@@ -69,8 +77,8 @@ export interface CompileResult {
     readonly variables: ReadonlyMap<string, number>
     /** Block instance id -> block id on the board (its place in the execution order). */
     readonly blocks: ReadonlyMap<string, number>
-    /** `<block>:out<n>` / `<block>:eno` -> the object the block writes there (a user variable's, or one of the block's own). */
-    readonly outputs: ReadonlyMap<string, number>
+    /** Block instance id -> the objects it writes. */
+    readonly outputs: ReadonlyMap<string, BlockObjects>
   }
   /** Block instance ids in execution order. */
   readonly order: readonly string[]
@@ -140,7 +148,7 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
   /* 3. the objects blocks write */
   const objects: ObjectDef[] = [...layout.objects]
   const data: DataDef[] = [...layout.data]
-  const outputs = new Map<string, number>()
+  const outputs = new Map<string, { out: (number | undefined)[]; eno?: number }>()
   const outputCount = new Map<string, number>()
   const tree = project.variables
 
@@ -178,12 +186,14 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     const minQ = r.pins.shape.minQ
     const count = Math.min(pins.outputs.length, Math.max(minQ, lastUsed + 1))
     outputCount.set(id, count)
+    const written: { out: (number | undefined)[]; eno?: number } = { out: [] }
+    outputs.set(id, written)
     for (let i = 0; i < count; i++) {
       const target = instance.outputs[i]
       const object = target ? targetObject(id, i, target.path) : newObject(ownedType(pins.outputs[i]!.pin.value))
-      if (object !== undefined) outputs.set(`${id}:out${i}`, object)
+      written.out[i] = object
     }
-    if (usedEno.has(id) || options.allEnableOuts) outputs.set(`${id}:eno`, newObject('bool'))
+    if (usedEno.has(id) || options.allEnableOuts) written.eno = newObject('bool')
   }
 
   /* cells a block may re-link, and what the user marks as known only at run time: no path is folded through them */
@@ -241,11 +251,11 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       return undefined
     }
     if (source.kind === 'eno') {
-      const object = outputs.get(`${source.block}:eno`)
+      const object = outputs.get(source.block)?.eno
       if (object === undefined) return undefined
       return table.whole(object)
     }
-    const object = outputs.get(`${source.block}:out${source.pin}`)
+    const object = outputs.get(source.block)?.out[source.pin]
     if (object === undefined) {
       here('error', 'pin-missing', `Block '${producer.name ?? producerResolved.type.alias}' has no output ${source.pin}.`, at)
       return undefined
@@ -307,7 +317,7 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     const count = outputCount.get(id) ?? 0
     const outputIds: number[] = []
     for (let i = 0; i < count; i++) {
-      const object = outputs.get(`${id}:out${i}`)
+      const object = outputs.get(id)?.out[i]
       if (object !== undefined) outputIds.push(object)
     }
 
@@ -327,7 +337,7 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       enableMode: instance.enableMode ?? 'any',
       onError: instance.onError ?? 'continue',
       state,
-      eno: outputs.get(`${id}:eno`) ?? ID_NONE,
+      eno: outputs.get(id)?.eno ?? ID_NONE,
     })
   }
 

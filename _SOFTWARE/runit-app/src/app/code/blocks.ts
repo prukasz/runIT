@@ -1,3 +1,4 @@
+import { blockTitle } from '@engine/model'
 import { concretePins, formatPath, resolvePath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, Project, Source, ValueKind, Variant } from '@engine'
 
@@ -45,18 +46,10 @@ export const newBlockId = (blocks: readonly BlockInstance[], type: string): stri
   for (let n = 1; ; n++) if (!taken.has(`${type}${n}`)) return `${type}${n}`
 }
 
-/**
- * What the user calls a block: its name, else its type's (`Every`). Two blocks that would read alike are numbered by their place
- * in the project (`Every 2`), so a label never needs the id.
- */
+/** What the user calls a block (`blockTitle`), by its id. */
 export const blockName = (catalog: Catalog, blocks: readonly BlockInstance[], id: string): string => {
   const block = blocks.find((b) => b.id === id)
-  if (!block) return 'a removed block'
-  const base = (b: BlockInstance) => b.name?.trim() || catalog.get(b.type)?.alias || b.type
-  const own = base(block)
-  if (block.name?.trim()) return own
-  const alike = blocks.filter((b) => !b.name?.trim() && base(b) === own)
-  return alike.length > 1 ? `${own} ${alike.indexOf(block) + 1}` : own
+  return block ? blockTitle(blocks, block, (b) => catalog.get(b.type)?.alias) : 'a removed block'
 }
 
 /** The block's pins with its groups expanded, or undefined for a type the catalog does not know. */

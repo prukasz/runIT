@@ -1,3 +1,4 @@
+import { pinOfField } from './shape'
 import type { EnumTables } from '../generated/wire'
 import type {
   Activation,
@@ -165,28 +166,6 @@ const field = (raw: Json, enums: EnumTables, override?: Json, fromCommand = fals
     hints: hints(override?.hints ?? raw.hints),
   }) as Field
 }
-
-/** The kind of wire a field's input pin carries. */
-const valueKindOf = (f: Field): ValueKind => {
-  if (f.type === 'accessor') return 'object'
-  if (f.type === 'boolean') return 'bool'
-  if (f.rawType === 'float' || (f.scale !== undefined && f.scale !== 1)) return 'float'
-  return 'int'
-}
-
-/** The input pin of a field that has one (`input` optional / required): same id, the field's value stands in while unwired. */
-const pinOfField = (f: Field): Pin => ({
-  kind: 'pin',
-  id: f.id,
-  alias: f.alias,
-  ...(f.description !== undefined ? { description: f.description } : {}),
-  value: valueKindOf(f),
-  required: f.input === 'required',
-  overrides: f.id,
-  writes: false,
-  hints: f.hints,
-  field: f.id,
-})
 
 const pin = (raw: Json): Pin =>
   defined({

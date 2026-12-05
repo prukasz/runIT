@@ -17,14 +17,15 @@ import { boardProject, emptyProject, withBoardProject } from './project/projectF
 import type { BoardLink, ProjectFile } from './project/projectFile'
 import { useBoardView, useProject } from './project/useProject'
 import type { ProjectState } from './project/useProject'
-import { dropTarget, isTextInputTarget, popRedo, popUndo, pushTarget, startTimeline } from './project/undoTimeline'
-import type { UndoTimeline } from './project/undoTimeline'
+import { isTextInputTarget } from './project/undoTimeline'
+import { useUndoTimeline } from './project/useUndoTimeline'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DevicesExplorer } from './devices/DevicesExplorer'
 import { DevicesScreen } from './devices/DevicesScreen'
 import { DeviceLifecycleButtons, DeviceTestPanel, PinPanel } from './devices/DeviceTestPanel'
 import { useDevices } from './devices/useDevices'
-import { boardDeviceId, deviceList, isBuiltinType } from './devices/devices'
+import type { DeviceSelection } from './devices/useDevices'
+import { deviceList, isBuiltinType, remoteDeviceOf } from './devices/devices'
 import { storedBoard, useBoardProfile } from './devices/useBoardProfile'
 import { useProfileLibrary } from './devices/profileStore'
 import { bundledBoard } from './devices/boardDescriptor'
@@ -33,7 +34,7 @@ import { BoardProfileScreen } from './devices/BoardProfileScreen'
 import { powerSettingsOf } from './settings/settings'
 import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
-import { useAppZoom } from './appSettings/useAppZoom'
+import { useAppPrefs } from './appSettings/AppPrefs'
 import { SettingsScreen, SettingsSection } from './settings/SettingsScreen'
 import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, POWER_TAB, SPI_TAB, UART_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
 import { DisplayScreen } from './display/DisplayScreen'
@@ -177,10 +178,6 @@ interface BoardChoice {
 function AppContent() {
   const { showError } = useErrorToast()
   const [auto, setAuto] = usePersistedFlag('runit.autoReconnect', true)
-  const [theme, setTheme] = usePersistedChoice('runit.theme', ['dark', 'light'] as const, 'dark')
-  useEffect(() => {
-    document.documentElement.classList.toggle('theme-light', theme === 'light')
-  }, [theme])
   const main = useLink(auto)
   // One project holds every board: another board's view edits its part of it (useProject.ts `useBoardView`).
   const project = useProject(showError)
@@ -267,7 +264,7 @@ function AppContent() {
     ...views.map(({ remote, board }) => ({ id: board.id, name: board.name, ready: direct === board.id ? main.state === 'connected' : !!remote?.slavePeer?.open && remote.state === 'connected' })),
   ]
   const openRemoteDevice = useCallback((board: number, device: number) => { setPendingRemoteDevice({ board, device }); setPerspective(board) }, [setPerspective])
-  const common = { choices, theme, onTheme: setTheme, onPerspective: setPerspective, onOpenRemoteDevice: openRemoteDevice, onConsumeInitialDevice: () => setPendingRemoteDevice(undefined), main, runs, onWritten, onPowerRuns, auto, onAuto: setAuto }
+  const common = { choices, onPerspective: setPerspective, onOpenRemoteDevice: openRemoteDevice, onConsumeInitialDevice: () => setPendingRemoteDevice(undefined), main, runs, onWritten, onPowerRuns, auto, onAuto: setAuto }
   return (
     <>
       <Workspace key="main" perspective="main" project={project} remotes={remotes} linked={linked} {...(direct === undefined ? {} : { direct })} foreign={found?.open !== undefined || found?.missing === true} powerRuns={read?.power === true} conn={direct === undefined ? { link: main.link, state: masterState } : idle} active={perspective === 'main'} {...common} />
@@ -293,7 +290,7 @@ function BoardWorkspace({ id, whole, ...rest }: Omit<WorkspaceProps, 'perspectiv
 }
 
 /** The screens over one board: the main one, or (`perspective` a board's id) another board of the project, by that board's own link. */
-function Workspace({ perspective, project, remotes, linked, direct, foreign = false, powerRuns = true, onWritten, onPowerRuns, remote, conn, choices, active, theme, onTheme, onPerspective, onOpenRemoteDevice, onRemoteWritten, initialDevice, onConsumeInitialDevice, main, runs, auto, onAuto }: {
+function Workspace({ perspective, project, remotes, linked, direct, foreign = false, powerRuns = true, onWritten, onPowerRuns, remote, conn, choices, active, onPerspective, onOpenRemoteDevice, onRemoteWritten, initialDevice, onConsumeInitialDevice, main, runs, auto, onAuto }: {
   perspective: Perspective
   /** The project as this board's view sees it: the whole one, or (another board) that board's part of it. */
   project: ProjectState
@@ -317,8 +314,6 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   /** The boards the header's button shows (none: no other board is linked). */
   choices: readonly BoardChoice[]
   active: boolean
-  theme: 'dark' | 'light'
-  onTheme: (next: 'dark' | 'light') => void
   onPerspective: (perspective: Perspective) => void
   onOpenRemoteDevice: (board: number, remoteId: number) => void
   onRemoteWritten?: () => void
@@ -335,6 +330,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const link = conn?.link ?? remote?.link ?? main.link
   const state = conn?.state ?? remote?.state ?? main.state
   const { reason, board: myBoard, searching, bluetoothOff, available, scan, choose, cancelScan, connect, disconnect, forget } = main
+  const { theme } = useAppPrefs()
   const panels = usePanels()
   const runSettings = useRunSettings()
   const code = useCode(project)
@@ -358,18 +354,19 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
       return { boardId: b.id, board, devices: deviceList(b.project ?? emptyProject(), catalog, board) }
     })
   }, [behind, boardsOf, library])
-  const refreshSettingsRef = useRef<(() => Promise<boolean>) | undefined>(undefined)
+  // The board's settings, read as soon as the link is up (the Project view's settings tabs show them).
+  const boardSettings = useBoardSettings(link, state === 'connected', project, powerSettingsOf(project.project, boardProfile.board.power), showError, powerRuns)
   const afterProjectWrite = useCallback(async () => {
     if (remotes) await remotes.reattachSlaves()
     else onRemoteWritten?.()
-    await refreshSettingsRef.current?.()
-  }, [remotes?.reattachSlaves, onRemoteWritten])
+    await boardSettings.refresh()
+  }, [remotes?.reattachSlaves, onRemoteWritten, boardSettings.refresh])
   // Written with the project: the board names the project it runs, and which board of it it is (App opens it when it connects).
   const projectName = project.projects.find((e) => e.id === project.current)?.name ?? project.project.name
   const projectTag = useMemo(() => ({ project: project.current, name: projectName, ...(behind ? { board: perspective } : {}) }), [project.current, projectName, behind, perspective])
   const ownsConnection = link === main.link
   const connection = useMemo(() => ({ foreign, onWritten: () => { if (ownsConnection) onWritten(projectTag, project.project.powerManager === true) } }), [foreign, ownsConnection, onWritten, projectTag, project.project.powerManager])
-  const devices = useDevices(link, state, project, boardProfile, 'app', remoteContext, remotes?.beginMasterWrite, afterProjectWrite, showError, projectTag, connection)
+  const devices = useDevices({ link, linkState: state, project, profile: boardProfile, remoteContext, onBeforeWrite: remotes?.beginMasterWrite, onAfterWrite: afterProjectWrite, onError: showError, tag: projectTag, connection })
   const validateProgram = useCallback(
     () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live),
     [code.engine.catalog, project.project.program, devices.devices, devices.live],
@@ -384,13 +381,15 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   useEffect(() => {
     if (boardsKnown !== undefined) editReported((p) => withBoardAliases(p, devices.services.catalog, devices.board, contextRef.current) ?? p)
   }, [boardsKnown, editReported, devices.services.catalog, devices.board])
+  /** The Devices view on `selection`, the Project view on `tab`. */
+  const openDevice = useCallback((selection: DeviceSelection) => { setView('Devices'); devices.select(selection) }, [setView, devices.select])
+  const openTab = (tab: string) => { setView('Project'); setProjectTab(tab) }
   // Opened from a device of this board on the main board: that device, at once.
   useEffect(() => {
     if (initialDevice === undefined) return
-    setView('Devices')
-    devices.select({ kind: 'device', id: initialDevice })
+    openDevice({ kind: 'device', id: initialDevice })
     onConsumeInitialDevice()
-  }, [initialDevice, setView, devices.select, onConsumeInitialDevice])
+  }, [initialDevice, openDevice, onConsumeInitialDevice])
   // Opens a device of another board in that board's view (linked or not); false when there is none.
   const openRemoteDevice = (boardId: number, remoteDeviceId: number): boolean => {
     if (behind || !choices.some((c) => c.id === boardId)) return false
@@ -398,7 +397,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
     return true
   }
   // The board profile mode's Devices: the same Devices state over the board's profile alone.
-  const boardEditor = useDevices(link, state, boardProfile, boardProfile, 'board', undefined, undefined, undefined, showError)
+  const boardEditor = useDevices({ link, linkState: state, project: boardProfile, profile: boardProfile, scope: 'board', onError: showError })
   const blocks = useBlocks(project, code.engine, devices)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
   // A variable picked in the centre (its entry) is what the right panel shows; one picked in the tree feeds the selected block's pins.
@@ -406,53 +405,6 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   // The variable picked in the tree, as a path: on the canvas a tap on a block offers its pins for it.
   const pickedDraft = code.selected ? draftForVariable(code.tree, code.selected.variable.id) : undefined
   const pickedPath = pickedDraft && toPath(pickedDraft)
-  // The board's settings, read as soon as the link is up (the Project view's settings tabs show them).
-  const boardSettings = useBoardSettings(link, state === 'connected', project, powerSettingsOf(project.project, devices.board.power), showError, powerRuns)
-  refreshSettingsRef.current = boardSettings.refresh
-
-  // Unified chronological undo/redo across project, board profile (Board profile + onboard Interfaces) and unwritten board settings.
-  type UndoTarget = 'project' | 'profile' | 'settings'
-  const [undoTimeline, setUndoTimeline] = useState<UndoTimeline<UndoTarget>>(startTimeline)
-  const undoTimelineRef = useRef(undoTimeline)
-  const undoSeenRef = useRef({
-    projectRecord: project.recordSeq,
-    projectReset: project.resetSeq,
-    profileRecord: boardProfile.recordSeq,
-    profileReset: boardProfile.resetSeq,
-    settingsRecord: boardSettings.editsRecordSeq,
-    settingsReset: boardSettings.editsResetSeq,
-  })
-  useEffect(() => {
-    const seen = undoSeenRef.current
-    let next = undoTimelineRef.current
-    if (project.resetSeq !== seen.projectReset) next = dropTarget(next, 'project')
-    if (project.recordSeq > seen.projectRecord) next = pushTarget(next, 'project', project.recordSeq - seen.projectRecord)
-    if (boardProfile.resetSeq !== seen.profileReset) next = dropTarget(next, 'profile')
-    if (boardProfile.recordSeq > seen.profileRecord) next = pushTarget(next, 'profile', boardProfile.recordSeq - seen.profileRecord)
-    if (boardSettings.editsResetSeq !== seen.settingsReset) next = dropTarget(next, 'settings')
-    if (boardSettings.editsRecordSeq > seen.settingsRecord) next = pushTarget(next, 'settings', boardSettings.editsRecordSeq - seen.settingsRecord)
-    undoSeenRef.current = {
-      projectRecord: project.recordSeq,
-      projectReset: project.resetSeq,
-      profileRecord: boardProfile.recordSeq,
-      profileReset: boardProfile.resetSeq,
-      settingsRecord: boardSettings.editsRecordSeq,
-      settingsReset: boardSettings.editsResetSeq,
-    }
-    if (next !== undoTimelineRef.current) {
-      undoTimelineRef.current = next
-      setUndoTimeline(next)
-    }
-  }, [project.recordSeq, project.resetSeq, boardProfile.recordSeq, boardProfile.resetSeq, boardSettings.editsRecordSeq, boardSettings.editsResetSeq])
-
-  const canUndoTarget = useCallback((t: UndoTarget): boolean =>
-    t === 'project' ? project.canUndo : t === 'profile' ? boardProfile.canUndo : boardSettings.canUndoEdits,
-  [project.canUndo, boardProfile.canUndo, boardSettings.canUndoEdits])
-  const canRedoTarget = useCallback((t: UndoTarget): boolean =>
-    t === 'project' ? project.canRedo : t === 'profile' ? boardProfile.canRedo : boardSettings.canRedoEdits,
-  [project.canRedo, boardProfile.canRedo, boardSettings.canRedoEdits])
-  const canUndo = popUndo(undoTimeline, canUndoTarget).target !== undefined || project.canUndo || boardProfile.canUndo || boardSettings.canUndoEdits
-  const canRedo = popRedo(undoTimeline, canRedoTarget).target !== undefined
 
   // A provider is called by the user's name, else (a framed UART's) by its device's.
   const providerNames = useMemo(() => ({ ...uartProviderNames(devices.devices), ...project.project.providerNames }), [devices.devices, project.project.providerNames])
@@ -488,26 +440,15 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
     setProfileMode(profile)
     setProjectTab(PROJECT_TAB)
   }
-  const runUndo = useCallback(() => {
-    const { target, timeline } = popUndo(undoTimelineRef.current, canUndoTarget)
-    undoTimelineRef.current = timeline
-    setUndoTimeline(timeline)
-    const fallback: UndoTarget | undefined = profileEdit
-      ? (boardProfile.canUndo ? 'profile' : project.canUndo ? 'project' : boardSettings.canUndoEdits ? 'settings' : undefined)
-      : (project.canUndo ? 'project' : boardProfile.canUndo ? 'profile' : boardSettings.canUndoEdits ? 'settings' : undefined)
-    const chosen = target ?? fallback
-    if (chosen === 'project') project.undo()
-    else if (chosen === 'profile') boardProfile.undo()
-    else if (chosen === 'settings') boardSettings.undoEdits()
-  }, [canUndoTarget, profileEdit, project.canUndo, project.undo, boardProfile.canUndo, boardProfile.undo, boardSettings.canUndoEdits, boardSettings.undoEdits])
-  const runRedo = useCallback(() => {
-    const { target, timeline } = popRedo(undoTimelineRef.current, canRedoTarget)
-    undoTimelineRef.current = timeline
-    setUndoTimeline(timeline)
-    if (target === 'project') project.redo()
-    else if (target === 'profile') boardProfile.redo()
-    else if (target === 'settings') boardSettings.redoEdits()
-  }, [canRedoTarget, project.redo, boardProfile.redo, boardSettings.redoEdits])
+  // One chronological Undo / Redo over the project, the board profile and the unwritten board settings.
+  const { undo: runUndo, redo: runRedo, canUndo, canRedo } = useUndoTimeline(
+    {
+      project,
+      profile: boardProfile,
+      settings: { recordSeq: boardSettings.editsRecordSeq, resetSeq: boardSettings.editsResetSeq, canUndo: boardSettings.canUndoEdits, canRedo: boardSettings.canRedoEdits, undo: boardSettings.undoEdits, redo: boardSettings.redoEdits },
+    },
+    profileEdit ? ['profile', 'project', 'settings'] : ['project', 'profile', 'settings'],
+  )
   // Ctrl+Z / Ctrl+Y (and Ctrl+Shift+Z) undo and redo in the active workspace; native text fields keep their own undo.
   useEffect(() => {
     if (!active) return
@@ -522,12 +463,11 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
     return () => window.removeEventListener('keydown', onKey)
   }, [active, runUndo, runRedo])
   // A controller listed in Devices or Board profile is set on its Interfaces tab.
-  const openInterface = (kind: ControllerKind) => { setView('Project'); setProjectTab(kind === 'uart' ? UART_TAB : kind === 'i2c' ? I2C_TAB : SPI_TAB) }
+  const openInterface = (kind: ControllerKind) => { openTab(kind === 'uart' ? UART_TAB : kind === 'i2c' ? I2C_TAB : SPI_TAB) }
   const showView = (next: ViewName) => {
     if (next === 'Project' && view !== 'Project') setProjectTab(PROJECT_TAB)
     setView(next)
   }
-  const appZoom = useAppZoom()
   // The settings the open Project tab shows: a section's own tab, or those shown on Connections or Power, each under its name.
   const tabSettings = sectionsOn(settingTabs, projectTab)
   // The top bar's Read of the shown page alone (Connections: the live routing; a settings tab: its values).
@@ -562,14 +502,14 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
       const remoteTarget = (boardId: number, devId: number) => {
         const boardEntry = project.project.boards?.find((b) => b.id === boardId)
         const boardLabel = boardEntry?.name ?? `Board ${boardId}`
+        const found = remoteDeviceOf(boardId, devId, remoteContext, project.project.boards, devices.devices)
         const remoteDev = remoteContext?.find((c) => c.boardId === boardId)?.devices.find((d) => d.id === devId)
-        const known = boardEntry?.knownDevices?.find((k) => k.id === devId)
-        const alias = devices.devices.find((d) => d.board === boardId && boardDeviceId(d) === devId)
-        const devLabel = remoteDev?.name ?? known?.name ?? alias?.name ?? `Device ${devId}`
+        const alias = found?.alias
+        const devLabel = found?.name ?? `Device ${devId}`
         const name = devLabel.startsWith(boardLabel) ? devLabel : `${boardLabel}: ${devLabel}`
         const open = () => {
           if (openRemoteDevice(boardId, devId)) return
-          if (alias) { setView('Devices'); devices.select({ kind: 'device', id: alias.id }) }
+          if (alias) { openDevice({ kind: 'device', id: alias.id }) }
         }
         return { name, remoteDev, alias, open }
       }
@@ -580,7 +520,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
           return { kind: 'device', name, open }
         }
         const d = device(ref.id)
-        return d && { kind: 'device', name: d.name, open: () => { setView('Devices'); devices.select({ kind: 'device', id: d.id }) } }
+        return d && { kind: 'device', name: d.name, open: () => { openDevice({ kind: 'device', id: d.id }) } }
       }
       if ((ref.kind === 'pin' || ref.kind === 'channel') && ref.scope?.kind === 'device') {
         if (ref.scope.scope?.kind === 'board') {
@@ -594,12 +534,12 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
         if (!d) return undefined
         return ref.kind === 'pin'
           ? { kind: 'device', name: d.name, detail: devices.pinName(d.id, ref.id), open: () => { setView('Devices'); devices.selectPin(d.id, ref.id) } }
-          : { kind: 'device', name: d.name, detail: `Channel ${ref.id}`, open: () => { setView('Devices'); devices.select({ kind: 'device', id: d.id }) } }
+          : { kind: 'device', name: d.name, detail: `Channel ${ref.id}`, open: () => { openDevice({ kind: 'device', id: d.id }) } }
       }
       if (ref.kind === 'router_key') {
-        if (ref.id === link.defs.keys.project) return { kind: 'settings', name: 'Project', open: () => { setView('Project'); setProjectTab(PROJECT_TAB) } }
+        if (ref.id === link.defs.keys.project) return { kind: 'settings', name: 'Project', open: () => { openTab(PROJECT_TAB) } }
         const s = settingTabs.find((t) => t.service.key === ref.id)
-        return s && { kind: 'settings', name: s.title, open: () => { setView('Project'); setProjectTab(sectionTab(s)) } }
+        return s && { kind: 'settings', name: s.title, open: () => { openTab(sectionTab(s)) } }
       }
       return undefined
     },
@@ -819,9 +759,9 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                   </div>
                 )
                 : view === 'Devices' && profileMode
-                ? <DevicesExplorer key="board-profile" state={boardEditor} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }} onOpenDisplay={() => { boardEditor.select(undefined); setView('Project'); setProjectTab(DISPLAY_TAB) }} />
+                ? <DevicesExplorer key="board-profile" state={boardEditor} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }} onOpenDisplay={() => { boardEditor.select(undefined); openTab(DISPLAY_TAB) }} />
                 : view === 'Devices'
-                ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { setView('Project'); setProjectTab(DISPLAY_TAB) }} />
+                ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { openTab(DISPLAY_TAB) }} />
                 : <ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject} />}
             </div>
           )
@@ -909,20 +849,20 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
             : view === 'Devices' && profileMode
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
             : view === 'Devices'
-            ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { setView('Project'); setProjectTab(BOARDS_TAB) }} /></div>
+            ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && mode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
             : view === 'Code'
             ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
             : view === 'Project' && projectTab === APP_TAB
-              ? <AppSettingsScreen zoom={appZoom} theme={theme} onTheme={onTheme} />
+              ? <AppSettingsScreen />
             : view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB)
               ? <InterfacesScreen key={projectTab} kind={projectTab === UART_TAB ? 'uart' : projectTab === I2C_TAB ? 'i2c' : 'spi'} project={project} profile={boardEditor} devices={devices} link={link} connected={state === 'connected'}
                   {...(profileMode ? { inProfile: boardProfile } : {})}
                   onOpenDevice={(id) => {
                     const target = devices.devices.find((d) => d.id === id)
-                    if (target?.type?.contracts.includes('DISPLAY')) { setView('Project'); setProjectTab(DISPLAY_TAB); return }
-                    setView('Devices'); devices.select({ kind: 'device', id })
+                    if (target?.type?.contracts.includes('DISPLAY')) { openTab(DISPLAY_TAB); return }
+                    openDevice({ kind: 'device', id })
                   }}
                   {...(remotes ? { remotes, mainConnected: state === 'connected' } : {})} />
             : view === 'Project' && projectTab === POWER_TAB
@@ -953,14 +893,14 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                     link={link}
                     services={devices.services}
                     connected={state === 'connected'}
-                    bleAddress={remote ? (remote.target.kind === 'ble' ? remote.target.link.addr : project.project.bleAddress) : (main.board?.address ?? project.project.bleAddress)}
+                    {...(perspective === 'main' ? {} : { viewId: perspective })}
+                    bleAddress={remote ? (remote.target.kind === 'ble' ? remote.target.link.addr : project.project.bleAddress) : (link === main.link ? main.board?.address ?? project.project.bleAddress : project.project.bleAddress)}
                     {...(direct === undefined ? {} : { direct })}
                     {...(remotes ? { remotes, ...(linked ? { linked } : {}), mainConnected: state === 'connected', onOpenBoard: (id: number) => onPerspective(id) } : {})}
                     onOpenDevice={(id) => {
-                      setView('Devices')
-                      devices.select({ kind: 'device', id })
+                      openDevice({ kind: 'device', id })
                     }}
-                    onAddDevice={(boardId) => { setView('Devices'); devices.select({ kind: 'add', board: boardId }) }}
+                    onAddDevice={(boardId) => { openDevice({ kind: 'add', board: boardId }) }}
                   />
                 : profileMode
                 ? <BoardProfileScreen profile={boardProfile} notice={mismatchNotice} />
@@ -992,7 +932,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                 <SafeStateNotice safe={vm.safe} faultLatched={vm.board?.faultLatched ?? false} faultDevice={vm.board?.faultDevice === undefined ? undefined : devices.nameOf(vm.board.faultDevice)}
                   busy={!vm.canSafeStop} programReady={vm.real} onLeave={() => void vm.leaveSafe()} onAckFault={() => void vm.ackFault()} />
               )}
-              <PowerLive onBoard={onBoard} layout="row" services={devices.services} board={devices.board} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />
+              <PowerLive onBoard={onBoard} layout="row" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />
               {!covered && testDevice && (ed.pinSelection?.device === testDevice.id
                 ? <PinPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}/${ed.pinSelection.pin}`} device={testDevice} pin={ed.pinSelection.pin} state={ed} />
                 : <DeviceTestPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} />)}
@@ -1002,10 +942,10 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                 {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
                 onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}
                 onNext={() => void vm.control(vm.stepping === 'step' ? 'next' : 'once')} onRewind={() => void vm.control('restart')} onSlow={(f) => void vm.slowTo(f, runSettings.stepMs)} onStepMs={(ms) => void vm.slowTo(runSettings.slow, ms)} />}
-              {connectionOpen && <ConnectionPanel state={main.state} runs={runs} board={myBoard} searching={searching} bluetoothOff={bluetoothOff} reason={reason} available={available} scan={scan} onChoose={choose} onCancelScan={cancelScan} auto={auto} onAuto={onAuto} onConnect={() => void connect()} onDisconnect={() => void disconnect()} onForget={() => void forget()} />}
+              {connectionOpen && <ConnectionPanel main={main} runs={runs} auto={auto} onAuto={onAuto} />}
             </div>
           )
-          : <div className="side-panel-icons">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{perspectiveButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} board={devices.board} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />{vm.running && <div className="safe-stop-dock">{safeStopButton}</div>}</div>}
+          : <div className="side-panel-icons">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{perspectiveButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />{vm.running && <div className="safe-stop-dock">{safeStopButton}</div>}</div>}
       </DetailsPanel>
       <HelpOverlay on={help} />
     </WorkspaceShell>

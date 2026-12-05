@@ -1,12 +1,10 @@
 import { decodeValue } from '../format/codec'
 import type { WireDefinitions } from '../format/definitions'
 import type { DataDef } from '../format/program'
-import { dataRecord } from '../format/records'
-import { OBJ_WIDTH } from '../format/types'
 import type { ObjType } from '../format/types'
-import { pack } from './frames'
+import { dataRecords, pack } from './frames'
 import type { LoadFrame } from './frames'
-import { DEFAULT_LIMITS, dataChunk } from './limits'
+import { DEFAULT_LIMITS } from './limits'
 import type { VmLimits } from './limits'
 
 /*
@@ -26,17 +24,8 @@ import type { VmLimits } from './limits'
  * The frames that write these values (element `start` of each object; `data` in wire bytes), split to fit the board's frame.
  * `types` (object id -> type) gives the width of an element, so a long value is cut between elements.
  */
-export const writeFrames = (defs: WireDefinitions, writes: readonly DataDef[], types: ReadonlyMap<number, ObjType>, limits: VmLimits = DEFAULT_LIMITS): LoadFrame[] => {
-  const records: Uint8Array[] = []
-  for (const write of writes) {
-    const type = types.get(write.id)
-    if (type === undefined) throw new RangeError(`Object ${write.id} is not in the program.`)
-    const width = OBJ_WIDTH[type].wire
-    const step = dataChunk(limits, width)
-    for (let at = 0; at < Math.max(write.data.length, 1); at += step) records.push(dataRecord({ id: write.id, start: write.start + at / width, data: write.data.subarray(at, at + step) }))
-  }
-  return pack(defs.ops.setData, records, limits)
-}
+export const writeFrames = (defs: WireDefinitions, writes: readonly DataDef[], types: ReadonlyMap<number, ObjType>, limits: VmLimits = DEFAULT_LIMITS): LoadFrame[] =>
+  pack(defs.ops.setData, dataRecords(writes, types, limits), limits)
 
 /** One object's value in a telemetry frame. */
 export interface TelemetryValue {

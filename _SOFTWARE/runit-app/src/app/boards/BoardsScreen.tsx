@@ -23,11 +23,13 @@ import type { LinkedBoard } from './useBoards'
 
 const SCAN_POLL_MS = 500
 
-export function BoardsScreen({ project, link, services, connected, bleAddress, remotes, linked, direct, mainConnected, onOpenDevice, onAddDevice, onOpenBoard }: {
+export function BoardsScreen({ project, link, services, connected, viewId, bleAddress, remotes, linked, direct, mainConnected, onOpenDevice, onAddDevice, onOpenBoard }: {
   project: ProjectState
   link: RunitLink
   services: Services
   connected: boolean
+  /** In another board's view: that board's id (its part of the project holds none of its own). */
+  viewId?: number
   /** Known BLE MAC address of this board (live or remembered in the project). */
   bleAddress?: string
   /** Present on the main board: its links to the other boards. */
@@ -220,7 +222,7 @@ export function BoardsScreen({ project, link, services, connected, bleAddress, r
 
         <Card title="This board" icon={<Cpu aria-hidden="true" />}>
           <FormRow label="Board ID" note="Given by the app when the board is connected.">
-            <span>{ownId ?? project.project.boardId ?? '-'}</span>
+            <span>{ownId ?? viewId ?? project.project.boardId ?? '-'}</span>
           </FormRow>
           <FormRow
             label="BLE name"

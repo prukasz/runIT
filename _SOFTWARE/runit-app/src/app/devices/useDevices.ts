@@ -14,7 +14,7 @@ import { bootSteps, withBoard } from './boardEditor'
 import { removeProjectBoot, writeToBoard } from './boardSync'
 import type { ProjectTag } from './boardSync'
 import type { SyncProgress } from './boardSync'
-import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, nextActionId, nextDeviceId, pinNamer, renumberDevice } from './devices'
+import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, nextActionId, nextDeviceId, pinNamer, remoteDeviceOf, renumberDevice } from './devices'
 import type { DeviceInfo, DeviceOps, RemoteBoardContext } from './devices'
 
 type ProjectState = Pick<ReturnType<typeof useProject>, 'project' | 'edit'>
@@ -48,7 +48,21 @@ export interface DevicesNote {
  * edited project IS the profile: its devices are added, changed and removed like a project's, and Write and Read are the profile's
  * to and from the board; it has no actions and no program. When the board connects, this instance loads the board's profile.
  */
-export function useDevices(link: RunitLink, linkState: LinkState, project: ProjectState, profile?: BoardProfileState, scope: 'app' | 'board' = 'app', remoteContext?: readonly RemoteBoardContext[], onBeforeWrite?: () => void, onAfterWrite?: () => Promise<void>, onError?: (text: string) => void, tag?: ProjectTag, connection?: { readonly foreign: boolean; readonly onWritten: () => void }) {
+export interface DevicesOptions {
+  readonly link: RunitLink
+  readonly linkState: LinkState
+  readonly project: ProjectState
+  readonly profile?: BoardProfileState
+  readonly scope?: 'app' | 'board'
+  readonly remoteContext?: readonly RemoteBoardContext[]
+  readonly onBeforeWrite?: () => void
+  readonly onAfterWrite?: () => Promise<unknown>
+  readonly onError?: (text: string) => void
+  readonly tag?: ProjectTag
+  readonly connection?: { readonly foreign: boolean; readonly onWritten: () => void }
+}
+
+export function useDevices({ link, linkState, project, profile, scope = 'app', remoteContext, onBeforeWrite, onAfterWrite, onError, tag, connection }: DevicesOptions) {
   // The connected board runs another project than the open one: nothing is put on it until a Write.
   const foreign = connection?.foreign === true
   const catalog = bundledServiceCatalog()
@@ -99,14 +113,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
   // then the program's variables and blocks. Remote-board refs (`board:<id>/device:<id>`) resolve against that board's own devices.
   const { boards, actions } = project.project
   const interpreter = useMemo(() => {
-    const remoteDevice = (boardId: number, devId: number): { name: string; pinAliases?: ReadonlyMap<number, string> } | undefined => {
-      const found = remoteContext?.find((r) => r.boardId === boardId)?.devices.find((d) => d.id === devId)
-      if (found) return found
-      const known = boards?.find((b) => b.id === boardId)?.knownDevices?.find((k) => k.id === devId)
-      if (known) return { name: known.name }
-      const alias = devices.find((d) => d.board === boardId && boardDeviceId(d) === devId)
-      return alias ? { name: alias.name, pinAliases: alias.pinAliases } : undefined
-    }
+    const remoteDevice = (boardId: number, devId: number) => remoteDeviceOf(boardId, devId, remoteContext, boards, devices)
     return new ErrorInterpreter({
       services: catalog,
       resolve: combineResolvers((ref) => {
@@ -312,6 +319,19 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     })()
   }, [scope, connected, board.devices, live, services, lifecycle.id, interpreter, explain, onError, dropLocalDevice, probe])
 
+  const isPresent = (id: number): boolean => connected && live.get(id)?.state === 'present'
+
+  /** Takes a device off the board now (REMOVE). */
+  const uninstall = (id: number) => services.device(id, lifecycle.id, DEVICE_COMMANDS.remove)
+
+  /** Puts a project device on the board now with its settings: removed first when it is there. One on another board is its alias. */
+  const install = async (d: Pick<ProjectDevice, 'id' | 'type' | 'config' | 'board' | 'remoteId'>) => {
+    if (isPresent(d.id)) await uninstall(d.id)
+    return d.board === undefined
+      ? services.create(d.id, d.type, d.config)
+      : services.createRemote(d.id, d.type, d.board, boardDeviceId(d), boardLinkKind(project.project, d.board))
+  }
+
   /** The start commands of a device: a project device keeps them itself, a board device in `boardDefaults`. */
   const setDefaults = useCallback((device: DeviceInfo, change: (steps: readonly Step[]) => readonly Step[], key?: string) => edit((p) => {
     if (!device.system) return { ...p, devices: p.devices.map((d) => (d.id === device.id ? { ...d, defaults: change(d.defaults ?? []) } : d)) }
@@ -465,7 +485,7 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
 
   return {
     scope, project: project.project, locked: scope === 'board' && Boolean(profile?.current.locked), catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
-    live, ops, probe, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
+    live, ops, probe, isPresent, install, uninstall, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
     updateDevice, addDevice, removeDevice, setDefaults, addAction, updateAction, removeAction,
     write: () => void write(), read: () => void read(), pending, busy, note, mismatch, takeBoardProfile,
   }

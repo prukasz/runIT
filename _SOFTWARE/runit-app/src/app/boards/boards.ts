@@ -3,9 +3,10 @@ import type { LinkDefinitions, ServiceCatalog } from '@backend'
 import { boardProject } from '../project/projectFile'
 import type { BoardLink, KnownBoardDevice, ProjectBoard, ProjectDevice, ProjectFile, Step } from '../project/projectFile'
 import { linkKey } from '../remote/remote'
-import { boardDeviceId, configPins, deviceList, deviceRecordOf, nextDeviceId, stepFrame } from '../devices/devices'
+import { boardDeviceId, boardType, configPins, deviceList, deviceRecordOf, nextDeviceId, stepFrame } from '../devices/devices'
 import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo, RemoteBoardContext, Section } from '../devices/devices'
+import { bundledBoard } from '../devices/boardDescriptor'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 
 /*
@@ -258,20 +259,45 @@ export const boardDevicesOf = (other: ProjectBoard, planned: readonly DeviceInfo
   return found
 }
 
+/** The name an alias of `known` on board `other` gets here. */
+const aliasName = (other: ProjectBoard, known: KnownBoardDevice): string =>
+  known.name.toLowerCase().includes(other.name.toLowerCase()) ? known.name : `${other.name} ${known.name}`
+
+/** Whether an alias's name is one made for its type (the type's, or a bundled board's name for it), not one the user gave. */
+const isMadeName = (catalog: ServiceCatalog, other: ProjectBoard, alias: ProjectDevice): boolean => {
+  const label = catalog.devices.get(alias.type)?.label
+  const names = (['pcb', 'devkit', 'esp32_devkit'] as const).flatMap((kind) => bundledBoard(kind).devices.filter((d) => boardType(catalog, d.descriptor)?.id === alias.type).map((d) => d.name))
+  if (label) names.push(label, `${label} ${boardDeviceId(alias)}`)
+  return names.some((name) => alias.name === name || alias.name === aliasName(other, { id: 0, type: alias.type, name }))
+}
+
 /**
- * The project with every device each other board has (`boardDevicesOf`, but its bus and port controllers, which stay its own) as
- * an alias on this board: those not there yet get the next free id here and the board's name in theirs. `planned`: each board's
- * devices by its part of the project (`RemoteBoardContext`). `undefined` when all are there.
+ * The project with the aliases on this board matching the devices each other board has (`boardDevicesOf`, but its bus and port
+ * controllers, which stay its own). A device not there yet gets the next free id here and the board's name in its own; an alias
+ * of a device now of another type takes that type, and its name unless the user gave one; an alias of a device that is gone goes,
+ * with its pin aliases (not while nothing is known of the board). `planned`: each board's devices by its part of the project
+ * (`RemoteBoardContext`). `undefined` when nothing changes.
  */
 export const withBoardAliases = (project: ProjectFile, catalog: ServiceCatalog, board: BoardDescriptor, planned: readonly RemoteBoardContext[] = []): ProjectFile | undefined => {
   let next = project
   for (const other of project.boards ?? []) {
-    for (const known of boardDevicesOf(other, planned.find((p) => p.boardId === other.id)?.devices)) {
+    const there = boardDevicesOf(other, planned.find((p) => p.boardId === other.id)?.devices)
+    if (there.length === 0) continue
+    for (const alias of devicesOn(next, other.id)) {
+      if (alias.remoteId === undefined) continue
+      const known = there.find((d) => d.id === alias.remoteId)
+      if (!known) {
+        next = { ...next, devices: next.devices.filter((d) => d.id !== alias.id), pinAliases: next.pinAliases.filter((a) => a.device !== alias.id) }
+      } else if (known.type !== alias.type && catalog.devices.get(known.type)) {
+        const retyped = { ...alias, type: known.type, name: isMadeName(catalog, other, alias) ? aliasName(other, known) : alias.name }
+        next = { ...next, devices: next.devices.map((d) => (d.id === alias.id ? retyped : d)) }
+      }
+    }
+    for (const known of there) {
       const type = catalog.devices.get(known.type)
       if (!type || isInterfaceType(type)) continue
       if (devicesOn(next, other.id).some((d) => boardDeviceId(d) === known.id)) continue
-      const name = known.name.toLowerCase().includes(other.name.toLowerCase()) ? known.name : `${other.name} ${known.name}`
-      next = { ...next, devices: [...next.devices, { id: nextDeviceId(next, board), type: known.type, name, board: other.id, remoteId: known.id }] }
+      next = { ...next, devices: [...next.devices, { id: nextDeviceId(next, board), type: known.type, name: aliasName(other, known), board: other.id, remoteId: known.id }] }
     }
   }
   return next === project ? undefined : next

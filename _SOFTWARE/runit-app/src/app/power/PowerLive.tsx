@@ -6,7 +6,6 @@ import { commandOf, showValue, valueSpec } from './powerDisplay'
 import type { PowerReading } from './powerDisplay'
 import { usePowerLive } from './usePowerLive'
 import './PowerLive.css'
-import type { BoardDescriptor } from '../devices/boardDescriptor'
 
 /*
  * The Live power display: the readings the Project view's tab sets (power/PowerDisplayScreen.tsx), read every second while connected.
@@ -16,7 +15,6 @@ import type { BoardDescriptor } from '../devices/boardDescriptor'
 
 export function PowerLive({ services, devices, readings, connected, layout, onBoard }: {
   services: Services
-  board: BoardDescriptor
   devices: readonly DeviceInfo[]
   readings: readonly PowerReading[]
   connected: boolean

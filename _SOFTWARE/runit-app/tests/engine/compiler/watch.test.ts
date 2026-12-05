@@ -32,7 +32,7 @@ describe('the telemetry a live view asks for', () => {
     const p = project([num('x'), flag('on')], [blk('e', 'expr', { groups: { inputs: 1 }, editor: { text: 'in0 * 2' }, inputs: [read('x')], enables: [read('on')] })])
     const result = engine.compile(p, { allEnableOuts: true })
     expect(result.ok, JSON.stringify(result.diagnostics)).toBe(true)
-    const own = result.ids.outputs.get(outputKey('e', 0))!
+    const own = result.ids.outputs.get('e')!.out[0]!
     const flow = watchPlan(result)
     expect(flow.ids).toContain(own)
     expect(flow.targets.get(own)).toEqual([outputKey('e', 0)])

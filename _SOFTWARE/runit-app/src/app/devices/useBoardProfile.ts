@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { bundledServiceCatalog } from '@backend'
 import type { ServiceCatalog } from '@backend'
-import { editTracked, redoTracked, resetTracked, startTracked, undoTracked } from '../project/history'
-import type { TrackedHistory } from '../project/history'
+import { useTrackedHistory } from '../project/useTrackedHistory'
 import { parseProject } from '../project/projectFile'
 import { chooseFile } from '../project/useProject'
 import type { ProjectFile } from '../project/projectFile'
@@ -55,31 +54,19 @@ export function useBoardProfile(owner: ProfileState, start: BoardKind, onError?:
   const project = entry.project
 
   // The profile's own undo: its states as edited here; another profile chosen, or the entry changed elsewhere, starts it again.
-  const [tracked, setTracked] = useState<TrackedHistory<ProjectFile>>(() => startTracked(project))
-  const trackedRef = useRef(tracked)
-  trackedRef.current = tracked
-  useEffect(() => {
-    if (trackedRef.current.history.present !== project) setTracked((t) => resetTracked(t, project))
-  }, [entry.id, project])
-  const { history, recordSeq, resetSeq } = tracked
+  const history = useTrackedHistory(project, (present) => changeProfileLibrary((l) => withEntry(l, { ...entryOf(l, bundled, entry.id), project: present })), entry.id)
+  const { recordSeq, resetSeq } = history
 
   const latest = useRef({ current, entry, onError, builtInEdits })
   latest.current = { current, entry, onError, builtInEdits }
-  /** The history moved to `next`: its present is the entry's profile, kept in the library at once. */
-  const apply = useCallback((next: TrackedHistory<ProjectFile>) => {
-    if (next === trackedRef.current) return
-    trackedRef.current = next
-    setTracked(next)
-    const id = latest.current.entry.id
-    changeProfileLibrary((l) => withEntry(l, { ...entryOf(l, bundled, id), project: next.history.present }))
-  }, [bundled])
+  const { edit: editHistory, undo: undoHistory, redo: redoHistory } = history
   const edit = useCallback((change: (project: ProjectFile) => ProjectFile, editKey?: string) => {
     const { current: now, onError: tell } = latest.current
     if (now.locked) return tell?.(`The profile ${now.project.name} is locked: unlock it in Project: Board profile to change it${now.bundled && !latest.current.builtInEdits ? ' (a built-in one: unlocking makes a copy)' : ''}.`)
-    apply(editTracked(trackedRef.current, change, editKey, Date.now()))
-  }, [apply])
-  const undo = useCallback(() => { if (!latest.current.current.locked) apply(undoTracked(trackedRef.current)) }, [apply])
-  const redo = useCallback(() => { if (!latest.current.current.locked) apply(redoTracked(trackedRef.current)) }, [apply])
+    editHistory(change, editKey)
+  }, [editHistory])
+  const undo = useCallback(() => { if (!latest.current.current.locked) undoHistory() }, [undoHistory])
+  const redo = useCallback(() => { if (!latest.current.current.locked) redoHistory() }, [redoHistory])
 
   /** Makes profile `id` the one the project runs (an edit of the project). */
   const { edit: editOwner } = owner
@@ -138,7 +125,7 @@ export function useBoardProfile(owner: ProfileState, start: BoardKind, onError?:
     project, edit, load, entries, current, changed, select,
     /** The name of a profile's chip (`chipLabel`). */
     chipOf: (p: ProjectFile) => chipLabel(catalog, p.platform), create, setLocked, rename, remove, open: () => void open(),
-    undo, redo, canUndo: !current.locked && history.past.length > 0, canRedo: !current.locked && history.future.length > 0, recordSeq, resetSeq, board, bare, base,
+    undo, redo, canUndo: !current.locked && history.canUndo, canRedo: !current.locked && history.canRedo, recordSeq, resetSeq, board, bare, base,
   }
 }
 

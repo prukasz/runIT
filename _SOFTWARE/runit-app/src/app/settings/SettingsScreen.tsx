@@ -13,6 +13,7 @@ import { settingTitle } from './settings'
 import type { SettingGroup, SettingSection, SettingTable } from './settings'
 import type { ProviderRegistry } from '../routing/providerRegistry'
 import type { BoardSettingsState, SettingSource } from './useBoardSettings'
+import { hexNumber } from '@ui/hex'
 
 /*
  * A settings tab of the Project view: the settings of one service descriptor. Every label, unit, choice and help text is the
@@ -106,7 +107,7 @@ function TableCard({ table, state, nameOf }: { table: SettingTable; state: Board
   )
 }
 
-const hex = (n: number): string => `0x${n.toString(16).toUpperCase().padStart(4, '0')}`
+const hex = (n: number): string => hexNumber(n, 4)
 
 function GattEditor({ section, state, registry }: { section: SettingSection; state: BoardSettingsState; registry: ProviderRegistry }) {
   const services = state.gattServices()

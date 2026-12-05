@@ -1,3 +1,4 @@
+import { utf8Length } from '../format/bytes'
 import type { ProgramIR } from '../format/program'
 import {
   ACCESSOR_HEADER_SIZE,
@@ -7,8 +8,6 @@ import {
   OBJ_WIDTH,
   POINTER_SIZE,
 } from '../format/types'
-
-const utf8Length = (text: string): number => new TextEncoder().encode(text).length
 
 export interface ArenaUsage {
   /** The three registry tables (a pointer per slot), carved first by `vm_store_open`. */

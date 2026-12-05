@@ -1,3 +1,4 @@
+import { searchScore } from '@ui/components'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Calculator, Delete, Plus } from 'lucide-react'
 import type { ExpressionLanguage } from '@engine'
@@ -133,9 +134,12 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
     for (let pin = span; free.length < count && pin < maxInputs; pin++) free.push(pin)
     return free.slice(0, count)
   }
-  const neededBy = (text: string, at = 0): number => {
+  /** A formula with new wires: the text to keep (a valid one only) and how many inputs the block then needs, at least `at`. */
+  const kept = (text: string, at = 0): { readonly text: string | undefined; readonly needed: number } => {
     const compiled = text.trim() ? language.compile(text, maxInputs) : undefined
-    return Math.max(at, inputCount, compiled?.ok ? Math.max(-1, ...compiled.formula.inputs) + 1 : 0)
+    return compiled?.ok
+      ? { text, needed: Math.max(at, inputCount, Math.max(-1, ...compiled.formula.inputs) + 1) }
+      : { text: undefined, needed: Math.max(at, inputCount) }
   }
   /** The variable a typed word names: by its path, else by its own name when only one variable has it. */
   const variableNamed = (word: string): FormulaVariable | undefined => {
@@ -170,8 +174,8 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
       let next = draft
       for (const f of [...found].sort((a, b) => b.from - a.from)) next = `${next.slice(0, f.from)}in${wired.get(f.variable.id)}${next.slice(f.to)}`
       setDraft(next)
-      const compiled = language.compile(next, maxInputs)
-      onLinkVariables!(links, compiled.ok ? next : undefined, neededBy(next, Math.max(0, ...links.map((l) => l.pin + 1))))
+      const to = kept(next, Math.max(0, ...links.map((l) => l.pin + 1)))
+      onLinkVariables!(links, to.text, to.needed)
       return
     }
     if (!result?.ok || draft.trim() === stored.trim()) return
@@ -206,7 +210,8 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
     // An input the formula uses but nothing is wired to (a variable taken off it) is a hole: the variable fills it, the text stays.
     const hole = tokens.tokens.filter((t) => t.kind === 'input').map((t) => inputOf(t.text)).find((p) => inputLabel(p) === undefined)
     if (hole !== undefined) {
-      onLink(hole, result?.ok ? draft : undefined, neededBy(draft, hole + 1), dropped)
+      const filled = kept(draft, hole + 1)
+      onLink(hole, filled.text, filled.needed, dropped)
       return
     }
     const pin: number | undefined = freePins(draft, 1)[0]
@@ -220,17 +225,18 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
     const piece = `${before && !/[\s(,]$/.test(before) ? ' ' : ''}in${pin}${after && !/^[\s),]/.test(after) ? ' ' : ''}`
     const next = fromNamed(before) + piece + fromNamed(after)
     setDraft(next)
-    const compiled = next.trim() ? language.compile(next, maxInputs) : undefined
-    onLink(pin, compiled?.ok ? next : undefined, neededBy(next, pin + 1), dropped)
+    const to = kept(next, pin + 1)
+    onLink(pin, to.text, to.needed, dropped)
   }
 
-  // The variables that fit the word before the caret (by name or path, the start first); none when it names one exactly.
+  // The variables that fit the word before the caret (by name or path, the best first: `searchScore`); none when it names one exactly.
   const fragment = editing ? WORD_BEFORE.exec(shown.slice(0, caret))?.[0] ?? '' : ''
   const lowerFragment = fragment.toLowerCase()
   const suggestions = !fragment || !onLinkVariables || /^in\d+$/i.test(fragment) || [...aliases.values()].includes(fragment) ? [] : variables
-    .filter((v) => v.label.toLowerCase().includes(lowerFragment) || v.name.toLowerCase().includes(lowerFragment))
-    .filter((v) => v.name.toLowerCase() !== lowerFragment || variables.filter((o) => o.name === v.name).length > 1)
-    .sort((a, b) => Number(!a.name.toLowerCase().startsWith(lowerFragment)) - Number(!b.name.toLowerCase().startsWith(lowerFragment)) || a.label.localeCompare(b.label))
+    .map((v) => ({ v, score: Math.max(searchScore(v.name, fragment), searchScore(v.label, fragment)) }))
+    .filter(({ v, score }) => score > 0 && (v.name.toLowerCase() !== lowerFragment || variables.filter((o) => o.name === v.name).length > 1))
+    .sort((a, b) => b.score - a.score || a.v.label.localeCompare(b.v.label))
+    .map(({ v }) => v)
     .slice(0, MAX_SUGGESTIONS)
   /** The word before the caret becomes the chosen variable, as an input (its own, when one reads it already). */
   const choose = (variable: FormulaVariable) => {
@@ -248,8 +254,8 @@ export function ExpressionEditor({ language, text: stored, inputCount, maxInputs
       field.current?.setSelectionRange(at, at)
     })
     if (wiredPin === undefined) {
-      const compiled = language.compile(next, maxInputs)
-      onLinkVariables!([{ pin, id: variable.id }], compiled.ok ? next : undefined, neededBy(next, pin + 1))
+      const to = kept(next, pin + 1)
+      onLinkVariables!([{ pin, id: variable.id }], to.text, to.needed)
     }
   }
   // A name the formula does not know but that is a variable: applying makes it an input, so it is no error to show.

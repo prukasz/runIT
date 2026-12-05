@@ -1,3 +1,5 @@
+import { RAW } from '@engine/compiler'
+import { hexBytes, hexNumber } from '@ui/hex'
 import { bundledEnums, createDeviceCall, createRemoteDeviceCall, deviceCall, deviceOp, isMirror, onboardActionIds, rangesForConfig, requestFrame, serviceCall, sidesOf } from '@backend'
 import type { CatalogEntry, CommandDef, DevicePins, FieldRanges, FieldValues, LinkDefinitions, PinRef, ServiceCall, ServiceCatalog, Side, WireField } from '@backend'
 import type { ProjectDevice, ProjectFile, Step } from '../project/projectFile'
@@ -492,6 +494,10 @@ const WINDOW_FIELDS = ['threshold_up_mV', 'threshold_down_mV', 'hysteresis_mV', 
 /** A pin's number as the app shows it: always `#n` (what commands and errors carry). */
 export const pinNumber = (pin: number): string => `#${pin}`
 
+/** The presets a board can use: one made for a chip's pins (`gpio`) only on a board with those (its own device, no other board's alias). */
+export const presetsFor = <P extends { readonly gpio?: string }>(presets: readonly P[], devices: readonly { readonly board?: unknown; readonly remoteBoard?: unknown; readonly type?: { readonly id: string } | undefined }[]): readonly P[] =>
+  presets.filter((p) => p.gpio === undefined || devices.some((d) => d.board === undefined && d.remoteBoard === undefined && d.type?.id === p.gpio))
+
 /**
  * A device's pins: its type's (`provides.pins`), with the count and names its config picks when they follow a config field (`by_config`:
  * the DRV8962's channels are two full bridges or four half bridges by its topology). The config's value, else the field's default.
@@ -506,6 +512,10 @@ export const devicePins = (device: { readonly type?: CatalogEntry | undefined; r
   const { labels: _labels, ...rest } = pins
   return { ...rest, count: variant.count, ...(variant.labels ? { labels: variant.labels } : {}) }
 }
+
+/** The numbers of the pins a device has, in order: none the chip lacks (`absent`). */
+export const pinList = (pins: DevicePins | undefined): number[] =>
+  pins ? Array.from({ length: pins.count }, (_, pin) => pin).filter((pin) => !pins.absent?.includes(pin)) : []
 
 /**
  * The channels a command's `channel` field offers: the device type's own (`provides.channels`, by its config when they follow a
@@ -825,7 +835,7 @@ export const nextActionId = (project: ProjectFile): number => {
 /* ---- showing values ---- */
 
 /** A whole number as hex, `0x46`: at least as many digits as the field's largest value (two for a byte). */
-export const hexText = (n: number, max = 255): string => `0x${n.toString(16).toUpperCase().padStart(Math.max(2, Math.ceil(Math.log2(max + 1) / 4)), '0')}`
+export const hexText = (n: number, max = 255): string => hexNumber(n, Math.max(2, Math.ceil(Math.log2(max + 1) / 4)))
 
 /** A value of a field as a user reads it: a choice by its label, a pin by its device and name, bytes in hex, a `display: hex` number in hex. */
 export const showValue = (field: WireField, value: unknown, nameOf: (device: number) => string | undefined, pinName: PinNamer, own?: number): string => {
@@ -833,10 +843,10 @@ export const showValue = (field: WireField, value: unknown, nameOf: (device: num
   if (value === null) return 'none'
   if (isPin(value)) return `${nameOf(value.device) ?? `Device ${value.device}`} · ${pinName(value.device, value.pin)}`
   if (Array.isArray(value)) {
-    if (field.rawType === 'bytes' && !field.pinRef) return value.map((b: number) => b.toString(16).padStart(2, '0')).join(' ')
+    if (field.rawType === 'bytes' && !field.pinRef) return hexBytes(value as number[])
     return value.map((v) => showValue(field, v, nameOf, pinName, own)).join(', ')
   }
-  if (value instanceof Uint8Array) return Array.from(value, (b) => b.toString(16).padStart(2, '0')).join(' ')
+  if (value instanceof Uint8Array) return hexBytes(value)
   const choice = field.choices?.find((c) => c.value === value || (typeof c.value === 'boolean' && Number(c.value) === value))
   if (choice) return choice.label
   if (field.type === 'pin' && typeof value === 'number' && own !== undefined) return pinName(own, value)
@@ -850,7 +860,7 @@ export const showValue = (field: WireField, value: unknown, nameOf: (device: num
 
 /** A step in one line: the device, the command and its arguments. */
 export const describeStep = (catalog: ServiceCatalog, step: Step, nameOf: (device: number) => string | undefined, pinName: PinNamer): { readonly device?: number; readonly command: string; readonly args: string } => {
-  if (step.kind === 'frame') return { command: 'Command', args: step.bytes.map((b) => b.toString(16).padStart(2, '0')).join(' ') }
+  if (step.kind === 'frame') return { command: 'Command', args: hexBytes(step.bytes) }
   const entry = catalog.contracts.get(step.contract) ?? catalog.devices.get(step.contract) ?? (step.contract === POLICY.service ? catalog.service(POLICY.service) : undefined)
   const command = entry?.commands.get(step.command)
   // An edge interrupt has no window: its threshold fields are not shown (INTR takes them, ignored for an edge).
@@ -901,7 +911,7 @@ export const showAnswer = (command: CommandDef, side: Side, value: unknown, name
   if (returns.display === 'pin_mask' && (typeof value === 'number' || typeof value === 'bigint')) return `${returns.label ? `${returns.label}: ` : ''}${showPinMask(value, pinName, own)}`
   const field = { id: '', label: returns.label ?? '', type: returns.boolean ? 'boolean' : 'number', rawType: returns.rawType, offset: 0, optional: false, pinRef: false, ...(returns.unit ? { unit: returns.unit } : {}), ...(returns.choices ? { choices: returns.choices } : {}) } satisfies WireField
   const hex = returns.array && returns.rawType === 'u16' && !returns.unit
-  const show = (v: unknown) => (hex && typeof v === 'number' ? `0x${v.toString(16).padStart(4, '0')}` : showValue(field, v, nameOf, pinName, own))
+  const show = (v: unknown) => (hex && typeof v === 'number' ? hexNumber(v, 4) : showValue(field, v, nameOf, pinName, own))
   return `${returns.label ? `${returns.label}: ` : ''}${Array.isArray(value) ? value.map(show).join(', ') : show(value)}`
 }
 
@@ -909,11 +919,6 @@ export const showAnswer = (command: CommandDef, side: Side, value: unknown, name
 export const isBuiltinType = (type: CatalogEntry | undefined): boolean => type?.builtin === true
 
 /** UI bounds and label for a numeric `WireField`, honoring `scale`, `unit`, `min`, `max`, `step` and `rawType`. */
-const FIELD_RAW_BOUNDS: Readonly<Record<string, readonly [number, number]>> = {
-  u8: [0, 0xff], i8: [-0x80, 0x7f], u16: [0, 0xffff], i16: [-0x8000, 0x7fff],
-  u32: [0, 0xffffffff], i32: [-0x80000000, 0x7fffffff],
-}
-
 export const numericFieldSpec = (field: WireField | undefined, fallbackLabel: string): {
   readonly label: string
   readonly ariaLabel: string
@@ -924,7 +929,9 @@ export const numericFieldSpec = (field: WireField | undefined, fallbackLabel: st
 } => {
   if (!field) return { label: fallbackLabel, ariaLabel: fallbackLabel, min: 0, max: 65535, integer: true }
   const scale = field.scale ?? 1
-  const [lo, hi] = FIELD_RAW_BOUNDS[field.rawType] ?? [undefined, undefined]
+  // The raw type's own range (the engine's); a float has none.
+  const raw = field.rawType === 'float' ? undefined : RAW[field.rawType as keyof typeof RAW]
+  const [lo, hi] = [raw?.min, raw?.max]
   const min = field.min ?? (lo === undefined ? undefined : lo / scale)
   const max = field.max ?? (hi === undefined ? undefined : hi / scale)
   const integer = field.rawType !== 'float' && field.rawType !== 'double' && scale === 1
@@ -950,3 +957,17 @@ export const POLICY = { service: 'POLICY', command: 'POLICY' } as const
 
 /** The device contract's events the view follows (`contract_device.json`, SYS_DEVICE_EVENTS): a device's `suspended` flag changed. */
 export const DEVICE_EVENTS = { suspended: 'SUSPENDED', resumed: 'RESUMED' } as const
+
+/**
+ * Device `id` of board `board` as the project knows it: that board's own (`context`), else as last read from it, else its alias
+ * here (`devices`).
+ */
+export const remoteDeviceOf = (boardId: number, id: number, context: readonly RemoteBoardContext[] | undefined, boards: ProjectFile['boards'], devices: readonly DeviceInfo[]): { readonly name: string; readonly pinAliases?: ReadonlyMap<number, string>; readonly alias?: DeviceInfo } | undefined => {
+  const own = context?.find((r) => r.boardId === boardId)?.devices.find((d) => d.id === id)
+  const known = boards?.find((b) => b.id === boardId)?.knownDevices?.find((k) => k.id === id)
+  const alias = devices.find((d) => d.board === boardId && boardDeviceId(d) === id)
+  const found = own ?? known ?? alias
+  if (!found) return undefined
+  const pinAliases = own?.pinAliases ?? (known ? undefined : alias?.pinAliases)
+  return { name: found.name, ...(pinAliases ? { pinAliases } : {}), ...(alias ? { alias } : {}) }
+}

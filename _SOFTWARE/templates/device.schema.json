@@ -521,6 +521,12 @@
           "minimum": 1,
           "description": "Liczba dostępnych pinów/kanałów (np. 16 dla PCA9685, 24 dla TCA6424A)."
         },
+        "absent": {
+          "type": "array",
+          "description": "Numbers below 'count' that the chip has no pin for (ESP32-S3: 22..25). 'count' is then one past the highest pin number.",
+          "items": { "type": "integer", "minimum": 0 },
+          "uniqueItems": true
+        },
         "modes": {
           "type": "array",
           "description": "Wspierane tryby pracy pinów (np. ['pwm', 'output']).",
@@ -947,6 +953,10 @@
         "description": {
           "type": "string",
           "description": "Opis wariantu sprzętowego."
+        },
+        "gpio": {
+          "type": "string",
+          "description": "The preset is for one chip's pins: the descriptor id of the board's own pins device it needs (e.g. 'esp32_gpio'); not offered on another board."
         },
         "values": {
           "type": "object",

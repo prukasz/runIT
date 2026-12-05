@@ -1,13 +1,14 @@
 import { useCallback, useRef, useState } from 'react'
 import { ArrowDownUp, Check, Copy, Download, Radar, Send } from 'lucide-react'
 import type { Services } from '@backend'
-import { ActionRow, Badge, Button, ChoiceField, DisclosureSection, FormRow, LogLine, NumberField, SegmentedSwitch, TextField, ToggleChip, errorText, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, ChoiceField, DisclosureSection, FormRow, LogLine, NumberField, SegmentedSwitch, TextField, ToggleChip, useErrorToast } from '@ui/components'
 import type { LogLevel } from '@ui/components'
 import { addressText } from '../devices/i2cScan'
 import { clock } from '../console/ErrorView'
 import { parseHex } from './serial'
 import { describeBytes, encodeNumberBytes, formatHexDump, hexByte, hexBytes, I2C_NUMBER_TYPES, parseByte, signedBytes, stepByte } from './i2c'
 import type { ByteOrder, I2cNumberType } from './i2c'
+import { useBusy } from '../useBusy'
 
 /*
  * Unified I2C register workbench inside Bus tools:
@@ -28,10 +29,12 @@ const NUMBER_CHOICES = I2C_NUMBER_TYPES.map((t) => ({ value: t.value, label: t.l
 interface Line { readonly id: number; readonly at: number; readonly level: LogLevel; readonly source: string; readonly text: string }
 interface Reading { readonly address: number; readonly reg: number; readonly bytes: readonly number[] }
 
-export function I2cTransfer({ services, bus, connected, address, nameAt, scanned, onPick }: {
+export function I2cTransfer({ services, bus, connected, explain, address, nameAt, scanned, onPick }: {
   services: Services
   bus: number
   connected: boolean
+  /** A failure as the user reads it, with the devices' names. */
+  explain: (failure: unknown) => string
   address?: number
   nameAt: (address: number) => string | undefined
   scanned?: readonly number[]
@@ -53,7 +56,7 @@ export function I2cTransfer({ services, bus, connected, address, nameAt, scanned
   const [numVal, setNumVal] = useState<number | undefined>(0)
   const [reading, setReading] = useState<Reading>()
   const [copied, setCopied] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const { busy, run: whileBusy } = useBusy(explain)
   const [lines, setLines] = useState<readonly Line[]>([])
   const next = useRef(0)
   const add = useCallback((level: LogLevel, source: string, text: string) => {
@@ -74,8 +77,7 @@ export function I2cTransfer({ services, bus, connected, address, nameAt, scanned
 
   const run = async (work: (target: number) => Promise<void>) => {
     if (typed === undefined) return showError('Address must be a 7-bit hex number (0x00 to 0x7F).')
-    setBusy(true)
-    try { await work(typed) } catch (failure) { showError(errorText(failure)) } finally { setBusy(false) }
+    await whileBusy(() => work(typed))
   }
   const register = (): number | undefined => {
     const r = parseByte(reg)

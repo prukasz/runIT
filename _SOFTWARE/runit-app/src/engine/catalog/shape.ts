@@ -1,4 +1,4 @@
-import type { BlockType, Field, Pin, PinGroup, PinSpec, Variant } from './types'
+import type { BlockType, Field, Pin, PinGroup, PinSpec, ValueKind, Variant } from './types'
 
 /*
  * What the board checks of a block's wiring at load (`vm_block_verify`, block/vm_blocks.c; the numbers of each type are in its
@@ -22,6 +22,28 @@ export interface BlockShape {
   readonly requiredIn: number
 }
 
+/** The kind of wire a field's input pin carries. */
+const valueKindOf = (f: Field): ValueKind => {
+  if (f.type === 'accessor') return 'object'
+  if (f.type === 'boolean') return 'bool'
+  if (f.rawType === 'float' || (f.scale !== undefined && f.scale !== 1)) return 'float'
+  return 'int'
+}
+
+/** The input pin of a field that has one (`input` optional / required): same id, the field's value stands in while unwired. */
+export const pinOfField = (f: Field): Pin => ({
+  kind: 'pin',
+  id: f.id,
+  alias: f.alias,
+  ...(f.description !== undefined ? { description: f.description } : {}),
+  value: valueKindOf(f),
+  required: f.input === 'required',
+  overrides: f.id,
+  writes: false,
+  hints: f.hints,
+  field: f.id,
+})
+
 const isGroup = (p: PinSpec): p is PinGroup => p.kind === 'group'
 
 /** [least, most] slots a list of pins takes: pins count once each (a required one raises the least), a group its own range. */
@@ -43,19 +65,6 @@ const slots = (pins: readonly PinSpec[]): { readonly min: number; readonly max: 
   }
   return { min, max, required }
 }
-
-const pinOfField = (f: Field): Pin => ({
-  kind: 'pin',
-  id: f.id,
-  alias: f.alias,
-  ...(f.description !== undefined ? { description: f.description } : {}),
-  value: f.type === 'accessor' ? 'object' : f.type === 'boolean' ? 'bool' : f.rawType === 'float' || (f.scale !== undefined && f.scale !== 1) ? 'float' : 'int',
-  required: f.input === 'required',
-  overrides: f.id,
-  writes: false,
-  hints: f.hints,
-  field: f.id,
-})
 
 /** The variant of a block by id, or the only one; undefined for a block without variants. */
 export const variantOf = (block: BlockType, variantId?: string): Variant | undefined => {

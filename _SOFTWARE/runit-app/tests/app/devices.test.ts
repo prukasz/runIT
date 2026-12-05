@@ -4,7 +4,7 @@ import { bundledEnums } from '../../src/backend'
 import { emptyProject } from '../../src/app/project/projectFile'
 import type { ProjectFile } from '../../src/app/project/projectFile'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
-import {
+import { pinList, presetsFor,
   showPinMask,
   admittedSeverities, pinModeLabel, POLICY, stepCall, deviceChannels, devicePins, offersMember, pinReady, pinStateOf, baseConfig, changesPin, decodeOps, OPS_SIDE_BIT, GPIO_MODE_MEMBER, renumberDevice, isReserved, pinLiveSteps, pinStartOf, withPinStart, commandGroups, DEVICE_EVENTS, describeStep, pinChoiceLabel, pinHint, pinNamer, pinNumber, showValue, DEVICE_COMMANDS, deviceList, deviceProblems, deviceRecordOf, deviceSections, nextActionId, nextDeviceId, stepFrame, usedBy,
 } from '../../src/app/devices/devices'
@@ -427,6 +427,27 @@ describe('the channels of a device', () => {
   it('a device whose channels are its pins gives them', () => {
     const driver = deviceList(emptyProject('Driver'), catalog, board).find((d) => d.type?.id === 'drv8962')!
     expect(deviceChannels(driver)?.count).toBe(devicePins(driver)!.count)
+  })
+})
+
+describe('presets of a device type', () => {
+  it("a preset for one chip's pins is offered only on a board that has them", () => {
+    const presets = catalog.devices.get('spi_lcd')!.presets!
+    const ids = (b: typeof board) => presetsFor(presets, deviceList(emptyProject(), catalog, b)).map((p) => p.id)
+    expect(ids(board)).not.toContain('esp_wrover_kit_v41_ili9341')
+    expect(ids(board)).toContain('ili9341_240x320')
+    expect(ids(bundledBoard('esp32_devkit'))).toContain('esp_wrover_kit_v41_ili9341')
+  })
+})
+
+describe("the pins of a chip", () => {
+  it('lists only the numbers the chip has a pin for', () => {
+    const numbers = (id: string) => pinList(catalog.devices.get(id)!.pins)
+    const s3 = numbers('esp32s3_gpio')
+    expect(s3).toHaveLength(45)
+    expect(s3).toContain(48)
+    expect(s3.filter((p) => p >= 22 && p <= 25)).toEqual([])
+    expect(numbers('esp32_gpio').filter((p) => [24, 28, 29, 30, 31].includes(p))).toEqual([])
   })
 })
 

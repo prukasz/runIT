@@ -32,12 +32,33 @@ export interface PickerRow {
 const MIN_WIDTH = 160
 
 /** Where a window stands: over its block, kept inside the canvas (`bounds`: its size on the screen) so none of it is cut off. */
-const windowSpot = (at: Point, shape: BlockShape, viewport: Viewport, bounds: { readonly width: number; readonly height: number }, rows: number) => {
-  const width = Math.max(MIN_WIDTH, shape.width * viewport.zoom)
+export const windowSpot = (at: Point, shape: BlockShape, viewport: Viewport, bounds: { readonly width: number; readonly height: number }, rows: number, least = MIN_WIDTH) => {
+  const width = Math.max(least, shape.width * viewport.zoom)
   const height = 31 * (rows + 1)
   const screen = canvasToScreen(viewport, at)
   const inside = (value: number, size: number, room: number) => (room > 0 ? Math.max(8, Math.min(value, room - size - 8)) : value)
   return { at: { x: inside(screen.x, width, bounds.width), y: inside(screen.y, height, bounds.height) }, width }
+}
+
+/** A row of such a window: the pin's type and its name. */
+export function PinRow({ value, label, detail, className = '', selected, disabled, title, onChoose }: {
+  value: ValueKind
+  label: string
+  /** A word beside the name. */
+  detail?: string
+  className?: string
+  selected?: boolean
+  disabled?: boolean
+  title?: string
+  onChoose: () => void
+}) {
+  return (
+    <MenuOption className={`wire-picker-row ${className}`.trim()} selected={selected} disabled={disabled} title={title} onChoose={onChoose}>
+      <TypeLead kind={pinLead(value)} title={value} />
+      <span className="wire-picker-label">{label}</span>
+      {detail && <span className="wire-picker-detail">{detail}</span>}
+    </MenuOption>
+  )
 }
 
 interface Box {
@@ -147,10 +168,7 @@ export function LinkWindows({ fromName, fromAt, fromShape, toName, toAt, toShape
       <OptionMenu ref={sourceRef} className="wire-picker is-source" aria-label={`Send from ${fromName}`} style={{ left: source.at.x, top: source.at.y, width: source.width }} onCancel={onCancel}>
         <div className="wire-picker-head"><span>{fromName}</span>{swap}</div>
         {sources.map((entry, index) => (
-          <MenuOption key={entry.key} selected={index === chosen} title={entry.detail} className={`wire-picker-row is-source-row ${index === chosen ? 'is-chosen' : ''}`} onChoose={() => onChoose(index)}>
-            <TypeLead kind={pinLead(entry.value)} title={entry.value} />
-            <span className="wire-picker-label">{entry.label}</span>
-          </MenuOption>
+          <PinRow key={entry.key} value={entry.value} label={entry.label} selected={index === chosen} title={entry.detail} className={`is-source-row ${index === chosen ? 'is-chosen' : ''}`} onChoose={() => onChoose(index)} />
         ))}
       </OptionMenu>
       <OptionMenu ref={targetRef} className="wire-picker is-target" aria-label={`Connect to ${toName}`} style={{ left: target.at.x, top: target.at.y, width: target.width }} onCancel={onCancel}>
@@ -160,10 +178,7 @@ export function LinkWindows({ fromName, fromAt, fromShape, toName, toAt, toShape
           <button type="button" className="wire-picker-select" onClick={onSelect} title="Just select this block, no link">Select</button>
         </div>
         {rows.map((entry) => (
-          <MenuOption key={entry.key} disabled={!entry.ok} title={entry.ok ? entry.detail : `${entry.detail} (this does not fit here)`} className={`wire-picker-row ${entry.target.side === 'en' ? 'is-en' : ''}`} onChoose={() => onPick(entry)}>
-            <TypeLead kind={pinLead(entry.value)} title={entry.value} />
-            <span className="wire-picker-label">{entry.label}</span>
-          </MenuOption>
+          <PinRow key={entry.key} value={entry.value} label={entry.label} disabled={!entry.ok} title={entry.ok ? entry.detail : `${entry.detail} (this does not fit here)`} className={entry.target.side === 'en' ? 'is-en' : ''} onChoose={() => onPick(entry)} />
         ))}
         {!rows.length && <div className="wire-picker-empty">Nothing here fits</div>}
       </OptionMenu>

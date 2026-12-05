@@ -34,8 +34,8 @@ describe('a block of the core palette', () => {
       ),
     )
     expect(r.order).toEqual(['if1', 's1', 's2'])
-    expect(r.ids.outputs.get('if1:out0')).toBe(5)
-    expect(r.ids.outputs.get('if1:out1')).toBe(6)
+    expect(r.ids.outputs.get('if1')?.out[0]).toBe(5)
+    expect(r.ids.outputs.get('if1')?.out[1]).toBe(6)
     expect(r.ir!.objects.slice(5).map((o) => [o.type, o.flags.usrProtected, o.name])).toEqual([['bool', true, ''], ['bool', true, '']])
     const [first, second, third] = r.ir!.blocks
     expect(first).toMatchObject({ type: 3, outputs: [5, 6], state: new Uint8Array() })
@@ -56,7 +56,7 @@ describe('a block of the core palette', () => {
         ],
       ),
     )
-    expect(r.ids.outputs.get('for1:out0')).toBe(r.ids.variables.get('result'))
+    expect(r.ids.outputs.get('for1')?.out[0]).toBe(r.ids.variables.get('result'))
   })
 
   it('for: owns the run of blocks it gates, and says so in its state', () => {

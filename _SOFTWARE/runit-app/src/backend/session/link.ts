@@ -237,12 +237,8 @@ export class RunitLink {
   /** Drops the link on purpose and stops reconnecting. */
   async disconnect(): Promise<void> {
     this.wanted = false
-    this.generation++
     const channel = this.channel
-    this.channel = undefined
-    this.endSession()
-    this.reassembler.reset()
-    this.commands.cancelAll('not-connected', 'The link was disconnected.')
+    this.drop('not-connected', 'The link was disconnected.')
     this.rejectWaiters('The link was disconnected.')
     if (this.status.state !== 'closed') this.setStatus({ state: 'idle' })
     await channel?.close().catch(() => undefined)
@@ -413,14 +409,19 @@ export class RunitLink {
       .finally(() => (this.reopening = false))
   }
 
-  /** The link dropped by itself; `closing` is the close of the old link, awaited before a new one opens. */
-  private lost(reason: string, closing?: Promise<unknown>): void {
-    if (!this.channel) return
+  /** Gives up the channel and what runs on it: its callbacks are ignored from here, the requests on the way fail. */
+  private drop(code: 'not-connected' | 'link-lost', message: string): void {
     this.channel = undefined
     this.generation++
     this.endSession()
     this.reassembler.reset()
-    this.commands.cancelAll('link-lost', `The link dropped: ${reason}`)
+    this.commands.cancelAll(code, message)
+  }
+
+  /** The link dropped by itself; `closing` is the close of the old link, awaited before a new one opens. */
+  private lost(reason: string, closing?: Promise<unknown>): void {
+    if (!this.channel) return
+    this.drop('link-lost', `The link dropped: ${reason}`)
     if (this.wanted && this.policy) {
       this.setStatus({ state: 'reconnecting', reason, attempt: 0 })
       void this.keepOpen(closing)

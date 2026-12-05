@@ -258,6 +258,25 @@ describe('the devices of a linked board', () => {
     expect(isKnownRemoteDevice(aliased, { id: 99 })).toBe(false)
   })
 
+  it('an alias follows the type its board now has for that device, and goes with a device that is gone', () => {
+    const esp32 = boardType(catalog, bundledBoard('esp32_devkit').devices[0]!.descriptor)!.id
+    const known = (type: string, name: string) => [{ id: gpio.id, type, name }]
+    const base: ProjectFile = {
+      ...emptyProject('Retype'),
+      boards: [{ id: 1, name: 'Board 1', knownDevices: [...known(gpioType, 'ESP32-S3 GPIO'), { id: 7, type: 'servo', name: 'Wrist' }] }],
+    }
+    const aliased = withBoardAliases(base, catalog, board)!
+    const [pins, wrist] = aliased.devices
+    const changed: ProjectFile = { ...aliased, boards: [{ id: 1, name: 'Board 1', knownDevices: known(esp32, 'ESP32 GPIO') }], pinAliases: [{ device: wrist!.id, pin: 0, name: 'Joint' }] }
+    const next = withBoardAliases(changed, catalog, board)!
+    expect(next.devices).toEqual([{ ...pins, type: esp32, name: 'Board 1 ESP32 GPIO' }])
+    expect(next.pinAliases).toEqual([])
+    expect(withBoardAliases(next, catalog, board)).toBeUndefined()
+    // A name the user gave stays.
+    const named = withBoardAliases({ ...changed, devices: [{ ...pins!, name: 'Arm pins' }] }, catalog, board)!
+    expect(named.devices[0]).toMatchObject({ type: esp32, name: 'Arm pins' })
+  })
+
   it('groups remote devices into one section per board with concise labels and forgets the board with its aliases', () => {
     const base = rememberBoard(emptyProject('Sections'), 'uart:1', {
       id: 2,

@@ -66,3 +66,15 @@ export const newBlock = (id: string, type: string, patch: Partial<Omit<BlockInst
   enables: [],
   ...patch,
 })
+
+/**
+ * What the user calls a block: its name, else its type's (`typeName`, else the type's id). Two blocks that would read alike are
+ * numbered by their place in the program (`Every 2`), so a label never needs the id.
+ */
+export const blockTitle = (blocks: readonly BlockInstance[], block: BlockInstance, typeName: (block: BlockInstance) => string | undefined): string => {
+  const base = (b: BlockInstance) => b.name?.trim() || typeName(b) || b.type
+  const own = base(block)
+  if (block.name?.trim()) return own
+  const alike = blocks.filter((b) => !b.name?.trim() && base(b) === own)
+  return alike.length > 1 ? `${own} ${alike.indexOf(block) + 1}` : own
+}

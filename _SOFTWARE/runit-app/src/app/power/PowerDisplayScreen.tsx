@@ -2,17 +2,18 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Plus, RefreshCw, RotateCcw, Trash2, Zap } from 'lucide-react'
 import { CommandError } from '@backend'
-import type { FieldValues, Services } from '@backend'
-import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, FormRow, NumberField, PageShell, PanelHeader, ScreenNote, Switch, TextField, errorText, useErrorToast } from '@ui/components'
+import type { Services } from '@backend'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, FormRow, PageShell, PanelHeader, ScreenNote, Switch, TextField, errorText } from '@ui/components'
 import type { Choice } from '@ui/components'
-import { deviceChannels } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import { powerManagerStartCalls } from '../devices/boardProfile'
 import type { useProject } from '../project/useProject'
-import { answerFields, commandOf, defaultReadings, newReading, readablePower, readArgs, readCommands, readKey, showValue, valueSpec } from './powerDisplay'
+import { answerFields, commandOf, defaultReadings, newReading, readablePower, readCommands, readKey, showValue, valueSpec } from './powerDisplay'
 import type { PowerReading } from './powerDisplay'
 import { usePowerLive, usePowerOps } from './usePowerLive'
 import './PowerLive.css'
+import { FieldsForm } from '../devices/FieldsForm'
+import { useBusy } from '../useBusy'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 
 /*
@@ -37,9 +38,8 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
   running: boolean
   onRunning: (running: boolean) => void
 }) {
-  const { showError } = useErrorToast()
   const [liveRunning, setLiveRunning] = useState<boolean | undefined>(undefined)
-  const [pmBusy, setPmBusy] = useState(false)
+  const { busy: pmBusy, run } = useBusy(explain ?? errorText)
 
   useEffect(() => {
     // Asked only while the project runs one: a board with none answers an error and logs it.
@@ -59,31 +59,24 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
 
   const powerManagerOn = project.project.powerManager === true
 
-  const togglePowerManager = async (next: boolean) => {
-    setPmBusy(true)
-    try {
-      if (connected) {
-        if (next) {
-          for (const call of powerManagerStartCalls(services.catalog, board)) await services.send(call)
-          setLiveRunning(true)
-          onRunning(true)
-        } else {
-          await services.call('POWER_MANAGER', 'STOP', undefined, { side: 'write' })
-          setLiveRunning(false)
-          onRunning(false)
-        }
+  const togglePowerManager = (next: boolean) => run(async () => {
+    if (connected) {
+      if (next) {
+        for (const call of powerManagerStartCalls(services.catalog, board)) await services.send(call)
+        setLiveRunning(true)
+        onRunning(true)
+      } else {
+        await services.call('POWER_MANAGER', 'STOP', undefined, { side: 'write' })
+        setLiveRunning(false)
+        onRunning(false)
       }
-      project.edit((p) => {
-        const { powerManager: _dropped, ...rest } = p
-        return next ? { ...rest, powerManager: true } : rest
-      }, 'power-manager')
-      if (connected && next) await onRefreshSettings?.()
-    } catch (failure) {
-      showError(explain ? explain(failure) : errorText(failure))
-    } finally {
-      setPmBusy(false)
     }
-  }
+    project.edit((p) => {
+      const { powerManager: _dropped, ...rest } = p
+      return next ? { ...rest, powerManager: true } : rest
+    }, 'power-manager')
+    if (connected && next) await onRefreshSettings?.()
+  })
 
   const own = project.project.powerDisplay
   const readings = useMemo(() => own ?? defaultReadings(board, powerManagerOn), [own, board, powerManagerOn])
@@ -164,8 +157,8 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
             const command = commandOf(services.catalog, devices, reading.read)
             const fields = answerFields(command)
             const spec = valueSpec(command, reading.field)
-            const args = readArgs(command)
-            const setArg = (id: string, value: FieldValues[string]) => change(i, { args: { ...(reading.args ?? {}), [id]: value } }, `power-arg:${i}:${id}`)
+            const args = command?.read?.args
+            const source = reading.read.kind === 'device' ? devices.find((d) => d.id === (reading.read as { device: number }).device) : undefined
             return (
               <Card key={i} title={reading.name || 'Reading'} actions={(
                 <span className="power-display-row-actions">
@@ -187,21 +180,10 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
                       if (found) change(i, { read: found.read, args: undefined, field: (fields.find((f) => f.unit) ?? fields[0])?.id })
                     }} />
                 </FormRow>
-                {args.map((field) => {
-                  const channels = field.type === 'channel' && reading.read.kind === 'device' ? deviceChannels(devices.find((d) => d.id === (reading.read as { device: number }).device)) : undefined
-                  return (
-                    <FormRow key={field.id} label={`${field.label}${field.unit ? ` (${field.unit})` : ''}`} note={field.description}>
-                      {channels
-                        ? <ChoiceField<number> aria-label={field.label} value={typeof reading.args?.[field.id] === 'number' ? (reading.args[field.id] as number) : undefined} placeholder="Choose channel"
-                          choices={Array.from({ length: channels.count }, (_, idx) => ({ value: idx, label: channels.labels?.[idx] ?? `Channel ${idx + 1}` }))}
-                          onChange={(v) => v !== undefined && setArg(field.id, v)} />
-                        : field.choices
-                        ? <ChoiceField<string> aria-label={field.label} value={reading.args?.[field.id] === undefined ? undefined : String(reading.args[field.id])} choices={field.choices.map((c) => ({ value: String(c.value), label: c.label }))}
-                          onChange={(v) => { const c = field.choices!.find((x) => String(x.value) === v); if (c) setArg(field.id, typeof c.value === 'string' ? c.label : Number(c.value)) }} />
-                        : <NumberField aria-label={field.label} integer value={typeof reading.args?.[field.id] === 'number' ? (reading.args[field.id] as number) : undefined} onCommit={(v) => setArg(field.id, v)} />}
-                    </FormRow>
-                  )
-                })}
+                {args && args.fields.length > 0 && (
+                  <FieldsForm layout={args} values={reading.args ?? {}} context={{ devices, board, ...(source ? { own: source } : {}) }}
+                    onChange={(next) => change(i, { args: next }, `power-args:${i}`)} />
+                )}
                 {fields.length > 0 && (
                   <FormRow label="Field" note="Which value from the command response to display.">
                     <ChoiceField<string> aria-label="Field" value={reading.field} placeholder="Choose field" choices={fields.filter((f) => f.type !== 'bitmask').map((f) => ({ value: f.id, label: `${f.label}${f.unit ? ` (${f.unit})` : ''}`, ...(f.description ? { description: f.description } : {}) }))}

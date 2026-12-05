@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { CHIP_HEIGHT, CHIP_WIDTH, snapPoint } from './layout'
+import { CHIP_HEIGHT, CHIP_WIDTH } from './layout'
+import { useDrag } from './useDrag'
 import type { CanvasChip, Point } from './layout'
 
 /** A press that moves less than this is a click. */
@@ -21,33 +21,24 @@ export function FreeChip({ chip, label, full, selected, zoom, onSelect, onMove, 
   onDropAt: (clientX: number, clientY: number) => boolean
   onWireStart: (event: React.PointerEvent) => void
 }) {
-  const [drag, setDrag] = useState<{ start: Point; at: Point; moved: boolean }>()
-  const at = drag?.at ?? chip
+  const drag = useDrag({ x: chip.x, y: chip.y }, zoom, CLICK_SLOP)
+  const at = drag.at ?? chip
   return (
     <div className={`canvas-chip is-free ${selected ? 'is-selected' : ''}`} style={{ left: at.x, top: at.y, width: CHIP_WIDTH, height: CHIP_HEIGHT }}
       title={`${full}: drag to move, onto a pin to dock it, from the dot to wire it`}
       onPointerDown={(event) => {
         if (event.button !== 0) return
-        event.stopPropagation()
-        event.currentTarget.setPointerCapture(event.pointerId)
         onSelect()
-        setDrag({ start: { x: event.clientX, y: event.clientY }, at: { x: chip.x, y: chip.y }, moved: false })
+        drag.press(event)
       }}
-      onPointerMove={(event) => {
-        if (!drag) return
-        const dx = event.clientX - drag.start.x
-        const dy = event.clientY - drag.start.y
-        if (!drag.moved && Math.hypot(dx, dy) < CLICK_SLOP) return
-        setDrag({ ...drag, moved: true, at: snapPoint({ x: chip.x + dx / zoom, y: chip.y + dy / zoom }) })
-      }}
+      onPointerMove={(event) => { drag.move(event) }}
       onPointerUp={(event) => {
-        const done = drag
-        setDrag(undefined)
+        const done = drag.release()
         if (!done?.moved) return
         if (onDropAt(event.clientX, event.clientY)) return
-        if (done.at.x !== chip.x || done.at.y !== chip.y) onMove(done.at)
+        if (done.displaced) onMove(done.at)
       }}
-      onPointerCancel={() => setDrag(undefined)}>
+      onPointerCancel={drag.cancel}>
       <span>{label}</span>
       <i className="canvas-wire-start" aria-hidden="true"
         onPointerDown={(event) => {

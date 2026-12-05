@@ -105,9 +105,6 @@ export const newReading = (catalog: ServiceCatalog, devices: readonly DeviceInfo
 
 export const readKey = (read: PowerRead): string => (read.kind === 'service' ? `service:${read.service}:${read.command}` : `device:${read.device}:${read.contract}:${read.command}`)
 
-/** The arguments of a reading: the key its read takes (a channel). */
-export const readArgs = (command: CommandDef | undefined): readonly WireField[] => command?.read?.args?.fields ?? []
-
 /** The fields of a struct answer of the read; none for a one-value answer. */
 export const answerFields = (command: CommandDef | undefined): readonly WireField[] => {
   const returns = command?.read?.returns

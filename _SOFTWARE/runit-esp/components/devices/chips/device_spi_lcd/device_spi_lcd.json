@@ -259,6 +259,7 @@
   "presets": [
     {
       "id": "esp_wrover_kit_v41_ili9341",
+      "gpio": "esp32_gpio",
       "label": "ESP-WROVER-KIT v4.1 (ILI9341)",
       "description": "Onboard 240x320 ILI9341 LCD on ESP-WROVER-KIT v4.1 (CS=IO22, DC=IO21, RST=IO18, BL=IO5 active-low, BGR + readable)",
       "values": {
@@ -292,6 +293,7 @@
     },
     {
       "id": "esp_wrover_kit_v41_st7789",
+      "gpio": "esp32_gpio",
       "label": "ESP-WROVER-KIT v4.1 (ST7789V)",
       "description": "Onboard 240x320 ST7789V LCD variant on ESP-WROVER-KIT v4.1 (CS=IO22, DC=IO21, RST=IO18, BL=IO5 active-low, inverted + BGR + readable)",
       "values": {

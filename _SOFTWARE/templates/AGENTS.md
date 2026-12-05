@@ -62,6 +62,8 @@ Each error module has `errors_<module name>.json` next to the header of its map,
 
 ### Command pins: `pin_state`
 
+`provides.pins.count` is one past the highest pin number; the numbers below it the chip has no pin for are listed in `provides.pins.absent` (the ESP chips' GPIO), and the app's pin lists leave them out (`pinList`).
+
 A command of a device contract whose field is of type `pin` (the device's own pin) says in which state the pin must be, `"pin_state": ["output"]` (any of the listed): `unconfigured` (no mode yet: the MODE write), `configured` (any mode: RESET), `input` / `output` (digital modes), `pwm`, `adc`, `dac`. The app lists only the pins in such a state (`contract.schema.json`; `requires` on a config's pin reference is another thing: the mode the referenced pin must be able to take). A device whose pins are in a mode right after reset says it in `provides.pins.default_mode` (`input` for the TCA6424A, `adc` for the ADS7128); without it a pin has no mode until a MODE write gives one (the ESP GPIO). A device with no MODE write, whose pins keep the modes of `modes` for good, says `provides.pins.fixed_modes: true` (the PCA9685): its pins are ready for each of those modes with no start command (the DAC53202 too). A device whose pins (channels) depend on a config field says it in `provides.pins.by_config` (`{field, variants: [{value, count, labels}]}`; `count` and `labels` beside it are the variant of the field's default): the DRV8962's channels are two full bridges (`Bridge A`, `Bridge B`) or four half bridges (`OUT1`..`OUT4`) by its `topology`, and the app offers a device's channels by its config (`devicePins`). A device whose config settings can change after CREATE gives an own command with both sides, a read that takes nothing and a write whose fields are those config fields, by the same ids and types (the DRV8962's `settings`: topology, current limit, braking): the app edits those fields live in the device's Settings and keeps them in the start commands of a board device. A command that takes a pin and has no `pin_state` is offered every pin that is not reserved or managed by another device. A new IO-style command needs it in the same change.
 
 ## The `runit-app/generated/` bundle (what the app reads)
@@ -102,6 +104,8 @@ typedef enum {
 - `MODULE_ID_DECLARE(MODULE_ID_<NAME>, value)` (`core/utils/module_id.h`; written in each module's `<module>_id.h`) lines with `//@alias ...` are scanned automatically and published as the `module_id` defines group (`prefix: "MODULE_ID_"`).
 - A value is a literal, an expression of earlier members, a `#define`, or a `CONFIG_*` option read from `sdkconfig`. `*_CNT` and `*_COUNT` sentinels are left out.
 - A member name belongs to exactly one published group; `symbols` maps it back to that group.
+
+A device preset with `gpio` (a pins device's descriptor id) is for that chip's pins: the app offers it only on a board that has them.
 
 A device or contract field of type `enum` names a published group (`"enum": "sys_i2c_bus_e"`); the app reads its members from `enums.json`.
 

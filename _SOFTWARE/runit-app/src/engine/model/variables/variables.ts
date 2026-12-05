@@ -1,3 +1,4 @@
+import { utf8Length } from '../../wire/format/bytes'
 import { NAME_MAX } from '../../wire/format/types'
 import type { Scalar } from '../../wire/format/types'
 
@@ -62,8 +63,6 @@ export interface Location {
   /** The folders from the top down to the parent. */
   readonly ancestors: readonly FolderVariable[]
 }
-
-const utf8Length = (text: string): number => new TextEncoder().encode(text).length
 
 /** Every variable, parents before their children, in tree order. */
 export const flattenVariables = (tree: readonly Variable[]): readonly Variable[] => {

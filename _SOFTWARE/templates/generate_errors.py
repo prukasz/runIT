@@ -48,8 +48,7 @@ ID_KIND_INFO = {
     "device_op": {"alias": "Device command", "description": "A device command: contract << 8 | op", "format": "hex", "scope": "device"},
     "pin": {"alias": "Pin", "description": "A pin of a device", "scope": "device"},
     "channel": {"alias": "Channel", "description": "A channel of a device", "scope": "device"},
-    "i2c_bus": {"alias": "I2C bus", "description": "An I2C bus"},
-    "i2c_address": {"alias": "I2C address", "description": "A 7-bit address on an I2C bus", "format": "hex", "scope": "i2c_bus"},
+    "i2c_address": {"alias": "I2C address", "description": "A 7-bit address on an I2C bus", "format": "hex", "scope": "device"},
     "vm_object": {"alias": "Variable", "description": "A VM object by its id: a variable of the program or one of its elements"},
     "vm_accessor": {"alias": "Accessor", "description": "A VM accessor by its id: the path a block reads or writes through"},
     "vm_block": {"alias": "Block", "description": "A VM block by its place in the execution order"},
@@ -78,9 +77,9 @@ ID_KIND_INFO = {
 
 # field name -> id kind, for every module, then per module (what the number means to the app); errors_<module>.json and
 # `/* @id kind */` notes override them
-ID_KINDS = {"pin": "pin", "source_pin": "pin", "bus": "i2c_bus", "provider": "transport", "stream": "stream", "contract": "contract", "tag": "error_tag", "root_tag": "error_tag"}
+ID_KINDS = {"pin": "pin", "source_pin": "pin", "provider": "transport", "stream": "stream", "contract": "contract", "tag": "error_tag", "root_tag": "error_tag"}
 MODULE_ID_KINDS = {
-    "MODULE_ID_I2C": {"addr": "i2c_address"},
+    "MODULE_ID_I2C": {"bus": "device", "addr": "i2c_address"},
     "MODULE_ID_UART": {"port": "device", "owner": "device"},
     "MODULE_ID_SYS_DEVICE": {"id": "device", "user": "device", "owner": "device", "dep": "device", "type": "device_type", "op": "device_op", "users": "device_set", "board": "board"},
     "MODULE_ID_IO": {"id": "device"},

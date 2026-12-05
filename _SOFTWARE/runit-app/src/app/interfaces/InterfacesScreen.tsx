@@ -18,6 +18,8 @@ import type { Controller, ControllerKind } from './interfaces'
 import { SerialTerminal } from './SerialTerminal'
 import { BaudField } from './BaudField'
 import { I2cTransfer } from './I2cTransfer'
+import { useBusy } from '../useBusy'
+import { PresetField } from '../devices/PresetField'
 
 /*
  * The Project view's Interfaces tabs (UART and I2C): every controller of the chip, consistently laid out in a CardStack,
@@ -95,30 +97,18 @@ function DeviceForm({ device, props, kind, locked = false }: { device: DeviceInf
   if (!kept.type?.config) return null
   // A controller with no pin set is refused by the board (`deviceProblems`): its pins shown here are red until one is set.
   const required = kept.board === undefined && kept.uses.length === 0 ? new Set(kept.type.config.fields.filter((f) => f.pinRef && !hide(f)).map((f) => f.id)) : undefined
-  const sameVal = (a: unknown, b: unknown): boolean =>
-    a === b || (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null && JSON.stringify(a) === JSON.stringify(b))
   const portValue = portField ? kept.config[portField] : undefined
   const matchingPresets = (kept.type.presets ?? []).filter((p) => !portField || p.values[portField] === undefined || p.values[portField] === portValue)
-  const presetChoices: Choice<string>[] = matchingPresets.map((p) => ({ value: p.id, label: p.label, ...(p.description ? { description: p.description } : {}) }))
-  const activePreset = matchingPresets.find((p) => Object.entries(p.values).every(([k, v]) => sameVal(kept.config[k], v)))?.id
   return (
     <>
       <div className="interfaces-fields">
-        {presetChoices.length > 0 && (
+        {matchingPresets.length > 0 && (
           <FormRow label="Preset">
-            <ChoiceField<string>
-              aria-label="Preset"
-              value={activePreset}
-              choices={presetChoices}
-              placeholder="Apply a preset…"
-              disabled={locked}
-              onChange={(id) => {
-                const preset = matchingPresets.find((p) => p.id === id)
-                if (!preset) return
-                const next: FieldValues = { ...kept.config, ...preset.values }
+            <PresetField presets={matchingPresets} devices={owner.devices} config={kept.config} disabled={locked}
+              onApply={(values) => {
+                const next: FieldValues = { ...kept.config, ...values }
                 change(portField && portValue !== undefined ? { ...next, [portField]: portValue } : next)
-              }}
-            />
+              }} />
           </FormRow>
         )}
         {baud && (
@@ -141,33 +131,14 @@ function DeviceForm({ device, props, kind, locked = false }: { device: DeviceInf
 }
 
 /** Whether the board currently has a device under this id. */
-const onBoard = (device: DeviceInfo, props: Props): boolean => props.devices.live.get(device.id)?.state === 'present'
+const onBoard = (device: DeviceInfo, props: Props): boolean => props.devices.isPresent(device.id)
 
 /** Installs/uninstalls a controller device on the board; user-action failures report to ErrorToast. */
 function useInstall(props: Props) {
   const { devices } = props
-  const { showError } = useErrorToast()
-  const [busy, setBusy] = useState(false)
-  const go = async (work: () => Promise<unknown>): Promise<boolean> => {
-    setBusy(true)
-    try {
-      await work()
-      return true
-    } catch (failure) {
-      showError(devices.explain(failure))
-      return false
-    } finally {
-      setBusy(false)
-      void devices.probe()
-    }
-  }
-  const remove = (id: number) => devices.services.device(id, devices.lifecycle.id, DEVICE_COMMANDS.remove)
-  const install = (id: number, type: string, config: FieldValues, present: boolean) =>
-    go(async () => {
-      if (present) await remove(id)
-      await devices.services.create(id, type, config)
-    })
-  const uninstall = (id: number) => go(() => remove(id))
+  const { busy, run } = useBusy(devices.explain, devices.probe)
+  const install = (id: number, type: string, config: FieldValues) => run(() => devices.install({ id, type, config }))
+  const uninstall = (id: number) => run(() => devices.uninstall(id))
   return { busy, install, uninstall }
 }
 
@@ -207,7 +178,7 @@ function ControllerActions({ device, props, install, on = [] }: {
       )}
       <Button size="sm" variant={present ? 'default' : 'primary'} disabled={!props.connected || install.busy}
         title={!props.connected ? 'Connect the board first' : present ? 'Reinstall on the board with current settings' : 'Install on the board with current settings'}
-        onClick={() => void install.install(device.id, kept.type?.id ?? '', kept.config, present)}>
+        onClick={() => void install.install(device.id, kept.type?.id ?? '', kept.config)}>
         <PlugZap aria-hidden="true" />Install
       </Button>
       {toggle}
@@ -230,7 +201,7 @@ const turnOn = (props: Props, controller: Controller, install: ReturnType<typeof
   const made = activate(project.project, devices.board, devices.catalog, controller, rawMode)
   project.edit(() => made.project)
   const d = made.project.devices.find((x) => x.id === made.id)!
-  if (props.connected && hasPins(d.config ?? {})) void install.install(d.id, d.type, d.config ?? {}, false)
+  if (props.connected && hasPins(d.config ?? {})) void install.install(d.id, d.type, d.config ?? {})
 }
 
 function UartCard({ controller, props }: { controller: Controller; props: Props }) {
@@ -437,6 +408,7 @@ function I2cTester({ buses, props }: { buses: readonly { readonly device: Device
         services={devices.services}
         bus={bus.device.id}
         connected={props.connected}
+        explain={devices.explain}
         nameAt={nameAt}
         scanned={scan}
         onPick={setPicked}

@@ -1,3 +1,17 @@
+export const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
+export const utf8Length = (text: string): number => utf8(text).length
+
+/** The numbers the board reads and writes, little-endian: the width of each and how it goes into bytes. */
+export const LE = {
+  u8: { width: 1, get: (v: DataView, at: number) => v.getUint8(at), set: (v: DataView, at: number, n: number) => v.setUint8(at, n) },
+  i8: { width: 1, get: (v: DataView, at: number) => v.getInt8(at), set: (v: DataView, at: number, n: number) => v.setInt8(at, n) },
+  u16: { width: 2, get: (v: DataView, at: number) => v.getUint16(at, true), set: (v: DataView, at: number, n: number) => v.setUint16(at, n, true) },
+  i16: { width: 2, get: (v: DataView, at: number) => v.getInt16(at, true), set: (v: DataView, at: number, n: number) => v.setInt16(at, n, true) },
+  u32: { width: 4, get: (v: DataView, at: number) => v.getUint32(at, true), set: (v: DataView, at: number, n: number) => v.setUint32(at, n, true) },
+  i32: { width: 4, get: (v: DataView, at: number) => v.getInt32(at, true), set: (v: DataView, at: number, n: number) => v.setInt32(at, n, true) },
+  f32: { width: 4, get: (v: DataView, at: number) => v.getFloat32(at, true), set: (v: DataView, at: number, n: number) => v.setFloat32(at, n, true) },
+} as const
+
 /** Little-endian byte building, as every VM record is packed (`__packed`, `vm_wire.h`). */
 export class ByteWriter {
   private buffer = new Uint8Array(64)

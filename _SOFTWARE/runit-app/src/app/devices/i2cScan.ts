@@ -1,3 +1,4 @@
+import { hexNumber } from '@ui/hex'
 /*
  * The I2C contract's SCAN answer (contract_i2c.json): 16 bytes, 4 × u32 little-endian; address `a` sets bit `a & 31` of
  * `found[a >> 5]`, which in bytes is bit `a & 7` of byte `a >> 3`.
@@ -16,7 +17,7 @@ export const scanAddresses = (found: ArrayLike<number>): number[] => {
 }
 
 /** An address as 7-bit hex (`0x40`). */
-export const addressText = (address: number): string => `0x${address.toString(16).toUpperCase().padStart(2, '0')}`
+export const addressText = (address: number): string => hexNumber(address)
 
 /** The bitmap of a SCAN answer, when the answer is one. */
 export const scanBitmap = (value: unknown): ArrayLike<number> | undefined => {

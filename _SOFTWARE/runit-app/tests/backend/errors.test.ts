@@ -65,7 +65,9 @@ describe('reading an error', () => {
 
   it('a bare number in the kind\'s format', () => {
     const report = interpreter.read(record([['ERR_I2C_DEV_NOT_FOUND', { bus: 0, addr: 0x3c }]]))!
-    expect(report.chain[0]!.message).toBe('Nothing answers at I2C address 0x3C on I2C bus 0')
+    expect(report.chain[0]!.message).toBe('Nothing answers at I2C address 0x3C on Device 0')
+    // The bus is the device that is it, not a controller number.
+    expect(report.chain[0]!.refs).toContainEqual({ kind: 'device', id: 0 })
   })
 
   it('names from the descriptors: device types', () => {
@@ -275,11 +277,11 @@ describe('the error log', () => {
     log.addBytes(record([['ERR_I2C_BUS_STUCK', { bus: 1, addr: 0x40 }]]))
     expect(log.entries({ ref: 'device:3' })).toHaveLength(2) // the device takes its pins' errors
     expect(log.entries({ ref: { kind: 'pin', id: 23, scope: { kind: 'device', id: 3 } } })).toHaveLength(1)
-    expect(log.unread('i2c_bus:1')).toBe(1)
+    expect(log.unread('device:1')).toBe(1)
     log.markRead({ ref: 'device:3' })
     expect(log.clearRead()).toBe(2)
     expect(log.entries().map((e) => e.report.cause!.name)).toEqual(['ERR_I2C_BUS_STUCK'])
-    expect(log.clear({ ref: 'i2c_bus:1' })).toBe(1)
+    expect(log.clear({ ref: 'device:1' })).toBe(1)
     expect(log.entries()).toEqual([])
   })
 

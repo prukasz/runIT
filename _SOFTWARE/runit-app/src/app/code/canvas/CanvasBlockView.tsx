@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { doneKey, outputKey, variableKey, variantOf } from '@engine'
 import type { BlockInstance, ObjectPath, Source } from '@engine'
@@ -7,7 +6,7 @@ import { chipLabel, deviceLine, fieldText, formulaParts, headline, pinsOf, sourc
 import type { BlockContext, BlockPin, PinTarget } from '../blocks'
 import { pinLead } from '../PathEditor'
 import { useLive } from '../../run/live'
-import { snapPoint } from './layout'
+import { useDrag } from './useDrag'
 import type { BlockShape, PinView, Point } from './layout'
 
 /*
@@ -52,7 +51,7 @@ interface Props {
 const isVariable = (s: Source | null | undefined): s is Extract<Source, { kind: 'variable' }> => s?.kind === 'variable'
 
 export function CanvasBlockView({ block, ctx, category, at: place, shape, selected, failed, problem, zoom, onSelect, onMove, onTap, onDrag, offset, onWireStart, isFree, onChipPress, selectedChip, onOpen }: Props) {
-  const [drag, setDrag] = useState<{ start: Point; origin: Point; at: Point }>()
+  const drag = useDrag(place, zoom)
   // While the program is watched on the board: this block lit while it acts, and what its outputs hold.
   const live = useLive()
   const pulsing = live.active(doneKey(block.id))
@@ -63,7 +62,7 @@ export function CanvasBlockView({ block, ctx, category, at: place, shape, select
   const suspended = typeof block.device === 'number' && ctx.deviceSuspended?.(block.device) === true
   const formula = formulaParts(ctx, block)
   const outputLabel = block.outputs[0] ? sourceLabel(ctx, { kind: 'variable', path: block.outputs[0].path }) : shape.outputs[0]?.title ?? 'Result'
-  const at = drag?.at ?? (offset ? { x: place.x + offset.x, y: place.y + offset.y } : place)
+  const at = drag.at ?? (offset ? { x: place.x + offset.x, y: place.y + offset.y } : place)
   const enables = block.enables
   const enChips = enables.flatMap((s, index) => (isVariable(s) && !isFree(s.path) ? [{ index, path: s.path }] : []))
   // An input that stands for a setting shows the setting's value on it while nothing is wired (`#1`, `Low`).
@@ -143,7 +142,7 @@ export function CanvasBlockView({ block, ctx, category, at: place, shape, select
 
   return (
     <div
-      className={['canvas-block', `cat-${category}`, selected && 'selected', drag && 'is-dragging', failed && 'has-errors', live.mode && 'is-watched', pulsing && 'is-pulse', live.next === block.id && 'is-next'].filter(Boolean).join(' ')}
+      className={['canvas-block', `cat-${category}`, selected && 'selected', drag.at && 'is-dragging', failed && 'has-errors', live.mode && 'is-watched', pulsing && 'is-pulse', live.next === block.id && 'is-next'].filter(Boolean).join(' ')}
       role="group"
       tabIndex={0}
       data-key={`block:${block.id}`}
@@ -152,25 +151,20 @@ export function CanvasBlockView({ block, ctx, category, at: place, shape, select
       style={{ left: at.x, top: at.y, width: shape.width, height: shape.height }}
       onPointerDown={(event) => {
         if (event.button !== 0 || (event.target as HTMLElement).closest('button, input')) return
-        event.stopPropagation()
-        event.currentTarget.setPointerCapture(event.pointerId)
         onSelect(event.shiftKey || event.ctrlKey || event.metaKey)
-        setDrag({ start: { x: event.clientX, y: event.clientY }, origin: place, at: place })
+        drag.press(event)
       }}
       onPointerMove={(event) => {
-        if (!drag) return
-        const to = snapPoint({ x: drag.origin.x + (event.clientX - drag.start.x) / zoom, y: drag.origin.y + (event.clientY - drag.start.y) / zoom })
-        if (to.x === drag.at.x && to.y === drag.at.y) return
-        setDrag({ ...drag, at: to })
-        onDrag?.({ x: to.x - drag.origin.x, y: to.y - drag.origin.y })
+        const moved = drag.move(event)
+        if (moved) onDrag?.(moved.by)
       }}
       onPointerUp={() => {
-        if (drag && (drag.at.x !== drag.origin.x || drag.at.y !== drag.origin.y)) onMove(drag.at)
-        else if (drag) onTap?.()
-        setDrag(undefined)
+        const done = drag.release()
+        if (done?.displaced) onMove(done.at)
+        else if (done) onTap?.()
         onDrag?.(undefined)
       }}
-      onPointerCancel={() => { setDrag(undefined); onDrag?.(undefined) }}
+      onPointerCancel={() => { drag.cancel(); onDrag?.(undefined) }}
       onDoubleClick={(event) => {
         // The block holds the pointer while pressed, so the double-click lands here, wherever on the block it was.
         if ((event.target as HTMLElement).closest('.canvas-chip, .canvas-wire-start')) return

@@ -1,3 +1,6 @@
+import { RAW } from '@engine/compiler'
+import { hexByte, hexBytes, parseHexNumber } from '@ui/hex'
+
 /*
  * The I2C tab's pure part: what the user types (an address, a register: hex bytes), what a read shows (the bytes in hex, a byte
  * also in decimal and binary, two bytes also as a 16-bit number, multi-byte reads as an aligned hex + ASCII dump).
@@ -5,16 +8,11 @@
 
 /** A byte as typed: `0x40`, `40` (hex either way); undefined when it is not one (or is above `max`). */
 export const parseByte = (text: string, max = 0xff): number | undefined => {
-  const digits = text.trim().replace(/^0x/i, '')
-  if (!/^[0-9a-f]{1,2}$/i.test(digits)) return undefined
-  const value = parseInt(digits, 16)
-  return value <= max ? value : undefined
+  const value = /^\s*(0x)?[0-9a-f]{1,2}\s*$/i.test(text) ? parseHexNumber(text) : undefined
+  return value !== undefined && value <= max ? value : undefined
 }
 
-export const hexByte = (b: number): string => b.toString(16).toUpperCase().padStart(2, '0')
-
-/** Bytes as hex, a space between. */
-export const hexBytes = (data: ArrayLike<number>): string => Array.from(data, hexByte).join(' ')
+export { hexByte, hexBytes }
 
 /** Steps a hex byte string by `delta` within `0..max`, formatted as `0xXX`. */
 export const stepByte = (text: string, delta: number, max = 0xff): string => {
@@ -76,6 +74,8 @@ export const formatHexDump = (startReg: number, data: ArrayLike<number>, width =
 export type I2cNumberType = 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32' | 'f32'
 export type ByteOrder = 'be' | 'le'
 
+const range = (type: keyof typeof RAW) => ({ min: RAW[type].min, max: RAW[type].max })
+
 export const I2C_NUMBER_TYPES: readonly {
   readonly value: I2cNumberType
   readonly label: string
@@ -84,12 +84,12 @@ export const I2C_NUMBER_TYPES: readonly {
   readonly max?: number
   readonly integer: boolean
 }[] = [
-  { value: 'u8', label: 'Unsigned 8-bit (u8)', bytes: 1, min: 0, max: 0xff, integer: true },
-  { value: 'i8', label: 'Signed 8-bit (i8)', bytes: 1, min: -0x80, max: 0x7f, integer: true },
-  { value: 'u16', label: 'Unsigned 16-bit (u16)', bytes: 2, min: 0, max: 0xffff, integer: true },
-  { value: 'i16', label: 'Signed 16-bit (i16)', bytes: 2, min: -0x8000, max: 0x7fff, integer: true },
-  { value: 'u32', label: 'Unsigned 32-bit (u32)', bytes: 4, min: 0, max: 0xffffffff, integer: true },
-  { value: 'i32', label: 'Signed 32-bit (i32)', bytes: 4, min: -0x80000000, max: 0x7fffffff, integer: true },
+  { value: 'u8', label: 'Unsigned 8-bit (u8)', bytes: 1, ...range('u8'), integer: true },
+  { value: 'i8', label: 'Signed 8-bit (i8)', bytes: 1, ...range('i8'), integer: true },
+  { value: 'u16', label: 'Unsigned 16-bit (u16)', bytes: 2, ...range('u16'), integer: true },
+  { value: 'i16', label: 'Signed 16-bit (i16)', bytes: 2, ...range('i16'), integer: true },
+  { value: 'u32', label: 'Unsigned 32-bit (u32)', bytes: 4, ...range('u32'), integer: true },
+  { value: 'i32', label: 'Signed 32-bit (i32)', bytes: 4, ...range('i32'), integer: true },
   { value: 'f32', label: 'Float 32-bit (f32)', bytes: 4, integer: false },
 ]
 

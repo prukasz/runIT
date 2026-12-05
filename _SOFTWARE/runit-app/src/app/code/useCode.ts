@@ -3,6 +3,7 @@ import { addVariable, checkVariables, createEngine, flattenVariables, locate, mo
 import type { ValueType, Variable } from '@engine'
 import type { ProjectFile } from '../project/projectFile'
 import type { useProject } from '../project/useProject'
+import { blockName } from './blocks'
 import { fitsIn, newVariable, newVariableId, STR_LENGTH } from './variables'
 import type { NewKind } from './variables'
 
@@ -16,11 +17,7 @@ export function useCode(project: ReturnType<typeof useProject>) {
   const program = project.project.program
   const tree = program.variables
   const engine = useMemo(() => createEngine(), [])
-  /** A block as the user calls it: its name, else its type's. */
-  const blockLabel = (id: string): string => {
-    const block = program.blocks.find((b) => b.id === id)
-    return block?.name || (block && engine.catalog.get(block.type)?.alias) || block?.type || id
-  }
+  const blockLabel = (id: string): string => blockName(engine.catalog, program.blocks, id)
   const [selectedId, setSelectedId] = useState<string>()
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   const problems = useMemo(() => checkVariables(tree), [tree])

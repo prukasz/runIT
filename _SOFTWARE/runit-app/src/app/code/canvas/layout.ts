@@ -298,7 +298,10 @@ export interface Rect {
   readonly height: number
 }
 
-const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+/** The rectangle a block covers at `at`. */
+export const blockRect = (at: Point, shape: { readonly width: number; readonly height: number }): Rect => ({ x: at.x, y: at.y, width: shape.width, height: shape.height })
+
+export const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 /** A spot near `wanted` where a block of this size covers none of `taken`: moved down past what it would cover. */
 export const freeSpot = (wanted: Point, size: { readonly width: number; readonly height: number }, taken: readonly Rect[]): Point => {
@@ -352,4 +355,10 @@ export const readLayout = (value: unknown): CanvasLayout => {
     ? data.chips.filter((c): c is CanvasChip => point(c) && typeof (c as CanvasChip).id === 'string' && typeof (c as CanvasChip).path?.root === 'string' && Array.isArray((c as CanvasChip).path.steps))
     : []
   return { blocks, chips }
+}
+
+export const union = (rects: readonly Rect[]): Rect => {
+  const x = Math.min(...rects.map((r) => r.x))
+  const y = Math.min(...rects.map((r) => r.y))
+  return { x, y, width: Math.max(...rects.map((r) => r.x + r.width)) - x, height: Math.max(...rects.map((r) => r.y + r.height)) - y }
 }

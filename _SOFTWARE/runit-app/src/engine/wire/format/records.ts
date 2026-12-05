@@ -1,4 +1,4 @@
-import { ByteWriter } from './bytes'
+import { ByteWriter, utf8 } from './bytes'
 import type { WireDefinitions } from './definitions'
 import type { AccessorDef, BlockDef, DataDef, ObjectDef, ObjectFlags } from './program'
 import { NAME_MAX, OBJ_WIDTH } from './types'
@@ -8,7 +8,6 @@ import { NAME_MAX, OBJ_WIDTH } from './types'
  * variable parts in order; a batch frame body is `u8 count` and the records (frames.ts).
  */
 
-const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
 
 /** The object head's flag byte from the flags a program sets. */
 const flagBits = (defs: WireDefinitions, flags: ObjectFlags): number =>

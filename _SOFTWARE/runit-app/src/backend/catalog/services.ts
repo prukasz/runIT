@@ -93,7 +93,10 @@ export interface EventDef {
 
 /** The pins a device type has (`provides.pins` of its descriptor): how many, their names (`P26`, `CH3`) and the modes they take. */
 export interface DevicePins {
+  /** One past the highest pin number. */
   readonly count: number
+  /** Numbers below `count` the chip has no pin for (`pinList`, app/devices). */
+  readonly absent?: readonly number[]
   readonly labels?: readonly string[]
   readonly modes: readonly string[]
   /** The mode its pins are in after a reset, with no MODE write (`default_mode`); none: a pin has no mode until a MODE write gives it one. */
@@ -124,6 +127,8 @@ export interface DevicePreset {
   readonly id: string
   readonly label: string
   readonly description?: string
+  /** For one chip's pins: the descriptor of the board's own pins device it needs (`presetsFor`). */
+  readonly gpio?: string
   readonly values: FieldValues
 }
 
@@ -371,7 +376,7 @@ export class ServiceCatalog {
       contracts: arr(json.contracts).filter((c): c is string => typeof c === 'string'),
       ...(kind === 'device' && configJson ? { config: this.layout(configJson, `config`, problem, num(configJson.size)) } : {}),
       ...(kind === 'device' && pinCount !== undefined
-        ? { pins: { count: pinCount, ...(pinLabels.length > 0 ? { labels: pinLabels } : {}), modes: arr(pinsJson?.modes).filter((m): m is string => typeof m === 'string'), ...(typeof pinsJson?.default_mode === 'string' ? { defaultMode: pinsJson.default_mode } : {}), ...(pinsJson?.fixed_modes === true ? { fixedModes: true } : {}), ...(byConfig ? { byConfig } : {}) } }
+        ? { pins: { count: pinCount, ...(arr(pinsJson?.absent).length > 0 ? { absent: arr(pinsJson?.absent).filter((n): n is number => typeof n === 'number') } : {}), ...(pinLabels.length > 0 ? { labels: pinLabels } : {}), modes: arr(pinsJson?.modes).filter((m): m is string => typeof m === 'string'), ...(typeof pinsJson?.default_mode === 'string' ? { defaultMode: pinsJson.default_mode } : {}), ...(pinsJson?.fixed_modes === true ? { fixedModes: true } : {}), ...(byConfig ? { byConfig } : {}) } }
         : {}),
       ...(kind === 'device' && channelCount !== undefined ? { channels: { count: channelCount, ...(channelLabels.length > 0 ? { labels: channelLabels } : {}), ...(channelsByConfig ? { byConfig: channelsByConfig } : {}) } } : {}),
       ...(kind === 'device' && Object.keys(parseRanges(json.ranges)).length > 0 ? { ranges: parseRanges(json.ranges) } : {}),
@@ -380,7 +385,7 @@ export class ServiceCatalog {
             presets: arr(json.presets).flatMap((p) => {
               const preset = obj(p)
               const id = str(preset?.id)
-              return preset && id ? [{ id, label: str(preset.label) ?? id, ...(str(preset.description) ? { description: str(preset.description) } : {}), values: (obj(preset.values) ?? {}) as DevicePreset['values'] }] : []
+              return preset && id ? [{ id, label: str(preset.label) ?? id, ...(str(preset.description) ? { description: str(preset.description) } : {}), ...(str(preset.gpio) ? { gpio: str(preset.gpio) } : {}), values: (obj(preset.values) ?? {}) as DevicePreset['values'] }] : []
             }),
           }
         : {}),

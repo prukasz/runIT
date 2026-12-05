@@ -2,6 +2,7 @@ import type { BlockInstance, Catalog, Source } from '@engine'
 import { blockName, blockPinName, pinsOf } from '../blocks'
 import type { BlockPin } from '../blocks'
 import { GRID } from './layout'
+import { union } from './layout'
 import type { Rect } from './layout'
 
 /*
@@ -33,11 +34,6 @@ const HUES = 6
 const fromBlock = (source: Source, block: string, pin: BlockPin): boolean =>
   source.kind === 'variable' ? false : source.block === block && (pin === 'eno' ? source.kind === 'eno' : source.kind === 'output' && source.pin === pin)
 
-const union = (rects: readonly Rect[]): Rect => {
-  const x = Math.min(...rects.map((r) => r.x))
-  const y = Math.min(...rects.map((r) => r.y))
-  return { x, y, width: Math.max(...rects.map((r) => r.x + r.width)) - x, height: Math.max(...rects.map((r) => r.y + r.height)) - y }
-}
 
 export const scopesOf =(catalog: Catalog, blocks: readonly BlockInstance[], rectOf: (block: BlockInstance) => Rect): Scope[] => {
   const byId = new Map(blocks.map((b) => [b.id, b]))
