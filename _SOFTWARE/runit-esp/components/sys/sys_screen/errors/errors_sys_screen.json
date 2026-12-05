@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../../../templates/error-texts.schema.json",
+  "module": "MODULE_ID_SCREEN",
+  "errors": {
+    "ERR_SCREEN_ID_OUT_OF_RANGE": {
+      "message": "Screen object {id} is outside 1..{max}",
+      "hint": "Use fewer screen objects, at most {max}."
+    },
+    "ERR_SCREEN_ID_TAKEN": {
+      "message": "Screen object {id} already exists",
+      "hint": "Delete it first, or give the new object another ID."
+    },
+    "ERR_SCREEN_NO_OBJECT": {
+      "message": "Screen object {id} does not exist",
+      "hint": "Create it first, or send the change to an object that exists."
+    },
+    "ERR_SCREEN_TYPE_UNKNOWN": {
+      "message": "Screen object {id}: the screen has no widget of type {type}",
+      "hint": "Remove the object or give it a type the screen has."
+    },
+    "ERR_SCREEN_PARENT_MISSING": {
+      "message": "Screen object {id}: its parent {parent} does not exist",
+      "hint": "Create the parent first."
+    },
+    "ERR_SCREEN_BAD_PARENT": {
+      "message": "Screen object {id} (type {type}) cannot have parent {parent}",
+      "hint": "A screen has no parent; any other object needs one."
+    }
+  }
+}
