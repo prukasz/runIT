@@ -23,11 +23,12 @@ export interface VmContract {
   readonly commands: readonly ContractCommand[]
 }
 
-const enumValue = (enums: EnumTables, enumName: string, symbol: string): number => {
-  const table = enums[enumName]
-  if (!table) throw new Error(`generated/common/enums.json has no enum '${enumName}'.`)
+/** The value of `symbol` in enum group `group`; thrown, naming both, when the firmware does not publish it. */
+export const enumValue = (enums: EnumTables, group: string, symbol: string): number => {
+  const table = enums[group]
+  if (!table) throw new Error(`generated/common/enums.json has no group '${group}'.`)
   const member = table.members.find((m) => m.name === symbol)
-  if (!member) throw new Error(`Enum '${enumName}' has no member '${symbol}' (generated/common/enums.json).`)
+  if (!member) throw new Error(`Group '${group}' of generated/common/enums.json has no member '${symbol}'.`)
   return member.value
 }
 

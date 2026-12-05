@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createEngine } from '@engine'
-import { bundledServiceCatalog, combineResolvers, CommandError, decodeEvent, deviceRefs, ErrorInterpreter, programRefs, Services } from '@backend'
+import { bundledServiceCatalog, combineResolvers, CommandError, decodeEvent, deviceRefs, ErrorInterpreter, lifecycleOf, programRefs, Services } from '@backend'
 import type { CatalogEntry, LinkState, RunitLink } from '@backend'
 import type { BoardProfileState } from './useBoardProfile'
 import type { useProject } from '../project/useProject'
@@ -14,7 +14,7 @@ import { bootSteps, withBoard } from './boardEditor'
 import { removeProjectBoot, writeToBoard } from './boardSync'
 import type { ProjectTag } from './boardSync'
 import type { SyncProgress } from './boardSync'
-import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, lifecycleOf, nextActionId, nextDeviceId, pinNamer, renumberDevice } from './devices'
+import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, nextActionId, nextDeviceId, pinNamer, renumberDevice } from './devices'
 import type { DeviceInfo, DeviceOps, RemoteBoardContext } from './devices'
 
 type ProjectState = Pick<ReturnType<typeof useProject>, 'project' | 'edit'>
@@ -51,7 +51,7 @@ export interface DevicesNote {
 export function useDevices(link: RunitLink, linkState: LinkState, project: ProjectState, profile?: BoardProfileState, scope: 'app' | 'board' = 'app', remoteContext?: readonly RemoteBoardContext[], onBeforeWrite?: () => void, onAfterWrite?: () => Promise<void>, onError?: (text: string) => void, tag?: ProjectTag, connection?: { readonly foreign: boolean; readonly onWritten: () => void }) {
   // The connected board runs another project than the open one: nothing is put on it until a Write.
   const foreign = connection?.foreign === true
-  const catalog = useMemo(bundledServiceCatalog, [])
+  const catalog = bundledServiceCatalog()
   const board = scope === 'board' ? profile!.bare : profile!.board
   const boot = useMemo(() => bootSteps(profile!.project), [profile!.project])
   const engine = useMemo(() => createEngine(), [])

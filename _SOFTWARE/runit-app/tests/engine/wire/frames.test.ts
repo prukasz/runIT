@@ -32,7 +32,7 @@ describe('wire numbers come from the generated descriptors', () => {
   })
 
   it('refuse a symbol the firmware no longer publishes', () => {
-    expect(() => wireDefinitions({}, { commands: [] })).toThrow(/no enum 'module_id'/)
+    expect(() => wireDefinitions({}, { commands: [] })).toThrow(/no group 'module_id'/)
   })
 })
 

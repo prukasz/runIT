@@ -69,7 +69,7 @@ describe('SESSION PEERS, as its descriptor lays it out', () => {
 
 describe('Sessions', () => {
   it('names commands the descriptor has', () => {
-    for (const command of [SESSION_COMMANDS.id, SESSION_COMMANDS.peers]) expect(catalog.service(SESSION_COMMANDS.service).commands.has(command), command).toBe(true)
+    for (const command of [SESSION_COMMANDS.id, SESSION_COMMANDS.peers, SESSION_COMMANDS.forward]) expect(catalog.service(SESSION_COMMANDS.service).commands.has(command), command).toBe(true)
   })
 
   it('reads and sets the board id; the descriptor holds it to 0..the last board id', async () => {

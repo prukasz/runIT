@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { bundledLinkDefinitions, bundledServiceCatalog, createDeviceCall, deviceCall, deviceOp, onboardActionIds, readDeviceFrame, requestFrame, withRanges } from '../../src/backend'
+import { bundledLinkDefinitions, bundledServiceCatalog, createDeviceCall, deviceCall, deviceOp, lifecycleOf, onboardActionIds, readDeviceFrame, requestFrame, withRanges } from '../../src/backend'
 import { bundledEnums } from '../../src/backend'
 import { emptyProject } from '../../src/app/project/projectFile'
 import type { ProjectFile } from '../../src/app/project/projectFile'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import {
   showPinMask,
-  actionRecordOf, admittedSeverities, pinModeLabel, POLICY, stepCall, deviceChannels, devicePins, offersMember, pinReady, pinStateOf, baseConfig, changesPin, decodeOps, OPS_SIDE_BIT, GPIO_MODE_MEMBER, renumberDevice, isReserved, pinLiveSteps, pinStartOf, withPinStart, commandGroups, DEVICE_EVENTS, describeStep, pinChoiceLabel, pinHint, pinNamer, pinNumber, showValue, DEVICE_COMMANDS, deviceList, deviceProblems, deviceRecordOf, deviceSections, lifecycleOf, nextActionId, nextDeviceId, stepFrame, usedBy,
+  admittedSeverities, pinModeLabel, POLICY, stepCall, deviceChannels, devicePins, offersMember, pinReady, pinStateOf, baseConfig, changesPin, decodeOps, OPS_SIDE_BIT, GPIO_MODE_MEMBER, renumberDevice, isReserved, pinLiveSteps, pinStartOf, withPinStart, commandGroups, DEVICE_EVENTS, describeStep, pinChoiceLabel, pinHint, pinNamer, pinNumber, showValue, DEVICE_COMMANDS, deviceList, deviceProblems, deviceRecordOf, deviceSections, nextActionId, nextDeviceId, stepFrame, usedBy,
 } from '../../src/app/devices/devices'
 
 const defs = bundledLinkDefinitions()

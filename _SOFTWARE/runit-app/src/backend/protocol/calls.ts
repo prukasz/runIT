@@ -71,6 +71,19 @@ export const deviceOp = (catalog: ServiceCatalog, entry: CatalogEntry, command: 
 /** `[dir][target u8][op u16 LE][args]`: the body of an addressed command (a device's, a provider's). */
 const addressed = (dir: number, target: number, op: number, args: Uint8Array): Uint8Array => concat(Uint8Array.of(dir, target, op & 0xff, op >> 8), args)
 
+/** A stored frame of an addressed command, `[key][dir][target u8][op u16 LE][args]`, read back into its parts. */
+export interface AddressedFrame {
+  readonly key: number
+  readonly dir: number
+  readonly target: number
+  readonly op: number
+  readonly args: Uint8Array
+}
+
+/** The parts of an addressed command's stored frame (the mirror of `addressed` under its key); undefined when it is shorter than its head. */
+export const readAddressed = (frame: Uint8Array): AddressedFrame | undefined =>
+  frame.length < 5 ? undefined : { key: frame[0]!, dir: frame[1]!, target: frame[2]!, op: frame[3]! | (frame[4]! << 8), args: frame.subarray(5) }
+
 /**
  * A command of a system service: `serviceCall(catalog, 'SYS', 'DEADMAN', { timeout_ms: 500 }, 'write')`. `side` may be left out
  * for a command with one side. A service addressed by an id (one with a contract id: PROVIDER) takes `id`, else the id of none
@@ -93,10 +106,10 @@ const deviceKey = (catalog: ServiceCatalog): number => {
   return lifecycle.key!
 }
 
-/** The device contract every device answers (CREATE, INFO, OPS, ...): the one that is also the device router's key. */
-const lifecycleOf = (catalog: ServiceCatalog): CatalogEntry => {
-  const entry = catalog.lifecycleContractId === undefined ? undefined : catalog.byContractId.get(catalog.lifecycleContractId)
-  if (!entry || entry.key === undefined) throw new Error('No descriptor of the device contract (a device contract with a router key): no device can be addressed.')
+/** The device contract every device answers (CREATE, RESET, SUSPEND, RESUME, REMOVE, INFO, OPS, LIST, ...), the device router's key its own (`catalog.lifecycle`); thrown when no descriptor is. */
+export const lifecycleOf = (catalog: ServiceCatalog): CatalogEntry => {
+  const entry = catalog.lifecycle
+  if (!entry || entry.key === undefined) throw new Error('No descriptor of the device contract (SYS_DEVICE_CONTRACT_DEVICE, with a router key): no device can be addressed.')
   return entry
 }
 
@@ -184,13 +197,13 @@ export const readProviderFrame = (catalog: ServiceCatalog, frame: Uint8Array): P
   const entry = catalog.services.get(PROVIDER_COMMANDS.service)
   const create = entry?.commands.get(PROVIDER_COMMANDS.create)
   const args = create?.write?.args
-  if (!entry || !create || !args || frame.length < 5 || frame[0] !== entry.key || frame[1] !== catalog.dirs.write) return undefined
-  if ((frame[3]! | (frame[4]! << 8)) !== deviceOp(catalog, entry, create)) return undefined
+  const stored = readAddressed(frame)
+  if (!entry || !create || !args || !stored || stored.key !== entry.key || stored.dir !== catalog.dirs.write || stored.op !== deviceOp(catalog, entry, create)) return undefined
   try {
-    const head = decodeFields(args, frame.subarray(5))
+    const head = decodeFields(args, stored.args)
     const type = catalog.byProviderType.get(Number(head[args.fields[0]!.id]))
     if (!type?.config) return undefined
-    return { id: frame[2]!, type, config: decodeFields(type.config, head[args.fields[2]!.id] as Uint8Array) }
+    return { id: stored.target, type, config: decodeFields(type.config, head[args.fields[2]!.id] as Uint8Array) }
   } catch (error) {
     if (error instanceof PayloadError) return undefined
     throw error
@@ -213,15 +226,14 @@ export interface DeviceFrame {
  * it is). Undefined for a frame that is not a device command the catalog describes, or whose arguments do not fit its layout.
  */
 export const readDeviceFrame = (catalog: ServiceCatalog, frame: Uint8Array, typeOf: (device: number) => CatalogEntry | undefined = () => undefined): DeviceFrame | undefined => {
-  const lifecycle = catalog.lifecycleContractId === undefined ? undefined : catalog.byContractId.get(catalog.lifecycleContractId)
-  if (!lifecycle || frame.length < 5 || frame[0] !== lifecycle.key) return undefined
-  const side = catalog.sideOfDir(frame[1]!)
-  const device = frame[2]!
-  const op = frame[3]! | (frame[4]! << 8)
+  const lifecycle = catalog.lifecycle
+  const stored = readAddressed(frame)
+  if (!lifecycle || !stored || stored.key !== lifecycle.key) return undefined
+  const { target: device, op, args: payload } = stored
+  const side = catalog.sideOfDir(stored.dir)
   const contract = op >> 8
-  const payload = frame.subarray(5)
   const entry = contract === catalog.ownContractId ? typeOf(device) : catalog.byContractId.get(contract)
-  const command = entry && [...entry.commands.values()].find((c) => c.op === (op & 0xff))
+  const command = entry?.byOp.get(op & 0xff)
   if (!side || !entry || !command || !command[side]) return undefined
   const args = command[side]!.args
   try {

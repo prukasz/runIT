@@ -26,6 +26,8 @@ export class FakeBoard implements BlePlatform {
   clientHello: Hello | undefined
   /** The dead-man's time of the client's session, as SESSION PEERS tells it. */
   deadmanMs = 0
+  /** The open sessions with other boards SESSION PEERS lists after the client's (a board behind this one: its provider and id). */
+  slaves: readonly { readonly provider: number; readonly peerId: number }[] = []
   /** The requests the board received (but its session's own), in order. */
   readonly requests: Frame[] = []
   /** Packet lengths of those requests on the wire. */
@@ -145,16 +147,19 @@ export class FakeBoard implements BlePlatform {
     return encodeFrame(defs, { kind: defs.kind.control, src: this.boardId, key: defs.control.key, seq: 0 }, Uint8Array.of(op))
   }
 
-  /** SESSION PEERS: a count, then the client's session (provider, open, peer id, safety, build u32, dead-man u16, role). */
+  /** SESSION PEERS: a count, then a row per session (provider, open, peer id, safety, build u32, dead-man u16, role): the client's, then `slaves`. */
   private peers(): Uint8Array {
-    const data = new Uint8Array(1 + PEER_ROW)
+    const rows = [{ provider: 3, peerId: this.clientHello?.id ?? CLIENT_ID, deadmanMs: this.deadmanMs }, ...this.slaves.map((s) => ({ ...s, deadmanMs: 0 }))]
+    const data = new Uint8Array(1 + rows.length * PEER_ROW)
     const view = new DataView(data.buffer)
-    data[0] = 1
-    data[1] = 3 // provider
-    data[2] = 1 // open
-    data[3] = this.clientHello?.id ?? CLIENT_ID
-    data[4] = 0 // safety
-    view.setUint16(1 + 8, this.deadmanMs, true)
+    data[0] = rows.length
+    rows.forEach((row, i) => {
+      const at = 1 + i * PEER_ROW
+      data[at] = row.provider
+      data[at + 1] = 1 // open
+      data[at + 2] = row.peerId
+      view.setUint16(at + 8, row.deadmanMs, true)
+    })
     return data
   }
 

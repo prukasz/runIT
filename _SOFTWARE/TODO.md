@@ -6,9 +6,6 @@ Logic a review of `runit-app/src` found written more than once. Hooks and screen
 
 ### Written more than once
 
-- `bundledServiceCatalog()` parses every descriptor on each call and is the default of about eight constructors: build it once; `Services` takes `link.catalog`.
-- Catalog lookups by hand: the lifecycle contract of a device (two `lifecycleOf`), a command by op (keep the `ops` map `ServiceCatalog.add` builds), four `enumValue`; the stored-frame header parsed in three places (`readProviderFrame`, `readDeviceFrame`, `interpret.ts`).
-- `src/backend/session/bridge.ts`: op numbers typed by hand and FORWARD built byte by byte; take them from the catalog. `ProxyPlatform.open` / `forwardRequest` have no unit test: the test first.
 - `link.ts`: `disconnect()` and `lost()` repeat the same teardown.
 - Output keys `<block>:out<n>` / `:eno` built as text in `compile.ts` and parsed back in `watch.ts` and `src/backend/errors/program.ts`: a typed map instead.
 - Engine: the little-endian switches of `wire/format/codec.ts` and `compiler/block/values.ts` as a table; variant field pins made in `fromGenerated.ts` and again in `shape.ts`; the data-record frame loop in `wire/load/frames.ts` and `wire/load/runtime.ts`; the expression language rebuilt per block outside the Engine's cache; `utf8Length` three times.

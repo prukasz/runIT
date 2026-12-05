@@ -44,7 +44,7 @@ export const storedBoard = (id: string | undefined, start: BoardKind, catalog: S
  */
 export function useBoardProfile(owner: ProfileState, start: BoardKind, onError?: (text: string) => void) {
   const base = useMemo(() => bundledBoard(start), [start])
-  const catalog = useMemo(bundledServiceCatalog, [])
+  const catalog = bundledServiceCatalog()
   const bundled = useMemo(() => bundledProfiles(catalog), [catalog])
   const library = useProfileLibrary()
   const { builtInEdits } = useAppPrefs()

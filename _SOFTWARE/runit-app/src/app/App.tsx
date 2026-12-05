@@ -198,7 +198,7 @@ function AppContent() {
   }, [])
   const refreshBoards = useCallback(() => setBoardsRefresh((n) => n + 1), [])
   const [pendingRemoteDevice, setPendingRemoteDevice] = useState<{ readonly board: number; readonly device: number } | undefined>()
-  const catalog = useMemo(bundledServiceCatalog, [])
+  const catalog = bundledServiceCatalog()
   // The board the app connects to opens the project it was written with (its tag, boardSync.ts), and is the board of it the tag
   // names: the main one, or another (`direct`: its view runs over this connection, as it would through the main board). Until its
   // tag is read the connection is no board's yet (`masterState`): nothing is linked through it nor remembered of it. Which board

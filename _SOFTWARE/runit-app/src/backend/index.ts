@@ -10,7 +10,7 @@
  *   session       the commands, the link that keeps itself connected, the catalog's commands, the board's sessions, the watches,
  *                 the dead-man, the records, the errors kept for a user
  */
-export { bundledBlockTypes, bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, errorCatalog, errorIdKinds, espErrorNames, onboardActionIds, onboardActions, STREAM_MODULES, STREAM_NAMES } from './definitions'
+export { bundledBlockTypes, bundledEnums, bundledEnumValue, bundledLinkDefinitions, bundledServiceCatalog, errorCatalog, errorIdKinds, espErrorNames, onboardActionIds, onboardActions, STREAM_MODULES, STREAM_NAMES } from './definitions'
 export type { ErrorField, ErrorInfo, IdKindInfo, LinkDefinitions, OnboardAction, StreamName } from './definitions'
 export { decodeFields, encodeFields, parseRanges, PayloadError, PIN_REF_SIZE, RAW_TYPES, rangesForConfig, rawWidth, readValue, withRanges } from './catalog/codec'
 export type { Choice, EnabledWhen, FieldInput, FieldRanges, FieldRecord, FieldValue, FieldValues, Layout, PinRef, RawType, WireField } from './catalog/codec'
@@ -18,8 +18,8 @@ export { isMirror, ServiceCatalog, sideOf, sidesOf } from './catalog/services'
 export type { CatalogEntry, CommandDef, CommandSide, ControllerKindId, DeviceChannels, DeviceControllerSpec, DevicePins, DevicePreset, DescriptorFile, EntryKind, EventDef, Returns, ReturnsLead, Side } from './catalog/services'
 export { decodeFrame, decodeHello, encodeControl, encodeFrame, encodeHello, encodeRequest, frameRequest, HELLO_BYTES, requestFrame } from './protocol/frame'
 export type { Frame, FrameHeader, Hello, Request } from './protocol/frame'
-export { createDeviceCall, createProviderCall, createRemoteDeviceCall, decodeAnswer, deviceCall, deviceOp, PROVIDER_COMMANDS, readDeviceFrame, readProviderFrame, serviceCall } from './protocol/calls'
-export type { CallArgs, Decoded, DeviceFrame, LeadAnswer, ProviderFrame, ServiceCall } from './protocol/calls'
+export { createDeviceCall, createProviderCall, createRemoteDeviceCall, decodeAnswer, deviceCall, deviceOp, lifecycleOf, PROVIDER_COMMANDS, readAddressed, readDeviceFrame, readProviderFrame, serviceCall } from './protocol/calls'
+export type { AddressedFrame, CallArgs, Decoded, DeviceFrame, LeadAnswer, ProviderFrame, ServiceCall } from './protocol/calls'
 export { BLE_WAYS, bleTableCall, bleWayCall, decodeBleTable, readBleWay } from './protocol/gatt'
 export type { BleWay, LiveCharacteristic, LiveGattService } from './protocol/gatt'
 export { CLOCK_SET_AFTER_MS, decodeErrorRecord } from './protocol/errors'

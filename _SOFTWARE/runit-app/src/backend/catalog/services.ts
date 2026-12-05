@@ -167,6 +167,8 @@ export interface CatalogEntry {
   /** A device type's ranges for the fields of its commands (`ranges`). */
   readonly ranges?: FieldRanges
   readonly commands: ReadonlyMap<string, CommandDef>
+  /** The same commands by their op (a device contract's: the low byte). */
+  readonly byOp: ReadonlyMap<number, CommandDef>
   readonly events: readonly EventDef[]
   /** A service whose settings are one record (`record` in the descriptor: BLE's GATT table, the data streams), as its u32 ID. */
   readonly recordId?: number
@@ -205,8 +207,9 @@ export class ServiceCatalog {
   readonly problems: string[] = []
   /** The contract id of a device's own ops (`device_contract_own`, `SYS_DEVICE_CONTRACT_OWN`). */
   readonly ownContractId: number | undefined
-  /** The contract id of the lifecycle ops every device answers (CREATE, INFO, OPS, ...): the device contract that is also a router's root key (`SYS_DEVICE_CONTRACT_DEVICE`). */
-  lifecycleContractId: number | undefined
+  /** The lifecycle ops every device answers (CREATE, INFO, OPS, ...): the device contract that is also a router's root key (`SYS_DEVICE_CONTRACT_DEVICE`); undefined when no descriptor is. */
+  readonly lifecycle: CatalogEntry | undefined
+  private lifecycleId: number | undefined
   /** How a remote device's calls go (`device_remote_flag`): the flag of CREATE_REMOTE. */
   readonly remoteFlags: { readonly wired: number; readonly wireless: number }
   /** The values of an unused pin (`io_pin_none`: `SYS_IO_PIN_NONE`). */
@@ -246,6 +249,7 @@ export class ServiceCatalog {
     if (read === undefined || write === undefined) this.problems.push("generated/common/enums.json: group 'cmd_dir_e' has no CMD_DIR_READ / CMD_DIR_WRITE: no request can say its side.")
     this.dirs = { read: read ?? 0, write: write ?? 1 }
     for (const file of files) this.add(file)
+    this.lifecycle = this.lifecycleId === undefined ? undefined : this.byContractId.get(this.lifecycleId)
     for (const device of this.devices.values()) {
       for (const contract of device.contracts) if (!this.contracts.has(contract)) this.problems.push(`${device.source}: contract ${contract} is not described.`)
     }
@@ -310,18 +314,18 @@ export class ServiceCatalog {
     const kind: EntryKind | undefined =
       typeId !== undefined ? 'device' : json.scope === 'device' && contractId !== undefined ? 'contract' : key !== undefined ? 'service' : contractId !== undefined ? 'contract' : undefined
     if (!kind) return problem('neither a router key, a contract id nor a type id: nothing addresses it.')
-    if (kind === 'contract' && key !== undefined) this.lifecycleContractId = contractId
+    if (kind === 'contract' && key !== undefined) this.lifecycleId = contractId
 
     const commands = new Map<string, CommandDef>()
-    const ops = new Map<number, string>()
+    const byOp = new Map<number, CommandDef>()
     for (const raw of arr(json.commands)) {
       const command = this.parseCommand(raw, problem)
       if (!command) continue
       if (commands.has(command.id)) problem(`command ${command.id} twice.`)
-      const other = ops.get(command.op)
-      if (other !== undefined) problem(`op ${command.op} is both ${other} and ${command.id}.`)
+      const other = byOp.get(command.op)
+      if (other !== undefined) problem(`op ${command.op} is both ${other.id} and ${command.id}.`)
       commands.set(command.id, command)
-      ops.set(command.op, command.id)
+      byOp.set(command.op, command)
     }
     const pinsJson = obj(obj(json.provides)?.pins)
     const pinCount = num(pinsJson?.count)
@@ -381,6 +385,7 @@ export class ServiceCatalog {
           }
         : {}),
       commands,
+      byOp,
       events: arr(json.events).flatMap((e) => this.event(e, problem)),
       ...(serviceRecord !== undefined ? { recordId: serviceRecord } : {}),
       source: file.source,
@@ -426,6 +431,7 @@ export class ServiceCatalog {
       contracts: [],
       ...(configJson ? { config: this.layout(configJson, 'config', problem, num(configJson.size)) } : {}),
       commands: new Map(),
+      byOp: new Map(),
       events: [],
       source,
     }

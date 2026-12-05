@@ -1,8 +1,9 @@
 import type { ServiceCatalog } from '../catalog/services'
-import { bundledEnums, bundledServiceCatalog } from '../definitions'
+import { bundledEnumValue } from '../definitions'
 import type { LinkDefinitions } from '../definitions'
-import { createDeviceCall, createProviderCall, PROVIDER_COMMANDS, serviceCall } from '../protocol/calls'
+import { createDeviceCall, createProviderCall, lifecycleOf, PROVIDER_COMMANDS, serviceCall } from '../protocol/calls'
 import { decodeFrame, encodeFrame, encodeHello, requestFrame } from '../protocol/frame'
+import { WATCH_COMMANDS } from '../protocol/watches'
 import { fragment, Reassembler } from '../transport/framing'
 import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } from '../transport/types'
 import { CommandError } from './commands'
@@ -10,7 +11,7 @@ import { ATT_VALUE_MAX } from './link'
 import type { RunitLink } from './link'
 import { removeRecord, storeRecord } from './records'
 import { Services } from './services'
-import { Sessions } from './sessions'
+import { SESSION_COMMANDS, Sessions } from './sessions'
 
 /*
  * The link to a board behind the one this app is connected to (the master), wired over a UART of the master's or wireless over
@@ -120,7 +121,7 @@ export const bleScanRead = async (services: Services): Promise<{ readonly scanni
 }
 
 /** Settings record ID storing the master's BLE central link (`SYS_ACTIONS_ID_LINKS`). */
-export const linksRecordId = (): number => enumValue('settings_record', 'SYS_ACTIONS_ID_LINKS')
+export const linksRecordId = (): number => bundledEnumValue('settings_record', 'SYS_ACTIONS_ID_LINKS')
 
 /** The frames stored in `SYS_ACTIONS_ID_LINKS` to restore a BLE slave link automatically at every master boot. */
 export const bleLinkFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, link: BleBoardLink): Uint8Array[] => {
@@ -130,11 +131,11 @@ export const bleLinkFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, li
     svc: defs.gatt.service,
     chr: defs.gatt.session,
     telem: defs.gatt.telemetry,
-    rx_flags: enumValue('cmd_send_flag', 'CMD_SEND_NOWAIT'),
+    rx_flags: bundledEnumValue('cmd_send_flag', 'CMD_SEND_NOWAIT'),
   })
   const attach = serviceCall(catalog, 'SESSION', 'ATTACH', {
     provider: BRIDGE_BLE_PROVIDER,
-    flags: enumValue('session_flag', 'SYS_SESSION_SLAVE') | (link.safety ? enumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
+    flags: bundledEnumValue('session_flag', 'SYS_SESSION_SLAVE') | (link.safety ? bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
     deadman_ms: link.deadmanMs ?? 0,
     modules: new Uint8Array(0),
   }, 'write')
@@ -166,20 +167,9 @@ export const DEFAULT_WIRE: BridgeWire = { uart: 1, tx: 17, rx: 18, baud: 921600 
 /** The one reference of the board behind the master: which board it is, its hello says. */
 export const REMOTE_BOARD: BleDeviceRef = { id: 'bridge', name: 'Remote board' }
 
-const enumValue = (group: string, symbol: string): number => {
-  const member = bundledEnums()[group]?.members.find((m) => m.name === symbol)
-  if (!member) throw new Error(`enums.json is missing ${group}.${symbol}`)
-  return member.value
-}
-
-/** `SESSION_OP_FORWARD` (sys_session_router.h): `[board_id u8][inner request...]`. */
-const SESSION_OP_FORWARD = 5
 /** Offset applied to proxied remote watch IDs so they never collide with master's `sys_watch_client` slots (1..24). */
 const PROXY_WATCH_ID_OFFSET = 64
 const PROXY_WATCH_ID_SPAN = 255 - PROXY_WATCH_ID_OFFSET
-const SYS_OP_BYE = 5
-const WATCH_OP_ADD = 1
-const WATCH_OP_REMOVE = 2
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -191,6 +181,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  */
 export class ProxyPlatform implements BlePlatform {
   readonly available = true
+  private readonly catalog: ServiceCatalog
   private readonly services: Services
   private readonly sessions: Sessions
   private packets = 0
@@ -198,9 +189,9 @@ export class ProxyPlatform implements BlePlatform {
   constructor(
     private readonly master: RunitLink,
     private readonly target: () => RemoteTarget,
-    private readonly catalog: ServiceCatalog = bundledServiceCatalog(),
   ) {
-    this.services = new Services(master, catalog)
+    this.catalog = master.catalog
+    this.services = new Services(master)
     this.sessions = new Sessions(master, this.services)
   }
 
@@ -245,7 +236,7 @@ export class ProxyPlatform implements BlePlatform {
       await this.createUart(t.wire)
       await this.services.call('SESSION', 'ATTACH', {
         provider: bridgeUartProvider(t.wire.uart),
-        flags: enumValue('session_flag', 'SYS_SESSION_SLAVE') | (t.wire.safety ? enumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
+        flags: bundledEnumValue('session_flag', 'SYS_SESSION_SLAVE') | (t.wire.safety ? bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
         deadman_ms: t.wire.deadmanMs ?? 0,
         modules: new Uint8Array(0),
       }, { side: 'write', label: 'slave SESSION ATTACH' })
@@ -258,12 +249,12 @@ export class ProxyPlatform implements BlePlatform {
       svc: this.master.defs.gatt.service,
       chr: this.master.defs.gatt.session,
       telem: this.master.defs.gatt.telemetry,
-      rx_flags: enumValue('cmd_send_flag', 'CMD_SEND_NOWAIT'),
+      rx_flags: bundledEnumValue('cmd_send_flag', 'CMD_SEND_NOWAIT'),
     })
     await this.services.send(create)
     await this.services.call('SESSION', 'ATTACH', {
       provider: BRIDGE_BLE_PROVIDER,
-      flags: enumValue('session_flag', 'SYS_SESSION_SLAVE') | (t.link.safety ? enumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
+      flags: bundledEnumValue('session_flag', 'SYS_SESSION_SLAVE') | (t.link.safety ? bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
       deadman_ms: t.link.deadmanMs ?? 0,
       modules: new Uint8Array(0),
     }, { side: 'write', label: 'BLE slave SESSION ATTACH' })
@@ -284,9 +275,9 @@ export class ProxyPlatform implements BlePlatform {
   private async createUart(wire: BridgeWire): Promise<void> {
     const create = createDeviceCall(this.catalog, bridgeDevice(wire.uart), uartDeviceType(this.catalog).id, {
       uart_num: wire.uart,
-      mode: enumValue('sys_uart_mode_e', 'SYS_UART_MODE_FRAMED'),
+      mode: bundledEnumValue('sys_uart_mode_e', 'SYS_UART_MODE_FRAMED'),
       baud: wire.baud,
-      parity: enumValue('sys_uart_parity_e', 'SYS_UART_PARITY_NONE'),
+      parity: bundledEnumValue('sys_uart_parity_e', 'SYS_UART_PARITY_NONE'),
       stop_bits: 1,
       tx_pin: { device: 0, pin: wire.tx },
       rx_pin: { device: 0, pin: wire.rx },
@@ -299,7 +290,7 @@ export class ProxyPlatform implements BlePlatform {
   /** Takes the wire's slave session and UART off the master (with the UART its provider); nothing when the master has none. */
   private async releaseUart(wire: BridgeWire): Promise<void> {
     await this.services.call('SESSION', 'DETACH', { provider: bridgeUartProvider(wire.uart) }, { side: 'write', timeoutMs: 1000, label: 'bridge SESSION DETACH' }).catch(() => undefined)
-    const lifecycle = this.catalog.byContractId.get(this.catalog.lifecycleContractId!)!
+    const lifecycle = lifecycleOf(this.catalog)
     const { value } = await this.services.device(this.catalog.allDevices!, lifecycle.id, 'LIST', undefined, { side: 'read', label: 'devices LIST (bridge)' })
     const id = bridgeDevice(wire.uart)
     const there = (value as readonly Record<string, unknown>[]).find((row) => Number(row.id) === id)
@@ -380,26 +371,24 @@ export class ProxyPlatform implements BlePlatform {
     }
 
     const shiftWatchId = (id: number): number => ((id - 1) % PROXY_WATCH_ID_SPAN) + 1 + PROXY_WATCH_ID_OFFSET
+    const opOf = (service: string, command: string) => this.catalog.command(this.catalog.service(service), command).op
+    const bye = opOf('SYS', 'BYE')
+    // The requests whose first argument is the caller's watch id (`id`, WATCH ADD and REMOVE).
+    const watchIdOps = [opOf(WATCH_COMMANDS.service, WATCH_COMMANDS.add), opOf(WATCH_COMMANDS.service, WATCH_COMMANDS.remove)]
 
     const forwardRequest = async (key: number, seq: number, body: Uint8Array) => {
       // Never forward SYS BYE over master's slave session: that would end master's session with the slave!
-      if (key === defs.keys.sys && body.length >= 2 && body[0] === defs.dir.write && body[1] === SYS_OP_BYE) {
+      if (key === defs.keys.sys && body[0] === defs.dir.write && body[1] === bye) {
         deliverSession(encodeFrame(defs, { kind: defs.kind.answer, src: boardId, key, seq }, new Uint8Array(0)))
         return
       }
-      const inner = new Uint8Array(1 + body.length)
-      inner[0] = key
-      inner.set(body, 1)
-      if (key === defs.keys.watch && inner.length >= 4 && inner[1] === defs.dir.write && (inner[2] === WATCH_OP_ADD || inner[2] === WATCH_OP_REMOVE)) {
+      const inner = requestFrame({ key, body })
+      if (key === defs.keys.watch && inner.length >= 4 && inner[1] === defs.dir.write && watchIdOps.includes(inner[2]!)) {
         inner[3] = shiftWatchId(inner[3]!)
       }
-      const fwd = new Uint8Array(3 + inner.length)
-      fwd[0] = defs.dir.write
-      fwd[1] = SESSION_OP_FORWARD
-      fwd[2] = boardId
-      fwd.set(inner, 3)
+      const forward = serviceCall(this.catalog, SESSION_COMMANDS.service, SESSION_COMMANDS.forward, { [SESSION_COMMANDS.boardId]: boardId, [SESSION_COMMANDS.request]: inner }, 'write')
       try {
-        const answer = await this.master.request({ key: defs.keys.session!, body: fwd }, { timeoutMs: 4500, label: `SESSION FORWARD (${boardId})` })
+        const answer = await this.master.request(forward.request, { timeoutMs: 4500, label: `${forward.label} (${boardId})` })
         deliverSession(encodeFrame(defs, { kind: defs.kind.answer, src: boardId, key, seq }, answer))
       } catch (err) {
         if (err instanceof CommandError && err.raw) {

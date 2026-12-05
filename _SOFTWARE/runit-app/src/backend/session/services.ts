@@ -1,6 +1,5 @@
 import type { FieldValues } from '../catalog/codec'
 import type { ServiceCatalog, Side } from '../catalog/services'
-import { bundledServiceCatalog } from '../definitions'
 import { createDeviceCall, createRemoteDeviceCall, decodeAnswer, deviceCall, serviceCall } from '../protocol/calls'
 import type { CallArgs, Decoded, ServiceCall } from '../protocol/calls'
 import type { CommandOptions } from './commands'
@@ -33,7 +32,7 @@ export interface CallOptions extends CommandOptions {
 export class Services {
   constructor(
     readonly link: RunitLink,
-    readonly catalog: ServiceCatalog = bundledServiceCatalog(),
+    readonly catalog: ServiceCatalog = link.catalog,
   ) {}
 
   /** A command of a system service (`SYS`, `I2C`, `BLE`, `LOG`, ... as the catalog has them). */

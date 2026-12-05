@@ -2,6 +2,7 @@ import type { EnumTables } from '@engine/generated/wire'
 import type { ServiceCatalog } from '../catalog/services'
 import type { ErrorField, ErrorInfo, IdKindInfo, LinkDefinitions } from '../definitions'
 import { bundledBlockTypes, bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, errorCatalog, errorIdKinds, espErrorNames } from '../definitions'
+import { readAddressed } from '../protocol/calls'
 import { decodeErrorRecord } from '../protocol/errors'
 import type { ErrorNode, ErrorRecord, FieldValue } from '../protocol/errors'
 
@@ -206,13 +207,12 @@ export class ErrorInterpreter {
         return this.routerOf(ref.id)?.label
       case 'vm_op': {
         const vm = s.byKey.get(this.defs.keys.vm!)
-        const command = vm && [...vm.commands.values()].find((c) => c.op === ref.id)
-        return command?.label
+        return vm?.byOp.get(ref.id)?.label
       }
       case 'device_op': {
         const contract = s.byContractId.get(ref.id >> 8)
-        const command = contract && [...contract.commands.values()].find((c) => c.op === (ref.id & 0xff))
-        return command && `${contract.label}: ${command.label}`
+        const command = contract?.byOp.get(ref.id & 0xff)
+        return command && `${contract!.label}: ${command.label}`
       }
       case 'vm_block_type':
         return this.blockTypes.get(ref.id)
@@ -220,7 +220,7 @@ export class ErrorInterpreter {
         return this.errors.get(ref.id)?.name
       case 'router_op': {
         const entry = ref.scope?.kind === 'router_key' ? this.routerOf(ref.scope.id) : undefined
-        return entry && [...entry.commands.values()].find((c) => c.op === ref.id)?.label
+        return entry?.byOp.get(ref.id)?.label
       }
       case 'event': {
         const contract = s.byContractId.get(ref.id >>> 16)
@@ -242,9 +242,8 @@ export class ErrorInterpreter {
 
   /** The descriptor of a router key: a service's, or the device router's (the lifecycle contract's key). */
   private routerOf(key: number) {
-    const s = this.services
-    const lifecycle = s.lifecycleContractId === undefined ? undefined : s.byContractId.get(s.lifecycleContractId)
-    return key === lifecycle?.key ? lifecycle : s.byKey.get(key)
+    const lifecycle = this.services.lifecycle
+    return key === lifecycle?.key ? lifecycle : this.services.byKey.get(key)
   }
 
   /** A data matrix port (`DATA_MATRIX_PORT(kind, id)`): a module by its name, a provider or the session over one. */
@@ -280,21 +279,19 @@ export class ErrorInterpreter {
     const key = request[0]
     if (key === undefined) return undefined
     const target: Ref = { kind: 'router_key', id: key }
-    const s = this.services
-    const lifecycle = s.lifecycleContractId === undefined ? undefined : s.byContractId.get(s.lifecycleContractId)
     const entry = this.routerOf(key)
-    if (entry?.contractId !== undefined && request.length >= 5) {
-      const id = request[2]!
-      const op = request[3]! | (request[4]! << 8)
-      if (entry === lifecycle) {
+    const stored = entry?.contractId !== undefined ? readAddressed(request) : undefined
+    if (entry && stored) {
+      const { target: id, op } = stored
+      if (entry === this.services.lifecycle) {
         const device: Ref = { kind: 'device', id }
         const deviceOp: Ref = { kind: 'device_op', id: op, scope: device }
         return { label: `${this.label(deviceOp)} (${this.label(device)})`, refs: [device, deviceOp] }
       }
-      const command = [...entry.commands.values()].find((c) => c.op === (op & 0xff))
+      const command = entry.byOp.get(op & 0xff)
       return { label: command ? `${entry.label}: ${command.label} (${id})` : this.label(target), refs: [target] }
     }
-    const command = entry && request.length >= 3 ? [...entry.commands.values()].find((c) => c.op === request[2]) : undefined
+    const command = entry && request.length >= 3 ? entry.byOp.get(request[2]!) : undefined
     return { label: command ? `${entry!.label}: ${command.label}` : this.label(target), refs: [target] }
   }
 

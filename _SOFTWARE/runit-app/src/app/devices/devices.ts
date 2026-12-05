@@ -662,7 +662,7 @@ export interface CommandSideOf {
  * chip does not have: an expander has no PWM).
  */
 export const commandGroups = (catalog: ServiceCatalog, type: CatalogEntry | undefined, { ops }: { readonly ops?: DeviceOps } = {}): { readonly entry: CatalogEntry; readonly commands: readonly CommandSideOf[] }[] => {
-  const lifecycle = catalog.lifecycleContractId === undefined ? undefined : catalog.byContractId.get(catalog.lifecycleContractId)
+  const lifecycle = catalog.lifecycle
   const contracts = [lifecycle, ...(type?.contracts ?? []).map((c) => catalog.contracts.get(c)).filter((c) => c !== lifecycle), type]
   // The test panel has these elsewhere: Install / Remove and the lifecycle icons on top, the error policy under them; INFO and OPS the
   // view asks by itself, and the policy is read back with the start commands.
@@ -685,13 +685,6 @@ export const sideLabel = ({ command, side }: CommandSideOf): string => (isMirror
 const CREATE = 'CREATE'
 /** The command that makes an alias of a device of another board: the app sends it for a device on another board (`remoteFrame`), never as a command of the view. */
 const CREATE_REMOTE = 'CREATE_REMOTE'
-
-/** The device contract (`SYS_DEVICE_CONTRACT_DEVICE`): RESET, SUSPEND, RESUME, REMOVE, INFO, OPS... */
-export const lifecycleOf = (catalog: ServiceCatalog): CatalogEntry => {
-  const entry = catalog.lifecycleContractId === undefined ? undefined : catalog.byContractId.get(catalog.lifecycleContractId)
-  if (!entry) throw new Error('No descriptor of the device contract (SYS_DEVICE_CONTRACT_DEVICE).')
-  return entry
-}
 
 /* ---- frames and records ---- */
 
@@ -791,7 +784,7 @@ const stepProblem = (catalog: ServiceCatalog, devices: readonly DeviceInfo[], st
   const entry = catalog.contracts.get(step.contract) ?? catalog.devices.get(step.contract) ?? (step.contract === POLICY.service ? catalog.service(POLICY.service) : undefined)
   const command = `${entry?.label ?? step.contract}: ${entry?.commands.get(step.command)?.label ?? step.command}`
   if (!device) return `${command}: the board has no device ${step.device}.`
-  const lifecycle = catalog.lifecycleContractId === undefined ? undefined : catalog.byContractId.get(catalog.lifecycleContractId)?.id
+  const lifecycle = catalog.lifecycle?.id
   const takes = step.contract === POLICY.service || step.contract === lifecycle || step.contract === device.type?.id || !!device.type?.contracts.includes(step.contract)
   return takes ? undefined : `${command}: ${device.name} cannot do it (made for another board?); remove it.`
 }

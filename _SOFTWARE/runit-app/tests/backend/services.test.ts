@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
-  bleWayCall, bundledServiceCatalog, createDeviceCall, createProviderCall, createRemoteDeviceCall, decodeAnswer, decodeBleTable, decodeFields, deviceCall, deviceOp, encodeFields,
-  PayloadError, PIN_REF_SIZE, rawWidth, readBleWay, readDeviceFrame, readProviderFrame, requestFrame, RunitLink, ServiceCatalog, serviceCall, Services, sidesOf,
+  bleWayCall, bundledEnumValue, bundledServiceCatalog, createDeviceCall, createProviderCall, createRemoteDeviceCall, decodeAnswer, decodeBleTable, decodeFields, deviceCall, deviceOp, encodeFields, lifecycleOf,
+  PayloadError, PIN_REF_SIZE, rawWidth, readAddressed, readBleWay, readDeviceFrame, readProviderFrame, requestFrame, RunitLink, ServiceCatalog, serviceCall, Services, sidesOf,
 } from '@backend'
 import type { FieldValues, LeadAnswer, Layout } from '@backend'
 import { bundledEnums } from '@backend'
@@ -90,6 +90,29 @@ const zeros = (layout: Layout): FieldValues =>
 describe('the catalog', () => {
   it('holds together: no field overlaps, every key and contract id is published, every op is one command', () => {
     expect(catalog.problems).toEqual([])
+  })
+
+  it("is built once, and Services on a link sends with the link's", () => {
+    expect(bundledServiceCatalog()).toBe(catalog)
+    const own = new ServiceCatalog([], bundledEnums())
+    expect(new Services(new RunitLink(new FakeBoard(), { catalog: own })).catalog).toBe(own)
+    expect(new Services(new RunitLink(new FakeBoard())).catalog).toBe(catalog)
+  })
+
+  it('finds a command by its op, the device contract and an enum symbol, each one way', () => {
+    for (const entry of catalog.entries) for (const command of entry.commands.values()) expect(entry.byOp.get(command.op), `${entry.id} ${command.id}`).toBe(command)
+    expect(catalog.lifecycle?.key).toBe(defs.keys.sys_device)
+    expect(lifecycleOf(catalog)).toBe(catalog.lifecycle)
+    expect(() => lifecycleOf(new ServiceCatalog([], bundledEnums()))).toThrow('device contract')
+    expect(bundledEnumValue('cmd_dir_e', 'CMD_DIR_WRITE')).toBe(defs.dir.write)
+    expect(() => bundledEnumValue('cmd_dir_e', 'CMD_DIR_NONE')).toThrow("has no member 'CMD_DIR_NONE'")
+  })
+
+  it('reads the head of an addressed frame back: key, side, target, op and the arguments', () => {
+    const call = deviceCall(catalog, 3, 'IO', 'LEVEL', { pin: 22, level: 'High' }, 'write')
+    const frame = requestFrame(call.request)
+    expect(readAddressed(frame)).toEqual({ key: defs.keys.sys_device, dir: defs.dir.write, target: 3, op: deviceOp(catalog, catalog.contract('IO'), catalog.contract('IO').commands.get('LEVEL')!), args: frame.subarray(5) })
+    expect(readAddressed(frame.subarray(0, 4))).toBeUndefined()
   })
 
   it('has every descriptor of generated/ (nothing listed by hand)', () => {
@@ -228,7 +251,7 @@ describe('requests', () => {
     const pca = catalog.device('pca9685')
     const call = createDeviceCall(catalog, 3, 'pca9685', zeros(pca.config!))
     expect(call.request.key).toBe(defs.keys.sys_device)
-    expect(hex(call.request.body).slice(0, 14)).toBe(`${hex(Uint8Array.of(defs.dir.write, 3, 0, catalog.lifecycleContractId!))}${hex(Uint8Array.of(pca.typeId! & 0xff, pca.typeId! >> 8))}00`)
+    expect(hex(call.request.body).slice(0, 14)).toBe(`${hex(Uint8Array.of(defs.dir.write, 3, 0, catalog.lifecycle!.contractId!))}${hex(Uint8Array.of(pca.typeId! & 0xff, pca.typeId! >> 8))}00`)
     expect(call.request.body.length).toBe(1 + 3 + 3 + pca.config!.fixed)
     const system = createDeviceCall(catalog, 3, 'pca9685', zeros(pca.config!), true)
     expect(system.request.body[6]).toBe(catalog.createSystem)

@@ -13,7 +13,7 @@ import type { EnumTables, VmContract } from './wire'
  */
 
 export type { ContractCommand, EnumMember, EnumTable, EnumTables, VmContract } from './wire'
-export { wireDefinitions } from './wire'
+export { enumValue, wireDefinitions } from './wire'
 export { frameMaxFromGenerated, limitsFromGenerated } from './limits'
 export type { GeneratedLimits } from './limits'
 

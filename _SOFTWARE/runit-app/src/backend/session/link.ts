@@ -126,7 +126,8 @@ export class RunitLink {
   readonly defs: LinkDefinitions
   readonly commands: CommandClient
   readonly clientId: number
-  private readonly catalog: ServiceCatalog
+  /** The catalog its commands are sent with (`LinkOptions.catalog`): `Services` on this link takes it. */
+  readonly catalog: ServiceCatalog
   private readonly policy: ReconnectPolicy | undefined
   private readonly packetBytes: number
   private readonly waitForLinkMs: number

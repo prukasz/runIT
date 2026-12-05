@@ -1,4 +1,4 @@
-import { bundledEnums } from '@backend'
+import { bundledEnums, bundledEnumValue } from '@backend'
 import type { LinkDefinitions, LiveGattService, SessionPeer } from '@backend'
 import type { DeviceInfo } from '../devices/devices'
 
@@ -7,40 +7,34 @@ import type { DeviceInfo } from '../devices/devices'
  * Every enum value and module number is read from `generated/common/enums.json` via `bundledEnums()` / `LinkDefinitions`.
  */
 
-const enumValue = (group: string, symbol: string): number => {
-  const member = bundledEnums()[group]?.members.find((m) => m.name === symbol)
-  if (!member) throw new Error(`enums.json is missing ${group}.${symbol}`)
-  return member.value
-}
-
 const PORT_KIND = {
-  module: enumValue('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_MODULE'),
-  provider: enumValue('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_PROVIDER'),
-  session: enumValue('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_SESSION'),
+  module: bundledEnumValue('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_MODULE'),
+  provider: bundledEnumValue('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_PROVIDER'),
+  session: bundledEnumValue('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_SESSION'),
 } as const
 
 export const PROV_STATE = {
-  system: enumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_SYSTEM'),
-  wired: enumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_WIRED'),
-  up: enumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_UP'),
-  framed: enumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_FRAMED'),
+  system: bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_SYSTEM'),
+  wired: bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_WIRED'),
+  up: bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_UP'),
+  framed: bundledEnumValue('prov_state', 'SYS_DATA_PROVIDER_STATE_FRAMED'),
 } as const
 
 export const PROV_TYPE = {
-  uart: enumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_UART'),
-  ble: enumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_BLE'),
-  mqtt: enumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_MQTT'),
-  console: enumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_CONSOLE'),
-  bleCentral: enumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_BLE_CENTRAL'),
+  uart: bundledEnumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_UART'),
+  ble: bundledEnumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_BLE'),
+  mqtt: bundledEnumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_MQTT'),
+  console: bundledEnumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_CONSOLE'),
+  bleCentral: bundledEnumValue('sys_data_provider_type_e', 'SYS_DATA_PROVIDER_TYPE_BLE_CENTRAL'),
 } as const
 
-export const SESSION_SAFETY_FLAG = enumValue('session_flag', 'SYS_SESSION_SAFETY')
+export const SESSION_SAFETY_FLAG = bundledEnumValue('session_flag', 'SYS_SESSION_SAFETY')
 /** The flags that say a session's peer is a board: below this one (a slave) or above it (its master). */
 export const SESSION_ROLE = {
-  slave: enumValue('session_flag', 'SYS_SESSION_SLAVE'),
-  master: enumValue('session_flag', 'SYS_SESSION_MASTER'),
+  slave: bundledEnumValue('session_flag', 'SYS_SESSION_SLAVE'),
+  master: bundledEnumValue('session_flag', 'SYS_SESSION_MASTER'),
 } as const
-export const CMD_SEND_NOWAIT = enumValue('cmd_send_flag', 'CMD_SEND_NOWAIT')
+export const CMD_SEND_NOWAIT = bundledEnumValue('cmd_send_flag', 'CMD_SEND_NOWAIT')
 
 /** Encodes a data_matrix_port_id_t (`DATA_MATRIX_PORT(kind, id)`). */
 const makePort = (kind: number, id: number): number => (((kind & 0xff) << 8) | (id & 0xff)) >>> 0

@@ -24,6 +24,9 @@ export const SESSION_COMMANDS = {
   id: 'ID',
   boardId: 'board_id',
   peers: 'PEERS',
+  /** `[board_id][request]`: an inner request to the board of an open session, its raw answer back. */
+  forward: 'FORWARD',
+  request: 'request',
   row: { provider: 'provider', open: 'open', peerId: 'peer_id', safety: 'safety', buildId: 'build_id', deadmanMs: 'deadman_ms', role: 'role' },
 } as const
 

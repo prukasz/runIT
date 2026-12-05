@@ -1,5 +1,6 @@
 import enumsJson from '@generated/common/enums.json'
 import errorsJson from '@generated/common/errors.json'
+import { enumValue } from '@engine/generated/wire'
 import type { EnumTables } from '@engine/generated/wire'
 import { ServiceCatalog } from './catalog/services'
 import type { DescriptorFile } from './catalog/services'
@@ -76,16 +77,8 @@ export interface LinkDefinitions {
   readonly frameHead: number
 }
 
-const value = (enums: EnumTables, group: string, symbol: string): number => {
-  const table = enums[group]
-  if (!table) throw new Error(`generated/common/enums.json has no group '${group}'.`)
-  const member = table.members.find((m) => m.name === symbol)
-  if (!member) throw new Error(`Group '${group}' of generated/common/enums.json has no member '${symbol}'.`)
-  return member.value
-}
-
 const linkDefinitions = (enums: EnumTables): LinkDefinitions => {
-  const v = (group: string, symbol: string) => value(enums, group, symbol)
+  const v = (group: string, symbol: string) => enumValue(enums, group, symbol)
   const modules = enums.module_id
   if (!modules) throw new Error("generated/common/enums.json has no group 'module_id'.")
   return {
@@ -170,9 +163,11 @@ const descriptorFiles = (modules: Record<string, unknown>): DescriptorFile[] =>
     .sort()
     .map((path) => ({ source: path.replace(/^.*\/generated\//, 'generated/'), json: modules[path] }))
 
-/** The catalog of every command the bundled firmware descriptors describe. */
+let bundledCatalog: ServiceCatalog | undefined
+
+/** The catalog of every command the bundled firmware descriptors describe: built at the first call, the same one after (it never changes). */
 export const bundledServiceCatalog = (): ServiceCatalog =>
-  new ServiceCatalog(
+  (bundledCatalog ??= new ServiceCatalog(
     [
       ...descriptorFiles(import.meta.glob('@generated/services/contract_*.json', { eager: true, import: 'default' })),
       ...descriptorFiles(import.meta.glob('@generated/contracts/contract_*.json', { eager: true, import: 'default' })),
@@ -180,7 +175,7 @@ export const bundledServiceCatalog = (): ServiceCatalog =>
       ...descriptorFiles(import.meta.glob('@generated/providers/provider_*.json', { eager: true, import: 'default' })),
     ],
     bundledEnums(),
-  )
+  ))
 
 /** VM block types by wire id -> their name (`alias` of each `generated/blocks/block_*.json`). */
 export const bundledBlockTypes = (): ReadonlyMap<number, string> =>
@@ -192,6 +187,9 @@ export const bundledBlockTypes = (): ReadonlyMap<number, string> =>
 
 /** Every enum group the firmware publishes (`enums.json`). */
 export const bundledEnums = (): EnumTables => (enumsJson as unknown as { enums: EnumTables }).enums
+
+/** The value of `symbol` in enum group `group` of the bundle; thrown when the firmware does not publish it. */
+export const bundledEnumValue = (group: string, symbol: string): number => enumValue(bundledEnums(), group, symbol)
 
 /* ---- errors ---- */
 
