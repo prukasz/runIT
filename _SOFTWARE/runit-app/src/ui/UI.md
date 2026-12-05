@@ -108,7 +108,7 @@ Always import from `@ui/components` (`src/ui/components/index.ts`). If a needed 
 | `TextField`, `NumberField`, `HexField`, `EditableField`, `InlineRename` | Text, validated decimal numbers, validated hexadecimal integers (`0x..`), adorned editable fields (`tag`: a short label inside the frame before the pencil; `error`: an error frame), inline rename |
 | `ListableField`, `ChoiceField` | Themed dropdown with groups (the chosen option shown as `group · label`, or the label alone with `showGroup={false}`), hints, badges, upward flip, and **built-in search filtering** (`searchable: 'auto' \| boolean`, auto-enabled at 8+ options; `Enter` picks best match, `Escape` clears filter then closes) |
 | `Switch`, `SegmentedSwitch`, `Slider` | Boolean toggles, mutually exclusive segment bars, bounded range sliders |
-| `ColorField` | A colour: a round knob over the native picker, Copy and Paste of `#rrggbb`, Reset when set |
+| `ColorField` | A colour: a round swatch that opens a visual colour dial popover (hue/saturation wheel, brightness bar, quick basic colours) and a stable Reset button; no hex codes |
 | `FormRow`, `FormGrid`, `FieldLabel`, `FieldError` | Labelled form controls with `note` (`HelpOverlay`), 2-column grid, inline field validation errors |
 | `PaletteSearch`, `PaletteSectionHeader`, `matchesSearch`, `bestMatch` | Search/filter input (reused across Explorers, Add device, and `ListableField`) and collapsible section headers |
 | `TreeSlab`, `TreeDisclosure`, `TreeAction`, `TreeChildren` | List/tree rows (`icon`, `label`, `badges`, `actions`, `selected`, `isError`, `refKey`); a row takes no children: badges go in `badges={...}` |

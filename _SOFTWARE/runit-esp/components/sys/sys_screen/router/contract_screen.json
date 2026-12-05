@@ -109,7 +109,7 @@
       "op": 4,
       "symbol": "SCREEN_OP_SET",
       "label": "Set property",
-      "description": "Set a property of a screen or a widget: position and size (every widget), text (a label), value (a bar), colours of the text, the background, a container's border and a bar's filled part, the text's font (a text's colour and font are inherited inside). The value is the rest of the frame, packed, little-endian.",
+      "description": "Set a property of a screen or a widget: position and size (every widget), text (a label), value (a bar), colours of the text, the background, a container's border and a bar's filled part, the text's font (a text's colour and font are inherited inside). The value is the rest of the frame, packed, little-endian; empty (0 bytes) resets size, colours or font back to the engine's default.",
       "write": {
         "args": {
           "struct": "sys_screen_set_t",
@@ -140,7 +140,7 @@
               "type": "string",
               "raw_type": "bytes",
               "offset": 2,
-              "description": "POS, SIZE: i16, i16; TEXT: UTF-8 bytes without the NUL; VALUE: i32; a colour: u32 0xRRGGBB; FONT: u8 sys_screen_font_e"
+              "description": "POS, SIZE: i16, i16; TEXT: UTF-8 bytes without the NUL; VALUE: i32; a colour: u32 0xRRGGBB; FONT: u8 sys_screen_font_e. Empty (0 bytes) resets SIZE, colours or FONT."
             }
           ]
         }

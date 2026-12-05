@@ -116,7 +116,9 @@ static void fake_set(void *obj, uint8_t prop, const void *data, uint32_t len)
     s_set_obj = (int)((fake_obj_t *)obj - s_objs);
     s_set_prop = prop;
     s_set_len = len;
-    memcpy(s_set_data, data, len);
+    if (len > 0) {
+        memcpy(s_set_data, data, len);
+    }
 }
 
 static void fake_show(void *obj)
@@ -530,6 +532,36 @@ static void test_set_of_no_widget_or_without_data(void)
     TEST_ASSERT_EQUAL_INT(0, s_set_n);
 }
 
+static void test_resettable_properties_accept_zero_bytes(void)
+{
+    make_widgets();
+    const struct {
+        uint8_t id;
+        uint8_t prop;
+    } resettable[] = {
+        {2, SYS_SCREEN_PROP_SIZE},
+        {1, SYS_SCREEN_PROP_TEXT_COLOR},
+        {1, SYS_SCREEN_PROP_BG_COLOR},
+        {2, SYS_SCREEN_PROP_BORDER_COLOR},
+        {4, SYS_SCREEN_PROP_INDICATOR_COLOR},
+        {3, SYS_SCREEN_PROP_FONT},
+    };
+    for (unsigned i = 0; i < ARRAY_LEN(resettable); i++) {
+        s_pool_need = 99u;
+        TEST_ASSERT_NULL(sys_screen_set(resettable[i].id, resettable[i].prop, NULL, 0));
+        TEST_ASSERT_EQUAL_UINT8(resettable[i].prop, s_set_prop);
+        TEST_ASSERT_EQUAL_UINT32(0, s_set_len);
+        TEST_ASSERT_EQUAL_UINT32(0, s_pool_need);
+    }
+    err_h e = sys_screen_set(2, SYS_SCREEN_PROP_POS, NULL, 0);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_LEN, e);
+    err_free(e);
+    e = sys_screen_set(4, SYS_SCREEN_PROP_VALUE, NULL, 0);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_LEN, e);
+    err_free(e);
+    TEST_ASSERT_EQUAL_INT(ARRAY_LEN(resettable), s_set_n);
+}
+
 static void test_show_loads_a_screen_only(void)
 {
     make_widgets();
@@ -572,6 +604,7 @@ int main(void)
     RUN_TEST(test_colours_and_the_font_on_the_types_that_have_them);
     RUN_TEST(test_a_number_past_its_max_is_refused);
     RUN_TEST(test_set_of_no_widget_or_without_data);
+    RUN_TEST(test_resettable_properties_accept_zero_bytes);
     RUN_TEST(test_show_loads_a_screen_only);
     return UNITY_END();
 }

@@ -111,14 +111,20 @@ function Widget({ object, state, look, typing, onGrab, onToggleDetails, onType, 
   const selected = state.selectedId === object.id
   const style: CSSProperties = { left: x, top: y, ...(w !== undefined ? { width: w } : {}), ...(h !== undefined ? { height: h } : {}) }
   const box = look.container
+  const barHor = (w ?? 0) >= (h ?? 0)
+  const barRadius = Math.min(w ?? 0, h ?? 0) / 2
   const kindStyle: CSSProperties = object.kind === 'container'
-    ? { background: object.bgColor ?? box.background, border: `${box.border}px solid ${object.borderColor ?? box.borderColor}`, borderRadius: box.radius }
+    ? { background: object.bgColor ?? box.background, color: object.textColor ?? box.color, border: `${box.border}px solid ${object.borderColor ?? box.borderColor}`, borderRadius: box.radius }
     : object.kind === 'bar'
-      ? { background: object.bgColor ?? look.bar.track, borderRadius: (h ?? 0) / 2 }
+      ? { background: object.bgColor ?? look.bar.track, borderRadius: barRadius }
       : object.bgColor ? { background: object.bgColor } : {}
-  const textStyle: CSSProperties = { ...(object.textColor ? { color: object.textColor } : {}), ...fontStyle(object.font) }
+  const textStyle: CSSProperties = { ...(object.kind !== 'container' && object.textColor ? { color: object.textColor } : {}), ...fontStyle(object.font) }
   const props = { state, look, typing, onGrab, onToggleDetails, onType, onText, onTypingDone }
   const value = Math.min(BAR_MAX, Math.max(BAR_MIN, object.value ?? 0))
+  const pct = ((value - BAR_MIN) / (BAR_MAX - BAR_MIN)) * 100
+  const barIndicStyle: CSSProperties = barHor
+    ? { width: `${pct}%`, height: '100%', background: object.indicatorColor ?? look.bar.color, borderRadius: barRadius }
+    : { position: 'absolute', left: 0, right: 0, bottom: 0, height: `${pct}%`, background: object.indicatorColor ?? look.bar.color, borderRadius: barRadius }
   return (
     <div
       className={`lv-widget lv-${object.kind} ${selected ? 'is-selected' : ''} ${object.kind === 'label' && w !== undefined ? 'is-fixed' : ''}`.trim()}
@@ -128,10 +134,10 @@ function Widget({ object, state, look, typing, onGrab, onToggleDetails, onType, 
       onDoubleClick={(event) => { event.stopPropagation(); if (object.kind === 'label') onType(object, object.text ?? ''); else onToggleDetails() }}
     >
       {object.kind === 'label' && <LabelText object={object} typing={typing?.id === object.id ? typing : undefined} onText={(text) => onText(object, text)} onDone={onTypingDone} />}
-      {object.kind === 'bar' && <div className="lv-bar-indicator" style={{ width: `${((value - BAR_MIN) / (BAR_MAX - BAR_MIN)) * 100}%`, background: object.indicatorColor ?? look.bar.color, borderRadius: (h ?? 0) / 2 }} />}
+      {object.kind === 'bar' && <div className="lv-bar-indicator" style={barIndicStyle} />}
       {object.kind === 'container' && (
-        // LVGL clips what a container holds to the container's box (its padding too), with its rounded corners.
-        <div className="lv-content" style={{ inset: box.pad, clipPath: `inset(-${box.pad}px round ${box.radius}px)` }}>
+        // LVGL clips what a container holds to the container's inner box (inside its border), with its rounded corners.
+        <div className="lv-content" style={{ inset: box.pad, clipPath: `inset(-${box.pad}px round ${Math.max(0, box.radius - box.border)}px)` }}>
           {childrenOf(state.drawn, object.id).map((o) => <Widget key={o.id} object={o} {...props} />)}
         </div>
       )}

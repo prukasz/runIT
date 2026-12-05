@@ -65,11 +65,14 @@ export const isColor = (value: unknown): value is string => typeof value === 'st
 /** The line of each font LVGL has (`line_height` of `lv_font_montserrat_<px>.c`), by px. */
 const FONT_LINE: Readonly<Record<number, number>> = { 12: 15, 14: 16, 16: 18, 24: 27 }
 
+/** The line height of font `px` in LVGL (`line_height` of `lv_font_montserrat_<px>.c`). */
+export const fontLineHeight = (px: number): number => FONT_LINE[px] ?? Math.round(px * 1.15)
+
 /** The fonts the board has (`sys_screen_font_e`: `SYS_SCREEN_FONT_<px>`), each its px, its name and its line in px. */
 export const screenFonts = (): { readonly px: number; readonly label: string; readonly line: number }[] =>
   (bundledEnums().sys_screen_font_e?.members ?? []).map((m) => {
     const px = Number(/_(\d+)$/.exec(m.name)?.[1])
-    return { px, label: m.alias ?? `${px} px`, line: FONT_LINE[px] ?? Math.round(px * 1.15) }
+    return { px, label: m.alias ?? `${px} px`, line: fontLineHeight(px) }
   })
 
 /** The project's screens: every object, a parent before its children, and the screen shown at start (absent: the first). */
@@ -170,10 +173,15 @@ export const removeObject = (s: ProjectScreens, id: number): ProjectScreens => {
   return { objects, ...(s.start !== undefined && objects.some((o) => o.id === s.start) ? { start: s.start } : {}) }
 }
 
-/** The screens with object `id` changed. */
+/** The screens with object `id` changed (keys set to `undefined` are removed so in-memory objects stay minimal). */
 export const updateObject = (s: ProjectScreens, id: number, change: Partial<Omit<ScreenObject, 'id' | 'kind' | 'parent'>>): ProjectScreens => ({
   ...s,
-  objects: s.objects.map((o) => (o.id === id ? { ...o, ...change } : o)),
+  objects: s.objects.map((o) => {
+    if (o.id !== id) return o
+    const next = { ...o, ...change } as Record<string, unknown>
+    for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k]
+    return next as unknown as ScreenObject
+  }),
 })
 
 /** The bytes of a text (UTF-8, what the board counts against its limit). */
@@ -211,16 +219,22 @@ const set = (id: number, prop: Parameters<typeof propValue>[0], value: readonly 
 const lookBytes = (p: LookProp, value: string | number): number[] =>
   p === 'font' ? [bundledEnumValue('sys_screen_font_e', `SYS_SCREEN_FONT_${value}`)] : le(parseInt(String(value).slice(1), 16), 4)
 
-/** The SETs of an object: all on its NEW or ADD (`before` absent), else what changed. */
+/** The SETs of an object: all on its NEW or ADD (`before` absent), else what changed (0 bytes resets size, colours or font). */
 const propCommands = (o: ScreenObject, before?: ScreenObject): ScreenCommand[] => {
   const out: ScreenCommand[] = []
   if (isWidget(o) && (!before || before.x !== o.x || before.y !== o.y)) out.push(set(o.id, 'POS', [...le(o.x ?? 0, 2), ...le(o.y ?? 0, 2)]))
-  if (isWidget(o) && o.w !== undefined && o.h !== undefined && (!before || before.w !== o.w || before.h !== o.h)) out.push(set(o.id, 'SIZE', [...le(o.w, 2), ...le(o.h, 2)]))
+  if (isWidget(o)) {
+    const hasSize = o.w !== undefined && o.h !== undefined
+    const hadSize = before !== undefined && before.w !== undefined && before.h !== undefined
+    if (hasSize && (!before || before.w !== o.w || before.h !== o.h)) out.push(set(o.id, 'SIZE', [...le(o.w!, 2), ...le(o.h!, 2)]))
+    else if (!hasSize && hadSize) out.push(set(o.id, 'SIZE', []))
+  }
   if (o.kind === 'label' && (!before || before.text !== o.text)) out.push(set(o.id, 'TEXT', [...new TextEncoder().encode(o.text ?? '')]))
   if (o.kind === 'bar' && (!before || before.value !== o.value)) out.push(set(o.id, 'VALUE', le(o.value ?? 0, 4)))
   for (const p of lookOf(o.kind)) {
     const value = o[p]
     if (value !== undefined && (!before || before[p] !== value)) out.push(set(o.id, LOOK[p].prop, lookBytes(p, value)))
+    else if (value === undefined && before?.[p] !== undefined) out.push(set(o.id, LOOK[p].prop, []))
   }
   return out
 }
@@ -237,28 +251,30 @@ export const buildCommands = (s: ProjectScreens, shown?: number): ScreenCommand[
 }
 
 /**
- * The commands that turn the board's objects from `prev` into `next` and show `shown`; `rebuild` when they cannot (a screen
- * removed, which may be the one shown; an object of another kind or parent under an ID; a size, a colour or the font given
- * back to the theme: the board has no command that takes one back).
+ * The commands that turn the board's objects from `prev` into `next` and show `shown`; `'rebuild'` only when an existing
+ * ID changed kind or parent. Resets (size, colours, font) use 0-byte SET; removing the shown screen switches to another
+ * existing screen first when one exists.
  */
 export const diffCommands = (prev: ProjectScreens, next: ProjectScreens, shownBefore: number | undefined, shown: number | undefined): ScreenCommand[] | 'rebuild' => {
   const before = new Map(prev.objects.map((o) => [o.id, o]))
   const after = new Map(next.objects.map((o) => [o.id, o]))
   for (const o of prev.objects) {
     const n = after.get(o.id)
-    if (!n) { if (o.kind === 'screen') return 'rebuild'; continue }
-    if (n.kind !== o.kind || n.parent !== o.parent || (o.w !== undefined && n.w === undefined) || (o.h !== undefined && n.h === undefined)) return 'rebuild'
-    if (lookOf(o.kind).some((p) => o[p] !== undefined && n[p] === undefined)) return 'rebuild'
+    if (!n) continue
+    if (n.kind !== o.kind || n.parent !== o.parent) return 'rebuild'
   }
   const out: ScreenCommand[] = []
-  // A removed widget inside a removed widget goes with it.
+  const show = objectOf(next, shown)?.kind === 'screen' ? shown : startScreen(next)?.id
+  const shownRemoved = shownBefore !== undefined && !after.has(shownBefore)
+  const switchedEarly = shownRemoved && show !== undefined && before.has(show)
+  if (switchedEarly) out.push({ command: 'SHOW', args: { id: show } })
+  // A removed widget inside a removed parent goes with it.
   for (const o of prev.objects) if (!after.has(o.id) && !(o.parent !== undefined && !after.has(o.parent) && before.has(o.parent))) out.push({ command: 'REMOVE', args: { id: o.id } })
   for (const o of next.objects) {
     const b = before.get(o.id)
     out.push(...(b ? propCommands(o, b) : makeCommands(o)))
   }
-  const show = objectOf(next, shown)?.kind === 'screen' ? shown : startScreen(next)?.id
-  if (show !== undefined && (show !== shownBefore || !before.has(show))) out.push({ command: 'SHOW', args: { id: show } })
+  if (show !== undefined && !switchedEarly && (show !== shownBefore || !before.has(show))) out.push({ command: 'SHOW', args: { id: show } })
   return out
 }
 
@@ -345,21 +361,38 @@ export const lvglLook = (width: number) => {
   return {
     screen: { background: '#f5f5f5', color: '#212121' },
     font: { size: 14, lineHeight: 16 },
-    container: { background: '#ffffff', border: dpx(2), borderColor: '#e0e0e0', radius: dpx(size === 'large' ? 12 : 8), pad: dpx(size === 'large' ? 24 : size === 'medium' ? 20 : 16) },
-    // The track: the primary at 20 % on the screen's background, and that as one colour (what a colour knob can show).
+    // LVGL's `theme->styles.card` sets `text_color = theme->color_text` directly on containers, so containers start from dark text rather than inheriting the screen's.
+    container: { background: '#ffffff', color: '#212121', border: dpx(2), borderColor: '#e0e0e0', radius: dpx(size === 'large' ? 12 : 8), pad: dpx(size === 'large' ? 24 : size === 'medium' ? 20 : 16) },
+    // The track: the primary at 20 % on the screen's background, and that as one colour (what a colour dial shows).
     bar: { color: '#2196f3', track: 'rgba(33, 150, 243, 0.2)', trackShown: '#cbe2f5' },
   }
 }
 
-/** The text colour and font object `id` gets from those it is in (LVGL passes them on), else the theme's. */
+/**
+ * The default text colour and font object `id` gets when unset, 1:1 with LVGL's default theme:
+ * `font` inherits through screens and containers; `textColor` inherits into labels from their parent, while LVGL's
+ * `card` style resets a container's own default text colour to `look.container.color`.
+ */
 export const inheritedText = (s: ProjectScreens, id: number, look: ReturnType<typeof lvglLook>): { readonly color: string; readonly font: number } => {
-  let color: string | undefined
+  const o = objectOf(s, id)
+  let color: string | undefined = o?.kind === 'container' || o?.kind === 'screen' ? look.container.color : undefined
   let font: number | undefined
-  for (let p = objectOf(s, objectOf(s, id)?.parent); p && (color === undefined || font === undefined); p = objectOf(s, p.parent)) {
-    color ??= p.textColor
+  for (let p = objectOf(s, o?.parent); p && (color === undefined || font === undefined); p = objectOf(s, p.parent)) {
+    if (color === undefined) color = p.textColor ?? (p.kind === 'container' ? look.container.color : undefined)
     font ??= p.font
   }
   return { color: color ?? look.screen.color, font: font ?? look.font.size }
+}
+
+/** The background colour shown for object `id` while its own `bgColor` is unset (a label is transparent over its parent). */
+export const effectiveBackground = (s: ProjectScreens, id: number, look: ReturnType<typeof lvglLook>): string => {
+  const o = objectOf(s, id)
+  if (!o || o.kind === 'screen') return look.screen.background
+  if (o.kind === 'container') return look.container.background
+  if (o.kind === 'bar') return look.bar.trackShown
+  const parent = objectOf(s, o.parent)
+  if (!parent) return look.screen.background
+  return parent.bgColor ?? (parent.kind === 'container' ? look.container.background : look.screen.background)
 }
 
 /** A widget's own size (its class's `width_def`, `height_def`); undefined for a label, which takes its text's. */

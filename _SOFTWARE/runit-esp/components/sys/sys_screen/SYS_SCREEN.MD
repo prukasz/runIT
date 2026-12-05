@@ -23,9 +23,9 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 ## Objects, IDs and parents
 
 - An object's ID is a `u8`: 1 up to `CONFIG_SYS_SCREEN_OBJECTS_MAX`, screens and widgets together. `SYS_SCREEN_ID_NONE` (0) is no object.
-- A slot holds the engine's object, its type (0 for a screen) and its parent's ID. ID n is slot n - 1: no search.
+- Parallel static tables (`s_objs`, `s_types`) hold the engine's object and its type (0 for a screen). ID n is index n - 1: no search and no struct padding.
 - At most `CONFIG_SYS_SCREEN_SCREENS_MAX` screens exist at once.
-- Every object has exactly one parent: LVGL's objects form a tree. A screen's parent is `SYS_SCREEN_ID_NONE`; a widget's is the ID of a screen or a widget that exists, so a parent is always made before its children and the tree has no cycles. The children are the engine's; the table keeps none.
+- Every object has exactly one parent: LVGL's objects form a tree. A screen has no parent; a widget's parent is the ID of a screen or a widget that exists, so a parent is always made before its children and the tree has no cycles. The children are the engine's; the table keeps none.
 - A slot is freed only by the engine's call back (`sys_screen_engine_deleted`): LVGL sends `LV_EVENT_DELETE` to an object deleted for any reason (its own removal, its parent's, the engine's reset), so the table never holds an object the engine has deleted.
 
 ## Widget types
@@ -40,23 +40,23 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 
 ## Properties
 
-`sys_screen_prop_e` (published to the app as `Widget property`), wire format. A value is packed, little-endian; its size is checked exactly, a text up to `CONFIG_SYS_SCREEN_TEXT_MAX`; a number with a most (a colour, a font) is checked against it.
+`sys_screen_prop_e` (published to the app as `Widget property`), wire format. A value is packed, little-endian; its size is checked exactly (0 bytes resets size, colours or font back to the engine's default or inherited value), a text up to `CONFIG_SYS_SCREEN_TEXT_MAX`; a number with a most (a colour, a font) is checked against it.
 
 | Property | Value | Of |
 |---|---|---|
 | `SYS_SCREEN_PROP_POS` | `i16 x, i16 y` | every widget |
-| `SYS_SCREEN_PROP_SIZE` | `i16 w, i16 h` | every widget |
+| `SYS_SCREEN_PROP_SIZE` | `i16 w, i16 h` (or empty to reset) | every widget |
 | `SYS_SCREEN_PROP_TEXT` | UTF-8 bytes, no NUL | a label |
 | `SYS_SCREEN_PROP_VALUE` | `i32`, the engine clamps it to 0 .. 100 | a bar |
-| `SYS_SCREEN_PROP_TEXT_COLOR` | `u32` 0xRRGGBB, inherited by what is inside | a screen, a container, a label |
-| `SYS_SCREEN_PROP_BG_COLOR` | `u32` 0xRRGGBB, opaque | a screen, every widget (a bar's track) |
-| `SYS_SCREEN_PROP_BORDER_COLOR` | `u32` 0xRRGGBB | a container |
-| `SYS_SCREEN_PROP_INDICATOR_COLOR` | `u32` 0xRRGGBB, the filled part | a bar |
-| `SYS_SCREEN_PROP_FONT` | `u8` `sys_screen_font_e`, inherited by what is inside | a screen, a container, a label |
+| `SYS_SCREEN_PROP_TEXT_COLOR` | `u32` 0xRRGGBB (or empty to reset), inherited by what is inside | a screen, a container, a label |
+| `SYS_SCREEN_PROP_BG_COLOR` | `u32` 0xRRGGBB (or empty to reset), opaque | a screen, every widget (a bar's track) |
+| `SYS_SCREEN_PROP_BORDER_COLOR` | `u32` 0xRRGGBB (or empty to reset) | a container |
+| `SYS_SCREEN_PROP_INDICATOR_COLOR` | `u32` 0xRRGGBB (or empty to reset), the filled part | a bar |
+| `SYS_SCREEN_PROP_FONT` | `u8` `sys_screen_font_e` (or empty to reset), inherited by what is inside | a screen, a container, a label |
 
 `sys_screen_font_e` (published as `Font`): `SYS_SCREEN_FONT_12`, `_14` (the theme's), `_16`, `_24`, the Montserrat sizes `lv_conf.h` builds in (`LV_FONT_MONTSERRAT_<n>`); a new font is a member here, a line of `lv_conf.h` and an entry of the engine's `k_fonts`.
 
-A property is a row of `k_props` in `sys_screen.c` (its size, 0 for a text; the types that have it, a screen's bit `TYPE_BIT(0)`; the largest number it takes, 0 for any) and a case of the engine's `set`.
+A property is a row of `k_props` in `sys_screen.c` (its size, 0 for a text; the types that have it, a screen's bit `TYPE_BIT(0)`; `PROP_RESET` when 0 bytes clears it; the largest number it takes, 0 for any) and a case of the engine's `set`.
 
 ## API
 
@@ -98,7 +98,7 @@ The app's Screens view (`runit-app/src/app/screens/`) sends these live and write
 | `set(obj, prop, data, len)` | Sets a property, checked already |
 | `show(obj)` | Shows a screen |
 
-On LVGL a screen is `lv_obj_create(NULL)`, a container `lv_obj_create(parent)`, a label `lv_label_create(parent)`, a bar `lv_bar_create(parent)`; POS is `lv_obj_set_pos`, SIZE `lv_obj_set_size`, TEXT `lv_label_set_text` (it copies the text, given with its NUL from a static buffer), VALUE `lv_bar_set_value` without animation, a colour or the font a local style of the object (`lv_obj_set_style_text_color`, `_bg_color` with `_bg_opa` cover, `_border_color`, the indicator part's `_bg_color`, `_text_font`; LVGL passes a text's colour and font on to the children); show is `lv_screen_load`. Each object gets a callback on `LV_EVENT_DELETE` with its ID as the user data, which calls `sys_screen_engine_deleted`.
+On LVGL a screen is `lv_obj_create(NULL)` and a container `lv_obj_create(parent)` (both with `LV_OBJ_FLAG_SCROLLABLE` removed), a label `lv_label_create(parent)`, a bar `lv_bar_create(parent)`; POS is `lv_obj_set_pos`, SIZE `lv_obj_set_size` (0 bytes removes `LV_STYLE_WIDTH` and `LV_STYLE_HEIGHT`), TEXT `lv_label_set_text` (skipped when unchanged; copies the text with its NUL from a static buffer), VALUE `lv_bar_set_value` without animation, a colour or the font a local style of the object (skipped when already set to the same value; 0 bytes removes the local style property, and for background also `LV_STYLE_BG_OPA`); show is `lv_screen_load` (remembering the display's initial blank screen so deleting the active screen loads it back first). Each object gets a callback on `LV_EVENT_DELETE` with its ID as the user data, which calls `sys_screen_engine_deleted`.
 
 ## Errors
 

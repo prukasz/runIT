@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { bundledEnums, bundledEnumValue, bundledServiceCatalog } from '../../src/backend'
 import { parseProject, serializeProject, emptyProject, asProfile } from '../../src/app/project/projectFile'
 import {
-  addScreen, addWidget, buildCommands, diffCommands, displaySize, EMPTY_SCREENS, LVGL_DPI, removeObject, screenLimits, screenOf,
-  displayChain, LOOK, lookOf, readScreens, screenDisplay, screenFonts, screenProblems, screensSection, startScreen, updateObject,
+  addScreen, addWidget, buildCommands, diffCommands, displaySize, effectiveBackground, EMPTY_SCREENS, inheritedText,
+  LVGL_DPI, lvglLook, removeObject, screenLimits, screenOf, displayChain, LOOK, lookOf, readScreens, screenDisplay,
+  screenFonts, screenProblems, screensSection, startScreen, updateObject,
 } from '../../src/app/screens/screens'
 import type { ProjectScreens, ScreenCommand } from '../../src/app/screens/screens'
 import { deviceList } from '../../src/app/devices/devices'
@@ -79,13 +80,21 @@ describe('the commands of the screens', () => {
     expect(names(diffCommands(s, second.screens, 1, second.id) as ScreenCommand[])).toEqual(['NEW 4', 'SHOW 4'])
   })
 
-  it('build again when a screen goes or a size goes back to the widget', () => {
+  it('resets size, colours and font with 0-byte SET and removes screens without rebuilding', () => {
     const s = sample()
-    expect(diffCommands(s, removeObject(s, 1), 1, undefined)).toBe('rebuild')
-    expect(diffCommands(s, updateObject(s, 3, { w: undefined }), 1, 1)).toBe('rebuild')
+    const resetSize = diffCommands(s, updateObject(s, 3, { w: undefined, h: undefined }), 1, 1) as ScreenCommand[]
+    expect(names(resetSize)).toEqual([`SET 3:${prop('SIZE')}`])
+    expect(resetSize[0]!.args.value).toEqual([])
+    // Removing the only screen removes it directly; removing a shown screen switches to another existing screen first.
+    expect(names(diffCommands(s, removeObject(s, 1), 1, undefined) as ScreenCommand[])).toEqual(['REMOVE 1'])
+    const two = addScreen(s)
+    expect(names(diffCommands(two.screens, removeObject(two.screens, 1), 1, two.id) as ScreenCommand[])).toEqual([`SHOW ${two.id}`, 'REMOVE 1'])
+    // Only a reused ID with a different kind or parent forces a rebuild.
+    const moved: ProjectScreens = { objects: s.objects.map((o) => (o.id === 3 ? { ...o, kind: 'label' } : o)) }
+    expect(diffCommands(s, moved, 1, 1)).toBe('rebuild')
   })
 
-  it("give an object's look: a screen's after its NEW, a colour 0xRRGGBB little-endian, a font its enum", () => {
+  it("give an object's look: a screen's after its NEW, a colour 0xRRGGBB little-endian, a font its enum, empty to reset", () => {
     const s = updateObject(updateObject(sample(), 1, { bgColor: '#102030' }), 2, { textColor: '#ff0000', font: 24 })
     const commands = buildCommands(s)
     expect(names(commands).slice(0, 2)).toEqual(['NEW 1', `SET 1:${prop('BG_COLOR')}`])
@@ -93,9 +102,31 @@ describe('the commands of the screens', () => {
     expect(value(1, 'BG_COLOR')).toEqual([0x30, 0x20, 0x10, 0])
     expect(value(2, 'TEXT_COLOR')).toEqual([0x00, 0x00, 0xff, 0])
     expect(value(2, 'FONT')).toEqual([bundledEnumValue('sys_screen_font_e', 'SYS_SCREEN_FONT_24')])
-    // A colour changed is one SET; one given back to the theme builds again (the board takes no colour back).
+    // Changing a colour or resetting it to default is one SET.
     expect(names(diffCommands(s, updateObject(s, 2, { textColor: '#00ff00' }), 1, 1) as ScreenCommand[])).toEqual([`SET 2:${prop('TEXT_COLOR')}`])
-    expect(diffCommands(s, updateObject(s, 2, { textColor: undefined }), 1, 1)).toBe('rebuild')
+    const resetColor = diffCommands(s, updateObject(s, 2, { textColor: undefined }), 1, 1) as ScreenCommand[]
+    expect(names(resetColor)).toEqual([`SET 2:${prop('TEXT_COLOR')}`])
+    expect(resetColor[0]!.args.value).toEqual([])
+    expect('textColor' in updateObject(s, 2, { textColor: undefined }).objects[1]!).toBe(false)
+  })
+
+  it('matches LVGL default theme inheritance for containers and labels', () => {
+    const look = lvglLook(240)
+    const base = addScreen(EMPTY_SCREENS)
+    const darkScreen = updateObject(base.screens, base.id!, { bgColor: '#000000', textColor: '#ffffff', font: 24 })
+    const withDirectLabel = addWidget(darkScreen, 'label', base.id!)
+    const withContainer = addWidget(withDirectLabel.screens, 'container', base.id!)
+    const withNestedLabel = addWidget(withContainer.screens, 'label', withContainer.id!)
+    const s = withNestedLabel.screens
+    // A label directly on the screen inherits the screen's text colour, font and background.
+    expect(inheritedText(s, withDirectLabel.id!, look)).toEqual({ color: '#ffffff', font: 24 })
+    expect(effectiveBackground(s, withDirectLabel.id!, look)).toBe('#000000')
+    // A container uses LVGL card's dark text (#212121) unless overridden, while font still inherits from the screen.
+    expect(inheritedText(s, withNestedLabel.id!, look)).toEqual({ color: look.container.color, font: 24 })
+    expect(effectiveBackground(s, withNestedLabel.id!, look)).toBe(look.container.background)
+    const coloredContainer = updateObject(s, withContainer.id!, { bgColor: '#112233', textColor: '#abcdef' })
+    expect(inheritedText(coloredContainer, withNestedLabel.id!, look)).toEqual({ color: '#abcdef', font: 24 })
+    expect(effectiveBackground(coloredContainer, withNestedLabel.id!, look)).toBe('#112233')
   })
 
   it("has a look the board's kinds have, and reads back only colours and fonts it takes", () => {

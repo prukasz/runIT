@@ -21,6 +21,7 @@
 /* A label's text typed in place: the caret in the text's colour, no frame of its own (the selection's outline is the label's). */
 .lv-text.is-typing { display: inline-block; min-width: 1px; outline: none; caret-color: currentColor; cursor: text; }
 .lv-label.is-fixed { overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lv-bar { overflow: hidden; }
 .lv-bar-indicator { height: 100%; }
 /* A container's content box: what it holds is clipped (by its clip-path) to the container's box, not its own resize corner. */
 .lv-content { position: absolute; }

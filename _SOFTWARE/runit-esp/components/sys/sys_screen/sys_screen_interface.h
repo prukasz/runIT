@@ -25,7 +25,8 @@ typedef struct sys_screen_driver_s {
     void (*destroy)(void *obj);
     /**
      * @brief Sets property `prop` (sys_screen_prop_e) of widget `obj` to `data`, checked already: one of the widget's
-     * type, `len` its size (a text: up to CONFIG_SYS_SCREEN_TEXT_MAX), the pool's room for what it copies.
+     * type, `len` its size (0 resets size, colours or font; a text: up to CONFIG_SYS_SCREEN_TEXT_MAX), the pool's room
+     * for what it copies.
      */
     void (*set)(void *obj, uint8_t prop, const void *data, uint32_t len);
     /** @brief Shows screen `obj` on the display */
