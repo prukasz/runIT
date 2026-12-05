@@ -427,7 +427,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const [projectTab, setProjectTab] = useState<string>(PROJECT_TAB)
   // The board profile mode (the board profile's card enters it, the project's leaves it; the frame in its colour): what the board is, apart from the project. Devices
   // is the profile's devices (only the board's own, no actions), Project its page (the profile as a file) and the board's tabs
-  // (Connections, Power, Display, Interfaces); no Code, no program, no project settings. Read and Write act on the profile.
+  // (Display, Interfaces); no Code, no program, no project settings (Connections, Power). Read and Write act on the profile.
   const [profileMode, setProfileMode] = useState(false)
   const interfaceFree = { uart: freeCount(devices.catalog, devices.devices, project.project, 'uart', devices.board.platform), i2c: freeCount(devices.catalog, devices.devices, project.project, 'i2c', devices.board.platform), spi: freeCount(devices.catalog, devices.devices, project.project, 'spi', devices.board.platform) }
   const profileEdit = profileMode

@@ -1,12 +1,12 @@
 import type { ServiceCatalog } from '@backend'
-import { parseProject, serializeProject } from '../project/projectFile'
+import { asProfile, parseProject, serializeProject } from '../project/projectFile'
 import type { ProjectFile } from '../project/projectFile'
 import { profileFromBoard } from './boardEditor'
 import { bundledBoard } from './boardDescriptor'
 import type { BoardKind } from './boardDescriptor'
 
 /*
- * The board profiles the app knows, pure: the bundled boards' (each a devkit or the runIT PCB, locked; changed in place only with
+ * The board profiles the app knows, pure, each static configuration alone (`asProfile`: every entry stored passes it): the bundled boards' (each a devkit or the runIT PCB, locked; changed in place only with
  * App settings: Edit built-in profiles, the change kept over it until Restore) and the user's own (made with Create profile, opened
  * from a file, read from a board, or brought by an imported project). The library is the app's; which entry a board runs is its
  * project's (`ProjectFile.profile`, the entry's id): a project names one profile per board.
@@ -73,7 +73,7 @@ export const parseLibrary = (text: string): ProfileLibrary | undefined => {
   const own = raw.own.flatMap((e: { id?: unknown; locked?: unknown; project?: unknown }): ProfileEntry[] => {
     if (typeof e.id !== 'string' || typeof e.project !== 'string') return []
     const read = parseProject(e.project)
-    return read.ok ? [{ id: e.id, project: read.project, locked: e.locked === true, bundled: isBundledId(e.id) }] : []
+    return read.ok ? [{ id: e.id, project: asProfile(read.project), locked: e.locked === true, bundled: isBundledId(e.id) }] : []
   })
   return { own }
 }
@@ -102,14 +102,15 @@ const newProfileId = (library: ProfileLibrary): string => {
 /** The library with `project` added as the user's own (unlocked) under a name no other profile has, and its id. */
 export const withAdded = (library: ProfileLibrary, bundled: readonly ProfileEntry[], project: ProjectFile): { readonly library: ProfileLibrary; readonly id: string } => {
   const id = newProfileId(library)
-  const named = { ...project, name: freeName(entriesOf(library, bundled), project.name) }
+  const named = asProfile({ ...project, name: freeName(entriesOf(library, bundled), project.name) })
   return { library: { own: [...library.own, { id, project: named, locked: false, bundled: false }] }, id }
 }
 
 /** The library with `entry` in it as changed; a bundled one is kept as changed. */
 export const withEntry = (library: ProfileLibrary, entry: ProfileEntry): ProfileLibrary => {
   const kept = library.own.some((e) => e.id === entry.id)
-  return { own: kept ? library.own.map((e) => (e.id === entry.id ? entry : e)) : [...library.own, entry] }
+  const only = { ...entry, project: asProfile(entry.project) }
+  return { own: kept ? library.own.map((e) => (e.id === entry.id ? only : e)) : [...library.own, only] }
 }
 
 /** The library without entry `id`: one of the user's is deleted, a bundled one is as it ships again. */
@@ -117,7 +118,7 @@ export const withoutEntry = (library: ProfileLibrary, id: string): ProfileLibrar
 
 /** The entry that is `project` (a board's profile, one an imported project brings), else `project` added as the user's own. */
 export const withLoaded = (library: ProfileLibrary, bundled: readonly ProfileEntry[], project: ProjectFile): { readonly library: ProfileLibrary; readonly id: string } => {
-  const text = serializeProject(project)
+  const text = serializeProject(asProfile(project))
   const same = entriesOf(library, bundled).find((e) => serializeProject(e.project) === text)
   return same ? { library, id: same.id } : withAdded(library, bundled, project)
 }

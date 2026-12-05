@@ -1,7 +1,7 @@
 import { profileFromBoard } from '../../src/app/devices/boardEditor'
 import { describe, expect, it } from 'vitest'
-import { bundledLinkDefinitions, bundledServiceCatalog, frameImage, parseImage, readDeviceFrame } from '../../src/backend'
-import { boardProfileFrames, boardProfileJson, powerManagerSection } from '../../src/app/devices/boardProfile'
+import { bundledLinkDefinitions, bundledServiceCatalog, frameImage, parseImage, readDeviceFrame, serviceCall } from '../../src/backend'
+import { boardProfileFrames, boardProfileJson, powerManagerRestartCalls, powerManagerSection } from '../../src/app/devices/boardProfile'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 
 const defs = bundledLinkDefinitions()
@@ -79,5 +79,16 @@ describe('the board\'s profile', () => {
     expect(pm.frames).toHaveLength(1 + pcb.power.rails.length) // LAYOUT, a RAIL per rail
     expect(powerManagerSection(catalog, bundledBoard('devkit')).frames).toHaveLength(1) // a devkit: its LAYOUT, no rails
     expect(pm.id >>> 24).toBe(1) // a settings record
+  })
+
+  it('turning the power manager on stops the one that may run first (its rails would be taken), then sends the USB-PD request it asks nothing without', () => {
+    const none = { values: {}, tables: {} }
+    const calls = powerManagerRestartCalls(catalog, pcb, none)
+    expect(calls.map((c) => c.command.id)).toEqual(['STOP', 'LAYOUT', ...pcb.power.rails.map(() => 'RAIL'), 'PD'])
+    expect(calls.at(-1)!.request).toEqual(serviceCall(catalog, 'POWER_MANAGER', 'PD', { mode: 1, voltage_mV: 0 }, 'write').request) // the default: the highest offer
+    const nine = powerManagerRestartCalls(catalog, pcb, { ...none, values: { 'POWER_MANAGER.PD': { mode: 2, voltage_mV: 9 } } })
+    expect(nine.at(-1)!.request).toEqual(serviceCall(catalog, 'POWER_MANAGER', 'PD', { mode: 2, voltage_mV: 9 }, 'write').request)
+    // A devkit has no USB-PD sink: no request.
+    expect(powerManagerRestartCalls(catalog, bundledBoard('devkit'), none).map((c) => c.command.id)).not.toContain('PD')
   })
 })

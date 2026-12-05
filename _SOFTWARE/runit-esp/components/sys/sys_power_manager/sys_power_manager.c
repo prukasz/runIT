@@ -29,6 +29,10 @@ ERR_MODULE_DEFINE(MODULE_ID_PWRM, ERR_SYS_POWER_MANAGER_MAP)
 #define BOARD_TARGET      (-1)
 #define NO_TARGET         (-2)
 #define SUB_COUNT         5  // the events it listens to (start_manager)
+// A USB-PD request the measured input has not reached this long after it was sent is sent again (a charger that took
+// none, a sink back on another profile).
+#define PD_SETTLE_MS      2000u
+#define PD_MATCH_MIN_MV   500u  // the input matches a request within a tenth of it, never closer than this
 
 typedef struct {
   uint32_t set_mV;      // 0 until a voltage is set
@@ -51,7 +55,9 @@ typedef struct {
 
 static const sys_power_manager_cfg_t k_default_cfg = {
     .mode = SYS_POWER_BUDGET_STRICT, .soft_margin_pct = 20, .source = SYS_POWER_SOURCE_UNKNOWN};
-static const sys_power_pd_t k_default_pd = {.mode = SYS_POWER_PD_MAX, .voltage_mV = 0};
+// Nothing is asked until the PD setting is given: a start's records give it right after LAYOUT, so the charger is never
+// asked for another profile before the project's.
+static const sys_power_pd_t k_default_pd = {.mode = SYS_POWER_PD_OFF, .voltage_mV = 0};
 
 static const uint8_t k_default_responses[SYS_POWER_KIND_COUNT] = {
     [SYS_POWER_KIND_OVP] = SYS_POWER_RESPONSE_DISABLE,
@@ -84,7 +90,7 @@ static struct {
   bool starved;
   bool input_seen;
   bool input_error_reported;
-  struct { uint32_t mV, mA; } pd_req;
+  struct { uint32_t mV, mA; TickType_t at; } pd_req;  // the last USB-PD request sent, and when
   struct { bool ovp, low, critical, over; } latched;
 } s_pm = {.cfg = k_default_cfg, .pd = k_default_pd};
 
@@ -501,7 +507,29 @@ static bool pick_offer(uint32_t want_mV, offer_t* out) {
   return true;
 }
 
-static void update_pd(sys_power_source_e source) {
+/**
+ * @brief Whether the measured input missed the last USB-PD request: it had PD_SETTLE_MS to get there and is still off
+ *        by more than a tenth of it (PD_MATCH_MIN_MV at least). Without an input monitor nothing is missed.
+ * @param have_input The input was read this tick (read_input).
+ * @return True when the request is to be sent again.
+ */
+static bool pd_missed(bool have_input) {
+  if (!has_device(s_pm.layout.input_device) || !have_input) return false;
+  if (xTaskGetTickCount() - s_pm.pd_req.at < pdMS_TO_TICKS(PD_SETTLE_MS)) return false;
+  const uint32_t in = (uint32_t)s_pm.status.input_mV;
+  const uint32_t off = in > s_pm.pd_req.mV ? in - s_pm.pd_req.mV : s_pm.pd_req.mV - in;
+  const uint32_t tenth = s_pm.pd_req.mV / 10u;
+  return off > (tenth > PD_MATCH_MIN_MV ? tenth : PD_MATCH_MIN_MV);
+}
+
+/**
+ * @brief Asks the USB-PD sink for the profile the PD setting picks on a USB source; the same profile again while the
+ *        measured input has not reached it (pd_missed). OFF, the setting until one is given, asks nothing.
+ *        PWRM_EV_PD_FIXED only for a new request.
+ * @param source The source detected this tick.
+ * @param have_input The input was read this tick (read_input).
+ */
+static void update_pd(sys_power_source_e source, bool have_input) {
   const uint32_t want_mV =
       s_pm.pd.mode == SYS_POWER_PD_VOLTAGE ? s_pm.pd.voltage_mV : s_pm.pd.mode == SYS_POWER_PD_MAX ? 0 : 5000;
   offer_t o = {0};
@@ -513,11 +541,13 @@ static void update_pd(sys_power_source_e source) {
     s_pm.pd_req.mV = s_pm.pd_req.mA = 0;
     return;
   }
-  if (o.mV == s_pm.pd_req.mV && o.mA == s_pm.pd_req.mA) return;
+  const bool same = o.mV == s_pm.pd_req.mV && o.mA == s_pm.pd_req.mA;
+  if (same && !pd_missed(have_input)) return;
   s_pm.pd_req.mV = o.mV;
   s_pm.pd_req.mA = o.mA;
+  s_pm.pd_req.at = xTaskGetTickCount();
   err_report(SYS_DEVICE_SET(s_pm.layout.usb_pd, CONTRACT_PD, OP_SETTINGS, .voltage_mV = o.mV, .current_mA = o.mA));
-  if (s_pm.pd.mode == SYS_POWER_PD_VOLTAGE && o.mV != s_pm.pd.voltage_mV) {
+  if (!same && s_pm.pd.mode == SYS_POWER_PD_VOLTAGE && o.mV != s_pm.pd.voltage_mV) {
     err_report(SYS_EVENT_PUBLISH(PWRM_EV_PD_FIXED, SYS_DEVICE_ID_NONE, 0, .mV = (int32_t)o.mV));
   }
 }
@@ -658,7 +688,7 @@ static void tick(void) {
     s_pm.status.source = (uint8_t)source;
     EMIT(SOURCE_CHANGED, SOURCE_CHANGED, .source = source);
   }
-  update_pd(source);
+  update_pd(source, readable && have_input);
   if (readable) {
     update_budget(source, have_input);
     update_battery(have_input);

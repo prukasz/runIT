@@ -117,6 +117,22 @@ export const boardSettingSections = (catalog: ServiceCatalog, power: BoardPowerS
     .filter((s) => power.manager || s.service.id !== 'POWER_MANAGER')
     .map((s) => (power.usbPd || s.service.id !== 'POWER_MANAGER' ? s : { ...s, groups: s.groups.filter((g) => g.command.id !== 'PD') }))
 
+/** The descriptor's default of each field of a group that has one. */
+export const groupDefaults = (group: SettingGroup): FieldValues =>
+  Object.fromEntries(group.layout.fields.filter((f) => typeof f.default === 'number').map((f) => [f.id, f.default as number]))
+
+/** The power manager's USB-PD request (`POWER_MANAGER.PD`): the manager asks the charger for nothing until it is set. */
+export const POWER_PD_KEY = 'POWER_MANAGER.PD'
+
+/**
+ * The USB-PD request a start of the power manager sends: the project's, else the descriptor's default (the highest offer).
+ * Undefined when the board has no USB-PD sink (`boardSettingSections` leaves the setting out).
+ */
+export const powerPdValues = (catalog: ServiceCatalog, settings: { readonly values: Readonly<Record<string, FieldValues>> }, power: BoardPowerSettings): FieldValues | undefined => {
+  const group = boardSettingSections(catalog, power).flatMap((s) => s.groups).find((g) => g.key === POWER_PD_KEY)
+  return group && { ...groupDefaults(group), ...settings.values[group.key] }
+}
+
 /** What a group shows of its read's answer: the fields it writes, nothing else. */
 export const groupValues = (group: SettingGroup, answer: Decoded | undefined): FieldValues => {
   if (!answer || typeof answer !== 'object' || Array.isArray(answer) || answer instanceof Uint8Array) return {}

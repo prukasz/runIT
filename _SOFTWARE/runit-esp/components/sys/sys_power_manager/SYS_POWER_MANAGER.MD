@@ -46,7 +46,7 @@ A write applies a setting at once and stores nothing. After a reset the manager 
 
 Out of range: `ERR_PWRM_BAD_ARG {value, min, max}`. A change applies at once: the task is woken and recomputes the budget.
 
-Defaults: enabled, strict, soft margin 20 %, source UNKNOWN, PD MAX, no PSU, no battery.
+Defaults: enabled, strict, soft margin 20 %, source UNKNOWN, PD OFF (nothing asked until it is set), no PSU, no battery.
 
 ### Modes
 
@@ -136,18 +136,18 @@ Defaults (`k_default_responses`, every rail the same): OVP, SPC and budget excee
 
 ## USB-PD request
 
-PD says what to ask the charger for. Every tick on a USB source the manager reads the sink's offers (`OPTIONS`), picks one and, when it differs from the last request, sends it (the `SETTINGS` write). A new charger is asked again: the sink's `PD_EV_OPTIONS_CHANGED` drops the last request and wakes the task, so the profile is asked at once, also when the new offer reads like the old one (a sink with no INT pin: only a different offer is noticed, at the next tick).
+PD says what to ask the charger for. Every tick on a USB source the manager reads the sink's offers (`OPTIONS`), picks one and, when it differs from the last request, sends it (the `SETTINGS` write). A sent request is checked against the measured input (with an input monitor): when the input is still off by more than a tenth of it (half a volt at least) two seconds after it was sent (`PD_SETTLE_MS`), it is sent again, at each tick until the input gets there (a charger that took none, a sink back on another profile after the ESP restarted). PD is OFF until it is set, so a start (LAYOUT) asks nothing: the project's start records bring the PD setting right after it (the app always writes one while the project runs the manager on a board with a sink), and the charger is never asked for another profile before the project's. A new charger is asked again: the sink's `PD_EV_OPTIONS_CHANGED` drops the last request and wakes the task, so the profile is asked at once, also when the new offer reads like the old one (a sink with no INT pin: only a different offer is noticed, at the next tick).
 
 | `mode` | Voltage asked |
 |---|---|
-| `0` OFF | nothing is asked: the charger's 5 V |
-| `1` MAX (default) | the highest voltage offered |
+| `0` OFF (default) | nothing is asked: the sink keeps the profile it has (the charger's 5 V after power-up) |
+| `1` MAX | the highest voltage offered |
 | `2` VOLTAGE | `voltage_mV` |
 
 - The voltage is capped by the board's `max_mV`. A range profile (PPS, then AVS) that holds it gives the voltage itself; otherwise the highest fixed profile at or below it is taken, the same choice the sink makes.
 - The current is the most the chosen profile offers, capped by `max_mA`. It is also the USB source's current for the budget.
-- VOLTAGE answered by a lower fixed profile publishes `PD_FIXED` (value: the voltage in use), once per request.
-- STATUS shows the profile in use: `pd_mV`, `pd_mA`, `pd_type` (0 fixed, 1 PPS, 2 AVS, 0xFF none).
+- VOLTAGE answered by a lower fixed profile publishes `PD_FIXED` (value: the voltage in use), once per request (not again when it is sent again).
+- STATUS shows the profile asked: `pd_mV`, `pd_mA`, `pd_type` (0 fixed, 1 PPS, 2 AVS, 0xFF none).
 - A refused request is reported once (the sink's error), not every tick.
 
 ## Remote (root key `MODULE_ID_PWRM`)
@@ -181,10 +181,9 @@ Besides these, the device errors it passes on: `ERR_DEV_RANGE`, `ERR_DEV_SUSPEND
 ## Limits
 
 - `CONFIG_SYS_POWER_MANAGER_MAX_CONSUMERS`: the budgeted rails.
-- The USB-PD negotiation has not been run against a PD charger yet.
 - The module has not been run on the PCB, which needs the INA3221 and the TPS55289 rails.
 - The hardware test is `router_tests.py` `test_power` (config, settings, source, status, responses). It is not run on the board yet.
 
 ## Tests
 
-Host tests in `host/` (`python test_host/run.py sys_power_manager` from `runit-esp/`, `HOST_TESTS.MD`; among them a rail's and a sweep's `RESET`, the input's alerts after its monitor's, the sink's new offers, the events of a device that is not the board's), with the real `sys_io_contract`, `sys_power_contract`, `sys_device` and `router` and mock rails: stopped until a layout, AUTO start and stop; a rail added at run time, a taken one refused, an auto rail removed with its device; the three budget modes and the POWER_VREG interceptor's clamp; a voltage clamped below a rail's `min_mA`, auto rails splitting the pool; the source (USB-PD, the LiPo curve); one fault event and the response matrix; the efficiency rebalance, the return to AUTO and a settle's rollback; the input's OVP, the budget shrinking, the battery's hysteresis.
+Host tests in `host/` (`python test_host/run.py sys_power_manager` from `runit-esp/`, `HOST_TESTS.MD`; among them a rail's and a sweep's `RESET`, the input's alerts after its monitor's, the sink's new offers, a USB-PD request the input missed sent again, nothing asked until the PD setting, the events of a device that is not the board's), with the real `sys_io_contract`, `sys_power_contract`, `sys_device` and `router` and mock rails: stopped until a layout, AUTO start and stop; a rail added at run time, a taken one refused, an auto rail removed with its device; the three budget modes and the POWER_VREG interceptor's clamp; a voltage clamped below a rail's `min_mA`, auto rails splitting the pool; the source (USB-PD, the LiPo curve); one fault event and the response matrix; the efficiency rebalance, the return to AUTO and a settle's rollback; the input's OVP, the budget shrinking, the battery's hysteresis.

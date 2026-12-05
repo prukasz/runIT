@@ -271,6 +271,8 @@ class PowerSourceAndBattery(PwrmBase):
             )[0],
             0,
         )
+        # PD is OFF until set: nothing is asked of the charger before the highest offer is.
+        self.assertEqual(self.c.pm_w(OP_PD, struct.pack("<BI", 1, 0))[0], 0)
         s = unpack_status(self.c.pm_r(OP_STATUS)[1])
         self.assertEqual(s["source"], SRC_USB)
         self.assertEqual((s["pd_mV"], s["pd_mA"]), (15000, 3000))  # testdev highest PD offer

@@ -6,7 +6,7 @@ import type { Services } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, FormRow, PageShell, PanelHeader, ScreenNote, Switch, TextField, errorText } from '@ui/components'
 import type { Choice } from '@ui/components'
 import type { DeviceInfo } from '../devices/devices'
-import { powerManagerStartCalls } from '../devices/boardProfile'
+import { powerManagerRestartCalls } from '../devices/boardProfile'
 import type { useProject } from '../project/useProject'
 import { answerFields, commandOf, defaultReadings, newReading, readablePower, readCommands, readKey, showValue, valueSpec } from './powerDisplay'
 import type { PowerReading } from './powerDisplay'
@@ -62,7 +62,7 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
   const togglePowerManager = (next: boolean) => run(async () => {
     if (connected) {
       if (next) {
-        for (const call of powerManagerStartCalls(services.catalog, board)) await services.send(call)
+        for (const call of powerManagerRestartCalls(services.catalog, board, project.project.settings)) await services.send(call)
         setLiveRunning(true)
         onRunning(true)
       } else {
@@ -103,7 +103,7 @@ export function PowerDisplayScreen({ project, services, board, devices, connecte
           title="Power manager"
           icon={<Zap aria-hidden="true" />}
           subhead="Keeps the board within its power budget, negotiates USB-PD, estimates the battery and responds to faults."
-          help="The project's power manager (LAYOUT/RAIL to start, STOP to stop), with the board's limits and rails. Toggling while connected applies immediately; Write keeps it across restarts."
+          help="The project's power manager (STOP, then LAYOUT/RAIL to start, STOP to stop), with the board's limits and rails. Toggling while connected applies immediately; Write keeps it across restarts."
           actions={(
             <ActionRow inline>
               {connected && powerManagerOn && (

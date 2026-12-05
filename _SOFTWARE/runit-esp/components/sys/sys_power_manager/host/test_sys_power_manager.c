@@ -42,6 +42,7 @@ typedef struct {
   int resets;
   atomic_int alerts;    // ALERT writes
   atomic_int requests;  // PD SETTINGS writes
+  bool pd_ignored;      // the charger takes no request: channel 0 (the input) stays where it is
 } pmmock_t;
 
 #define SYS_DEVICE_CTX pmmock_t
@@ -91,9 +92,11 @@ OP_DECLARE_READ(CONTRACT_PD, OP_OPTIONS) {
   return cmd_reply(out, k_pd_opts, sizeof(k_pd_opts));
 }
 
+/* A charger that takes the request: channel 0, the input, goes to its voltage (unless pd_ignored). */
 OP_DECLARE_WRITE(CONTRACT_PD, OP_SETTINGS) {
   c->pd = *args;
   atomic_fetch_add(&c->requests, 1);
+  if (!c->pd_ignored) c->ch_mV[0] = (int32_t)args->voltage_mV;
   return NULL;
 }
 
@@ -357,6 +360,9 @@ static void test_source_detection_pd_and_lipo_curve(void) {
       .ext_ok = {.device = DEV_BUS, .pin = 1},
   };
   TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
+  const sys_power_pd_t max = {.mode = SYS_POWER_PD_MAX};
+  TEST_ASSERT_NULL(sys_power_manager_set_pd(&max));
+  host_ms(40);
 
   sys_power_status_t st;
   TEST_ASSERT_NULL(sys_power_manager_get_status(&st));
@@ -545,6 +551,8 @@ static void test_new_pd_offers_ask_the_charger_again(void) {
   TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
   const sys_power_manager_cfg_t cfg = {.mode = SYS_POWER_BUDGET_STRICT, .source = SYS_POWER_SOURCE_USB};
   TEST_ASSERT_NULL(sys_power_manager_set_config(&cfg));
+  const sys_power_pd_t max = {.mode = SYS_POWER_PD_MAX};
+  TEST_ASSERT_NULL(sys_power_manager_set_pd(&max));
   host_ms(40);
   TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_mock[DEV_BUS]->requests));
 
@@ -555,6 +563,65 @@ static void test_new_pd_offers_ask_the_charger_again(void) {
   TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(PD_EV_OPTIONS_CHANGED, DEV_BUS, 0));
   host_ms(40);
   TEST_ASSERT_EQUAL_INT(2, atomic_load(&s_mock[DEV_BUS]->requests));
+}
+
+/* A request the measured input has not reached after the settle time (a charger that took none, a sink back on another
+ * profile) is sent again; one the input reached is not. */
+static void test_a_pd_request_the_input_missed_is_sent_again(void) {
+  create_mock(DEV_BUS);
+  s_mock[DEV_BUS]->ch_mV[0] = 15000;
+  sys_power_layout_t lay = base_layout();
+  lay.max_mV = 20000;
+  lay.input_device = DEV_BUS;
+  lay.usb_pd = DEV_BUS;
+  TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
+  const sys_power_manager_cfg_t cfg = {.mode = SYS_POWER_BUDGET_STRICT, .source = SYS_POWER_SOURCE_USB};
+  TEST_ASSERT_NULL(sys_power_manager_set_config(&cfg));
+  const sys_power_pd_t max = {.mode = SYS_POWER_PD_MAX};
+  TEST_ASSERT_NULL(sys_power_manager_set_pd(&max));
+  host_ms(40);
+  const int first = atomic_load(&s_mock[DEV_BUS]->requests);  // the highest offer, 15 V: the input is there
+
+  s_mock[DEV_BUS]->pd_ignored = true;
+  const sys_power_pd_t pd9 = {.mode = SYS_POWER_PD_VOLTAGE, .voltage_mV = 9000};
+  TEST_ASSERT_NULL(sys_power_manager_set_pd(&pd9));
+  host_ms(40);
+  TEST_ASSERT_EQUAL_INT(first + 1, atomic_load(&s_mock[DEV_BUS]->requests));
+  host_ms(1000);  // still settling: not sent again
+  TEST_ASSERT_EQUAL_INT(first + 1, atomic_load(&s_mock[DEV_BUS]->requests));
+
+  s_mock[DEV_BUS]->pd_ignored = false;
+  host_ms(1100);  // past the settle time with the input at 15 V: sent again, and the charger takes it
+  TEST_ASSERT_EQUAL_INT(first + 2, atomic_load(&s_mock[DEV_BUS]->requests));
+  TEST_ASSERT_EQUAL_INT32(9000, s_mock[DEV_BUS]->ch_mV[0]);
+  host_ms(3000);  // the input is at 9 V: nothing more
+  TEST_ASSERT_EQUAL_INT(first + 2, atomic_load(&s_mock[DEV_BUS]->requests));
+  TEST_ASSERT_EQUAL_INT(0, atomic_load(&s_ev_pd_fixed));
+}
+
+/* A start asks the charger for nothing (PD is OFF until set), however long it runs: the PD setting the start's records
+ * bring after LAYOUT is the first request, never the highest offer before it. */
+static void test_nothing_is_asked_until_the_pd_setting(void) {
+  create_mock(DEV_BUS);
+  s_mock[DEV_BUS]->ch_mV[0] = 5000;  // a sink just powered: the charger's 5 V
+  sys_power_layout_t lay = base_layout();
+  lay.max_mV = 20000;
+  lay.input_device = DEV_BUS;
+  lay.usb_pd = DEV_BUS;
+  TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
+  const sys_power_manager_cfg_t cfg = {.mode = SYS_POWER_BUDGET_STRICT, .source = SYS_POWER_SOURCE_USB};
+  TEST_ASSERT_NULL(sys_power_manager_set_config(&cfg));
+  host_ms(5000);
+  TEST_ASSERT_EQUAL_INT(0, atomic_load(&s_mock[DEV_BUS]->requests));
+  sys_power_pd_t pd;
+  TEST_ASSERT_NULL(sys_power_manager_get_pd(&pd));
+  TEST_ASSERT_EQUAL_UINT8(SYS_POWER_PD_OFF, pd.mode);
+
+  const sys_power_pd_t pd9 = {.mode = SYS_POWER_PD_VOLTAGE, .voltage_mV = 9000};
+  TEST_ASSERT_NULL(sys_power_manager_set_pd(&pd9));
+  host_ms(40);
+  TEST_ASSERT_EQUAL_INT(1, atomic_load(&s_mock[DEV_BUS]->requests));
+  TEST_ASSERT_EQUAL_UINT32(9000, s_mock[DEV_BUS]->pd.voltage_mV);
 }
 
 static void test_input_ovp_budget_shrink_and_battery_hysteresis(void) {
@@ -646,6 +713,8 @@ int main(void) {
   RUN_TEST(test_reset_forgets_the_rail_at_once);
   RUN_TEST(test_only_the_boards_power_devices_get_a_response);
   RUN_TEST(test_new_pd_offers_ask_the_charger_again);
+  RUN_TEST(test_a_pd_request_the_input_missed_is_sent_again);
+  RUN_TEST(test_nothing_is_asked_until_the_pd_setting);
   RUN_TEST(test_reset_of_the_input_monitor_programs_its_alerts_again);
   return UNITY_END();
 }

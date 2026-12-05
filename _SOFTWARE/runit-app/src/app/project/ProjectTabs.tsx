@@ -12,8 +12,8 @@ import { useErrors } from '../console/useConsole'
  * another tab is shown on it (`MERGED_INTO`: the Bluetooth ways' on Connections, the power manager's on Power), every other one
  * is a tab of its own. The sessions' one setting, this board's id, is the Boards tab's own field. Then the Interfaces
  * group, a tab per kind of controller with how many are used; under it the app's own settings. In the board profile mode
- * (`profile`, App.tsx; the board profile's card enters it, the project's leaves it) only what the board is made of: Connections,
- * Power, Display and the Interfaces.
+ * (`profile`, App.tsx; the board profile's card enters it, the project's leaves it) only what the board is made of: Display and the
+ * Interfaces. Connections and Power are the project's (its providers' names, its Bluetooth ways, its power manager and its settings).
  */
 
 /** The tab id of the project itself: the landing page. */
@@ -112,12 +112,12 @@ export function ProjectTabs({ tab, onTab, sections, state, free, profile = false
   }
   return (
     <div className="settings-tabs">
-      <PaletteSectionHeader label="Board" count={profile ? 3 : 4 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
+      <PaletteSectionHeader label="Board" count={profile ? 1 : 4 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
       {boardOpen && (
         <>
           {!profile && slab(BOARDS_TAB, Network, 'Boards', "This board's id and the board wired to it: its UART, its id and devices")}
-          {slab(CONNECTIONS_TAB, Waypoints, 'Connections', 'Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways')}
-          {slab(POWER_TAB, Zap, 'Power', "The power manager's settings and what the right panel shows of the board's power")}
+          {!profile && slab(CONNECTIONS_TAB, Waypoints, 'Connections', 'Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways')}
+          {!profile && slab(POWER_TAB, Zap, 'Power', "The power manager's settings and what the right panel shows of the board's power")}
           {slab(DISPLAY_TAB, Monitor, 'Display', 'SPI/colour displays, backlight, health and LVGL render engine')}
           {!profile && own.map((s) => slab(sectionTab(s), s.service.id === 'LOG' ? ScrollText : SlidersHorizontal, s.title, s.service.description))}
         </>

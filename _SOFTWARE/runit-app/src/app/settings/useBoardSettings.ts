@@ -7,7 +7,7 @@ import type { TrackedHistory } from '../project/history'
 import type { GattService, ProjectSettings, SettingsRow } from '../project/projectFile'
 import type { useProject } from '../project/useProject'
 import { bleProviders, gattApply, gattProblems, sameGatt } from './gatt'
-import { boardSettingSections, groupValues, sameRows, sameValues, tableArgs, tableRows } from './settings'
+import { boardSettingSections, groupDefaults, groupValues, sameRows, sameValues, tableArgs, tableRows } from './settings'
 import type { BoardPowerSettings, SettingGroup, SettingSection, SettingTable } from './settings'
 
 /*
@@ -156,7 +156,7 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
     formSource: (g: SettingGroup): SettingSource => (g.recordId !== undefined && settings.values[g.key] ? 'project' : live.values[g.key] ? 'board' : 'none'),
     /** What the form shows: the descriptor's defaults, under what the project or the board has (so a change carries every field). */
     formValues: (g: SettingGroup): FieldValues => ({
-      ...defaultsOf(g),
+      ...groupDefaults(g),
       ...(g.recordId !== undefined ? (settings.values[g.key] ?? live.values[g.key]) : { ...live.values[g.key], ...edits[g.key] }),
     }),
     /** The form says something the board does not have. */
@@ -255,10 +255,6 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
     },
   }
 }
-
-/** The descriptor's default of each field that has one. */
-const defaultsOf = (g: SettingGroup): FieldValues =>
-  Object.fromEntries(g.layout.fields.filter((f) => typeof f.default === 'number').map((f) => [f.id, f.default as number]))
 
 /** Gives a provider its name in the project; an empty name takes it out. */
 export const setProviderName = (project: Pick<ProjectState, 'edit'>, id: number, name: string): void =>

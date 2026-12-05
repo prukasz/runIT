@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, decodeBleTable, encodeFields, PROVIDER_COMMANDS, readProviderFrame, serviceCall } from '../../src/backend'
+import { bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, decodeBleTable, encodeFields, PROVIDER_COMMANDS, readProviderFrame, requestFrame, serviceCall } from '../../src/backend'
 import type { GattService } from '../../src/app/project/projectFile'
 import { emptySettings } from '../../src/app/project/projectFile'
 import { bleProviders, gattApply, gattFromRecord, gattProblems, gattRecord, sameGatt } from '../../src/app/settings/gatt'
@@ -124,15 +124,20 @@ describe('the settings the project keeps, as records of the stored project', () 
       gatt,
     }
     const records = settingsRecords(catalog, settings)
-    expect(records.map((r) => r.id)).toEqual([record('SYS_ACTIONS_ID_LOG'), record('SYS_ACTIONS_ID_POWER_RESPONSES'), record('SYS_ACTIONS_ID_BLE')].sort((a, b) => records.findIndex((r) => r.id === a) - records.findIndex((r) => r.id === b)))
+    expect(records.map((r) => r.id)).toEqual([record('SYS_ACTIONS_ID_LOG'), record('SYS_ACTIONS_ID_POWER_PD'), record('SYS_ACTIONS_ID_POWER_RESPONSES'), record('SYS_ACTIONS_ID_BLE')].sort((a, b) => records.findIndex((r) => r.id === a) - records.findIndex((r) => r.id === b)))
     // the matrix's write: [key][write][MATRIX], then each row's target (a device id, u8) and its cells
     const matrix = records.find((r) => r.id === record('SYS_ACTIONS_ID_POWER_RESPONSES'))!.frames[0]!
     expect(layout.fields[0]!.rawType).toBe('u8')
     expect([...matrix.subarray(3)]).toEqual(rows.flatMap((r) => [r.target, ...r.cells]))
   })
 
-  it('writes nothing for what the project does not keep', () => {
-    expect(settingsRecords(catalog, emptySettings())).toEqual([])
+  it('writes nothing for what the project does not keep, but the USB-PD request the power manager asks nothing without', () => {
+    expect(settingsRecords(catalog, emptySettings(), defs, { manager: false, usbPd: true })).toEqual([])
+    const [pd, ...rest] = settingsRecords(catalog, emptySettings(), defs, { manager: true, usbPd: true })
+    expect(rest).toEqual([])
+    expect(pd!.id).toBe(record('SYS_ACTIONS_ID_POWER_PD'))
+    expect(pd!.frames).toEqual([requestFrame(serviceCall(catalog, 'POWER_MANAGER', 'PD', { mode: 1, voltage_mV: 0 }, 'write').request)]) // the default: the highest offer
+    expect(settingsRecords(catalog, emptySettings(), defs, { manager: true, usbPd: false })).toEqual([])
   })
 
   it('leaves the power manager out when the board profile turns it off', () => {

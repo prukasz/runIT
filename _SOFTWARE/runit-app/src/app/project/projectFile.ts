@@ -194,6 +194,31 @@ export interface ProjectFile {
 
 export const emptyProject = (name = 'Untitled'): ProjectFile => ({ name, program: { variables: [], blocks: [] }, devices: [], boardDefaults: [], actions: [], pinAliases: [], settings: emptySettings(), canvas: EMPTY_LAYOUT })
 
+/**
+ * Every part of a project file, and whether a profile keeps it. A profile is static configuration: what the board is (its devices and
+ * their pins, the pins' names, the reserved pins, its power hardware, its chip) and how each chip of it starts (a device's `defaults`).
+ * What runs is the project's: its settings (the power manager's, USB-PD among them), the power manager itself, the program, the
+ * actions, the providers' names, the links and the other boards. The type takes no project file part without its answer here.
+ */
+const PROFILE_PARTS: Readonly<Record<keyof ProjectFile, boolean>> = {
+  name: true, devices: true, pinAliases: true, reservedPins: true, power: true, platform: true,
+  program: false, boardDefaults: false, actions: false, providerNames: false, settings: false, canvas: false, powerDisplay: false,
+  powerManager: false, autorun: false, boardId: false, bleAddress: false, bleName: false, links: false, boards: false, profile: false,
+}
+
+/**
+ * The board profile of `project`: the parts a profile keeps (`PROFILE_PARTS`), the others empty. Every profile the app keeps
+ * (devices/profileLibrary.ts), writes to a board or reads from one (devices/boardProfile.ts) passes here. One that holds nothing
+ * else is returned as it is (the profile's undo history knows its states by identity).
+ */
+export const asProfile = (project: ProjectFile): ProjectFile => {
+  const empty = emptyProject(project.name) as unknown as Readonly<Record<string, unknown>>
+  const kept = (part: string) => PROFILE_PARTS[part as keyof ProjectFile] === true
+  const entries = Object.entries(project).filter(([, value]) => value !== undefined)
+  if (entries.every(([part, value]) => kept(part) || JSON.stringify(value) === JSON.stringify(empty[part]))) return project
+  return { ...emptyProject(project.name), ...Object.fromEntries(entries.filter(([part]) => kept(part))) }
+}
+
 /** A board profile a project file brings with it (Export): the library entry's id the project names and the profile. */
 export interface EmbeddedProfile {
   readonly id: string

@@ -2,8 +2,9 @@ import { bundledEnums, createDeviceCall, crc32, deviceCall, frameImage, PIN_REF_
 import { withBoard } from './boardEditor'
 import { profileDiff } from './profileDiff'
 import type { LinkDefinitions, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
-import { parseProject, serializeProject } from '../project/projectFile'
-import type { ProjectFile, Step } from '../project/projectFile'
+import { asProfile, parseProject, serializeProject } from '../project/projectFile'
+import type { ProjectFile, ProjectSettings, Step } from '../project/projectFile'
+import { powerPdValues } from '../settings/settings'
 import { boardType, isBuiltinType, stepFrame } from './devices'
 import type { BoardDescriptor } from './boardDescriptor'
 
@@ -75,6 +76,20 @@ export const powerManagerStartCalls = (catalog: ServiceCatalog, board: BoardDesc
   ]
 }
 
+/**
+ * The service calls that turn the power manager on now: `STOP` first (one may run already: the record of the last Write, a
+ * start cut short; `LAYOUT` would only update it and each `RAIL` would answer ERR_PWRM_RAIL_TAKEN), its start, then the
+ * USB-PD request (`powerPdValues`: the project's or the default) on a board with a sink, which it asks for nothing without.
+ */
+export const powerManagerRestartCalls = (catalog: ServiceCatalog, board: BoardDescriptor, settings: ProjectSettings): ServiceCall[] => {
+  const pd = powerPdValues(catalog, settings, { manager: true, usbPd: board.power.usbPd !== undefined })
+  return [
+    serviceCall(catalog, 'POWER_MANAGER', 'STOP', undefined, 'write'),
+    ...powerManagerStartCalls(catalog, board),
+    ...(pd ? [serviceCall(catalog, 'POWER_MANAGER', 'PD', pd, 'write')] : []),
+  ]
+}
+
 /** The id of the record that starts the power manager (`SYS_ACTIONS_ID_POWER_LAYOUT`): a board that keeps it runs one. */
 export const powerRecordId = (): number => {
   const id = bundledEnums().settings_record?.members.find((m) => m.name === 'SYS_ACTIONS_ID_POWER_LAYOUT')?.value
@@ -105,7 +120,7 @@ export const boardProfileFrames = (defs: LinkDefinitions, catalog: ServiceCatalo
 }
 
 /** The JSON the board keeps: the profile as the app keeps it, so the same profile gives the same bytes. */
-export const boardProfileJson = (profile: ProjectFile): Uint8Array => new TextEncoder().encode(serializeProject(profile))
+export const boardProfileJson = (profile: ProjectFile): Uint8Array => new TextEncoder().encode(serializeProject(asProfile(profile)))
 
 interface JsonInfo { readonly bytes: number; readonly crc32: number }
 
@@ -179,5 +194,5 @@ export const readBoardProfile = async (link: RunitLink, catalog: ServiceCatalog)
     at += data.length
   }
   const read = parseProject(new TextDecoder().decode(bytes))
-  return read.ok ? read.project : undefined
+  return read.ok ? asProfile(read.project) : undefined
 }

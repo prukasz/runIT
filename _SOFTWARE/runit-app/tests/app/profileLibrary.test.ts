@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { bundledServiceCatalog } from '../../src/backend'
 import { bundledId, bundledProfiles, chipLabel, EMPTY_LIBRARY, entriesOf, entryOf, freeName, nameTaken, parseLibrary, serializeLibrary, withAdded, withEntry, withLoaded, withoutEntry } from '../../src/app/devices/profileLibrary'
 import { adoptProfiles, embeddedProfiles, profileIdsOf } from '../../src/app/devices/projectProfiles'
-import { emptyProject, parseProject, serializeProject } from '../../src/app/project/projectFile'
+import { asProfile, emptyProject, parseProject, serializeProject } from '../../src/app/project/projectFile'
+import { boardProfileJson } from '../../src/app/devices/boardProfile'
 
 const catalog = bundledServiceCatalog()
 const bundled = bundledProfiles(catalog)
@@ -26,6 +27,24 @@ describe('profile library', () => {
     expect(entryOf(edited, bundled, added.id).project.name).toBe('Bench devkit')
     // Delete: gone.
     expect(withoutEntry(edited, added.id)).toEqual(start)
+  })
+
+  it("keeps static configuration alone: what runs (settings, the power manager, the program, the providers' names) never enters a profile", () => {
+    const pcb = bundled[0]!.project
+    const runtime = {
+      ...pcb, powerManager: true, autorun: false, providerNames: { 3: 'Phone' }, profile: 'bundled:pcb', boardId: 2,
+      settings: { ...pcb.settings, values: { 'POWER_MANAGER.PD': { mode: 2, voltage_mV: 9000 } } },
+      program: { variables: [{ id: 'v', name: 'v', type: 'u8' }], blocks: [] },
+    } as unknown as typeof pcb
+    const only = asProfile(runtime)
+    expect(serializeProject(only)).toBe(serializeProject(pcb))
+    expect(asProfile(pcb)).toBe(pcb) // nothing to drop: the same object (the profile's undo knows its states by identity)
+    // Every way in: added, edited, stored, written to the board.
+    const added = withAdded(start, bundled, { ...runtime, name: 'Mine' })
+    expect(entryOf(added.library, bundled, added.id).project.powerManager).toBeUndefined()
+    const edited = withEntry(start, { ...bundled[0]!, project: runtime })
+    expect(edited.own[0]!.project.settings.values).toEqual({})
+    expect(new TextDecoder().decode(boardProfileJson(runtime))).toBe(serializeProject(pcb))
   })
 
   it('keeps a built-in profile changed in place over it until Restore', () => {
