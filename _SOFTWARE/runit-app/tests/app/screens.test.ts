@@ -1,0 +1,154 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { bundledEnums, bundledEnumValue, bundledServiceCatalog } from '../../src/backend'
+import { parseProject, serializeProject, emptyProject, asProfile } from '../../src/app/project/projectFile'
+import {
+  addScreen, addWidget, buildCommands, diffCommands, displaySize, EMPTY_SCREENS, LVGL_DPI, removeObject, screenLimits, screenOf,
+  displayChain, LOOK, lookOf, readScreens, screenDisplay, screenFonts, screenProblems, screensSection, startScreen, updateObject,
+} from '../../src/app/screens/screens'
+import type { ProjectScreens, ScreenCommand } from '../../src/app/screens/screens'
+import { deviceList } from '../../src/app/devices/devices'
+import type { DeviceInfo } from '../../src/app/devices/devices'
+import { bundledBoard } from '../../src/app/devices/boardDescriptor'
+
+const C = (path: string) => readFileSync(new URL(`../../../runit-esp/components/${path}`, import.meta.url), 'utf8')
+
+/** A screen with a label and a bar on it: IDs 1 (the screen), 2 (the label), 3 (the bar). */
+const sample = (): ProjectScreens => {
+  const a = addScreen(EMPTY_SCREENS)
+  const b = addWidget(a.screens, 'label', a.id!, 20, 20)
+  return addWidget(b.screens, 'bar', a.id!, 20, 60).screens
+}
+
+const names = (commands: readonly ScreenCommand[]) => commands.map((c) => `${c.command} ${c.args.id}${c.command === 'SET' ? `:${c.args.prop}` : ''}`)
+const prop = (name: string) => bundledEnumValue('sys_screen_prop_e', `SYS_SCREEN_PROP_${name}`)
+
+describe('the screens of a project', () => {
+  it('gives the lowest free ID, a parent before its children', () => {
+    const s = sample()
+    expect(s.objects.map((o) => [o.id, o.kind, o.parent])).toEqual([[1, 'screen', undefined], [2, 'label', 1], [3, 'bar', 1]])
+    const inBox = addWidget(addWidget(s, 'container', 1).screens, 'label', 4)
+    expect(inBox.screens.objects.map((o) => o.id)).toEqual([1, 2, 3, 4, 5])
+    expect(screenOf(inBox.screens, 5)?.id).toBe(1)
+  })
+
+  it('holds no more screens than the board', () => {
+    let s = EMPTY_SCREENS
+    for (let i = 0; i < screenLimits().screens; i++) s = addScreen(s).screens
+    expect(addScreen(s).id).toBeUndefined()
+  })
+
+  it('puts a widget only in a screen or a container', () => {
+    expect(addWidget(sample(), 'label', 2).id).toBeUndefined()
+  })
+
+  it('removes an object with everything inside it, and the start with its screen', () => {
+    const s = { ...addWidget(addWidget(sample(), 'container', 1).screens, 'bar', 4).screens, start: 1 }
+    expect(removeObject(s, 4).objects.map((o) => o.id)).toEqual([1, 2, 3])
+    expect(removeObject(s, 1)).toEqual({ objects: [] })
+  })
+
+  it('says a text past the board limit', () => {
+    const long = updateObject(sample(), 2, { text: 'x'.repeat(screenLimits().text + 1) })
+    expect(screenProblems(long)).toHaveLength(1)
+    expect(screenProblems(sample())).toEqual([])
+  })
+
+  it('is kept in the project file, never in a board profile', () => {
+    const project = { ...emptyProject(), screens: { ...sample(), start: 1 } }
+    const read = parseProject(serializeProject(project))
+    expect(read.ok && read.project.screens).toEqual(project.screens)
+    expect(asProfile(project).screens).toBeUndefined()
+  })
+})
+
+describe('the commands of the screens', () => {
+  it('make every object and show the start screen', () => {
+    expect(names(buildCommands(sample()))).toEqual([
+      'NEW 1', 'ADD 2', `SET 2:${prop('POS')}`, `SET 2:${prop('TEXT')}`, 'ADD 3', `SET 3:${prop('POS')}`, `SET 3:${prop('SIZE')}`, `SET 3:${prop('VALUE')}`, 'SHOW 1',
+    ])
+    expect(startScreen(sample())?.id).toBe(1)
+  })
+
+  it('send only what changed', () => {
+    const s = sample()
+    const moved = updateObject(s, 3, { x: 30, value: 70 })
+    expect(names(diffCommands(s, moved, 1, 1) as ScreenCommand[])).toEqual([`SET 3:${prop('POS')}`, `SET 3:${prop('VALUE')}`])
+    expect(names(diffCommands(s, removeObject(s, 2), 1, 1) as ScreenCommand[])).toEqual(['REMOVE 2'])
+    const second = addScreen(s)
+    expect(names(diffCommands(s, second.screens, 1, second.id) as ScreenCommand[])).toEqual(['NEW 4', 'SHOW 4'])
+  })
+
+  it('build again when a screen goes or a size goes back to the widget', () => {
+    const s = sample()
+    expect(diffCommands(s, removeObject(s, 1), 1, undefined)).toBe('rebuild')
+    expect(diffCommands(s, updateObject(s, 3, { w: undefined }), 1, 1)).toBe('rebuild')
+  })
+
+  it("give an object's look: a screen's after its NEW, a colour 0xRRGGBB little-endian, a font its enum", () => {
+    const s = updateObject(updateObject(sample(), 1, { bgColor: '#102030' }), 2, { textColor: '#ff0000', font: 24 })
+    const commands = buildCommands(s)
+    expect(names(commands).slice(0, 2)).toEqual(['NEW 1', `SET 1:${prop('BG_COLOR')}`])
+    const value = (id: number, p: string) => commands.find((c) => c.command === 'SET' && c.args.id === id && c.args.prop === prop(p))?.args.value
+    expect(value(1, 'BG_COLOR')).toEqual([0x30, 0x20, 0x10, 0])
+    expect(value(2, 'TEXT_COLOR')).toEqual([0x00, 0x00, 0xff, 0])
+    expect(value(2, 'FONT')).toEqual([bundledEnumValue('sys_screen_font_e', 'SYS_SCREEN_FONT_24')])
+    // A colour changed is one SET; one given back to the theme builds again (the board takes no colour back).
+    expect(names(diffCommands(s, updateObject(s, 2, { textColor: '#00ff00' }), 1, 1) as ScreenCommand[])).toEqual([`SET 2:${prop('TEXT_COLOR')}`])
+    expect(diffCommands(s, updateObject(s, 2, { textColor: undefined }), 1, 1)).toBe('rebuild')
+  })
+
+  it("has a look the board's kinds have, and reads back only colours and fonts it takes", () => {
+    for (const p of Object.values(LOOK)) expect(prop(p.prop)).toBeGreaterThan(0)
+    expect(lookOf('bar')).toEqual(['bgColor', 'indicatorColor'])
+    expect(lookOf('screen')).toEqual(['textColor', 'bgColor', 'font'])
+    const read = readScreens({ objects: [{ id: 1, kind: 'screen', name: 'S', bgColor: '#abcdef', textColor: 'red', font: 13, borderColor: '#000000' }] })
+    expect(read?.objects[0]).toEqual({ id: 1, kind: 'screen', name: 'S', bgColor: '#abcdef' })
+  })
+
+  it('pack a value as the firmware takes it: the rest of the frame, little-endian', () => {
+    const catalog = bundledServiceCatalog()
+    const s = updateObject(sample(), 3, { w: 300, h: 16 })
+    const section = screensSection(catalog, s, 2)
+    expect(section.id).toBe(bundledEnumValue('settings_record', 'SYS_ACTIONS_ID_SCREENS'))
+    const key = bundledEnumValue('module_id', 'MODULE_ID_SCREEN')
+    const frames = section.frames.map((f) => [...f])
+    const size = frames.find((f) => f[0] === key && f[3] === 3 && f[4] === prop('SIZE'))
+    expect(size?.slice(5)).toEqual([300 & 0xff, 300 >> 8, 16, 0])
+    const text = frames.find((f) => f[0] === key && f[4] === prop('TEXT'))
+    expect(new TextDecoder().decode(Uint8Array.from(text!.slice(5)))).toBe('Label')
+    // The render adapter first: RESET, INSTALL on the display, START.
+    expect(frames[0]![0]).toBe(bundledEnumValue('module_id', 'MODULE_ID_RENDER'))
+  })
+})
+
+describe('the canvas', () => {
+  it('takes the display as LVGL lays it out: turned by its orientation', () => {
+    const display = (orientation: number) => ({ config: { width: 240, height: 320, orientation } }) as unknown as DeviceInfo
+    expect(displaySize(display(0))).toEqual({ w: 240, h: 320 })
+    expect(displaySize(display(1))).toEqual({ w: 320, h: 240 })
+  })
+
+  it("draws on the ESP-WROVER-KIT's own LCD, a device of its board profile, with no project device", () => {
+    const display = screenDisplay(deviceList(emptyProject(), bundledServiceCatalog(), bundledBoard('wrover_kit')))
+    expect(display?.type?.id).toBe('spi_lcd')
+    expect(displaySize(display!)).toEqual({ w: 240, h: 320 })
+  })
+
+  it('puts the bus a display is on before it when the live view makes them on the board', () => {
+    const devices = deviceList(emptyProject(), bundledServiceCatalog(), bundledBoard('wrover_kit'))
+    expect(displayChain(devices, screenDisplay(devices)!).map((d) => d.name)).toEqual(['LCD SPI', 'LCD'])
+  })
+
+  it("offers the fonts the board's LVGL builds in, each with its line", () => {
+    const built = [...C('sys/sys_render/lvgl_impl/lv_conf.h').matchAll(/#define LV_FONT_MONTSERRAT_(\d+) 1/g)].map((m) => Number(m[1]))
+    expect(screenFonts().map((f) => f.px)).toEqual(built)
+    // The line of each is what sys_screen.h says of it (lv_font_montserrat_<px>.c's line_height).
+    const said = bundledEnums().sys_screen_font_e!.members.map((m) => Number(/a line of (\d+) px/.exec(m.description ?? '')?.[1]))
+    expect(screenFonts().map((f) => f.line)).toEqual(said)
+  })
+
+  it("draws with the board's LVGL DPI", () => {
+    expect(C('sys/sys_render/lvgl_impl/lv_conf.h')).toMatch(new RegExp(`#define LV_DPI_DEF ${LVGL_DPI}\\b`))
+  })
+})

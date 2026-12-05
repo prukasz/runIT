@@ -28,6 +28,7 @@ ERRORS = COMPONENTS_DIR / "core" / "errors" / "errors.json"
 BOARD = BOARDS_DIR / "board.json"
 BOARD_DEVKIT = BOARDS_DIR / "board_devkit.json"  # ESP32-S3 devkit profile
 BOARD_ESP32_DEVKIT = BOARDS_DIR / "board_esp32_devkit.json"  # classic ESP32 WROOM devkit profile
+BOARD_WROVER_KIT = BOARDS_DIR / "board_wrover_kit.json"  # ESP-WROVER-KIT v4.1 profile, its LCD a board device
 MANAGED = ("devices", "contracts", "services", "providers", "blocks")  # folders whose every .json is owned by this script
 
 
@@ -56,6 +57,8 @@ def plan():
         files["common/board_devkit.json"] = (BOARD_DEVKIT, "board.schema.json")
     if BOARD_ESP32_DEVKIT.exists():
         files["common/board_esp32_devkit.json"] = (BOARD_ESP32_DEVKIT, "board.schema.json")
+    if BOARD_WROVER_KIT.exists():
+        files["common/board_wrover_kit.json"] = (BOARD_WROVER_KIT, "board.schema.json")
     return files
 
 

@@ -5,6 +5,8 @@ import type { BleBoardLink, BridgeWire, FieldValues, RemoteTarget } from '@backe
 import { EMPTY_LAYOUT, readLayout } from '../code/canvas/layout'
 import type { CanvasLayout } from '../code/canvas/layout'
 import type { BoardPower } from '../devices/boardDescriptor'
+import { readScreens } from '../screens/screens'
+import type { ProjectScreens } from '../screens/screens'
 
 /*
  * The project as the user keeps it: a name, the program (the engine's variables and blocks), the devices the project makes
@@ -164,6 +166,11 @@ export interface ProjectFile {
    * or not, one regulator or several).
    */
   readonly powerManager?: boolean
+  /**
+   * The project's screens and their widgets (screens/screens.ts): Write stores them as `SYS_ACTIONS_ID_SCREENS`, run after the
+   * devices (the render adapter started on the display, the screens made, the start screen shown). Absent: none.
+   */
+  readonly screens?: ProjectScreens
   /** Whether Write saves the compiled VM program to start automatically at boot (default: true). */
   readonly autorun?: boolean
   /** This board's id (`SYS_SESSION_ID`): read from the board when it connects, written to it when the user gives another. */
@@ -203,7 +210,7 @@ export const emptyProject = (name = 'Untitled'): ProjectFile => ({ name, program
 const PROFILE_PARTS: Readonly<Record<keyof ProjectFile, boolean>> = {
   name: true, devices: true, pinAliases: true, reservedPins: true, power: true, platform: true,
   program: false, boardDefaults: false, actions: false, providerNames: false, settings: false, canvas: false, powerDisplay: false,
-  powerManager: false, autorun: false, boardId: false, bleAddress: false, bleName: false, links: false, boards: false, profile: false,
+  powerManager: false, screens: false, autorun: false, boardId: false, bleAddress: false, bleName: false, links: false, boards: false, profile: false,
 }
 
 /**
@@ -340,6 +347,7 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
     ...(isObject(data.providerNames) && Object.values(data.providerNames).every((n) => typeof n === 'string') ? { providerNames: data.providerNames as Record<string, string> } : {}),
     // A display that is not readable is left out: the board's default stands in.
     ...(Array.isArray(data.powerDisplay) && data.powerDisplay.every((r) => isObject(r) && typeof r.name === 'string' && isObject(r.read)) ? { powerDisplay: data.powerDisplay as unknown as PowerReading[] } : {}),
+    ...((() => { const screens = readScreens(data.screens); return screens && screens.objects.length > 0 ? { screens } : {} })()),
     ...(typeof data.autorun === 'boolean' ? { autorun: data.autorun } : {}),
     ...(data.powerManager === true ? { powerManager: true } : {}),
     ...(data.boardId !== undefined ? { boardId: data.boardId as number } : {}),

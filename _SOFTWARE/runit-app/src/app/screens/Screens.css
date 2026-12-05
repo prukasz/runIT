@@ -1,0 +1,31 @@
+/* The Screens view: the screens and their widgets (left), the shown screen 1:1 at the display's size (centre), the selected object (right). */
+.screens-explorer { display: flex; flex-direction: column; gap: 8px; min-height: 100%; padding: 10px 10px 16px; }
+.screens-explorer-bar { display: flex; align-items: center; gap: 8px; }
+.screens-explorer-bar > button { flex: 1; min-width: 0; }
+.screens-count { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.screens-tree { display: flex; flex-direction: column; gap: 2px; }
+.screens-hint { margin: 4px 0; color: var(--muted); font-size: var(--text-sm); }
+
+/* Centre: the stage, the display in the middle of it with its caption under. */
+.screens-stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; overflow: hidden; outline: none;
+  background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px); background-size: 16px 16px; }
+.screens-frame { position: relative; flex: none; box-shadow: 0 0 0 1px var(--divider), 0 8px 24px var(--shadow); }
+.screens-surface { position: absolute; top: 0; left: 0; overflow: hidden; transform-origin: 0 0; font-family: Montserrat, var(--font-sans); user-select: none; }
+.screens-surface.is-selected { outline: calc(2px / var(--zoom)) solid var(--accent); outline-offset: calc(-2px / var(--zoom)); }
+.screens-caption { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+
+/* A widget in px of the display, placed in its parent's content box. */
+.lv-widget { position: absolute; box-sizing: border-box; cursor: move; }
+.lv-widget.is-selected { outline: calc(2px / var(--zoom)) solid var(--accent); outline-offset: calc(1px / var(--zoom)); z-index: 1; }
+.lv-label { min-width: 2px; min-height: 1lh; white-space: pre; }
+/* A label's text typed in place: the caret in the text's colour, no frame of its own (the selection's outline is the label's). */
+.lv-text.is-typing { display: inline-block; min-width: 1px; outline: none; caret-color: currentColor; cursor: text; }
+.lv-label.is-fixed { overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lv-bar-indicator { height: 100%; }
+/* A container's content box: what it holds is clipped (by its clip-path) to the container's box, not its own resize corner. */
+.lv-content { position: absolute; }
+/* The resize corner, the same size on the window whatever the zoom. */
+.screens-handle { position: absolute; right: calc(-6px / var(--zoom)); bottom: calc(-6px / var(--zoom)); width: calc(10px / var(--zoom)); height: calc(10px / var(--zoom));
+  border: calc(1px / var(--zoom)) solid var(--on-accent); border-radius: calc(2px / var(--zoom)); background: var(--accent); cursor: nwse-resize; }
+
+.screens-details { display: flex; flex-direction: column; gap: 10px; }

@@ -9,7 +9,7 @@ import type { BoardKind } from '../../src/app/devices/boardDescriptor'
 /* runit-app/profiles/: the bundled boards' profiles as files, the bundled ones of the board editor's profile list. They follow their board descriptors. */
 const catalog = bundledServiceCatalog()
 
-describe.each([['pcb', 'runit-board-r1'], ['devkit', 'esp32s3-devkit'], ['esp32_devkit', 'esp32-devkit']] as [BoardKind, string][])('the %s profile file', (kind, file) => {
+describe.each([['pcb', 'runit-board-r1'], ['devkit', 'esp32s3-devkit'], ['esp32_devkit', 'esp32-devkit'], ['wrover_kit', 'esp-wrover-kit']] as [BoardKind, string][])('the %s profile file', (kind, file) => {
   // The board keeps these bytes and the app tells its profile by their CRC (boardHoldsJson).
   it('read back and written again is the same bytes', () => {
     const text = serializeProject(profileFromBoard(bundledBoard(kind), catalog))

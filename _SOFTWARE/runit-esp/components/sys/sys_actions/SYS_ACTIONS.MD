@@ -43,6 +43,7 @@ System IDs (class `0x01`):
 | `0x01000008` `SYS_ACTIONS_ID_POWER_PD` | power PD (the USB-PD request) | power |
 | `0x01000009` `SYS_ACTIONS_ID_LINKS` | the links to other boards: BLE CONNECT, the session's ATTACH and the data matrix's CONNECTs per board | the app's Boards page |
 | `SYS_ACTIONS_ID_POWER_LAYOUT` | the project's power manager: power LAYOUT and a RAIL per rail, which start it (run first of the settings) | the app's Power tab |
+| `SYS_ACTIONS_ID_SCREENS` | the project's screens: RENDER RESET, INSTALL and START, then the screens' NEW, ADD, SET and SHOW (sys_screen) | the app's Screens view |
 
 Class `0xFF` holds no records: an error policy's actions use it for the policy's own responses (`sys_device_policy.h`). Any client may write any other class and RUN any class.
 

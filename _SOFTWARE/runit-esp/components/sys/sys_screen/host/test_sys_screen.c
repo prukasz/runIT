@@ -449,6 +449,68 @@ static void test_only_a_property_of_the_widgets_type(void)
     TEST_ASSERT_EQUAL_INT(0, s_set_n);
 }
 
+static void test_colours_and_the_font_on_the_types_that_have_them(void)
+{
+    make_widgets();
+    const uint8_t red[] = {0x00, 0x00, 0xFF, 0x00}; /* 0xFF0000 */
+    const uint8_t font = SYS_SCREEN_FONT_24;
+    const struct {
+        uint8_t id;
+        uint8_t prop;
+    } good[] = {
+        {1, SYS_SCREEN_PROP_BG_COLOR},        /* a screen has a background */
+        {1, SYS_SCREEN_PROP_TEXT_COLOR},      /* and passes a text's colour on */
+        {2, SYS_SCREEN_PROP_BORDER_COLOR},    /* a container has a border */
+        {3, SYS_SCREEN_PROP_TEXT_COLOR},
+        {3, SYS_SCREEN_PROP_BG_COLOR},
+        {4, SYS_SCREEN_PROP_INDICATOR_COLOR}, /* a bar's filled part */
+        {4, SYS_SCREEN_PROP_BG_COLOR},        /* and its track */
+    };
+    for (unsigned i = 0; i < ARRAY_LEN(good); i++) {
+        TEST_ASSERT_NULL(sys_screen_set(good[i].id, good[i].prop, red, sizeof(red)));
+        TEST_ASSERT_EQUAL_UINT8(good[i].prop, s_set_prop);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(red, s_set_data, sizeof(red));
+    }
+    TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_FONT, &font, 1)); /* a container passes its font on */
+    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_FONT_24, s_set_data[0]);
+    const struct {
+        uint8_t id;
+        uint8_t prop;
+    } bad[] = {
+        {3, SYS_SCREEN_PROP_BORDER_COLOR},    /* a label has no border */
+        {2, SYS_SCREEN_PROP_INDICATOR_COLOR}, /* a container has no filled part */
+        {4, SYS_SCREEN_PROP_TEXT_COLOR},      /* a bar has no text */
+        {4, SYS_SCREEN_PROP_FONT},
+    };
+    for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
+        err_h e = sys_screen_set(bad[i].id, bad[i].prop, red, bad[i].prop == SYS_SCREEN_PROP_FONT ? 1u : sizeof(red));
+        TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_UNKNOWN, e);
+        err_free(e);
+    }
+    TEST_ASSERT_EQUAL_INT(ARRAY_LEN(good) + 1, s_set_n);
+}
+
+static void test_a_number_past_its_max_is_refused(void)
+{
+    make_widgets();
+    const uint8_t white[] = {0xFF, 0xFF, 0xFF, 0x00};
+    TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_TEXT_COLOR, white, sizeof(white)));
+    const uint8_t past[] = {0x00, 0x00, 0x00, 0x01}; /* 0x01000000: no colour */
+    err_h e = sys_screen_set(3, SYS_SCREEN_PROP_TEXT_COLOR, past, sizeof(past));
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_VALUE, e);
+    TEST_ASSERT_EQUAL_HEX32(0x01000000u, ERR_DATA(e, ERR_SCREEN_PROP_VALUE)->value);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFFu, ERR_DATA(e, ERR_SCREEN_PROP_VALUE)->max);
+    err_free(e);
+    const uint8_t first = SYS_SCREEN_FONT_12;
+    TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_FONT, &first, 1));
+    const uint8_t font = SYS_SCREEN_FONT_LAST + 1;
+    e = sys_screen_set(3, SYS_SCREEN_PROP_FONT, &font, 1);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_VALUE, e);
+    TEST_ASSERT_EQUAL_UINT32(SYS_SCREEN_FONT_LAST, ERR_DATA(e, ERR_SCREEN_PROP_VALUE)->max);
+    err_free(e);
+    TEST_ASSERT_EQUAL_INT(2, s_set_n);
+}
+
 static void test_set_of_no_widget_or_without_data(void)
 {
     make_widgets();
@@ -507,6 +569,8 @@ int main(void)
     RUN_TEST(test_a_text_up_to_text_max_and_the_pool_asked_for_its_copy);
     RUN_TEST(test_a_fixed_value_takes_its_size_exactly);
     RUN_TEST(test_only_a_property_of_the_widgets_type);
+    RUN_TEST(test_colours_and_the_font_on_the_types_that_have_them);
+    RUN_TEST(test_a_number_past_its_max_is_refused);
     RUN_TEST(test_set_of_no_widget_or_without_data);
     RUN_TEST(test_show_loads_a_screen_only);
     return UNITY_END();

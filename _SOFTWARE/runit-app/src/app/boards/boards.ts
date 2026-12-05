@@ -6,7 +6,7 @@ import { linkKey } from '../remote/remote'
 import { boardDeviceId, boardType, configPins, deviceList, deviceRecordOf, nextDeviceId, stepFrame } from '../devices/devices'
 import { isInterfaceType } from '../interfaces/interfaces'
 import type { DeviceInfo, RemoteBoardContext, Section } from '../devices/devices'
-import { bundledBoard } from '../devices/boardDescriptor'
+import { BOARD_KINDS, bundledBoard } from '../devices/boardDescriptor'
 import type { BoardDescriptor } from '../devices/boardDescriptor'
 
 /*
@@ -266,7 +266,7 @@ const aliasName = (other: ProjectBoard, known: KnownBoardDevice): string =>
 /** Whether an alias's name is one made for its type (the type's, or a bundled board's name for it), not one the user gave. */
 const isMadeName = (catalog: ServiceCatalog, other: ProjectBoard, alias: ProjectDevice): boolean => {
   const label = catalog.devices.get(alias.type)?.label
-  const names = (['pcb', 'devkit', 'esp32_devkit'] as const).flatMap((kind) => bundledBoard(kind).devices.filter((d) => boardType(catalog, d.descriptor)?.id === alias.type).map((d) => d.name))
+  const names = BOARD_KINDS.flatMap((kind) => bundledBoard(kind).devices.filter((d) => boardType(catalog, d.descriptor)?.id === alias.type).map((d) => d.name))
   if (label) names.push(label, `${label} ${boardDeviceId(alias)}`)
   return names.some((name) => alias.name === name || alias.name === aliasName(other, { id: 0, type: alias.type, name }))
 }

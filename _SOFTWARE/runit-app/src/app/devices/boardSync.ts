@@ -7,6 +7,7 @@ import { programDeviceDiagnostics } from '../code/useBlocks'
 import { bleProviders, gattProblems, gattRemoves } from '../settings/gatt'
 import { settingsRecords } from '../settings/settingsRecords'
 import { powerManagerSection, powerRecordId } from './boardProfile'
+import { screenDisplay, screenProblems, screensOf, screensSection } from '../screens/screens'
 import { powerSettingsOf } from '../settings/settings'
 import { STEP_MS_BOARD } from '../useVm'
 import { actionRecordOf, DEVICE_CLASS, DEVICE_COMMANDS, deviceList, deviceProblems, deviceSections, PROJECT_CLASS, PROJECT_RECORD_ID, recordClass, SETTINGS_CLASS, stepFrame, USER_CLASS } from './devices'
@@ -21,7 +22,7 @@ import type { BoardDescriptor } from './boardDescriptor'
  *           before go (the registry's REMOVE sweep leaves the board's own), then the project's power manager when it has one
  *           (`powerManagerSection`: its start, `SYS_ACTIONS_ID_POWER_LAYOUT`), the settings the project keeps as their
  *           records (settings/settingsRecords.ts), every device record (the board's devices with start commands, then the
- *           project's devices in creation order), the BLE central link (`SYS_ACTIONS_ID_LINKS`), and (when `autorun !== false`
+ *           project's devices in creation order), the screens' record after them (`SYS_ACTIONS_ID_SCREENS`, screens/screens.ts), the BLE central link (`SYS_ACTIONS_ID_LINKS`), and (when `autorun !== false`
  *           and the program compiles cleanly) the VM program load + `VM EXEC normal` records (`0x03000001..`) are stored. A
  *           project boot record (`SYS_ACTIONS_ID_PROJECT`, 0x03000000) listing `ACTIONS RUN_ALL` for settings/devices and
  *           `ACTIONS RUN` for the VM program records is stored so firmware replays them at every boot after the board profile
@@ -109,14 +110,17 @@ const projectRecords = (defs: LinkDefinitions, catalog: ServiceCatalog, board: B
     ...(project.powerManager ? [powerManagerSection(catalog, board)] : []),
     ...settingsRecords(catalog, project.settings, defs, powerSettingsOf(project, board.power)),
   ]
-  const sections = [...settings, ...deviceSections(defs, catalog, project, board)]
+  // The screens after the devices: their record starts the render adapter on the display.
+  const display = project.screens && screensOf(project.screens).length > 0 ? screenDisplay(deviceList(project, catalog, board)) : undefined
+  const screens = project.screens && display ? [screensSection(catalog, project.screens, display.id)] : []
+  const sections = [...settings, ...deviceSections(defs, catalog, project, board), ...screens]
   const program = programBootSections(defs, catalog, board, project)
   const ble = project.links?.find((l) => l.kind === 'ble')
   const links: Section | undefined = ble?.kind === 'ble' ? { id: linksRecordId(), frames: bleLinkFrames(defs, catalog, ble.link) } : undefined
   const boot: Section | undefined = sections.length > 0 || program.sections.length > 0
     ? { id: PROJECT_RECORD_ID, frames: projectBootFrames(catalog, sections, program.sections) }
     : undefined
-  return { settings, sections, program, links, boot }
+  return { settings, screens, sections, program, links, boot }
 }
 
 /** Which project the board runs, and which board of it this one is: the main one (no `board`) or another (its id there). */
@@ -160,13 +164,20 @@ export const removeProjectBoot = async (link: RunitLink, catalog: ServiceCatalog
   return true
 }
 
+/** What keeps the screens off the board: a screen with no display to draw on, a limit of the board's. */
+const writeScreenProblems = (project: ProjectFile, catalog: ServiceCatalog, board: BoardDescriptor): string[] => {
+  if (!project.screens || screensOf(project.screens).length === 0) return []
+  if (!screenDisplay(deviceList(project, catalog, board))) return ['The screens need a display: turn the screen on in Project, Display.']
+  return screenProblems(project.screens)
+}
+
 /** Writes the devices, the settings, the VM program (autorun at boot) and the actions to the board. Resolves with a line for the user. */
 export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, project: ProjectFile, tag: ProjectTag, onProgress?: (p: SyncProgress) => void): Promise<string> => {
   const defs = link.defs
   const problems = [...deviceProblems(project, catalog, board), ...boardProblems(project, link.session?.boardId, catalog),
-    ...gattProblems(project.settings.gatt ?? [])]
+    ...gattProblems(project.settings.gatt ?? []), ...writeScreenProblems(project, catalog, board)]
   if (problems.length > 0) throw new Error(problems[0])
-  const { settings, sections, program, links, boot } = projectRecords(defs, catalog, board, project)
+  const { settings, screens, sections, program, links, boot } = projectRecords(defs, catalog, board, project)
 
   // Stop any running VM before sweeping devices so it cannot call devices being removed/recreated.
   if (defs.keys.vm !== undefined) {
@@ -239,5 +250,5 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
       : program.kind === 'disabled'
         ? ' Program autorun at boot is off.'
         : ''
-  return `Written and run: ${settings.length} setting record(s), ${sections.length - settings.length} device record(s), ${project.actions.length} action(s). Saved to run automatically at boot.${progNote}${removed}`
+  return `Written and run: ${settings.length} setting record(s), ${sections.length - settings.length - screens.length} device record(s), ${screens.length > 0 ? 'the screens, ' : ''}${project.actions.length} action(s). Saved to run automatically at boot.${progNote}${removed}`
 }

@@ -19,6 +19,8 @@
 <link rel="stylesheet" href="../src/ui/components/TreeSlab/TreeSlab.css">
 <link rel="stylesheet" href="../src/ui/components/Switch/Switch.css">
 <link rel="stylesheet" href="../src/ui/components/Slider/Slider.css">
+<link rel="stylesheet" href="../src/ui/components/ColorField/ColorField.css">
+<link rel="stylesheet" href="../src/ui/components/Button/Button.css">
 <link rel="stylesheet" href="../src/ui/components/ReferenceField/ReferenceField.css">
 <link rel="stylesheet" href="../src/ui/components/DeviceTile/DeviceTile.css">
 <link rel="stylesheet" href="../src/ui/components/ErrorEntry/ErrorEntry.css">
@@ -37,6 +39,9 @@
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></symbol>
   <symbol id="i-cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
   <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2M16 4h2a2 2 0 0 1 2 2v2M11 14h10"/><path d="m17 10 4 4-4 4"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
   <symbol id="i-pencil-off" viewBox="0 0 24 24"><path d="m10 10-6.157 6.162a2 2 0 0 0-.5.833l-1.322 4.36a.5.5 0 0 0 .622.624l4.358-1.323a2 2 0 0 0 .83-.5L14 13.982"/><path d="m12.829 7.172 4.359-4.346a1 1 0 1 1 3.986 3.986l-4.353 4.353"/><path d="m2 2 20 20"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
@@ -123,6 +128,20 @@
     <div class="cell"><span class="cap">a number on a scale · applied when the thumb is let go · disabled</span><div class="row">
       <div class="slider"><input type="range" min="70" max="200" step="10" value="130" style="--slider-fill:46%"><span class="slider-value">130 %</span></div>
       <div class="slider is-disabled"><input type="range" min="70" max="200" step="10" value="100" disabled style="--slider-fill:23%"><span class="slider-value">100 %</span></div></div></div>
+  </div>
+
+  <h2>3d · Colour field</h2>
+  <div class="grid">
+    <div class="cell"><span class="cap">a colour set · Copy · Paste · Reset</span><div class="row">
+      <div class="color-field"><label class="color-knob" style="--knob:#c62828"><input type="color" value="#c62828"></label>
+        <button class="ui-button is-default is-icon-sm" aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button>
+        <button class="ui-button is-default is-icon-sm" aria-label="Paste"><svg class="i"><use href="#i-paste"/></svg></button>
+        <button class="ui-button is-default is-icon-sm" aria-label="Reset"><svg class="i"><use href="#i-reset"/></svg></button></div></div></div>
+    <div class="cell"><span class="cap">not set: what applies (the theme's), a dashed ring · disabled</span><div class="row">
+      <div class="color-field is-inherited"><label class="color-knob" style="--knob:#212121"><input type="color" value="#212121"></label>
+        <button class="ui-button is-default is-icon-sm" aria-label="Copy"><svg class="i"><use href="#i-copy"/></svg></button>
+        <button class="ui-button is-default is-icon-sm" aria-label="Paste"><svg class="i"><use href="#i-paste"/></svg></button></div>
+      <div class="color-field is-disabled"><label class="color-knob" style="--knob:#2196f3"><input type="color" value="#2196f3" disabled></label></div></div></div>
   </div>
 
   <!-- ====================================================================== -->

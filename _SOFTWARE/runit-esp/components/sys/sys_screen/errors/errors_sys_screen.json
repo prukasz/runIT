@@ -41,6 +41,10 @@
     "ERR_SCREEN_NOT_A_SCREEN": {
       "message": "Screen object {id} is a widget, not a screen",
       "hint": "Show a screen."
+    },
+    "ERR_SCREEN_PROP_VALUE": {
+      "message": "Screen object {id}: {prop} got {value}, at most {max}",
+      "hint": "Send a value the property takes: a colour 0xRRGGBB, a font the screen has."
     }
   }
 }

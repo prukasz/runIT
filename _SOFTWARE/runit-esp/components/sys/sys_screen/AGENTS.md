@@ -8,5 +8,5 @@ Spec: `SYS_SCREEN.MD` (this folder).
 - A slot is freed only by `sys_screen_engine_deleted`, the engine's call back on every deletion; never clear a slot beside it.
 - The router only calls the API of `sys_screen.h`, with no logic of its own.
 - Includes are one level (`"sys_screen.h"`, `"sys_render.h"`): the folders are on the include path.
-- A new property is a value of `sys_screen_prop_e`, a row of `k_props` (`sys_screen.c`) and a case of the engine's `set`; nothing else changes.
+- A new property is a value of `sys_screen_prop_e`, a row of `k_props` (`sys_screen.c`: its size, its types, its most) and a case of the engine's `set`; nothing else changes on the board (the app's `LOOK` in `runit-app/src/app/screens/screens.ts` names it for the Screens view). A new font is a member of `sys_screen_font_e`, a `LV_FONT_MONTSERRAT_<n>` of `lv_conf.h` and an entry of the engine's `k_fonts`.
 - Widget types (`sys_screen_type_e`), properties (`sys_screen_prop_e`), op codes and error codes are wire format: new ones go at the end with the next code; never renumber. A new error tag has its message in `errors/errors_sys_screen.json`.

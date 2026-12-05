@@ -1,0 +1,387 @@
+import { bundledEnums, bundledEnumValue, bundledLimit, requestFrame, serviceCall } from '@backend'
+import type { FieldValues, ServiceCatalog } from '@backend'
+import type { DeviceInfo, Section } from '../devices/devices'
+
+/*
+ * The Screens view, pure: the project's screens and their widgets as the board's sys_screen holds them (SYS_SCREEN.MD), the
+ * commands that make them (SCREEN NEW, ADD, SET, SHOW), what changes between two designs (the live view sends only that), the
+ * record Write stores (`SYS_ACTIONS_ID_SCREENS`: the render adapter started, then the screens) and the look of LVGL's default
+ * theme the canvas draws them in (`lvglLook`).
+ */
+
+/** The service of the screens (`contract_screen.json`) and of the render adapter. */
+const SCREEN = 'SCREEN'
+const RENDER = 'RENDER'
+
+/** What an object is: a screen, or a widget of `sys_screen_type_e` (its member is `SYS_SCREEN_TYPE_<KIND>`). */
+export type ScreenKind = 'screen' | 'container' | 'label' | 'bar'
+export const WIDGET_KINDS = ['label', 'bar', 'container'] as const satisfies readonly ScreenKind[]
+export type WidgetKind = (typeof WIDGET_KINDS)[number]
+
+/**
+ * One object of the board's table: its ID there (1 .. `objectsMax`), a screen or a widget in its parent (a screen or a
+ * container). A widget's position is in its parent's content box; its size absent is the widget's own (`defaultSize`).
+ */
+export interface ScreenObject {
+  readonly id: number
+  readonly kind: ScreenKind
+  readonly name: string
+  /** A widget's parent: the ID of a screen or a container of the list. */
+  readonly parent?: number
+  readonly x?: number
+  readonly y?: number
+  readonly w?: number
+  readonly h?: number
+  /** A label's text. */
+  readonly text?: string
+  /** A bar's value, 0 .. 100. */
+  readonly value?: number
+  /** Its look (`LOOK`: which kinds have which): colours `#rrggbb` and a font's px; absent, the theme's, or what its parent passes on (a text's colour and font). */
+  readonly textColor?: string
+  readonly bgColor?: string
+  readonly borderColor?: string
+  readonly indicatorColor?: string
+  readonly font?: number
+}
+
+/** A property of an object's look: a colour or the font. */
+export type LookProp = 'textColor' | 'bgColor' | 'borderColor' | 'indicatorColor' | 'font'
+
+/** The look's properties: each one's `SYS_SCREEN_PROP_<prop>` and the kinds that have it (`k_props` of sys_screen.c). */
+export const LOOK: Readonly<Record<LookProp, { readonly prop: string; readonly kinds: readonly ScreenKind[] }>> = {
+  textColor: { prop: 'TEXT_COLOR', kinds: ['screen', 'container', 'label'] },
+  bgColor: { prop: 'BG_COLOR', kinds: ['screen', 'container', 'label', 'bar'] },
+  borderColor: { prop: 'BORDER_COLOR', kinds: ['container'] },
+  indicatorColor: { prop: 'INDICATOR_COLOR', kinds: ['bar'] },
+  font: { prop: 'FONT', kinds: ['screen', 'container', 'label'] },
+}
+
+/** The look's properties a kind has. */
+export const lookOf = (kind: ScreenKind): LookProp[] => (Object.keys(LOOK) as LookProp[]).filter((p) => LOOK[p].kinds.includes(kind))
+
+/** Whether a text is a colour of the look (`#rrggbb`). */
+export const isColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+
+/** The line of each font LVGL has (`line_height` of `lv_font_montserrat_<px>.c`), by px. */
+const FONT_LINE: Readonly<Record<number, number>> = { 12: 15, 14: 16, 16: 18, 24: 27 }
+
+/** The fonts the board has (`sys_screen_font_e`: `SYS_SCREEN_FONT_<px>`), each its px, its name and its line in px. */
+export const screenFonts = (): { readonly px: number; readonly label: string; readonly line: number }[] =>
+  (bundledEnums().sys_screen_font_e?.members ?? []).map((m) => {
+    const px = Number(/_(\d+)$/.exec(m.name)?.[1])
+    return { px, label: m.alias ?? `${px} px`, line: FONT_LINE[px] ?? Math.round(px * 1.15) }
+  })
+
+/** The project's screens: every object, a parent before its children, and the screen shown at start (absent: the first). */
+export interface ProjectScreens {
+  readonly objects: readonly ScreenObject[]
+  readonly start?: number
+}
+
+export const EMPTY_SCREENS: ProjectScreens = { objects: [] }
+
+/** The board's limits (sys_screen's Kconfig): the size of its table, the screens at once, the longest text in bytes. */
+export const screenLimits = () => ({
+  objects: bundledLimit('SYS_SCREEN_OBJECTS_MAX'),
+  screens: bundledLimit('SYS_SCREEN_SCREENS_MAX'),
+  text: bundledLimit('SYS_SCREEN_TEXT_MAX'),
+})
+
+/** A bar's range (`SYS_SCREEN_PROP_VALUE`: the engine clamps to it). */
+export const BAR_MIN = 0
+export const BAR_MAX = 100
+
+export const isWidget = (o: ScreenObject): boolean => o.kind !== 'screen'
+export const screensOf = (s: ProjectScreens): ScreenObject[] => s.objects.filter((o) => o.kind === 'screen')
+export const objectOf = (s: ProjectScreens, id: number | undefined): ScreenObject | undefined => s.objects.find((o) => o.id === id)
+export const childrenOf = (s: ProjectScreens, id: number): ScreenObject[] => s.objects.filter((o) => o.parent === id)
+
+/** The screen an object is on (itself for a screen). */
+export const screenOf = (s: ProjectScreens, id: number | undefined): ScreenObject | undefined => {
+  for (let o = objectOf(s, id); o; o = objectOf(s, o.parent)) if (o.kind === 'screen') return o
+  return undefined
+}
+
+/** The screen shown at start: the chosen one, else the first. */
+export const startScreen = (s: ProjectScreens): ScreenObject | undefined => objectOf(s, s.start) ?? screensOf(s)[0]
+
+/** The lowest free ID of the table; undefined when it is full. */
+export const freeId = (s: ProjectScreens): number | undefined => {
+  const used = new Set(s.objects.map((o) => o.id))
+  for (let id = 1; id <= screenLimits().objects; id++) if (!used.has(id)) return id
+  return undefined
+}
+
+/** The kind's name in the published enum (`sys_screen_type_e`'s alias). */
+export const kindLabel = (kind: ScreenKind): string =>
+  kind === 'screen' ? 'Screen' : bundledEnums().sys_screen_type_e?.members.find((m) => m.name === `SYS_SCREEN_TYPE_${kind.toUpperCase()}`)?.alias ?? kind
+
+/** A name not taken yet: the kind's, numbered. */
+const freeName = (s: ProjectScreens, kind: ScreenKind): string => {
+  const base = kindLabel(kind)
+  const taken = new Set(s.objects.map((o) => o.name))
+  for (let n = 1; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`
+}
+
+/** The screens with a new empty screen; unchanged when the board holds no more (`screens`) or the table is full. */
+export const addScreen = (s: ProjectScreens): { readonly screens: ProjectScreens; readonly id?: number } => {
+  const id = freeId(s)
+  if (id === undefined || screensOf(s).length >= screenLimits().screens) return { screens: s }
+  return { screens: { ...s, objects: [...s.objects, { id, kind: 'screen', name: freeName(s, 'screen') }] }, id }
+}
+
+/** What a new widget starts with: a label's text, a bar's value and size (the board's own is 260 x 13, wider than a small panel). */
+const NEW_WIDGET: Readonly<Record<WidgetKind, Partial<ScreenObject>>> = {
+  label: { text: 'Label' },
+  bar: { w: 160, h: 16, value: 50 },
+  container: { w: 120, h: 80 },
+}
+
+/** The gap a new widget keeps under the others of its parent, px. */
+const NEW_GAP = 8
+
+/** Where a new widget goes in `parent`: under the lowest of the others there (a label's height is its line's). */
+const nextPlace = (s: ProjectScreens, parent: number): { readonly x: number; readonly y: number } => {
+  const bottoms = childrenOf(s, parent).map((o) => (o.y ?? 0) + (o.h ?? defaultSize(o.kind)?.h ?? lvglLook(0).font.lineHeight))
+  return { x: NEW_GAP, y: bottoms.length > 0 ? Math.max(...bottoms) + NEW_GAP : NEW_GAP }
+}
+
+/** The screens with a new widget in `parent` (a screen or a container), at (x, y) (absent: under the others there); unchanged when the table is full. */
+export const addWidget = (s: ProjectScreens, kind: WidgetKind, parent: number, x?: number, y?: number): { readonly screens: ProjectScreens; readonly id?: number } => {
+  const id = freeId(s)
+  const holder = objectOf(s, parent)
+  if (id === undefined || !holder || (holder.kind !== 'screen' && holder.kind !== 'container')) return { screens: s }
+  const place = x !== undefined && y !== undefined ? { x, y } : nextPlace(s, parent)
+  const widget: ScreenObject = { id, kind, name: freeName(s, kind), parent, ...place, ...NEW_WIDGET[kind] }
+  // After its parent's last descendant: a parent stays before its children.
+  const last = Math.max(s.objects.findIndex((o) => o.id === parent), ...s.objects.map((o, i) => (descends(s, o.id, parent) ? i : -1)))
+  return { screens: { ...s, objects: [...s.objects.slice(0, last + 1), widget, ...s.objects.slice(last + 1)] }, id }
+}
+
+/** Whether `id` is inside `ancestor` (at any depth). */
+const descends = (s: ProjectScreens, id: number, ancestor: number): boolean => {
+  for (let o = objectOf(s, objectOf(s, id)?.parent); o; o = objectOf(s, o.parent)) if (o.id === ancestor) return true
+  return false
+}
+
+/** The screens without `id` and everything inside it. */
+export const removeObject = (s: ProjectScreens, id: number): ProjectScreens => {
+  const objects = s.objects.filter((o) => o.id !== id && !descends(s, o.id, id))
+  return { objects, ...(s.start !== undefined && objects.some((o) => o.id === s.start) ? { start: s.start } : {}) }
+}
+
+/** The screens with object `id` changed. */
+export const updateObject = (s: ProjectScreens, id: number, change: Partial<Omit<ScreenObject, 'id' | 'kind' | 'parent'>>): ProjectScreens => ({
+  ...s,
+  objects: s.objects.map((o) => (o.id === id ? { ...o, ...change } : o)),
+})
+
+/** The bytes of a text (UTF-8, what the board counts against its limit). */
+export const textBytes = (text: string): number => new TextEncoder().encode(text).length
+
+/** What is wrong with the screens before they go to the board. */
+export const screenProblems = (s: ProjectScreens): string[] => {
+  const limits = screenLimits()
+  const problems: string[] = []
+  if (screensOf(s).length > limits.screens) problems.push(`The board holds at most ${limits.screens} screens.`)
+  for (const o of s.objects) {
+    if (o.kind === 'label' && textBytes(o.text ?? '') > limits.text) problems.push(`${o.name}: its text is longer than ${limits.text} bytes.`)
+  }
+  return problems
+}
+
+/* ---- the commands ---- */
+
+/** One SCREEN command (a write), its arguments by field id. */
+export interface ScreenCommand {
+  readonly command: 'NEW' | 'ADD' | 'REMOVE' | 'SET' | 'SHOW'
+  readonly args: FieldValues
+}
+
+const typeValue = (kind: WidgetKind): number => bundledEnumValue('sys_screen_type_e', `SYS_SCREEN_TYPE_${kind.toUpperCase()}`)
+const propValue = (prop: string): number => bundledEnumValue('sys_screen_prop_e', `SYS_SCREEN_PROP_${prop}`)
+
+/** Little-endian bytes of `value`, `width` bytes (the board's values are packed, little-endian). */
+const le = (value: number, width: 2 | 4): number[] => Array.from({ length: width }, (_, i) => (value >> (8 * i)) & 0xff)
+
+const set = (id: number, prop: Parameters<typeof propValue>[0], value: readonly number[]): ScreenCommand =>
+  ({ command: 'SET', args: { id, prop: propValue(prop), value: [...value] } })
+
+/** The value of a look's property on the wire: a colour a u32 0xRRGGBB, a font its `sys_screen_font_e`. */
+const lookBytes = (p: LookProp, value: string | number): number[] =>
+  p === 'font' ? [bundledEnumValue('sys_screen_font_e', `SYS_SCREEN_FONT_${value}`)] : le(parseInt(String(value).slice(1), 16), 4)
+
+/** The SETs of an object: all on its NEW or ADD (`before` absent), else what changed. */
+const propCommands = (o: ScreenObject, before?: ScreenObject): ScreenCommand[] => {
+  const out: ScreenCommand[] = []
+  if (isWidget(o) && (!before || before.x !== o.x || before.y !== o.y)) out.push(set(o.id, 'POS', [...le(o.x ?? 0, 2), ...le(o.y ?? 0, 2)]))
+  if (isWidget(o) && o.w !== undefined && o.h !== undefined && (!before || before.w !== o.w || before.h !== o.h)) out.push(set(o.id, 'SIZE', [...le(o.w, 2), ...le(o.h, 2)]))
+  if (o.kind === 'label' && (!before || before.text !== o.text)) out.push(set(o.id, 'TEXT', [...new TextEncoder().encode(o.text ?? '')]))
+  if (o.kind === 'bar' && (!before || before.value !== o.value)) out.push(set(o.id, 'VALUE', le(o.value ?? 0, 4)))
+  for (const p of lookOf(o.kind)) {
+    const value = o[p]
+    if (value !== undefined && (!before || before[p] !== value)) out.push(set(o.id, LOOK[p].prop, lookBytes(p, value)))
+  }
+  return out
+}
+
+const makeCommands = (o: ScreenObject): ScreenCommand[] => [
+  o.kind === 'screen' ? { command: 'NEW', args: { id: o.id } } : { command: 'ADD', args: { id: o.id, type: typeValue(o.kind), parent: o.parent! } },
+  ...propCommands(o),
+]
+
+/** The commands that make every object, then SHOW `shown` (absent: the start screen). */
+export const buildCommands = (s: ProjectScreens, shown?: number): ScreenCommand[] => {
+  const show = objectOf(s, shown)?.kind === 'screen' ? shown : startScreen(s)?.id
+  return [...s.objects.flatMap(makeCommands), ...(show !== undefined ? [{ command: 'SHOW' as const, args: { id: show } }] : [])]
+}
+
+/**
+ * The commands that turn the board's objects from `prev` into `next` and show `shown`; `rebuild` when they cannot (a screen
+ * removed, which may be the one shown; an object of another kind or parent under an ID; a size, a colour or the font given
+ * back to the theme: the board has no command that takes one back).
+ */
+export const diffCommands = (prev: ProjectScreens, next: ProjectScreens, shownBefore: number | undefined, shown: number | undefined): ScreenCommand[] | 'rebuild' => {
+  const before = new Map(prev.objects.map((o) => [o.id, o]))
+  const after = new Map(next.objects.map((o) => [o.id, o]))
+  for (const o of prev.objects) {
+    const n = after.get(o.id)
+    if (!n) { if (o.kind === 'screen') return 'rebuild'; continue }
+    if (n.kind !== o.kind || n.parent !== o.parent || (o.w !== undefined && n.w === undefined) || (o.h !== undefined && n.h === undefined)) return 'rebuild'
+    if (lookOf(o.kind).some((p) => o[p] !== undefined && n[p] === undefined)) return 'rebuild'
+  }
+  const out: ScreenCommand[] = []
+  // A removed widget inside a removed widget goes with it.
+  for (const o of prev.objects) if (!after.has(o.id) && !(o.parent !== undefined && !after.has(o.parent) && before.has(o.parent))) out.push({ command: 'REMOVE', args: { id: o.id } })
+  for (const o of next.objects) {
+    const b = before.get(o.id)
+    out.push(...(b ? propCommands(o, b) : makeCommands(o)))
+  }
+  const show = objectOf(next, shown)?.kind === 'screen' ? shown : startScreen(next)?.id
+  if (show !== undefined && (show !== shownBefore || !before.has(show))) out.push({ command: 'SHOW', args: { id: show } })
+  return out
+}
+
+/* ---- the render adapter and the record ---- */
+
+/** The display the screens are drawn on: the first device with the DISPLAY contract (the board's or the project's). */
+export const screenDisplay = (devices: readonly DeviceInfo[]): DeviceInfo | undefined =>
+  devices.find((d) => d.board === undefined && d.type?.contracts.includes('DISPLAY'))
+
+/** The devices the display needs on the board, each after those it uses (its config's device fields: the SPI bus), itself last. */
+export const displayChain = (devices: readonly DeviceInfo[], display: DeviceInfo): DeviceInfo[] => {
+  const chain: DeviceInfo[] = []
+  const visit = (device: DeviceInfo) => {
+    if (chain.includes(device)) return
+    for (const field of device.type?.config?.fields ?? []) {
+      const used = field.type === 'device' ? devices.find((d) => d.id === device.config[field.id]) : undefined
+      if (used) visit(used)
+    }
+    chain.push(device)
+  }
+  visit(display)
+  return chain
+}
+
+/** The display's size in px as LVGL lays it out: its glass's width and height (set, else the descriptor's), turned by its orientation (90 and 270 swap them). */
+export const displaySize = (display: DeviceInfo): { readonly w: number; readonly h: number } => {
+  // A field left at its default is not in the config: the descriptor's default is what the board gets.
+  const num = (id: string) => {
+    const value = display.config[id] ?? display.type?.config?.fields.find((f) => f.id === id)?.default
+    return typeof value === 'number' ? value : 0
+  }
+  // An enum's default is its symbol.
+  const rawOrientation = display.config.orientation ?? display.type?.config?.fields.find((f) => f.id === 'orientation')?.default
+  const orientation = typeof rawOrientation === 'string' ? bundledEnumValue('sys_display_orientation_e', rawOrientation) : num('orientation')
+  const turned = orientation % 2 === 1
+  return turned ? { w: num('height'), h: num('width') } : { w: num('width'), h: num('height') }
+}
+
+/** A call of `command` with `args`, as a ServiceCall of the catalog. */
+export type ScreenCall = { readonly service: string; readonly command: string; readonly args?: FieldValues }
+
+/** No device (`SYS_DEVICE_ID_NONE`): RENDER INSTALL's touch for a screen without one. */
+const deviceNone = (): number => bundledEnumValue('device_id', 'SYS_DEVICE_ID_NONE')
+
+/**
+ * The render adapter started afresh on `display`: RESET (it removes every object, `RENDER_EV_RESET`; nothing when it is
+ * empty), INSTALL with the descriptor's pool and refresh rate, START.
+ */
+export const renderStartCalls = (catalog: ServiceCatalog, display: number): ScreenCall[] => {
+  const field = (id: string) => catalog.service(RENDER).commands.get('INSTALL')!.write!.args!.fields.find((f) => f.id === id)!.default as number
+  return [
+    { service: RENDER, command: 'RESET' },
+    { service: RENDER, command: 'INSTALL', args: { display, touch: deviceNone(), heap_bytes: field('heap_bytes'), refresh_hz: field('refresh_hz') } },
+    { service: RENDER, command: 'START' },
+  ]
+}
+
+export const screenCalls = (commands: readonly ScreenCommand[]): ScreenCall[] => commands.map((c) => ({ service: SCREEN, command: c.command, args: c.args }))
+
+/** The id of the screens' record (`SYS_ACTIONS_ID_SCREENS`). */
+export const screensRecordId = (): number => bundledEnumValue('settings_record', 'SYS_ACTIONS_ID_SCREENS')
+
+/** The record of the project's screens: the render adapter started on `display`, every object made, the start screen shown. */
+export const screensSection = (catalog: ServiceCatalog, s: ProjectScreens, display: number): Section => ({
+  id: screensRecordId(),
+  frames: [...renderStartCalls(catalog, display), ...screenCalls(buildCommands(s))]
+    .map((c) => requestFrame(serviceCall(catalog, c.service, c.command, c.args, 'write').request)),
+})
+
+/* ---- LVGL's look (lv_theme_default.c, lv_conf.h) ---- */
+
+/** `LV_DPI_DEF` of the board's LVGL (`sys_render/lvgl_impl/lv_conf.h`). */
+export const LVGL_DPI = 130
+
+/** `LV_DPX_CALC(LV_DPI_DEF, n)` (lv_display.h). */
+const dpx = (n: number): number => (n === 0 ? 0 : Math.max(Math.floor((LVGL_DPI * n + 80) / 160), 1))
+
+/**
+ * What the default theme (light) gives a display `width` px wide, in px and colours: a screen's background and text, a
+ * container's (a plain object's "card" style), a bar's. Its size class: small up to 320 px, medium below 720, large after.
+ */
+export const lvglLook = (width: number) => {
+  const size = width <= 320 ? 'small' : width < 720 ? 'medium' : 'large'
+  return {
+    screen: { background: '#f5f5f5', color: '#212121' },
+    font: { size: 14, lineHeight: 16 },
+    container: { background: '#ffffff', border: dpx(2), borderColor: '#e0e0e0', radius: dpx(size === 'large' ? 12 : 8), pad: dpx(size === 'large' ? 24 : size === 'medium' ? 20 : 16) },
+    // The track: the primary at 20 % on the screen's background, and that as one colour (what a colour knob can show).
+    bar: { color: '#2196f3', track: 'rgba(33, 150, 243, 0.2)', trackShown: '#cbe2f5' },
+  }
+}
+
+/** The text colour and font object `id` gets from those it is in (LVGL passes them on), else the theme's. */
+export const inheritedText = (s: ProjectScreens, id: number, look: ReturnType<typeof lvglLook>): { readonly color: string; readonly font: number } => {
+  let color: string | undefined
+  let font: number | undefined
+  for (let p = objectOf(s, objectOf(s, id)?.parent); p && (color === undefined || font === undefined); p = objectOf(s, p.parent)) {
+    color ??= p.textColor
+    font ??= p.font
+  }
+  return { color: color ?? look.screen.color, font: font ?? look.font.size }
+}
+
+/** A widget's own size (its class's `width_def`, `height_def`); undefined for a label, which takes its text's. */
+export const defaultSize = (kind: ScreenKind): { readonly w: number; readonly h: number } | undefined =>
+  kind === 'container' ? { w: LVGL_DPI, h: LVGL_DPI } : kind === 'bar' ? { w: LVGL_DPI * 2, h: Math.floor(LVGL_DPI / 10) } : undefined
+
+/** Reads the screens of a project file; whatever is not readable is left out. */
+export const readScreens = (data: unknown): ProjectScreens | undefined => {
+  if (typeof data !== 'object' || data === null || !Array.isArray((data as { objects?: unknown }).objects)) return undefined
+  const raw = data as { objects: unknown[]; start?: unknown }
+  const num = (v: unknown) => (Number.isInteger(v) ? (v as number) : undefined)
+  const objects: ScreenObject[] = []
+  for (const o of raw.objects) {
+    if (typeof o !== 'object' || o === null) continue
+    const r = o as Record<string, unknown>
+    if (!Number.isInteger(r.id) || typeof r.name !== 'string' || !['screen', ...WIDGET_KINDS].includes(r.kind as string)) continue
+    const kind = r.kind as ScreenKind
+    if (kind !== 'screen' && !objects.some((p) => p.id === r.parent && (p.kind === 'screen' || p.kind === 'container'))) continue
+    const look = Object.fromEntries(lookOf(kind).map((p) => [p, p === 'font' ? (screenFonts().some((f) => f.px === r.font) ? r.font : undefined) : isColor(r[p]) ? r[p] : undefined]))
+    const fields = { x: num(r.x), y: num(r.y), w: num(r.w), h: num(r.h), value: num(r.value), text: typeof r.text === 'string' ? r.text : undefined, parent: kind === 'screen' ? undefined : num(r.parent), ...look }
+    objects.push({ id: r.id as number, kind, name: r.name, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) })
+  }
+  const start = num(raw.start)
+  return { objects, ...(start !== undefined && objects.some((o) => o.id === start && o.kind === 'screen') ? { start } : {}) }
+}

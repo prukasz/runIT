@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, Type, Gauge, SquareDashed } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
@@ -83,12 +83,17 @@ import { bundledProfiles, withLoaded } from './devices/profileLibrary'
 import { changeProfileLibrary, profileLibrary } from './devices/profileStore'
 import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
+import { useScreens } from './screens/useScreens'
+import { ScreensExplorer } from './screens/ScreensExplorer'
+import { ScreenCanvas } from './screens/ScreenCanvas'
+import { ScreenDetails } from './screens/ScreenDetails'
 
 /** The screens, as tabs along the top of the left panel (the Console's on the right). */
 const VIEWS = [
   { name: 'Project', icon: FolderOpen, title: 'Project' },
   { name: 'Devices', icon: Cpu, title: 'Devices' },
   { name: 'Code', icon: Code2, title: 'Code' },
+  { name: 'Screens', icon: MonitorSmartphone, title: 'Screens' },
   { name: 'Console', icon: ScrollText, title: 'Console' },
 ] as const
 type ViewName = (typeof VIEWS)[number]['name']
@@ -118,11 +123,11 @@ function ViewButton({ name, selected, unread = 0, onSelect }: { name: ViewName; 
   )
 }
 
-/** The left panel's tabs; in the board profile mode there is no program, so no Code. */
+/** The left panel's tabs; in the board profile mode there is no program and no screens, so no Code and no Screens. */
 function ViewTabs({ view, onView, profile }: { view: ViewName; onView: (view: ViewName) => void; profile: boolean }) {
   return (
     <div className="view-menu" role="tablist" aria-label="Current view">
-      {LEFT_VIEWS.filter(({ name }) => !profile || name !== 'Code').map(({ name }) => <ViewButton key={name} name={name} selected={view === name} onSelect={() => onView(name)} />)}
+      {LEFT_VIEWS.filter(({ name }) => !profile || (name !== 'Code' && name !== 'Screens')).map(({ name }) => <ViewButton key={name} name={name} selected={view === name} onSelect={() => onView(name)} />)}
     </div>
   )
 }
@@ -334,7 +339,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const panels = usePanels()
   const runSettings = useRunSettings()
   const code = useCode(project)
-  const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Code', 'Console'], 'Project')
+  const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Code', 'Screens', 'Console'], 'Project')
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
   const [connectionOpen, setConnectionOpen] = useState(false)
   // The bug button's panel (debug) takes the right panel the way the connection does; one covers the other.
@@ -399,6 +404,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   // The board profile mode's Devices: the same Devices state over the board's profile alone.
   const boardEditor = useDevices({ link, linkState: state, project: boardProfile, profile: boardProfile, scope: 'board', onError: showError })
   const blocks = useBlocks(project, code.engine, devices)
+  const screens = useScreens(project, devices, showError)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
   // A variable picked in the centre (its entry) is what the right panel shows; one picked in the tree feeds the selected block's pins.
   const pickVariable: CodeState = { ...code, select: (id) => { blocks.select(undefined); code.select(id) } }
@@ -553,7 +559,9 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   // The Code view's details panel: the selected block, else the selected variable.
   const codeBlock = view === 'Code' ? blocks.selected?.id : undefined
   const codeVariable = view === 'Code' && codeBlock === undefined ? code.selected?.variable.id : undefined
-  const detailsKey = (testId !== undefined ? `device:${testId}` : undefined) ?? (codeBlock !== undefined ? `block:${codeBlock}` : codeVariable !== undefined ? `variable:${codeVariable}` : undefined)
+  // The Screens view's: the selected screen or widget.
+  const screenObject = view === 'Screens' ? screens.selectedId : undefined
+  const detailsKey = (testId !== undefined ? `device:${testId}` : undefined) ?? (codeBlock !== undefined ? `block:${codeBlock}` : codeVariable !== undefined ? `variable:${codeVariable}` : screenObject !== undefined ? `screen:${screenObject}` : undefined)
   // The details panel is open while it has something to show: a device or a variable chosen opens its panel (in place of the
   // connection panel), nothing left to show closes it.
   const showsNothing = !covered && detailsKey === undefined
@@ -561,7 +569,8 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   // follows the selection while it is open, and a double-click on a block or the toolbar's pencil opens it, or
   // hides it when it already shows that block (`toggleDetails`).
   const onCodeCanvas = view === 'Code' && codeMode === 'canvas'
-  const onCanvas = onCodeCanvas
+  // The Screens view is a canvas too: the stage keeps its zoom while widgets are picked.
+  const onCanvas = onCodeCanvas || view === 'Screens'
   const toggleDetails = (block?: string) => {
     const showing = panels.rightOpen && !covered && detailsKey !== undefined && (block === undefined || codeBlock === block)
     setConnectionOpen(false); setDebugOpen(false)
@@ -596,7 +605,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   // a dialog or a grip is not outside. Listening on `click` (not `pointerdown`) ensures right-aligned buttons like Console's Clear / Remove
   // are never shifted out from under the pointer before `pointerup`.
   useEffect(() => {
-    if (!active || !panels.rightOpen || view === 'Devices') return
+    if (!active || !panels.rightOpen || view === 'Devices' || view === 'Screens') return
     const press = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest('.right-panel, .panel-resize-handle, .dd-menu, [role="dialog"], [role="menu"], [role="listbox"]')) return
       closeDetails()
@@ -758,6 +767,8 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                     <div className="code-left-list">{codePalette === 'blocks' ? <BlockPalette blocks={blocks} /> : <VariablesExplorer code={code} />}</div>
                   </div>
                 )
+                : view === 'Screens'
+                ? <ScreensExplorer state={screens} />
                 : view === 'Devices' && profileMode
                 ? <DevicesExplorer key="board-profile" state={boardEditor} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }} onOpenDisplay={() => { boardEditor.select(undefined); openTab(DISPLAY_TAB) }} />
                 : view === 'Devices'
@@ -831,12 +842,32 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                   <Trash2 aria-hidden="true" />
                 </button>
               )}
+              {view === 'Screens' && (
+                <>
+                  <button aria-label="Add a label" data-help="Adds a label to the selected screen or container (else to the selected widget's)." title="Add a label" disabled={!screens.display} onClick={() => screens.newWidget('label')}><Type aria-hidden="true" /></button>
+                  <button aria-label="Add a bar" data-help="Adds a bar, a value 0 to 100, to the selected screen or container." title="Add a bar" disabled={!screens.display} onClick={() => screens.newWidget('bar')}><Gauge aria-hidden="true" /></button>
+                  <button aria-label="Add a container" data-help="Adds a container, a box that holds other widgets, to the selected screen or container." title="Add a container" disabled={!screens.display} onClick={() => screens.newWidget('container')}><SquareDashed aria-hidden="true" /></button>
+                  <button className={screens.live ? 'selected' : undefined} aria-label="Live on the board" aria-pressed={screens.live} data-help="Shows the design on the board's display as it is edited: the screen started afresh once, then only what changes. Write stores it to show at start."
+                    title={!screens.canLive ? (state !== 'connected' ? 'Connect the board first' : 'Turn the screen on in Project, Display first') : screens.live ? 'Live on the board (press to stop sending)' : 'Show the design on the board live'} disabled={!screens.canLive && !screens.live} onClick={screens.toggleLive}>
+                    <Cast aria-hidden="true" />
+                  </button>
+                  <button aria-label="Edit the selected object" data-help="Opens the details of the selected screen or widget in the right panel, or hides them; a double-click on it does the same." title="Edit: show or hide the details of the selection (double-click it)"
+                    className={panels.rightOpen && !covered && detailsKey !== undefined ? 'selected' : undefined} aria-pressed={panels.rightOpen && !covered && detailsKey !== undefined} disabled={detailsKey === undefined} onClick={() => toggleDetails()}>
+                    <Pencil aria-hidden="true" />
+                  </button>
+                  <button className="toolbar-danger" aria-label="Remove the selected object" data-help="Removes the selected screen or widget with everything inside it (Delete on the canvas does the same)." title="Remove the selection (Delete)"
+                    disabled={screens.selected === undefined} onClick={() => screens.selected && screens.remove(screens.selected.id)}>
+                    <Trash2 aria-hidden="true" />
+                  </button>
+                </>
+              )}
               {behind && <span className="remote-mark" title="Everything here is this board, linked to the main one and reached through it">{shownName}</span>}
               {profileMode && <span className="profile-mark" title="What the board is, apart from the project: Write writes the profile">Board profile</span>}
               <span className="toolbar-spacer" />
               {ed.busy && <span className="bar-note" role="status">{ed.busy.step}… {ed.busy.done}/{ed.busy.total}</span>}
               {!ed.busy && barNote && <span className="bar-note" role="status" title={barNote.text}>{barNote.text}</span>}
               {vm.progress && <span className="bar-note" role="status">{vm.progress}</span>}
+              {view === 'Screens' && screens.liveBusy && <span className="bar-note" role="status">Sending to the board…</span>}
               {view === 'Project' && projectTab === CONNECTIONS_TAB && !routing.connected && <span className="bar-note" title="Connect the board to see and change live routing.">Offline: connect to see live routing</span>}
               <button className={`help-toggle ${help ? 'selected' : ''}`.trim()} aria-label="Help" aria-pressed={help} title={help ? 'Hide the help' : 'Help: outlines on the fields and buttons of this screen, a click shows what each does'} onClick={() => setHelp(!help)}>
                 <CircleHelp aria-hidden="true" />
@@ -852,6 +883,8 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenBoards={() => { openTab(BOARDS_TAB) }} /></div>
             : view === 'Code' && mode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
+            : view === 'Screens'
+            ? <ScreenCanvas state={screens} onOpenDisplay={() => openTab(DISPLAY_TAB)} onToggleDetails={() => toggleDetails()} />
             : view === 'Code'
             ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
             : view === 'Project' && projectTab === APP_TAB
@@ -938,6 +971,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                 : <DeviceTestPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} />)}
               {!covered && codeBlock !== undefined && <BlockDetails key={codeBlock} blocks={blocks} code={code} />}
               {!covered && codeVariable !== undefined && <VariableDetails code={code} />}
+              {!covered && screenObject !== undefined && <ScreenDetails state={screens} />}
               {debugOpen && !connectionOpen && <DebugPanel settings={runSettings} canStart={vm.canWatch} stale={vm.stale} running={vm.running} stepping={vm.stepping} watching={vm.live.mode === 'debug'} {...(vm.progress ? { progress: vm.progress } : {})}
                 {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
                 onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}

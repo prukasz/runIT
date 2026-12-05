@@ -3,7 +3,8 @@
   // builds the firmware of runit-esp/ into _SOFTWARE/build); runit-esp beside it, the firmware's folder for browsing.
   "folders": [
     { "path": ".", "name": "_SOFTWARE" },
-    { "path": "runit-esp", "name": "runit-esp" }
+    { "path": "runit-esp", "name": "runit-esp" },
+    { "path": "../../zespol-09", "name": "zespol-09" }
   ],
   // clangd's settings are window-wide: in a multi-root workspace only these count, not a folder's .vscode/settings.json.
   // The compile commands are found by runit-esp/.clangd (CompilationDatabase: build); the driver gives the

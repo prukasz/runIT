@@ -11,7 +11,7 @@ const start = EMPTY_LIBRARY
 
 describe('profile library', () => {
   it('lists the bundled boards first, locked; an id gone falls back to the board a project starts on', () => {
-    expect(bundled.map((e) => e.id)).toEqual(['bundled:pcb', 'bundled:devkit', 'bundled:esp32_devkit'])
+    expect(bundled.map((e) => e.id)).toEqual(['bundled:pcb', 'bundled:devkit', 'bundled:esp32_devkit', 'bundled:wrover_kit'])
     expect(bundled.every((e) => e.locked && e.bundled)).toBe(true)
     expect(entryOf(start, bundled, undefined, bundledId('devkit')).id).toBe('bundled:devkit')
     expect(entryOf(start, bundled, 'own:9', bundledId('pcb')).id).toBe('bundled:pcb')
@@ -78,7 +78,7 @@ describe('profile library', () => {
   })
 
   it("names each profile's chip by its own GPIO device", () => {
-    expect(bundled.map((e) => chipLabel(catalog, e.project.platform))).toEqual(['ESP32-S3', 'ESP32-S3', 'ESP32'])
+    expect(bundled.map((e) => chipLabel(catalog, e.project.platform))).toEqual(['ESP32-S3', 'ESP32-S3', 'ESP32', 'ESP32'])
     expect(chipLabel(catalog, undefined)).toBeUndefined()
   })
 

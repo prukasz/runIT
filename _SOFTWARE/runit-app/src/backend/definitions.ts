@@ -1,5 +1,6 @@
 import enumsJson from '@generated/common/enums.json'
 import errorsJson from '@generated/common/errors.json'
+import limitsJson from '@generated/common/limits.json'
 import { enumValue } from '@engine/generated/wire'
 import type { EnumTables } from '@engine/generated/wire'
 import { ServiceCatalog } from './catalog/services'
@@ -13,7 +14,7 @@ import type { DescriptorFile } from './catalog/services'
  * `ble_frag`), the flags of the board's GATT table and of a BLE provider (`ble_svc_flag`, `ble_chr_flag`, `provider_ble_flag`,
  * `cmd_send_flag`), the error record's header (`err_record_*`); then the errors (`errors.json`) and every command of every
  * router, device type and provider type (`bundledServiceCatalog`). Nothing here is a number typed in by hand: a symbol the
- * firmware stops publishing stops the load with a message that names it.
+ * firmware stops publishing stops the load with a message that names it. The Kconfig limits (`limits.json`) are `bundledLimit`'s.
  */
 
 /** The streams a board pushes, by the module whose number is their key (DATA_MATRIX.MD, RUNIT.MD "The board's data"). */
@@ -190,6 +191,13 @@ export const bundledEnums = (): EnumTables => (enumsJson as unknown as { enums: 
 
 /** The value of `symbol` in enum group `group` of the bundle; thrown when the firmware does not publish it. */
 export const bundledEnumValue = (group: string, symbol: string): number => enumValue(bundledEnums(), group, symbol)
+
+/** The value of Kconfig limit `symbol` (`limits.json`: an option marked `#@limit`, without `CONFIG_`); thrown when the firmware does not publish it. */
+export const bundledLimit = (symbol: string): number => {
+  const limit = (limitsJson as unknown as { limits: Readonly<Record<string, { readonly value: number }>> }).limits[symbol]
+  if (!limit) throw new Error(`generated/common/limits.json has no limit '${symbol}' (mark its option in a Kconfig with #@limit).`)
+  return limit.value
+}
 
 /* ---- errors ---- */
 

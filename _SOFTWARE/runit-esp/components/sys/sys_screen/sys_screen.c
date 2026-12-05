@@ -29,18 +29,33 @@ ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
 /** @brief Every widget type */
 #define WIDGETS (TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER) | TYPE_BIT(SYS_SCREEN_TYPE_LABEL) | TYPE_BIT(SYS_SCREEN_TYPE_BAR))
 
-/** @brief What a property takes: its value's size and the types that have it */
+/** @brief A screen (its slot's type is 0) */
+#define SCREEN_BIT TYPE_BIT(0u)
+
+/** @brief What holds a text, or passes its colour and font on to what is inside it */
+#define TEXTS (SCREEN_BIT | TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER) | TYPE_BIT(SYS_SCREEN_TYPE_LABEL))
+
+/** @brief The largest colour, 0xRRGGBB */
+#define COLOR_MAX 0xFFFFFFu
+
+/** @brief What a property takes: its value's size, the types that have it, the largest number it takes */
 typedef struct {
     uint8_t len;    /**< The value's bytes; 0: a text, up to TEXT_MAX */
     uint32_t types; /**< TYPE_BIT of every type that has it */
+    uint32_t max;   /**< The largest value of a number (its len bytes, unsigned); 0: any (the engine clamps) */
 } prop_t;
 
 /** @brief The properties, by sys_screen_prop_e: a new one is a row here and a case of the engine's set */
 static const prop_t k_props[SYS_SCREEN_PROP_LAST + 1] = {
-    [SYS_SCREEN_PROP_POS] = {.len = 4u, .types = WIDGETS},
-    [SYS_SCREEN_PROP_SIZE] = {.len = 4u, .types = WIDGETS},
-    [SYS_SCREEN_PROP_TEXT] = {.len = 0u, .types = TYPE_BIT(SYS_SCREEN_TYPE_LABEL)},
-    [SYS_SCREEN_PROP_VALUE] = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_BAR)},
+    [SYS_SCREEN_PROP_POS]             = {.len = 4u, .types = WIDGETS},
+    [SYS_SCREEN_PROP_SIZE]            = {.len = 4u, .types = WIDGETS},
+    [SYS_SCREEN_PROP_TEXT]            = {.len = 0u, .types = TYPE_BIT(SYS_SCREEN_TYPE_LABEL)},
+    [SYS_SCREEN_PROP_VALUE]           = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_BAR)},
+    [SYS_SCREEN_PROP_TEXT_COLOR]      = {.len = 4u, .types = TEXTS, .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_BG_COLOR]        = {.len = 4u, .types = SCREEN_BIT | WIDGETS, .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_BORDER_COLOR]    = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER), .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_INDICATOR_COLOR] = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_BAR), .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_FONT]            = {.len = 1u, .types = TEXTS, .max = SYS_SCREEN_FONT_LAST},
 };
 
 /** @brief One slot of the table: the object under an ID */
@@ -79,6 +94,21 @@ static void render_guard_release(bool *taken)
 static slot_t *slot(uint8_t id)
 {
     return &s_slots[id - 1u];
+}
+
+/**
+ * @brief An unsigned number of 1 to 4 little-endian bytes.
+ * @param data The bytes
+ * @param len Their count, 1 .. 4
+ * @return The number
+ */
+static uint32_t le_uint(const uint8_t *data, uint32_t len)
+{
+    uint32_t value = 0u;
+    for (uint32_t i = len; i > 0u; i--) {
+        value = (value << 8) | data[i - 1u];
+    }
+    return value;
 }
 
 /**
@@ -192,6 +222,9 @@ err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32_t len)
     const uint32_t need = text ? TEXT_MAX : k_props[prop].len;
     ERR_CHECK(text ? len <= need : len == need, ERR_SCREEN_PROP_LEN, .id = id, .prop = prop,
               .len = (uint16_t)(len > UINT16_MAX ? UINT16_MAX : len), .need = (uint16_t)need);
+    const uint32_t max = k_props[prop].max;
+    const uint32_t value = max != 0u ? le_uint(data, len) : 0u;
+    ERR_CHECK(value <= max || max == 0u, ERR_SCREEN_PROP_VALUE, .id = id, .prop = prop, .value = value, .max = max);
     ERR_TRY(sys_render_pool_check(text ? len + 1u : 0u));
     sys_screen_driver.set(slot(id)->obj, prop, data, len);
     return NULL;

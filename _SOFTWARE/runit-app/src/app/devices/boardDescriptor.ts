@@ -1,6 +1,7 @@
 import boardJson from '@generated/common/board.json'
 import devkitBoardJson from '@generated/common/board_devkit.json'
 import esp32DevkitBoardJson from '@generated/common/board_esp32_devkit.json'
+import wroverKitBoardJson from '@generated/common/board_wrover_kit.json'
 import { parseRanges } from '@backend'
 import type { FieldRanges } from '@backend'
 
@@ -67,14 +68,19 @@ export interface BoardPower {
 }
 
 /**
- * The boards the app knows: the runIT PCB, or a plain ESP32-S3 devkit with only the ESP pins (no chips, no rails). The firmware
- * is the same for both; the app writes the board's profile from its descriptor (`app/devices/boardProfile.ts`).
+ * The boards the app knows: the runIT PCB, a plain ESP32-S3 or ESP32 devkit with only the ESP pins (no chips, no rails), or the
+ * ESP-WROVER-KIT v4.1 with its LCD on its own SPI bus. The firmware is the same for all of them; the app writes the board's profile from its descriptor (`app/devices/boardProfile.ts`).
  */
-export type BoardKind = 'pcb' | 'devkit' | 'esp32_devkit'
+export type BoardKind = 'pcb' | 'devkit' | 'esp32_devkit' | 'wrover_kit'
 
-/** A bundled board (`board.json`, `board_devkit.json`, `board_esp32_devkit.json`); by default the runIT PCB. */
+/** Every bundled board, in the order the app lists them. */
+export const BOARD_KINDS: readonly BoardKind[] = ['pcb', 'devkit', 'esp32_devkit', 'wrover_kit']
+
+const BOARD_JSON: Readonly<Record<BoardKind, unknown>> = { pcb: boardJson, devkit: devkitBoardJson, esp32_devkit: esp32DevkitBoardJson, wrover_kit: wroverKitBoardJson }
+
+/** A bundled board (`board.json`, `board_devkit.json`, `board_esp32_devkit.json`, `board_wrover_kit.json`); by default the runIT PCB. */
 export const bundledBoard = (kind: BoardKind = 'pcb'): BoardDescriptor => {
-  const json = (kind === 'esp32_devkit' ? esp32DevkitBoardJson : kind === 'devkit' ? devkitBoardJson : boardJson) as unknown as {
+  const json = BOARD_JSON[kind] as {
     name: string
     platform?: string
     revision: number

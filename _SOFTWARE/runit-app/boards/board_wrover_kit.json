@@ -1,0 +1,191 @@
+{
+  "$schema": "../../templates/board.schema.json",
+  "schemaVersion": 3,
+  "kind": "board",
+  "name": "ESP-WROVER-KIT v4.1",
+  "platform": "esp32",
+  "revision": 1,
+  "description": "Espressif's ESP-WROVER-KIT v4.1 running the runIT firmware: ESP32 GPIO (device 0), the onboard 240x320 ILI9341 LCD (device 2) on its own SPI bus (device 1, SPI2 on IO19 SCLK, IO23 MOSI, IO25 MISO), SPI flash on GPIO 6..11 and the WROVER's PSRAM on GPIO 16 and 17 reserved.",
+  "source_files": [
+    "components/app/runit/Kconfig"
+  ],
+  "power": {
+    "limits": {
+      "max_mV": 5000,
+      "max_mA": 1000,
+      "reserve_mW": 1000,
+      "unknown_source_mA": 1000,
+      "vreg_efficiency_pct": 90
+    },
+    "rails": [],
+    "muxes": [],
+    "responses": {
+      "ovp": "disable",
+      "uvp": "notify",
+      "spc": "disable",
+      "ocp_warning": "notify",
+      "ocp_critical": "notify",
+      "otp": "safe_state",
+      "battery_low": "notify",
+      "battery_critical": "safe_state",
+      "budget_exceeded": "disable",
+      "source_changed": "notify"
+    }
+  },
+  "devices": [
+    {
+      "id": 0,
+      "symbol": "DEVICE_ID_ESP_GPIO",
+      "name": "ESP32 GPIO",
+      "alias": "ESP32 GPIO",
+      "type": "SYS_DEVICE_TYPE_ESP_GPIO",
+      "descriptor": "device_esp32_gpio",
+      "description": "The ESP32 WROVER's own pins",
+      "role": "mcu_gpio"
+    },
+    {
+      "id": 1,
+      "name": "LCD SPI",
+      "description": "The SPI bus of the onboard LCD (SPI2)",
+      "descriptor": "device_esp32_spi",
+      "pins": [
+        {
+          "use": "sclk",
+          "device": 0,
+          "pin": 19
+        },
+        {
+          "use": "mosi",
+          "device": 0,
+          "pin": 23
+        },
+        {
+          "use": "miso",
+          "device": 0,
+          "pin": 25
+        }
+      ],
+      "config": {
+        "host": 2,
+        "max_transfer": 16384
+      }
+    },
+    {
+      "id": 2,
+      "name": "LCD",
+      "description": "The onboard 240x320 ILI9341 LCD (CS IO22, DC IO21, reset IO18, backlight IO5 active low)",
+      "descriptor": "device_spi_lcd",
+      "pins": [
+        {
+          "use": "cs",
+          "device": 0,
+          "pin": 22
+        },
+        {
+          "use": "dc",
+          "device": 0,
+          "pin": 21
+        },
+        {
+          "use": "reset",
+          "device": 0,
+          "pin": 18
+        },
+        {
+          "use": "backlight",
+          "device": 0,
+          "pin": 5
+        }
+      ],
+      "config": {
+        "bus": 1,
+        "spi_mode": 0,
+        "freq_hz": 20000000,
+        "brightness_default": 4095,
+        "panel": 0,
+        "width": 240,
+        "height": 320,
+        "offset_x": 0,
+        "offset_y": 0,
+        "orientation": 0,
+        "flags": 49
+      }
+    }
+  ],
+  "pin_setup": [],
+  "reserved_pins": [
+    {
+      "device": 0,
+      "pin": 0,
+      "label": "BOOT Strapping",
+      "reason": "ESP32 boot mode strapping pin"
+    },
+    {
+      "device": 0,
+      "pin": 1,
+      "label": "UART0 TX",
+      "reason": "ESP32 console UART0 TX"
+    },
+    {
+      "device": 0,
+      "pin": 3,
+      "label": "UART0 RX",
+      "reason": "ESP32 console UART0 RX"
+    },
+    {
+      "device": 0,
+      "pin": 6,
+      "label": "SPI Flash CLK",
+      "reason": "ESP32-WROVER integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 7,
+      "label": "SPI Flash D0",
+      "reason": "ESP32-WROVER integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 8,
+      "label": "SPI Flash D1",
+      "reason": "ESP32-WROVER integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 9,
+      "label": "SPI Flash D2",
+      "reason": "ESP32-WROVER integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 10,
+      "label": "SPI Flash D3",
+      "reason": "ESP32-WROVER integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 11,
+      "label": "SPI Flash CMD",
+      "reason": "ESP32-WROVER integrated SPI flash"
+    },
+    {
+      "device": 0,
+      "pin": 12,
+      "label": "MTDI Strapping",
+      "reason": "ESP32 flash voltage strapping pin (must be LOW at boot for 3.3V flash)"
+    },
+    {
+      "device": 0,
+      "pin": 16,
+      "label": "PSRAM CS",
+      "reason": "ESP32-WROVER integrated PSRAM"
+    },
+    {
+      "device": 0,
+      "pin": 17,
+      "label": "PSRAM CLK",
+      "reason": "ESP32-WROVER integrated PSRAM"
+    }
+  ],
+  "terminals": []
+}

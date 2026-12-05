@@ -16,6 +16,7 @@
   X(M, ERR_SCREEN_CREATE_FAILED,   7,  ERR_SEV_HIGH,     { uint8_t id; }) /* the engine made no object */                                                                                        \
   X(M, ERR_SCREEN_PROP_UNKNOWN,    8,  ERR_SEV_MEDIUM,   { uint8_t id; uint8_t type; uint8_t prop; /*@enum-ref sys_screen_prop_e*/ }) /* not a property of the type */                           \
   X(M, ERR_SCREEN_PROP_LEN,        9,  ERR_SEV_MEDIUM,   { uint8_t id; uint8_t prop; /*@enum-ref sys_screen_prop_e*/ uint16_t len; uint16_t need; }) /* bytes: not the size, a text past need */ \
-  X(M, ERR_SCREEN_NOT_A_SCREEN,    10, ERR_SEV_MEDIUM,   { uint8_t id; }) /* show of a widget */
+  X(M, ERR_SCREEN_NOT_A_SCREEN,    10, ERR_SEV_MEDIUM,   { uint8_t id; }) /* show of a widget */                                                                                                 \
+  X(M, ERR_SCREEN_PROP_VALUE,      11, ERR_SEV_MEDIUM,   { uint8_t id; uint8_t prop; /*@enum-ref sys_screen_prop_e*/ uint32_t value; uint32_t max; }) /* a number past the property's max */
 
 ERR_TAGS_DECLARE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)

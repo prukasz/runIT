@@ -25,18 +25,35 @@ typedef enum sys_screen_type_e {
 /** @brief The last member of sys_screen_type_e: the types are 1 .. this */
 #define SYS_SCREEN_TYPE_LAST SYS_SCREEN_TYPE_BAR
 
-/** @brief A widget's property (SCREEN_OP_SET): its value is the bytes after the head, packed, little-endian. Wire
- * format: never renumber. */
+/** @brief An object's property (SCREEN_OP_SET): its value is the bytes after the head, packed, little-endian. A colour
+ * is a u32 0xRRGGBB. A text's colour and font are inherited by what is inside the object. Wire format: never renumber. */
 //#ref-enum @alias Widget property
 typedef enum sys_screen_prop_e {
-    SYS_SCREEN_PROP_POS   = 1, //@alias Position @description i16 x, i16 y: in its parent, px; every widget
-    SYS_SCREEN_PROP_SIZE  = 2, //@alias Size @description i16 w, i16 h: px; every widget
-    SYS_SCREEN_PROP_TEXT  = 3, //@alias Text @description UTF-8 bytes, no NUL, up to CONFIG_SYS_SCREEN_TEXT_MAX; a label
-    SYS_SCREEN_PROP_VALUE = 4, //@alias Value @description i32, 0..100 (the engine clamps); a bar
+    SYS_SCREEN_PROP_POS             = 1, //@alias Position @description i16 x, i16 y: in its parent, px; every widget
+    SYS_SCREEN_PROP_SIZE            = 2, //@alias Size @description i16 w, i16 h: px; every widget
+    SYS_SCREEN_PROP_TEXT            = 3, //@alias Text @description UTF-8 bytes, no NUL, up to CONFIG_SYS_SCREEN_TEXT_MAX; a label
+    SYS_SCREEN_PROP_VALUE           = 4, //@alias Value @description i32, 0..100 (the engine clamps); a bar
+    SYS_SCREEN_PROP_TEXT_COLOR      = 5, //@alias Text colour @description u32 0xRRGGBB, inherited; a screen, a container, a label
+    SYS_SCREEN_PROP_BG_COLOR        = 6, //@alias Background @description u32 0xRRGGBB, opaque; a screen, a container, a label, a bar's track
+    SYS_SCREEN_PROP_BORDER_COLOR    = 7, //@alias Border colour @description u32 0xRRGGBB; a container
+    SYS_SCREEN_PROP_INDICATOR_COLOR = 8, //@alias Bar colour @description u32 0xRRGGBB, the filled part; a bar
+    SYS_SCREEN_PROP_FONT            = 9, //@alias Font @description u8 sys_screen_font_e, inherited; a screen, a container, a label
 } sys_screen_prop_e;
 
 /** @brief The last member of sys_screen_prop_e: the properties are 1 .. this */
-#define SYS_SCREEN_PROP_LAST SYS_SCREEN_PROP_VALUE
+#define SYS_SCREEN_PROP_LAST SYS_SCREEN_PROP_FONT
+
+/** @brief A text's font (SYS_SCREEN_PROP_FONT): the engine's fonts built into the image. Wire format: never renumber. */
+//#ref-enum @alias Font
+typedef enum sys_screen_font_e {
+    SYS_SCREEN_FONT_12 = 0, //@alias 12 px @description Montserrat 12, a line of 15 px
+    SYS_SCREEN_FONT_14 = 1, //@alias 14 px @description Montserrat 14, a line of 16 px: the theme's
+    SYS_SCREEN_FONT_16 = 2, //@alias 16 px @description Montserrat 16, a line of 18 px
+    SYS_SCREEN_FONT_24 = 3, //@alias 24 px @description Montserrat 24, a line of 27 px
+} sys_screen_font_e;
+
+/** @brief The last member of sys_screen_font_e: the fonts are 0 .. this */
+#define SYS_SCREEN_FONT_LAST SYS_SCREEN_FONT_24
 
 /** @brief No object: the parent of a screen */
 #define SYS_SCREEN_ID_NONE 0u
@@ -55,8 +72,8 @@ typedef struct {
 
 /** @brief SCREEN_OP_SET args: the head; the property's value follows it (sys_screen_prop_e) */
 typedef struct {
-    uint8_t id;   /**< A widget that exists */
-    uint8_t prop; /**< sys_screen_prop_e, one of the widget's type */
+    uint8_t id;   /**< A screen or a widget that exists */
+    uint8_t prop; /**< sys_screen_prop_e, one of the object's type */
 } __attribute__((packed)) sys_screen_set_t;
 
 /**
@@ -87,14 +104,16 @@ MUST_USE err_h sys_screen_add(uint8_t id, uint8_t type, uint8_t parent);
 MUST_USE err_h sys_screen_remove(uint8_t id);
 
 /**
- * @brief Sets property `prop` of widget `id` to `data` (the property's value, sys_screen_prop_e). The app sets a
- * screen's layout and fixed texts through the router; the VM its numbers and texts through this call.
- * @param id A widget that exists
- * @param prop sys_screen_prop_e, one of the widget's type
+ * @brief Sets property `prop` of object `id` (a screen or a widget) to `data` (the property's value,
+ * sys_screen_prop_e). The app sets a screen's layout, look and fixed texts through the router; the VM its numbers and
+ * texts through this call.
+ * @param id A screen or a widget that exists
+ * @param prop sys_screen_prop_e, one of the object's type
  * @param data The value: packed, little-endian
  * @param len Its bytes: the property's size, a text's up to CONFIG_SYS_SCREEN_TEXT_MAX
  * @return ERR_SCREEN_ID_OUT_OF_RANGE{id, max}, ERR_SCREEN_NO_OBJECT{id}, ERR_SCREEN_PROP_UNKNOWN{id, type, prop},
- *         ERR_SCREEN_PROP_LEN{id, prop, len, need}, ERR_NULL_PTR (no data with a length), the errors of
+ *         ERR_SCREEN_PROP_LEN{id, prop, len, need}, ERR_SCREEN_PROP_VALUE{id, prop, value, max} (a colour past
+ *         0xFFFFFF, a font past SYS_SCREEN_FONT_LAST), ERR_NULL_PTR (no data with a length), the errors of
  *         sys_render_pool_check (a text: its bytes and its NUL), or NULL
  */
 MUST_USE err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32_t len);
