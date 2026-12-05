@@ -1,5 +1,5 @@
 #pragma once
-#include "esp_timer.h"
+#include "board_time.h"
 #include "vm_errors.h"
 #include "errors.h"
 
@@ -26,7 +26,7 @@ extern uint64_t g_vm_pass_ms;  // Latched pass timestamp in ms of program time
 
 /** @brief Microseconds since boot, read live from timer (real time, not program time). */
 static inline uint64_t vm_clock_us(void) {
-  return (uint64_t)esp_timer_get_time();
+  return board_time_uptime_us();
 }
 
 /** @brief Pass timestamp in ms of program time, latched at top of current pass. Used by timing blocks. */

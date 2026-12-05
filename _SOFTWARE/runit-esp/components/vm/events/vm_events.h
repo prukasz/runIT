@@ -8,7 +8,7 @@
  * screen and the modules that keep something of the program. Source = 0 (the board's one VM).
  *
  * All are published with SYS_EVENT_PUBLISH_DEFER: the mode changes under the VM's critical section, on the router's
- * task or the VM's, and the watchdog samples on the esp_timer task, so no listener runs there, and a listener may call
+ * task or the VM's, and the watchdog samples on the board timers' task, so no listener runs there, and a listener may call
  * the VM's API. Deferred, they reach a listener some time after: none of them is the program's logic. The program does
  * not read the VM's own events (its first pass is a flag of the VM, its signals are its variables); the VM's queue
  * hears them like any other, an ON_EVENT block need not match them.

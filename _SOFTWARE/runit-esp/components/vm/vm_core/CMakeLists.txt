@@ -13,7 +13,7 @@ idf_component_register(
          "retain/vm_retain.c"
          "router/vm_router.c"
     INCLUDE_DIRS "." "../errors" "../events" "store" "obj" "block" "exec" "loader" "sub" "retain" "router"
-    REQUIRES errors utils cmd router data_matrix freertos esp_timer esp_ringbuf sys_event sys_event_stream sys_actions sys_device
+    REQUIRES errors utils cmd router data_matrix freertos time timer esp_ringbuf sys_event sys_event_stream sys_actions sys_device
     PRIV_REQUIRES log nvs_store sys_system
     LDFRAGMENTS "vm_core.lf"
     WHOLE_ARCHIVE

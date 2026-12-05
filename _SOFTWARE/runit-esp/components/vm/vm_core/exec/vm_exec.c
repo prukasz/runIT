@@ -2,6 +2,7 @@
 #include "esp_log.h"
 #include "vm_errors.h"
 #include "utils.h"
+#include "board_timer.h"
 #include "vm_block.h"
 #include "vm_event.h"
 #include "vm_events.h"
@@ -135,13 +136,13 @@ void vm_exec_program_unlock(vm_run_mode_e mode) {
   portEXIT_CRITICAL(&s_program_mux);
 }
 
-/* Block watchdog: published (seq << 16) | block_id sampled periodically by esp_timer on core 0. A block reported
+/* Block watchdog: published (seq << 16) | block_id sampled periodically by a board timer (the timers' task). A block reported
    hung stays quiet (s_exec_preset.wd_quiet) until one of its calls finishes within the period, or the program starts again:
    a block slow on every pass is one report, not one per pass. */
 static struct {
   volatile uint32_t word;  // (seq << 16) | block index; 0 = idle
   uint16_t seq;
-  esp_timer_handle_t timer;
+  board_timer_t timer;
   uint32_t last;
   bool reported;        // sampler-owned
   volatile bool rearm;  // a start asked for it: the pass clears the episodes (vm_block_report_error)
@@ -223,18 +224,8 @@ static bool block_gate(uint16_t id) {
   wd_leave();
   const uint64_t wait_t0 = vm_clock_us();
   bool sampled = false;
-  for (;;) {
-    portENTER_CRITICAL(&s_program_mux);
-    bool hold = mode_waits(s_exec.mode);
-    if (s_exec.cancel || !hold) {
-      bool run = !s_exec.cancel;
-      if (run && s_exec.mode == VM_RUN_BLOCK_STEP) s_exec.mode = VM_RUN_BLOCK;
-      s_exec.waiting = false;
-      s_exec_preset.next_block = UINT16_MAX;
-      portEXIT_CRITICAL(&s_program_mux);
-      vm_clock_hold_add(vm_clock_us() - wait_t0);  // waiting for the operator is not program time
-      return run;
-    }
+  portENTER_CRITICAL(&s_program_mux);
+  while (!s_exec.cancel && mode_waits(s_exec.mode)) {
     s_exec.waiting = true;
     s_exec_preset.next_block = id;
     portEXIT_CRITICAL(&s_program_mux);
@@ -245,7 +236,15 @@ static bool block_gate(uint16_t id) {
       s_exec.sample_hook();
     }
     vTaskDelay(1);
+    portENTER_CRITICAL(&s_program_mux);
   }
+  const bool run = !s_exec.cancel;
+  if (run && s_exec.mode == VM_RUN_BLOCK_STEP) s_exec.mode = VM_RUN_BLOCK;
+  s_exec.waiting = false;
+  s_exec_preset.next_block = UINT16_MAX;
+  portEXIT_CRITICAL(&s_program_mux);
+  vm_clock_hold_add(vm_clock_us() - wait_t0);  // waiting for the operator is not program time
+  return run;
 }
 
 // Dispatch block function and enforce cfg.on_error
@@ -253,11 +252,11 @@ static void run_block(vm_block_h b, vm_block_fn fn) {
   // per-call bits only; VM_BLK_RT_SPAN_BAD and anything sticky survives
   b->cfg.rt &= (uint8_t)~VM_BLK_RT_PER_CALL;
 
-#if VM_STATS_PROFILE
+#ifdef CONFIG_VM_PASS_PROFILE
   const uint64_t block_t0 = vm_clock_us();
 #endif
   fn(b);
-#if VM_STATS_PROFILE
+#ifdef CONFIG_VM_PASS_PROFILE
   vm_stats_block(b->cfg.block_idx, b->cfg.block_type, (uint32_t)(vm_clock_us() - block_t0));
 #endif
 
@@ -367,20 +366,17 @@ void vm_exec_pass(void) {
   vm_override_drain();
 
   report_event_overflow();
-  const uint64_t t_events = vm_clock_us();
-  vm_stats_phase(VM_PH_EVENTS, (uint32_t)(t_events - t0));
+  vm_stats_phase_end(VM_PH_EVENTS);
   vm_exec_run_range(0, g_vm_store.reg[VM_REG_BLK].count);
-  const uint64_t t_blocks = vm_clock_us();
-  vm_stats_phase(VM_PH_BLOCKS, (uint32_t)(t_blocks - t_events));
+  vm_stats_phase_end(VM_PH_BLOCKS);
 
   // Order within pass: execute blocks -> sample subscriptions -> retained values
   bool completed = !vm_exec_cancelled();
   if (completed && s_exec.sample_hook) s_exec.sample_hook();
-  const uint64_t t_sample = vm_clock_us();
-  vm_stats_phase(VM_PH_SAMPLE, (uint32_t)(t_sample - t_blocks));
+  vm_stats_phase_end(VM_PH_SAMPLE);
   if (completed) vm_retain_on_pass(t0 / 1000u);  // retention runs on the real clock, not program time
+  vm_stats_phase_end(VM_PH_RETAIN);
   const uint64_t t_end = vm_clock_us();
-  vm_stats_phase(VM_PH_RETAIN, (uint32_t)(t_end - t_sample));
 
   portENTER_CRITICAL(&s_program_mux);
   if (!s_exec.program_locked && s_exec.mode == VM_RUN_STEP) {
@@ -454,14 +450,8 @@ static void vm_exec_task(void* arg) {
 err_h vm_exec_start(void) {
   if (vm_exec_task_h != NULL) return NULL;  // idempotent
 
-  if (!s_wd.timer) {
-    const esp_timer_create_args_t args = {
-        .callback = wd_sample,
-        .name = "vm_blk_wd",
-    };
-    ERR_TRY_ESP(esp_timer_create(&args, &s_wd.timer));
-    (void)esp_timer_start_periodic(s_wd.timer, (uint64_t)CONFIG_VM_EXEC_BLOCK_WD_MS * 1000u);
-  }
+  board_timer_init(&s_wd.timer, wd_sample, NULL);
+  board_timer_start(&s_wd.timer, CONFIG_VM_EXEC_BLOCK_WD_MS);
 
   U_TASK_START_ON_CORE(vm_exec_task_h, vm_exec_task, NULL, CONFIG_VM_EXEC_TASK_PRIO, CONFIG_VM_EXEC_TASK_CORE);
 

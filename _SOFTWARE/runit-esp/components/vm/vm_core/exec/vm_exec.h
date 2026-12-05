@@ -158,4 +158,4 @@ void vm_exec_report(err_h chain);
  */
 MUST_USE err_h vm_exec_request_action(uint32_t id);
 
-/* Pass and cycle statistics (vm_exec_get_perf, ...) are in vm_stats.h. */
+/* The pass statistics (vm_exec_pass_count, vm_exec_last_pass_us) and the profile are in vm_stats.h. */

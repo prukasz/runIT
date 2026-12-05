@@ -462,6 +462,32 @@ static void test_telemetry_sends_a_subscribed_object_once_then_only_its_changes(
   TEST_ASSERT_EQUAL_FLOAT(8.0f, v);
 }
 
+static void test_telemetry_with_no_link_samples_nothing_and_a_link_gets_the_change_since(void) {
+  vmh_prog_t p;
+  uint16_t a, b;
+  prog_copy(&p, &a, &b);
+  vmh_start_scan(&p);
+  const uint8_t sub[3] = {1, (uint8_t)b, (uint8_t)(b >> 8)};
+  TEST_ASSERT_NULL(vmh_op(VM_OP_SUBSCRIBE, sub, sizeof(sub)));
+  vmh_pass();  // the first value, 3
+
+  const data_matrix_link_t link = {.from = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_VM), .to = VMH_TEST_PORT};
+  TEST_ASSERT_NULL(data_matrix_disconnect(&link));
+  TEST_ASSERT_NULL(vmh_write_f(a, 5.0f));
+  vmh_pass();  // changed with nobody linked
+  TEST_ASSERT_NULL(data_matrix_connect(&link));
+
+  const uint32_t frames = vmh_tele.count;
+  vmh_pass();  // nothing changed in this pass: what changed while unlinked goes now
+  TEST_ASSERT_EQUAL_UINT32(frames + 1u, vmh_tele.count);
+  uint16_t start, len;
+  const uint8_t* bytes;
+  TEST_ASSERT_TRUE(vmh_tele_value(b, &start, &bytes, &len));
+  float v;
+  memcpy(&v, bytes, sizeof(v));
+  TEST_ASSERT_EQUAL_FLOAT(5.0f, v);
+}
+
 /* ---- Retained values ---- */
 
 static void prog_kept(vmh_prog_t* p, uint16_t* kept) {
@@ -593,6 +619,7 @@ int main(void) {
   RUN_TEST(test_a_name_step_finds_a_child_through_a_ptr_cell);
   RUN_TEST(test_a_protected_object_refuses_a_runtime_write);
   RUN_TEST(test_telemetry_sends_a_subscribed_object_once_then_only_its_changes);
+  RUN_TEST(test_telemetry_with_no_link_samples_nothing_and_a_link_gets_the_change_since);
   RUN_TEST(test_a_retained_value_survives_a_reload_until_cleared);
   RUN_TEST(test_the_retained_values_are_stored_off_the_vm_task_and_erased_by_a_clear);
   RUN_TEST(test_a_retentive_object_without_a_name_is_refused);

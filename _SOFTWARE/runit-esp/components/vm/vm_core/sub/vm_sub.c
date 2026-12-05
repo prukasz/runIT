@@ -53,30 +53,26 @@ static struct {
  * handle can be freed and reused by another heap object, so its cached ID is
  * re-checked against the heap register (O(1)) every pass.
  *
- * An entry records what was *handed to the transport*. A record the
- * transport refused (TX buffer full) or couldn't carry (link too small) marks
- * its object SUB_LOST, and the object is sent again at the next sample --
- * otherwise the app would keep a stale value until the next change. `resume`
- * is the first element that did not get through: an object larger than the
- * transport's queue goes out in several samples, each one continuing where the
- * last stopped (starting over every time, its tail would never arrive).
+ * An entry records what was handed to the stream. With no port linked from it
+ * nothing is sampled, so the table keeps what was last sent and a link made
+ * later gets every change since. What a linked port loses on its way (a busy
+ * line) is not known here: like a watch's entry (SYS_WATCH.MD), it counts as
+ * sent, and the next change sends the object again.
  *
  * Open addressing, linear probing, sized for a load of at most 2/3. Entries
  * not reached in a pass are removed at its end.
  * ------------------------------------------------------------------------- */
 
 #define SUB_SLOTS (CONFIG_VM_SUB_MAX_TRACKED + CONFIG_VM_SUB_MAX_TRACKED / 2u)
-/* track_t.head: 14-bit header hash | flags */
-#define SUB_HEAD_HASH 0x3FFFu
-#define SUB_LOST      0x4000u /* a record didn't reach the transport: resend from `resume` */
+/* track_t.head: 15-bit header hash | the seen flag */
+#define SUB_HEAD_HASH 0x7FFFu
 #define SUB_SEEN      0x8000u /* reached in this pass */
 
 typedef struct {
   vm_obj_h obj;    /* NULL: free slot */
   uint32_t value;  /* hash of the value last sent */
   uint16_t id;     /* wire ID (VM_OBJ_ID_DYN_BIT set for heap objects) */
-  uint16_t head;   /* hash of the header last described | SUB_LOST | SUB_SEEN */
-  uint16_t resume; /* with SUB_LOST: the first element not delivered */
+  uint16_t head;   /* hash of the header last described | SUB_SEEN */
 } track_t;
 
 static struct {
@@ -90,16 +86,17 @@ static struct {
  *
  * Two frames are filled side by side: describe records (ADD_OBJECTS layout, heap
  * objects) and value records (SET_DATA layout). A value frame goes out only after
- * every describe queued before it. Once the transport refuses a frame, the
- * rest of the sample is held back: the pending values (they may reference a
- * lost describe) and everything not yet queued are marked lost and resent next
- * sample. So the app never gets a value for an object it can't interpret, and
- * a congested link isn't pushed further. Static: only one sample runs at a
- * time (the VM task, or the interface task under the program barrier).
+ * every describe queued before it, so the app never gets a value for an object
+ * it can't interpret. Static: only one sample runs at a time (the VM task, or
+ * the interface task under the program barrier).
  * ------------------------------------------------------------------------- */
 
 /* A frame's limit: the buffer, or less when a PUSH carries less. */
 #define SUB_FRAME_CAP ((size_t)(CONFIG_VM_SUB_MAX_FRAME_LEN < CMD_DATA_MAX ? CONFIG_VM_SUB_MAX_FRAME_LEN : CMD_DATA_MAX))
+/* An empty frame takes any one record: a describe with the longest name, a value record with one element. */
+_Static_assert(SUB_FRAME_CAP >= SUB_FRAME_HDR_LEN + SUB_DESC_HDR_LEN + VM_OBJ_NAME_MAX &&
+                   SUB_FRAME_CAP >= SUB_FRAME_HDR_LEN + SUB_VALUE_HDR_LEN + sizeof(uint64_t),
+               "CONFIG_VM_SUB_MAX_FRAME_LEN is too small for one telemetry record");
 
 typedef struct {
   uint8_t buf[CONFIG_VM_SUB_MAX_FRAME_LEN];
@@ -120,13 +117,7 @@ static data_matrix_port_t s_port = {.id = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODU
 static struct {
   sub_frame_t desc;
   sub_frame_t value;
-  bool refused; /* no port was linked from the stream for a frame in this sample */
 } s_frames;
-
-static inline void put_u16(uint8_t* p, uint16_t v) {
-  p[0] = (uint8_t)(v & 0xFFu);
-  p[1] = (uint8_t)(v >> 8);
-}
 
 static void frame_init(sub_frame_t* f, uint8_t packet) {
   f->packet = packet;
@@ -136,22 +127,11 @@ static void frame_init(sub_frame_t* f, uint8_t packet) {
   f->count = 0;
 }
 
-static void frame_lost(const sub_frame_t* f);
-
 static void frame_send(sub_frame_t* f) {
   if (f->count == 0) return;
   f->buf[1] = f->count;
   ESP_LOGD(TAG, "TX 0x%02X: %u records (%u bytes)", (unsigned)f->packet, (unsigned)f->count, (unsigned)f->len);
-  if (data_matrix_linked(&s_port)) {
-    data_matrix_push(&s_port, 0, NULL, 0, f->buf, (uint32_t)f->len);
-  } else { /* nobody to take it: what it held is sent again once a link is made */
-    s_frames.refused = true;
-    frame_lost(f);
-    if (f == &s_frames.desc) { /* pending values may reference what was just lost */
-      frame_lost(&s_frames.value);
-      frame_init(&s_frames.value, s_frames.value.packet);
-    }
-  }
+  data_matrix_push(&s_port, 0, NULL, 0, f->buf, (uint32_t)f->len);
   frame_init(f, f->packet);
 }
 
@@ -229,7 +209,7 @@ static track_t* track_get(vm_obj_h o, bool* is_new) {
     }
     return NULL;
   }
-  s_track.slots[i] = (track_t){.obj = o, .value = 0, .id = vm_obj_get_id(o), .head = 0, .resume = 0};
+  s_track.slots[i] = (track_t){.obj = o, .value = 0, .id = vm_obj_get_id(o), .head = 0};
   s_track.count++;
   *is_new = true;
   return &s_track.slots[i];
@@ -244,42 +224,6 @@ static uint16_t wire_id(vm_obj_h o) {
     i = (i + 1u) % SUB_SLOTS;
   }
   return vm_obj_get_id(o);
-}
-
-/* The object has elements from `start` on that the transport did not take. Several records of one object can be lost
-   (a refused frame, then the rest held back): the earliest start counts. */
-static void track_lose(track_t* t, uint16_t start) {
-  if (t->head & SUB_LOST) {
-    if (start < t->resume) t->resume = start;
-  } else {
-    t->head |= SUB_LOST;
-    t->resume = start;
-  }
-}
-
-/* Rare path (a refused frame): a scan of the table per record. */
-static void track_mark_lost(uint16_t id, uint16_t start) {
-  for (uint32_t i = 0; i < SUB_SLOTS; i++) {
-    if (s_track.slots[i].obj && s_track.slots[i].id == id) track_lose(&s_track.slots[i], start);
-  }
-}
-
-/* Every object with a record in a frame the transport refused. */
-static void frame_lost(const sub_frame_t* f) {
-  size_t off = SUB_FRAME_HDR_LEN;
-  for (uint8_t r = 0; r < f->count; r++) {
-    if (f->packet == VM_OP_ADD_OBJECTS) {
-      vm_wire_obj_t rec;
-      memcpy(&rec, f->buf + off, sizeof(rec));
-      track_mark_lost(rec.id, 0);
-      off += sizeof(rec) + (rec.head.type_name >> VM_WIRE_HEAD_NAME_SHIFT);
-    } else {
-      vm_wire_data_t rec;
-      memcpy(&rec, f->buf + off, sizeof(rec));
-      track_mark_lost(rec.id, rec.start_idx);
-      off += sizeof(rec) + rec.byte_len;
-    }
-  }
 }
 
 /* Drop entries not reached in this pass; clear the seen mark on the rest.
@@ -320,15 +264,11 @@ static void track_sweep(void) {
 
 /* Describe record: vm_wire_obj_t, then the name. Same layout as an ADD_OBJECTS
    record, so the app parses both with one decoder. */
-static void emit_describe(track_t* t, vm_obj_h o) {
+static void emit_describe(const track_t* t, vm_obj_h o) {
   uint16_t id = t->id;
   uint8_t name_len = o->head.f.tagged ? o->head.d.name_size : 0;
   size_t need = SUB_DESC_HDR_LEN + name_len;
   if (!frame_fits(&s_frames.desc, need)) frame_send(&s_frames.desc);
-  if (s_frames.refused || !frame_fits(&s_frames.desc, need)) { /* held back, or the link can't carry it */
-    track_lose(t, 0);
-    return;
-  }
 
   vm_wire_obj_t rec = {.id = id, .head = vm_wire_head_pack(&o->head, name_len)};
   uint8_t* p = s_frames.desc.buf + s_frames.desc.len;
@@ -340,21 +280,17 @@ static void emit_describe(track_t* t, vm_obj_h o) {
 
 /* Value records: vm_wire_data_t, then the data. An object larger than a frame
    goes out in several records; start_idx counts elements (a PTR element is its
-   child's u16 ID). `from` is the element to begin with: 0, or where an earlier sample stopped. */
-static void emit_value(track_t* t, vm_obj_h o, uint16_t from) {
+   child's u16 ID). */
+static void emit_value(const track_t* t, vm_obj_h o) {
   uint16_t id = t->id;
   bool is_ptr = (vm_obj_t_e)o->head.d.obj_t == VM_OBJ_PTR;
   uint16_t items = vm_obj_get_items_cnt(o);
   size_t elem = is_ptr ? VM_OBJ_PTR_WIRE_SIZE : vm_obj_get_type_size(o);
   if (elem == 0) return;
 
-  uint16_t start = from < items ? from : 0;
+  uint16_t start = 0;
   do {
     if (!frame_fits(&s_frames.value, SUB_VALUE_HDR_LEN + (items ? elem : 0))) flush_values();
-    if (s_frames.refused || !frame_fits(&s_frames.value, SUB_VALUE_HDR_LEN + (items ? elem : 0))) { /* held back, or the link can't carry one element */
-      track_lose(t, start);
-      return;
-    }
 
     size_t room = (SUB_FRAME_CAP - s_frames.value.len - SUB_VALUE_HDR_LEN) / elem;
     uint16_t n = (uint16_t)((size_t)(items - start) < room ? (size_t)(items - start) : room);
@@ -366,7 +302,8 @@ static void emit_value(track_t* t, vm_obj_h o, uint16_t from) {
     if (is_ptr) {
       vm_obj_h* children = (vm_obj_h*)o->payload;
       for (uint16_t k = 0; k < n; k++) {
-        put_u16(p + SUB_VALUE_HDR_LEN + k * VM_OBJ_PTR_WIRE_SIZE, wire_id(children[start + k]));
+        const uint16_t cid = wire_id(children[start + k]);
+        memcpy(p + SUB_VALUE_HDR_LEN + k * VM_OBJ_PTR_WIRE_SIZE, &cid, sizeof(cid));
       }
     } else if (byte_len) {
       memcpy(p + SUB_VALUE_HDR_LEN, o->payload + (size_t)start * elem, byte_len);
@@ -415,11 +352,7 @@ static void walk(vm_obj_h o, uint8_t depth) {
     value = fnv(value, o->payload, o->head.payload_size);
   }
 
-  bool resend = is_new || (t->head & SUB_LOST);
-  /* Continue a transfer the transport cut short, unless the value changed since: then it starts over. */
-  uint16_t from = (!is_new && (t->head & SUB_LOST) && value == t->value) ? t->resume : 0;
-  t->head &= (uint16_t)~SUB_LOST;
-  t->resume = 0;
+  bool resend = is_new;
 
   /* Heap objects are unknown to the app until described; program objects it
      uploaded itself. */
@@ -428,15 +361,13 @@ static void walk(vm_obj_h o, uint8_t depth) {
     if (resend || head != (t->head & SUB_HEAD_HASH)) {
       t->head = (uint16_t)(head | SUB_SEEN);
       emit_describe(t, o);
-      if (t->head & SUB_LOST) return; /* no value without its describe */
-      resend = true;                  /* a re-described object is sent in full */
-      from = 0;
+      resend = true; /* a re-described object is sent in full */
     }
   }
 
   if (resend || value != t->value) {
     t->value = value;
-    emit_value(t, o, from);
+    emit_value(t, o);
   }
 }
 
@@ -454,10 +385,10 @@ static void take_pending(void) {
   if (pending) track_clear();
 }
 
+/* Nothing is sampled with no port linked from the stream: the table keeps what was last sent. */
 static void sample(void) {
-  if (s_list.sub_count == 0) return;
+  if (s_list.sub_count == 0 || !data_matrix_linked(&s_port)) return;
 
-  s_frames.refused = false;
   frame_init(&s_frames.desc, VM_OP_ADD_OBJECTS);
   frame_init(&s_frames.value, VM_OP_DATA);
   for (uint16_t i = 0; i < s_list.sub_count; i++) {

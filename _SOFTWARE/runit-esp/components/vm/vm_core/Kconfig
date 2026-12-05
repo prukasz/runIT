@@ -39,6 +39,14 @@ menu "VM Configuration"
             help
                 Byte capacity of the runtime variable override ring buffer.
 
+        config VM_PASS_PROFILE
+            bool "Log where the time of a pass goes"
+            default n
+            help
+                Times each phase of a pass and each block (a FOR counts its body) and logs, every 5 s, the
+                block and pass times and the slowest blocks. Costs two clock reads per block call. A pass
+                held by pause / scan / block mode counts the wait too.
+
     endmenu
 
     menu "VM Retained Values"

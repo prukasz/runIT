@@ -45,7 +45,8 @@
     "router",
     "data_matrix",
     "sys_device",
-    "nvs_store"
+    "nvs_store",
+    "timer"
   ],
   "variants": {
     "default": ["-DCONFIG_ERRORS_POOL_BLOCK_SIZE=40"]
