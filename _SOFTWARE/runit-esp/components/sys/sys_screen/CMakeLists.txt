@@ -1,8 +1,10 @@
-# sys_screen: LVGL screens and widgets built from frames (SYS_SCREEN.MD).
-# ".." for "sys_screen/..." includes. WHOLE_ARCHIVE: the error tags self-register via a constructor.
+# sys_screen: LVGL screens and widgets made at run time on the render adapter (SYS_SCREEN.MD), with its LVGL engine
+# (lvgl_impl) and its router. LVGL and its lv_conf.h come through sys_render's CMake. WHOLE_ARCHIVE: the error tags
+# and the router self-register via constructors.
 idf_component_register(
-    SRCS "errors/sys_screen_errors.c"
-    INCLUDE_DIRS "." "errors" ".."
-    REQUIRES errors utils
+    SRCS "sys_screen.c" "router/sys_screen_router.c" "lvgl_impl/sys_screen_lvgl.c"
+    INCLUDE_DIRS "." "errors" "router"
+    REQUIRES errors cmd router utils
+    PRIV_REQUIRES sys_event sys_render lvgl
     WHOLE_ARCHIVE
 )

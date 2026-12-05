@@ -1,0 +1,108 @@
+{
+  "$schema": "../../../../templates/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "service-definition",
+  "scope": "system",
+  "id": "SCREEN",
+  "router_key": 54,
+  "alias": "Screens and widgets",
+  "description": "LVGL screens and widgets made at run time on the render adapter, each under an ID given by the app: a new screen, a widget added to a screen or a widget, an object removed with everything inside it.",
+  "category": "display",
+  "commands": [
+    {
+      "id": "NEW",
+      "op": 1,
+      "symbol": "SCREEN_OP_NEW",
+      "label": "New screen",
+      "description": "Make an empty screen under a free ID.",
+      "write": {
+        "args": {
+          "struct": "sys_screen_id_t",
+          "fields": [
+            {
+              "id": "id",
+              "label": "Screen ID",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "min": 1,
+              "max": 255,
+              "description": "A free object ID"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ADD",
+      "op": 2,
+      "symbol": "SCREEN_OP_ADD",
+      "label": "Add widget",
+      "description": "Make a widget of a type under a free ID, inside a screen or a widget that exists.",
+      "write": {
+        "args": {
+          "struct": "sys_screen_add_t",
+          "fields": [
+            {
+              "id": "id",
+              "label": "Widget ID",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "min": 1,
+              "max": 255,
+              "description": "A free object ID"
+            },
+            {
+              "id": "type",
+              "label": "Type",
+              "type": "enum",
+              "enum": "sys_screen_type_e",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 1
+            },
+            {
+              "id": "parent",
+              "label": "Parent",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 2,
+              "min": 1,
+              "max": 255,
+              "description": "The ID of the screen or widget it goes into"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "REMOVE",
+      "op": 3,
+      "symbol": "SCREEN_OP_REMOVE",
+      "label": "Remove",
+      "description": "Remove a screen or a widget and every object inside it; their IDs are free again.",
+      "write": {
+        "args": {
+          "struct": "sys_screen_id_t",
+          "fields": [
+            {
+              "id": "id",
+              "label": "Object ID",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "min": 1,
+              "max": 255,
+              "description": "A screen or a widget that exists"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

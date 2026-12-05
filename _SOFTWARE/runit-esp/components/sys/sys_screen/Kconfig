@@ -1,0 +1,21 @@
+menu "sys_screen"
+
+    #@limit @alias Screen objects
+    config SYS_SCREEN_OBJECTS_MAX
+        int "Objects (screens and widgets)"
+        default 64
+        range 1 255
+        help
+          The size of the static table of objects: an object's ID is 1 up to
+          this, on every screen together. The objects themselves live in the
+          render adapter's pool.
+
+    #@limit @alias Screens
+    config SYS_SCREEN_SCREENS_MAX
+        int "Screens"
+        default 3
+        range 1 SYS_SCREEN_OBJECTS_MAX
+        help
+          The most screens at once; each takes one of the objects' IDs.
+
+endmenu

@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief The render engine on LVGL 9.3: sys_render_driver, the only place that includes lvgl.h.
+ * @brief The render engine on LVGL 9.3: sys_render_driver.
  *        One display at a time (sys_render has one). Not tested in TDD.
  */
 #include <stdio.h>

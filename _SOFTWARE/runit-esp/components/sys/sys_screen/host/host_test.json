@@ -1,0 +1,7 @@
+{
+  "sources": ["sys_screen.c"],
+  "tests": ["host/test_sys_screen.c"],
+  "includes": ["errors", "../sys_render", "../sys_render/errors"],
+  "config": "host/sys_screen_host_config.h",
+  "deps": ["sys_event"]
+}
