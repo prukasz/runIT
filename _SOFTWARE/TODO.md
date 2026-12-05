@@ -2,33 +2,7 @@
 
 ## Simplify runit-app
 
-What a review of `runit-app/src` found: bugs, fallbacks the rules forbid, dead code and logic written more than once. Hooks and screens have no unit tests: a change there is checked by the type check and by looking at the screen.
-
-### Bugs
-
-- `src/app/display/DisplayScreen.tsx`: `HEALTH_LABELS` swaps NO_ANSWER and RESTARTED; take the labels from `sys_display_health_e`.
-- `src/app/boards/useBoards.ts`: `programRuns` reads a `running` field VM STATUS has not (it has `mode`), so `BoardIdQuestion` never shows. One `statusRuns()` beside `useVm.ts`'s run modes, used by both.
-- `src/backend/catalog/services.ts`: `byTypeId` gives the ESP32 variant of a type id the ESP32 and the ESP32-S3 share, so `src/app/boards/boards.ts` reads an S3 board's devices as ESP32 types; no caller passes `platform` to `catalog.device`.
-- `src/app/boards/useBoards.ts` and the aliases effect in `src/app/App.tsx`: what the board reports (its id, BLE address and name) is written with `edit`, so Ctrl+Z undoes it; `editQuiet`.
-- `src/engine/compiler/compile.ts` `slotOf`: a block-level field pin of a device block gets index -1 and is dropped without a diagnostic (no descriptor has one yet).
-
-### Fallbacks the rules forbid
-
-- `src/engine/catalog/fromGenerated.ts`: `derivedLength` for a block without `state_len` (the schema requires it).
-- `src/app/devices/devices.ts`: `SINGLE_TYPES` (the GPIO descriptors carry `builtin`) and `I2C_BUS_DESCRIPTOR` (the `_i2c` suffix test covers it).
-- `src/app/interfaces/interfaces.ts`: the type constants, the type-id fallbacks of `isInterfaceType` / `controllerKindOf`, the `PORT_FIELD` map; every controller has `controller{kind, port_field}`.
-- `src/app/project/projectFile.ts`: `PROJECT_VERSION` and its "saved by a newer app" check; the `format` marker is enough.
-- `src/app/display/DisplayScreen.tsx`: the catch for a firmware without RENDER.
-- `src/backend/catalog/services.ts`: array `config` / `args` and `label ?? alias` spellings no descriptor uses; tighten `templates/contract.schema.json` and `templates/device.schema.json` with them.
-
-### Dead code
-
-- The bridge tunnel: `link.tunnel()` / `closeTunnels`, `BleChannel.write`'s characteristic, `BridgePlatform.open` and the rest only tests reach; the app goes through `ProxyPlatform`. Decide whether it stays planned; if not, the UART methods move into `ProxyPlatform`.
-- `src/backend/session/deadman.ts`: `DeadMan` has no app user and runs a second heartbeat beside the link's PINGs, writing DEADMAN past `link.setDeadman`. Delete it, or keep only arm-on-connect through `setDeadman` (the browser and hardware suites use it).
-- Read / Auto read: `readFromBoard` in `src/app/devices/boardSync.ts` only returns a note; `autoSync`, its timer and the "Read the board when it connects" switch feed nothing. Decide: Read goes, or stays with the note; `runit-app/AGENTS.md` describes it as working.
-- `parsePath` in `src/engine/model/paths/paths.ts`: a second parser of the grammar `parseDraft` parses; only tests use it.
-- `WatchDetail`: `watchPlan` never reads `detail`.
-- Unused: `useRouting`'s `error` / `note` / `live` / `services`, `useVm`'s `error` / `loaded`, `useDevices`' `refreshOps` / `clearNote`, `sectionCatalog`, `onBoardValue`, the view placeholders and `SCREENS` in `App.tsx`, `updateMany`, `pinVariable`, `vmPublished`, `inExecutionOrder`, the engine's `concat`, `ByteWriter.i32` / `f32` / `text`, `errorSeverities`, `Services.createProvider`; in the UI kit `usePersistEffect`, `FieldLabel`, the `TreeSlab` props nobody passes with their CSS. Exports used only by tests or their own file go private.
+Logic a review of `runit-app/src` found written more than once. Hooks and screens have no unit tests: a change there is checked by the type check and by looking at the screen.
 
 ### Written more than once
 

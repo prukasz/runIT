@@ -6,7 +6,7 @@ import { ActionRow, ChoiceField, NumberField } from '@ui/components'
  * field: `min`, `max`).
  */
 
-export const BAUD_PRESETS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600, 1500000, 2000000, 3000000] as const
+const BAUD_PRESETS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600, 1500000, 2000000, 3000000] as const
 
 const OTHER = -1
 

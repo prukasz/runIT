@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, readDeviceFrame } from '../../src/backend'
 import { boardProject, emptyProject, parseProject, serializeProject, withBoardProject } from '../../src/app/project/projectFile'
 import type { ProjectFile } from '../../src/app/project/projectFile'
-import { boardType, deviceList, deviceRecordOf, deviceSections, hydrateRemoteDevices, pinIoEvents, SINGLE_TYPES } from '../../src/app/devices/devices'
+import { boardType, deviceList, deviceRecordOf, deviceSections, hydrateRemoteDevices, pinIoEvents, isBuiltinType } from '../../src/app/devices/devices'
 import { createEngine } from '../../src/engine'
 import { blockPinChoices, deviceChoicesFor, eventChoicesFor, eventPinChoices } from '../../src/app/code/useBlocks'
 import { addBoard, boardDevicesOf, connectedBoard, partOf, boardProblems, boardSections, forgetBoard, isKnownRemoteDevice, rememberBoard, remoteBoardGroups, remoteDeviceLabel, linkedBoardDevices, linkedBoardId, mainBoardId, withBoardAliases, withBoardLink } from '../../src/app/boards/boards'
@@ -12,7 +12,7 @@ import { boardLinkKind } from '../../src/app/remote/remote'
 const defs = bundledLinkDefinitions()
 const catalog = bundledServiceCatalog()
 const board = bundledBoard()
-const gpio = board.devices.find((d) => SINGLE_TYPES.has(boardType(catalog, d.descriptor)?.id ?? ''))!
+const gpio = board.devices.find((d) => isBuiltinType(boardType(catalog, d.descriptor)))!
 const gpioType = boardType(catalog, gpio.descriptor)!.id
 
 /** A master and one slave: the slave's GPIO as device 20 here, its pin 5 an output at start; a servo on the slave on pin 6. */
@@ -24,8 +24,6 @@ const project: ProjectFile = {
     { id: 21, type: 'servo', name: 'Arm servo', board: 2, config: { pwm_pin: { device: 20, pin: 6 }, servo_type: 0, byte_mode: 0, invert: 0, angle_min_deg: 0, angle_max_deg: 180, default_pos: 90, min_us: 500, max_us: 2400, deadband_us: 0 } },
   ],
 }
-
-const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ')
 
 describe('the other boards of a project', () => {
   it('a device on another board is only its alias here: CREATE_REMOTE of its type, board and id there', () => {
@@ -222,6 +220,14 @@ describe('the devices of a linked board', () => {
       { id: 7, type: 'servo', name: `${servo.label} 7` },
       { id: 8, type: 'servo', name: 'Wrist' },
     ])
+  })
+
+  it('a type id SoC drivers share is read as the variant of the board\'s platform', () => {
+    const variants = ['esp32', 'esp32s3'].map((platform) => [...catalog.devices.values()].find((d) => d.platform === platform && d.controller?.kind === 'uart')!)
+    expect(variants[0]!.typeId).toBe(variants[1]!.typeId)
+    for (const variant of variants) {
+      expect(linkedBoardDevices(catalog, [], [{ id: 9, type_id: variant.typeId }], [], variant.platform)[0]!.type).toBe(variant.id)
+    }
   })
 
   it('a row of a type the app does not know is left out', () => {

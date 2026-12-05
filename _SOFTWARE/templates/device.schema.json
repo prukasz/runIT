@@ -140,39 +140,27 @@
     },
 
     "config": {
-      "description": "Pola formularza instalacji urządzenia w aplikacji oraz struktury CREATE w C.",
-      "oneOf": [
-        {
+      "type": "object",
+      "required": ["fields"],
+      "description": "Pola formularza instalacji urządzenia w aplikacji: struktura konfiguracyjna C (CREATE) sterownika.",
+      "properties": {
+        "struct": {
+          "type": "string",
+          "description": "Nazwa typu struktury C (np. 'pca9685_cfg_t')."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Rozmiar struktury C w bajtach."
+        },
+        "fields": {
           "type": "array",
-          "description": "Prosta lista pól formularza instalacji urządzenia.",
           "items": {
             "$ref": "#/$defs/field"
           }
-        },
-        {
-          "type": "object",
-          "required": ["fields"],
-          "description": "Jawnie zdefiniowana struktura konfiguracyjna C (CREATE) dla sterownika.",
-          "properties": {
-            "struct": {
-              "type": "string",
-              "description": "Nazwa typu struktury C (np. 'pca9685_cfg_t')."
-            },
-            "size": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Rozmiar struktury C w bajtach."
-            },
-            "fields": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/field"
-              }
-            }
-          },
-          "additionalProperties": false
         }
-      ]
+      },
+      "additionalProperties": false
     },
 
     "ranges": {
@@ -683,38 +671,26 @@
           "description": "Co robi ta strona."
         },
         "args": {
-          "description": "Parametry wejściowe przekazywane do polecenia (prosta lista pól lub obiekt ze strukturą C).",
-          "oneOf": [
-            {
+          "type": "object",
+          "required": ["fields"],
+          "description": "Parametry wejściowe przekazywane do polecenia: struktura argumentów w C.",
+          "properties": {
+            "struct": {
+              "type": "string",
+              "description": "Nazwa typu struktury C (np. 'servo_trim_t', 'servo_set_t')."
+            },
+            "array": {
+              "type": "boolean",
+              "description": "Ciąg takich struktur (wiersze), np. macierz odpowiedzi."
+            },
+            "fields": {
               "type": "array",
-              "description": "Prosta lista parametrów wejściowych.",
               "items": {
                 "$ref": "#/$defs/field"
               }
-            },
-            {
-              "type": "object",
-              "required": ["fields"],
-              "description": "Jawnie nazwana struktura argumentów w C.",
-              "properties": {
-                "struct": {
-                  "type": "string",
-                  "description": "Nazwa typu struktury C (np. 'servo_trim_t', 'servo_set_t')."
-                },
-                "array": {
-                  "type": "boolean",
-                  "description": "Ciąg takich struktur (wiersze), np. macierz odpowiedzi."
-                },
-                "fields": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/field"
-                  }
-                }
-              },
-              "additionalProperties": false
             }
-          ]
+          },
+          "additionalProperties": false
         },
         "returns": {
           "description": "Format wartości zwracanej z urządzenia (pojedyncza wartość lub struktura z polami).",

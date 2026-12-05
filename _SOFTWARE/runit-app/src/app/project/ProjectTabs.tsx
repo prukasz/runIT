@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cable, CircuitBoard, Cpu, Monitor, Network, Radar, ScrollText, SlidersHorizontal, Waypoints, Zap } from 'lucide-react'
+import { Cable, CircuitBoard, Monitor, Network, Radar, ScrollText, SlidersHorizontal, Waypoints, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Badge, DeviceTile, PaletteSectionHeader, TreeSlab } from '@ui/components'
 import type { SettingSection } from '../settings/settings'
@@ -64,7 +64,7 @@ const differs = (section: SettingSection, state: BoardSettingsState): boolean =>
 export interface FreeCount { readonly free: number; readonly total: number }
 
 /** The Interfaces group: a tab per kind of controller with how many are used. The Project view's, and the board profile's (its left panel). */
-export function InterfaceTabs({ tab, onTab, free }: { tab: string | undefined; onTab: (tab: string) => void; free: { readonly uart: FreeCount; readonly i2c: FreeCount; readonly spi: FreeCount } }) {
+function InterfaceTabs({ tab, onTab, free }: { tab: string | undefined; onTab: (tab: string) => void; free: { readonly uart: FreeCount; readonly i2c: FreeCount; readonly spi: FreeCount } }) {
   const [open, setOpen] = useState(true)
   const slab = (id: string, Icon: LucideIcon, label: string, title: string, count: FreeCount) => (
     <TreeSlab key={id} icon={<DeviceTile size="small" icon={Icon} />} label={label} title={title} selected={tab === id}

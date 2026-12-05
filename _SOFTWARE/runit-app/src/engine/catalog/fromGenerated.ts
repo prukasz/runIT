@@ -33,6 +33,8 @@ type Json = Record<string, unknown>
 export interface GeneratedBlock extends Json {
   readonly id: string
   readonly wire_id: number
+  /** The firmware's `.state_len` (checked against the C by templates/crosscheck.py). */
+  readonly state_len: number
 }
 
 export interface GeneratedCommand extends Json {
@@ -337,12 +339,6 @@ const category = (v: unknown): Category => {
 
 const integration = (v: unknown): Integration => (v === 'contract' || v === 'custom' ? v : 'core')
 
-/** Bytes the fields reach, rounded up to 4: a floor for a descriptor that does not publish `state_len`. */
-const derivedLength = (fields: readonly Field[]): number => {
-  const end = fields.reduce((n, f) => Math.max(n, (f.offset ?? 0) + (f.size ?? 0)), 0)
-  return (end + 3) & ~3
-}
-
 const blockType = (raw: GeneratedBlock, input: GeneratedInput, warnings: string[]): BlockType => {
   const id = raw.id
   const kind = integration(raw.integration)
@@ -393,14 +389,6 @@ const blockType = (raw: GeneratedBlock, input: GeneratedInput, warnings: string[
     ]
   })
 
-  // The descriptor publishes the firmware's `.state_len` (checked against the C by templates/crosscheck.py). A descriptor of an
-  // older schema without it gets what its fields reach, and a warning.
-  let stateLength = num(raw.state_len)
-  if (stateLength === undefined) {
-    stateLength = derivedLength(fields)
-    warnings.push(`${id}: the descriptor has no state_len; assuming ${stateLength} bytes from its fields`)
-  }
-
   const act = activation(raw.activation) ?? { kind: 'enabled' as const, text: '' }
   const header = obj(raw.header)
   return defined({
@@ -425,7 +413,7 @@ const blockType = (raw: GeneratedBlock, input: GeneratedInput, warnings: string[
     outputs: pinSpecs(raw.outputs),
     fields,
     variants,
-    stateLength,
+    stateLength: raw.state_len,
     stateVariable: bool(raw.state_variable) ?? false,
     guide: str(raw.guide),
   }) as BlockType

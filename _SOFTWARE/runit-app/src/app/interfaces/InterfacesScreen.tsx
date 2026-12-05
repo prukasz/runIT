@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Cable, CircuitBoard, LifeBuoy, Plug, PlugZap, Radar, Unplug } from 'lucide-react'
 import { bundledEnums, DEFAULT_WIRE } from '@backend'
 import type { BridgeWire, FieldValues, RunitLink } from '@backend'
-import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, SegmentedSwitch, Switch, errorText, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, SegmentedSwitch, Switch, errorText, useErrorToast } from '@ui/components'
 import type { Choice } from '@ui/components'
 import type { DevicesState } from '../devices/useDevices'
 import type { BoardProfileState } from '../devices/useBoardProfile'
@@ -13,7 +13,7 @@ import { I2C_SCAN, scanAddresses, scanBitmap } from '../devices/i2cScan'
 import type { ProjectState } from '../project/useProject'
 import type { RemotesState } from '../remote/useRemotes'
 import { DeadmanFields } from '../routing/DeadmanFields'
-import { activate, busAddress, controllerKindOf, controllers, devicesOnBus, holder, isInterfaceType, portFieldOf } from './interfaces'
+import { activate, busAddress, controllerKindOf, controllers, devicesOnBus, holder, isInterfaceType } from './interfaces'
 import type { Controller, ControllerKind } from './interfaces'
 import { SerialTerminal } from './SerialTerminal'
 import { BaudField } from './BaudField'
@@ -88,7 +88,7 @@ function DeviceForm({ device, props, kind, locked = false }: { device: DeviceInf
   const chip = new Set(owner.devices.filter((d) => d.board === undefined && isBuiltinType(d.type)).map((d) => d.id))
   const context = { devices: owner.devices, board: owner.board, own: kept, pinSources: chip, ...(kind === 'uart' && FRAMED !== undefined ? { leftOut: { mode: [FRAMED] } } : {}) }
   const baud = kind === 'uart' ? kept.type?.config?.fields.find((f) => f.id === 'baud') : undefined
-  const portField = kept.type?.controller?.portField ?? portFieldOf(owner.catalog, kind, owner.board.platform)
+  const portField = kept.type?.controller?.portField
   const hide = (f: { id: string }) => f.id === portField || f.id === baud?.id || ADVANCED.has(f.id) || isBusField(f as never)
   const hasAdvanced = kind === 'uart' && (kept.type?.config?.fields.some((f) => ADVANCED.has(f.id)) ?? false)
   const change = (config: FieldValues) => owner.updateDevice(kept.id, (d) => ({ ...d, config }), `config:${kept.id}`)
@@ -338,7 +338,7 @@ function UartTester({ ports, props }: { ports: readonly { readonly device: Devic
 function DeviceSummary({ device, props, kind }: { device: DeviceInfo; props: Props; kind: ControllerKind }) {
   const owner = ownerOf(device, props)
   const kept = keptOf(device, props)
-  const portField = kept.type?.controller?.portField ?? portFieldOf(owner.catalog, kind, owner.board.platform)
+  const portField = kept.type?.controller?.portField
   const nameOf = (id: number) => owner.devices.find((d) => d.id === id)?.name
   const fields = (kept.type?.config?.fields ?? []).filter((f) => f.id !== portField && !isBusField(f))
   const parts = fields.flatMap((f) => {

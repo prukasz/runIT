@@ -39,7 +39,7 @@ export type Returns =
 
 /** A side of a command (`cmd_dir_e`): `read` asks for a value and changes nothing, `write` sets one or runs an action. */
 export type Side = 'read' | 'write'
-export const SIDES: readonly Side[] = ['read', 'write']
+const SIDES: readonly Side[] = ['read', 'write']
 
 /** What one side of a command takes and answers. A write answers nothing unless it says so. */
 export interface CommandSide {
@@ -275,14 +275,13 @@ export class ServiceCatalog {
     return entry
   }
 
+  /** The device type of wire type id `typeId` on MCU `platform`: the variant of that platform where SoC drivers share the id, else the first. */
+  typeOf(typeId: number, platform?: string): CatalogEntry | undefined {
+    return (platform && this.byTypeIdAll.get(typeId)?.find((v) => v.platform === platform)) || this.byTypeId.get(typeId)
+  }
+
   device(id: string | number, platform?: string): CatalogEntry {
-    if (typeof id === 'number') {
-      const variants = this.byTypeIdAll.get(id)
-      const entry = (platform && variants?.find((v) => v.platform === platform)) ?? this.byTypeId.get(id)
-      if (!entry) throw new Error(`No device type ${id} (${[...this.devices.keys()].join(', ')}).`)
-      return entry
-    }
-    const entry = this.devices.get(id)
+    const entry = typeof id === 'number' ? this.typeOf(id, platform) : this.devices.get(id)
     if (!entry) throw new Error(`No device type ${id} (${[...this.devices.keys()].join(', ')}).`)
     return entry
   }
@@ -345,7 +344,7 @@ export class ServiceCatalog {
     const channelCount = num(channelsJson?.count)
     const channelLabels = arr(channelsJson?.labels).filter((l): l is string => typeof l === 'string')
     const channelsByConfig = parseByConfig(obj(channelsJson?.by_config))
-    const configJson = obj(json.config) ?? (Array.isArray(json.config) ? { fields: json.config } : undefined)
+    const configJson = obj(json.config)
     const serviceRecord = this.recordOf(json.record, problem)
     const ctrlJson = obj(json.controller)
     const ctrlKind = str(ctrlJson?.kind)
@@ -355,7 +354,7 @@ export class ServiceCatalog {
     const entry: CatalogEntry = {
       kind,
       id,
-      label: str(json.alias) ?? str(json.label) ?? id,
+      label: str(json.alias) ?? id,
       ...(str(json.description) ? { description: str(json.description) } : {}),
       ...(str(json.category) ? { category: str(json.category) } : {}),
       ...(str(json.platform) ? { platform: str(json.platform) } : {}),
@@ -461,7 +460,7 @@ export class ServiceCatalog {
     return {
       id,
       op,
-      label: str(json.label) ?? str(json.alias) ?? id,
+      label: str(json.label) ?? id,
       ...(str(json.description) ? { description: str(json.description) } : {}),
       urgent: json.urgent === true,
       pinScoped: json.pin_scoped === true,
@@ -472,7 +471,7 @@ export class ServiceCatalog {
   }
 
   private side(json: Json, where: string, problem: (text: string) => void): CommandSide {
-    const argsJson = Array.isArray(json.args) ? { fields: json.args } : obj(json.args)
+    const argsJson = obj(json.args)
     const args = argsJson ? this.layout(argsJson, `${where} args`, problem) : undefined
     const returns = obj(json.returns) ? this.returns(obj(json.returns)!, `${where} returns`, problem) : undefined
     return { ...(str(json.description) ? { description: str(json.description) } : {}), ...(args ? { args } : {}), ...(returns ? { returns } : {}) }
@@ -490,7 +489,7 @@ export class ServiceCatalog {
     const common = {
       array: json.array === true,
       ...(lead ? { lead } : {}),
-      ...(str(json.label) ?? str(json.alias) ? { label: str(json.label) ?? str(json.alias) } : {}),
+      ...(str(json.label) ? { label: str(json.label) } : {}),
       ...(str(json.description) ? { description: str(json.description) } : {}),
     }
     if (Array.isArray(json.fields)) return { kind: 'struct', layout: this.layout(json, where, problem, num(json.size)), ...common }
@@ -511,7 +510,7 @@ export class ServiceCatalog {
       return []
     }
     const payload = Array.isArray(json.payload) && json.payload.length > 0 ? this.layout({ fields: json.payload }, `event ${id}`, problem) : undefined
-    return [{ id, ...(num(json.code) !== undefined ? { code: num(json.code) } : {}), label: str(json.label) ?? str(json.alias) ?? id, ...(str(json.description) ? { description: str(json.description) } : {}), ...(payload ? { payload } : {}) }]
+    return [{ id, ...(num(json.code) !== undefined ? { code: num(json.code) } : {}), label: str(json.label) ?? id, ...(str(json.description) ? { description: str(json.description) } : {}), ...(payload ? { payload } : {}) }]
   }
 
   private choices(raw: unknown, group?: string): Choice[] | undefined {
@@ -574,7 +573,7 @@ export class ServiceCatalog {
         : undefined
       fields.push({
         id,
-        label: str(f.label) ?? str(f.alias) ?? id,
+        label: str(f.label) ?? id,
         ...(str(f.description) ? { description: str(f.description) } : {}),
         type: str(f.type) ?? 'integer',
         rawType,

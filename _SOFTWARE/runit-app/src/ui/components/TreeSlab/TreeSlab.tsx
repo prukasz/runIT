@@ -15,10 +15,8 @@ export interface TreeSlabProps {
   badges?: React.ReactNode
   /** A reference pill (RefPill compact) after the badges: what a reference row points at. */
   refSlot?: React.ReactNode
-  /** Optional disclosure button/chevron */
+  /** Optional disclosure button/chevron, after the label */
   disclosure?: React.ReactNode
-  /** Position of disclosure chevron if present. Defaults to 'right' (matching Icon - text - n x icon layout) */
-  disclosurePosition?: 'right' | 'left'
   /** Trailing action buttons (e.g. delete trash button) */
   actions?: React.ReactNode
   /** Prevent selection or activation (for unavailable palette entries). */
@@ -42,11 +40,7 @@ export interface TreeSlabProps {
   isDropInto?: boolean
   isDropBefore?: boolean
   isDropAfter?: boolean
-  isLinkTarget?: boolean
-  isLinkDisabled?: boolean
-  /** Overlap badges to second row when container is narrow (defaults to true) */
-  twoRowOnNarrow?: boolean
-  /** Force 2-row layout regardless of width */
+  /** The badges on a second row */
   twoRow?: boolean
   /** Event handlers */
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void
@@ -59,11 +53,8 @@ export interface TreeSlabProps {
   onDrop?: (e: React.DragEvent<HTMLDivElement>) => void
   /** Additional class names */
   className?: string
-  itemClassName?: string
   /** Accessible aria-label */
   ariaLabel?: string
-  /** Children if custom interior content is needed */
-  children?: React.ReactNode
 }
 
 export const TreeSlab: React.FC<TreeSlabProps> = ({
@@ -74,7 +65,6 @@ export const TreeSlab: React.FC<TreeSlabProps> = ({
   badges,
   refSlot,
   disclosure,
-  disclosurePosition = 'right',
   actions,
   disabled = false,
   role,
@@ -88,9 +78,6 @@ export const TreeSlab: React.FC<TreeSlabProps> = ({
   isDropInto = false,
   isDropBefore = false,
   isDropAfter = false,
-  isLinkTarget = false,
-  isLinkDisabled = false,
-  twoRowOnNarrow = false,
   twoRow = false,
   onClick,
   onDoubleClick,
@@ -101,9 +88,7 @@ export const TreeSlab: React.FC<TreeSlabProps> = ({
   onDragLeave,
   onDrop,
   className = '',
-  itemClassName = '',
   ariaLabel,
-  children,
 }) => {
   const hasBadges = Boolean(badges)
   const computedTitle = title || (typeof label === 'string' ? label : undefined)
@@ -112,15 +97,12 @@ export const TreeSlab: React.FC<TreeSlabProps> = ({
     'tree-slab-row',
     hasBadges ? 'has-badges' : '',
     disabled ? 'is-disabled' : '',
-    twoRowOnNarrow ? 'two-row-narrow' : '',
     twoRow ? 'two-row' : '',
     selected ? 'selected' : '',
     isFolder ? 'folder' : '',
     isReference ? 'reference' : '',
     isMatch ? 'is-search-match' : '',
     isError ? 'is-error' : '',
-    isLinkTarget ? 'link-target' : '',
-    isLinkDisabled ? 'link-disabled' : '',
     isDragging ? 'is-dragging' : '',
     isDropInto ? 'drop-into' : '',
     isDropBefore ? 'drop-before' : '',
@@ -150,11 +132,8 @@ export const TreeSlab: React.FC<TreeSlabProps> = ({
         onClick?.(e as unknown as React.MouseEvent<HTMLDivElement>)
       }}
     >
-      {disclosurePosition === 'left' && disclosure}
       {(() => {
-        const inner = children ? (
-          children
-        ) : (
+        const inner = (
           <>
             {icon && <span className="tree-slab-icon">{icon}</span>}
             <div className="tree-slab-content">
@@ -162,7 +141,7 @@ export const TreeSlab: React.FC<TreeSlabProps> = ({
                 <span className="tree-slab-label" title={computedTitle}>
                   {labelEditor ?? label}
                 </span>
-                {disclosurePosition === 'right' && disclosure && (
+                {disclosure && (
                   <span className="tree-slab-disclosure-slot">{disclosure}</span>
                 )}
               </div>
@@ -176,13 +155,13 @@ export const TreeSlab: React.FC<TreeSlabProps> = ({
           </>
         )
         return labelEditor ? (
-          <div className={`tree-slab-item is-editing ${itemClassName}`.trim()}>{inner}</div>
+          <div className="tree-slab-item is-editing">{inner}</div>
         ) : (
           // Not a <button>: the row can hold a disclosure button, and a button cannot sit inside a button.
           <div
             role="button"
             tabIndex={disabled ? -1 : 0}
-            className={`tree-slab-item ${itemClassName}`.trim()}
+            className="tree-slab-item"
             aria-label={ariaLabel || computedTitle}
             aria-current={selected ? 'true' : undefined}
             aria-disabled={disabled || undefined}

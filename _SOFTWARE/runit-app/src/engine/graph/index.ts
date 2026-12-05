@@ -1,2 +1,2 @@
-export { arrange, inExecutionOrder } from './arrange'
+export { arrange } from './arrange'
 export type { Arrangement } from './arrange'

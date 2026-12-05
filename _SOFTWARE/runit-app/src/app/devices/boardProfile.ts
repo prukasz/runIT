@@ -23,7 +23,7 @@ import type { BoardDescriptor } from './boardDescriptor'
  */
 
 /** The profile's record: class 0x04, index 0 (`SYS_BOARD_RECORD_ID`). */
-export const BOARD_RECORD_ID = 0x04000000
+const BOARD_RECORD_ID = 0x04000000
 /** A chunk of the JSON: fits one frame both ways. */
 const JSON_CHUNK = 400
 const BOARD_SERVICE = 'BOARD'

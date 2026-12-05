@@ -156,6 +156,18 @@ describe('what the compiler refuses, and says', () => {
     expect(r.frames).toEqual([])
   })
 
+  it('a wired pin of a block-level field is no argument of the operation: an error, not a dropped wire', () => {
+    const input = loadGeneratedInput()
+    const extra = { id: 'extra', alias: 'Extra', type: 'number', raw_type: 'u8', offset: 0, size: 1, input: 'optional' }
+    const definitions = { wire: loadWireDefinitions(), input: { ...input, blocks: input.blocks.map((b) => (b.id === 'io' ? { ...b, fields: [extra] } : b)) } }
+    const engine = new Engine({ definitions })
+    const pins = engine.pins(blk('io1', 'io', { variant: 'set_level' }))!
+    const at = pins.inputs.findIndex((p) => p.pin.field === 'extra')
+    const inputs = pins.inputs.map((_, i) => (i === at ? read('lv') : null))
+    const r = engine.compile(project([flag('lv')], [blk('io1', 'io', { variant: 'set_level', device: 5, values: { pin: 3 }, inputs })]))
+    expect(r.diagnostics.find((d) => d.code === 'pin-missing')?.message).toContain('Extra')
+  })
+
   it('a device block with no device, an unknown block, an unknown variant', () => {
     expect(codes(project([], [blk('io1', 'io', { variant: 'set_level', values: { pin: 1 } })]))).toContain('device-missing')
     expect(codes(project([], [blk('x', 'nope')]))).toContain('unknown-block')

@@ -227,7 +227,7 @@ export const readDeviceFrame = (catalog: ServiceCatalog, frame: Uint8Array, type
   try {
     if (entry === lifecycle && command.id === CREATE && args) {
       const head = decodeFields(args, payload)
-      const type = catalog.byTypeId.get(Number(head[args.fields[0]!.id]))
+      const type = catalog.typeOf(Number(head[args.fields[0]!.id]))
       if (!type) return undefined
       const body = head[args.fields[2]!.id] as Uint8Array
       const system = catalog.createSystem !== undefined && (Number(head[args.fields[1]!.id]) & catalog.createSystem) !== 0
@@ -272,7 +272,7 @@ const rowsOf = (returns: Returns, data: Uint8Array, what: string): Decoded => {
  * The answer as its descriptor describes it: a struct by field id, a value, or a list of either; with a `lead`, the number in
  * front and the rows after it.
  */
-export const decodeReturns = (returns: Returns, data: Uint8Array, what = 'answer'): Decoded => {
+const decodeReturns = (returns: Returns, data: Uint8Array, what = 'answer'): Decoded => {
   if (!returns.lead) return rowsOf(returns, data, what)
   const width = rawWidth(returns.lead.rawType)!
   const lead = Number(readValue(data, 0, returns.lead.rawType, width))

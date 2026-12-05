@@ -8,12 +8,8 @@ import { errorText } from '@ui/components'
 
 export interface RoutingState {
   readonly connected: boolean
-  readonly live: boolean
   readonly snapshot: RoutingSnapshot
   readonly busy?: string
-  readonly error?: string
-  readonly note?: string
-  readonly services: Services
   readonly link: RunitLink
   refresh: () => Promise<void>
   removeProvider: (id: number) => Promise<boolean>
@@ -24,7 +20,6 @@ export interface RoutingState {
   restartSession: (provider: number, deadmanMs: number, safety: boolean, modules: readonly number[], role?: number) => Promise<boolean>
   connectPorts: (from: number, to: number, bothWays?: boolean) => Promise<boolean>
   disconnectPorts: (from: number, to: number) => Promise<boolean>
-  clearFeedback: () => void
 }
 
 export function useRouting(link: RunitLink, connected: boolean, names?: Readonly<Record<string, string>>, onError?: (text: string) => void): RoutingState {
@@ -32,13 +27,10 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
   const preview = useMemo(() => offlinePreviewSnapshot(link.defs), [link.defs])
   const [liveSnapshot, setLiveSnapshot] = useState<RoutingSnapshot | undefined>()
   const [busy, setBusy] = useState<string | undefined>()
-  const [error, setError] = useState<string | undefined>()
-  const [note, setNote] = useState<string | undefined>()
 
   const load = useCallback(async (userAction: boolean) => {
     if (!connected) return
     setBusy('Reading board routing')
-    setError(undefined)
     try {
       const [provRes, peersRes, linksRes, bleRes] = await Promise.all([
         services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list),
@@ -53,9 +45,7 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
         gatt: bleRes ? decodeBleTable(link.defs, bleRes.data) : [],
       })
     } catch (e) {
-      const msg = `Reading board: ${errorText(e)}`
-      setError(msg)
-      if (userAction) onError?.(msg)
+      if (userAction) onError?.(`Reading board: ${errorText(e)}`)
     } finally {
       setBusy(undefined)
     }
@@ -66,32 +56,23 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
   useEffect(() => {
     if (!connected) {
       setLiveSnapshot(undefined)
-      setError(undefined)
-      setNote(undefined)
       return
     }
     void load(false)
   }, [connected, load])
 
-  const runAction = useCallback(async (label: string, fn: () => Promise<void>, successNote: string): Promise<boolean> => {
+  const runAction = useCallback(async (label: string, fn: () => Promise<void>): Promise<boolean> => {
     if (!connected) {
-      const msg = 'Connect the board first.'
-      setError(msg)
-      onError?.(msg)
+      onError?.('Connect the board first.')
       return false
     }
     setBusy(label)
-    setError(undefined)
-    setNote(undefined)
     try {
       await fn()
-      setNote(successNote)
       await load(false)
       return true
     } catch (e) {
-      const msg = `${label}: ${errorText(e)}`
-      setError(msg)
-      onError?.(msg)
+      onError?.(`${label}: ${errorText(e)}`)
       return false
     } finally {
       setBusy(undefined)
@@ -101,7 +82,7 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
   const removeProvider = useCallback(async (id: number): Promise<boolean> =>
     runAction(`Removing provider`, async () => {
       await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.remove, undefined, { side: 'write', id })
-    }, `Removed provider.`),
+    }),
   [runAction, services])
 
   const attachSession = useCallback(async (provider: number, deadmanMs: number, safety: boolean, modules: readonly number[], role = 0): Promise<boolean> =>
@@ -112,13 +93,13 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
         deadman_ms: deadmanMs,
         modules: Uint8Array.from(role ? [] : modules),
       }, { side: 'write' })
-    }, `Attached session on provider.`),
+    }),
   [runAction, services])
 
   const detachSession = useCallback(async (provider: number): Promise<boolean> =>
     runAction(`Detaching session on provider`, async () => {
       await services.call('SESSION', 'DETACH', { provider }, { side: 'write' })
-    }, `Detached session on provider.`),
+    }),
   [runAction, services])
 
   const restartSession = useCallback(async (provider: number, deadmanMs: number, safety: boolean, modules: readonly number[], role = 0): Promise<boolean> =>
@@ -134,7 +115,7 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
         if (![subModule(l.from), subModule(l.to)].some((m) => m !== undefined && modules.includes(m))) continue
         await services.call('DATA_MATRIX', 'CONNECT', { from: l.from, to: l.to }, { side: 'write' })
       }
-    }, `Changed the session on provider.`),
+    }),
   [runAction, services, liveSnapshot])
 
   const connectPorts = useCallback(async (from: number, to: number, bothWays = false): Promise<boolean> =>
@@ -143,30 +124,21 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
       if (bothWays) {
         await services.call('DATA_MATRIX', 'CONNECT', { from: to, to: from }, { side: 'write' })
       }
-    }, bothWays ? 'Connected ports both ways.' : 'Connected ports.'),
+    }),
   [runAction, services])
 
   const disconnectPorts = useCallback(async (from: number, to: number): Promise<boolean> =>
     runAction('Disconnecting ports', async () => {
       await services.call('DATA_MATRIX', 'DISCONNECT', { from, to }, { side: 'write' })
-    }, 'Disconnected ports.'),
+    }),
   [runAction, services])
 
   const shown = useMemo(() => withProviderNames(liveSnapshot ?? preview, names), [liveSnapshot, preview, names])
 
-  const clearFeedback = useCallback(() => {
-    setError(undefined)
-    setNote(undefined)
-  }, [])
-
   return {
     connected,
-    live: liveSnapshot !== undefined,
     snapshot: shown,
     ...(busy ? { busy } : {}),
-    ...(error ? { error } : {}),
-    ...(note ? { note } : {}),
-    services,
     link,
     refresh,
     removeProvider,
@@ -175,6 +147,5 @@ export function useRouting(link: RunitLink, connected: boolean, names?: Readonly
     restartSession,
     connectPorts,
     disconnectPorts,
-    clearFeedback,
   }
 }

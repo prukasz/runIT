@@ -1,4 +1,4 @@
-import { CommandError, DeadMan, ErrorInterpreter, RunitLink, Services, WebBluetoothPlatform, bundledLinkDefinitions, decodePeers } from '@backend'
+import { CommandError, ErrorInterpreter, RunitLink, Services, WebBluetoothPlatform, bundledLinkDefinitions, decodePeers } from '@backend'
 import type { LinkStatus } from '@backend'
 
 /* The backend in a real browser on Web Bluetooth: the platform the app ships (`WebBluetoothPlatform`), against the board. The runner
@@ -128,12 +128,11 @@ async function runSuite(): Promise<Result[]> {
   })
 
   await test('the dead-man arms and feeds, and disarms', async () => {
-    const deadman = new DeadMan(link, { timeoutMs: 1500 })
-    await deadman.start()
+    await link.setDeadman(1500)
     expect(((await services.call('SYS', 'DEADMAN', undefined, { side: 'read' })).value as { timeout_ms: number }).timeout_ms === 1500, 'not armed')
-    await sleep(3000) // two timeouts: the heartbeat alone keeps the session
+    await sleep(3000) // two timeouts: the link's PINGs alone keep the session
     expect(!(await suspended(services)), 'the board entered its safe state')
-    await deadman.stop()
+    await link.setDeadman(0)
     expect(((await services.call('SYS', 'DEADMAN', undefined, { side: 'read' })).value as { timeout_ms: number }).timeout_ms === 0, 'still armed')
   })
 

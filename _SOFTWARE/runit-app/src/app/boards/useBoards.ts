@@ -12,6 +12,7 @@ import type { RemotesState } from '../remote/useRemotes'
 import { DEVICE_COMMANDS, lifecycleOf } from '../devices/devices'
 import { readProjectTag } from '../devices/boardSync'
 import { readProjectText } from '../project/projectStore'
+import { statusRuns } from '../useVm'
 import { linkedBoardDevices, linkedBoardId, mainBoardId, partOf, rememberBoard } from './boards'
 
 /*
@@ -53,7 +54,7 @@ export interface IdQuestion {
 const programRuns = async (link: RunitLink, catalog: ServiceCatalog): Promise<boolean> => {
   try {
     const { value } = await new Services(link, catalog).call('VM', 'STATUS', undefined, { timeoutMs: 1500, label: 'VM STATUS' })
-    return !!(value as { readonly running?: unknown } | undefined)?.running
+    return statusRuns(value)
   } catch {
     return false
   }
@@ -70,7 +71,7 @@ export function useBoards(
   refreshKey = 0,
   mainBoard?: RememberedBoard,
 ) {
-  const { edit, current } = project
+  const { editReported: edit, current } = project
   const currentRef = useRef(current)
   currentRef.current = current
   const ownId = mainState === 'connected' ? main.session?.boardId : undefined
@@ -104,7 +105,7 @@ export function useBoards(
       const nextAddr = ownAddress ?? p.bleAddress
       if (nextId === p.boardId && nextAddr === p.bleAddress) return p
       return { ...p, ...(nextId !== undefined ? { boardId: nextId } : {}), ...(nextAddr !== undefined ? { bleAddress: nextAddr } : {}) }
-    }, 'boards')
+    })
   }, [ownId, newOwnId, ownAddress, edit])
 
   useEffect(() => {
@@ -112,7 +113,7 @@ export function useBoards(
     let alive = true
     readBleName(main, catalog).then((name) => {
       if (!alive || !name) return
-      edit((p) => (p.bleName === name ? p : { ...p, bleName: name }), 'boards')
+      edit((p) => (p.bleName === name ? p : { ...p, bleName: name }))
     }, () => undefined)
     return () => { alive = false }
   }, [mainState, main, catalog, edit])
@@ -151,8 +152,8 @@ export function useBoards(
         const other = tag && tag.project !== currentRef.current ? readProjectText(tag.project) : undefined
         const part = other ? partOf(other, tag!.board) : undefined
         const ownDevices = projectRef.current.boards?.find((b) => b.id === id)?.project?.devices ?? []
-        const devices = linkedBoardDevices(catalog, stored ? stored.devices.map((d) => ({ id: d.id, type: d.type, name: d.name })) : [], rows, ownDevices)
         const profile = stored ? withBoard(stored, base) : undefined
+        const devices = linkedBoardDevices(catalog, stored ? stored.devices.map((d) => ({ id: d.id, type: d.type, name: d.name })) : [], rows, ownDevices, profile?.platform ?? base.platform)
         setRead((m) => new Map(m).set(remote.key, { id, ...(profile ? { profile } : {}), ...(profileResult.status === 'rejected' ? { unread: true } : {}), devices }))
         const ble = remote.target.kind === 'ble' ? { ...remote.target.link, ...(bleName ? { name: bleName } : {}) } : undefined
         edit((p) => rememberBoard(p, remote.key, {
@@ -162,7 +163,7 @@ export function useBoards(
           ...(devices.length > 0 ? { knownDevices: devices } : {}),
           ...(tag ? { tag } : {}),
           ...(part ? { part } : {}),
-        }, currentRef.current) ?? p, 'boards')
+        }, currentRef.current) ?? p)
         finishDetect(remote.key)
       })
     }

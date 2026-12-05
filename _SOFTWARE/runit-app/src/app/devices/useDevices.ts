@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createEngine } from '@engine'
 import { bundledServiceCatalog, combineResolvers, CommandError, decodeEvent, deviceRefs, ErrorInterpreter, programRefs, Services } from '@backend'
-import type { CatalogEntry, FieldValues, LinkState, RunitLink } from '@backend'
-import type { ProfileState, BoardProfileState } from './useBoardProfile'
+import type { CatalogEntry, LinkState, RunitLink } from '@backend'
+import type { BoardProfileState } from './useBoardProfile'
 import type { useProject } from '../project/useProject'
 import { parseProject, serializeProject } from '../project/projectFile'
 import type { ProjectAction, ProjectDevice, ProjectFile, Step } from '../project/projectFile'
@@ -11,7 +11,7 @@ import { boardLinkKind } from '../remote/remote'
 import { EMPTY_LAYOUT } from '../code/canvas/layout'
 import { boardHoldsJson, otherBoardProfile, readBoardProfile, writeBoardProfile } from './boardProfile'
 import { bootSteps, withBoard } from './boardEditor'
-import { readFromBoard, removeProjectBoot, writeToBoard } from './boardSync'
+import { removeProjectBoot, writeToBoard } from './boardSync'
 import type { ProjectTag } from './boardSync'
 import type { SyncProgress } from './boardSync'
 import { baseConfig, boardDeviceId, decodeOps, DEVICE_COMMANDS, DEVICE_EVENTS, deviceList, deviceProblems, hydrateRemoteDevices, isBuiltinType, lifecycleOf, nextActionId, nextDeviceId, pinNamer, renumberDevice } from './devices'
@@ -40,8 +40,6 @@ export interface DevicesNote {
  * a failure read for a user (the error record with the devices' names).
  */
 /**
- * `autoSync`: read the board into the project each time it connects (when the project has nothing unwritten).
- *
  * `tag`: which project this is and which board of it (boardSync.ts `ProjectTag`), written with the project so a board that
  * connects opens it.
  *
@@ -50,7 +48,7 @@ export interface DevicesNote {
  * edited project IS the profile: its devices are added, changed and removed like a project's, and Write and Read are the profile's
  * to and from the board; it has no actions and no program. When the board connects, this instance loads the board's profile.
  */
-export function useDevices(link: RunitLink, linkState: LinkState, project: ProjectState, autoSync = false, profile?: BoardProfileState, scope: 'app' | 'board' = 'app', remoteContext?: readonly RemoteBoardContext[], onBeforeWrite?: () => void, onAfterWrite?: () => Promise<void>, onError?: (text: string) => void, tag?: ProjectTag, connection?: { readonly foreign: boolean; readonly onWritten: () => void }) {
+export function useDevices(link: RunitLink, linkState: LinkState, project: ProjectState, profile?: BoardProfileState, scope: 'app' | 'board' = 'app', remoteContext?: readonly RemoteBoardContext[], onBeforeWrite?: () => void, onAfterWrite?: () => Promise<void>, onError?: (text: string) => void, tag?: ProjectTag, connection?: { readonly foreign: boolean; readonly onWritten: () => void }) {
   // The connected board runs another project than the open one: nothing is put on it until a Write.
   const foreign = connection?.foreign === true
   const catalog = useMemo(bundledServiceCatalog, [])
@@ -344,17 +342,15 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
 
   /* ---- the board ---- */
 
-  const run = useCallback(async (work: () => Promise<string>, userAction: boolean) => {
+  const run = useCallback(async (work: () => Promise<string>) => {
     setBusy({ step: 'Starting', done: 0, total: 1 })
     setNote(undefined)
     try {
-      const text = await work()
-      // A line for what the user asked; the read at connect stays quiet.
-      if (userAction) setNote({ tone: 'info', text })
+      setNote({ tone: 'info', text: await work() })
     } catch (failure) {
       const msg = explain(failure)
       setNote({ tone: 'error', text: msg })
-      if (userAction) onError?.(msg)
+      onError?.(msg)
     } finally {
       setBusy(undefined)
     }
@@ -394,26 +390,18 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
       await onAfterWrite?.()
       throw err
     }
-  }, true), [run, scope, link, catalog, board, project.project, snapshot, boot, profile, services, onBeforeWrite, onAfterWrite, tag, connection])
+  }), [run, scope, link, catalog, board, project.project, snapshot, boot, profile, services, onBeforeWrite, onAfterWrite, tag, connection])
 
-  const read = useCallback((userAction = true) => run(async () => {
-    if (scope === 'board') {
-      const stored = await readBoardProfile(link, catalog)
-      if (!stored) return 'The board keeps no profile: nothing read.'
-      const read = withBoard(stored, profile!.base)
-      profile!.load(read)
-      setSynced(serializeProject(read))
-      setHeld(undefined)
-      return `Read the profile from the board: ${read.name}.`
-    }
-    const result = await readFromBoard()
-    const read = result.project
-    if (read) {
-      edit(() => read)
-      setSynced(serializeProject(read))
-    }
-    return result.notes.join(' ')
-  }, userAction), [run, scope, link, catalog, edit, profile])
+  /** The board profile mode's Read: the profile the board holds becomes the project's. */
+  const read = useCallback(() => run(async () => {
+    const stored = await readBoardProfile(link, catalog)
+    if (!stored) return 'The board keeps no profile: nothing read.'
+    const read = withBoard(stored, profile!.base)
+    profile!.load(read)
+    setSynced(serializeProject(read))
+    setHeld(undefined)
+    return `Read the profile from the board: ${read.name}.`
+  }), [run, link, catalog, profile])
 
   // A board that connects says which profile it holds (SYS_BOARD.MD): the same as the project's (most connections) is told by length
   // and CRC; another one is read whole and kept (`held`) to show what differs (`mismatch`), never taken by itself: the project says
@@ -469,31 +457,17 @@ export function useDevices(link: RunitLink, linkState: LinkState, project: Proje
     setNote({ tone: 'info', text: `The project runs the board's profile now: ${held.name}.` })
   }, [held, profile])
 
-  // A board that has just connected (again, after a restart or a drop) is read into the project, so what the app shows is what the
-  // board has. Not over changes that are not written yet: those are the user's, Read does it by hand (Undo goes back).
-  const latest = useRef({ read, pending, autoSync })
-  latest.current = { read, pending, autoSync }
-  const wasConnected = useRef(false)
+  // A link that comes up or drops forgets the pins' states; what failed while the board was away ("not connected") is no longer true.
   useEffect(() => {
-    const up = connected && !wasConnected.current
-    wasConnected.current = connected
-    if (!connected || up) setPinKinds(new Map())
-    // What failed while the board was away ("not connected") is no longer true.
-    if (up) setNote((n) => (n?.tone === 'error' ? undefined : n))
-    if (!up || !latest.current.autoSync) return
-    // A moment for the link to settle after it comes up.
-    const timer = window.setTimeout(() => {
-      if (latest.current.pending) setNote({ tone: 'info', text: 'Not read from the board: the project has changes that are not written yet. Read does it by hand (Undo goes back).' })
-      else void latest.current.read(false)
-    }, 600)
-    return () => window.clearTimeout(timer)
+    setPinKinds(new Map())
+    if (connected) setNote((n) => (n?.tone === 'error' ? undefined : n))
   }, [connected])
 
   return {
     scope, project: project.project, locked: scope === 'board' && Boolean(profile?.current.locked), catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
-    live, ops, probe, refreshOps, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
+    live, ops, probe, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
     updateDevice, addDevice, removeDevice, setDefaults, addAction, updateAction, removeAction,
-    write: () => void write(), read: () => void read(), pending, busy, note, clearNote: () => setNote(undefined), mismatch, takeBoardProfile,
+    write: () => void write(), read: () => void read(), pending, busy, note, mismatch, takeBoardProfile,
   }
 }
 

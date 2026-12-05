@@ -35,7 +35,7 @@ interface Printed {
 }
 
 /** The text of a formula whose code and constants are given (the bytes of a block's state, parsed). */
-export const decompileCode = (context: FormulaContext, code: Uint8Array, constants: readonly number[]): DecompileResult => {
+const decompileCode = (context: FormulaContext, code: Uint8Array, constants: readonly number[]): DecompileResult => {
   const names = new Map([...context.opcodes].map(([name, value]) => [value, name]))
   const table = OP_INFO[context.flavor]
   const stack: Tree[] = []

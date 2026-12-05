@@ -14,7 +14,7 @@ const MAX_CELLS = 8
 export const pinLead = (value: ValueKind) => (value === 'object' || value === 'cell' ? 'reference' : value === 'bool' || value === 'flow' ? 'bool' : 'number')
 
 /** The type a new variable for a pin gets; none for a pin that takes a whole object. */
-export const typeForPin = (value: ValueKind): ValueType | undefined =>
+const typeForPin = (value: ValueKind): ValueType | undefined =>
   value === 'bool' || value === 'flow' ? 'bool' : value === 'int' ? 'i32' : value === 'float' || value === 'any' ? 'f32' : undefined
 
 /** A name a variable can have (the engine's rule for a plain path name). */

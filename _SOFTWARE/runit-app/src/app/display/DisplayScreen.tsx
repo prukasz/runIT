@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Activity, Monitor, Play, PlugZap, RotateCcw, Sparkles, Square, Unplug } from 'lucide-react'
+import { Activity, Play, PlugZap, RotateCcw, Sparkles, Square, Unplug } from 'lucide-react'
 import type { FieldValues } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSection, EditableField, FormGrid, FormRow, NumberField, PageShell, ScreenNote, Slider, Switch, useErrorToast } from '@ui/components'
 import type { Choice } from '@ui/components'
 import type { ProjectFile } from '../project/projectFile'
 import { FieldsForm } from '../devices/FieldsForm'
 import { spiBus, withScreen } from './display'
-import { DEVICE_COMMANDS, baseConfig } from '../devices/devices'
+import { DEVICE_COMMANDS, baseConfig, showAnswer } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { DevicesState } from '../devices/useDevices'
 
@@ -19,13 +19,6 @@ const ROTATION_CHOICES: readonly Choice<number>[] = [
   { value: 2, label: '180° (Portrait flip)' },
   { value: 3, label: '270° (Landscape flip)' },
 ]
-
-const HEALTH_LABELS: Readonly<Record<number, string>> = {
-  0: 'Unknown (SDO not wired)',
-  1: 'OK',
-  2: 'Restarted',
-  3: 'No answer',
-}
 
 type RenderPhase = 'idle' | 'stopped' | 'running'
 
@@ -101,12 +94,8 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
 
   const checkHealth = () => go(async () => {
     const { value } = await devices.services.device(device.id, 'DISPLAY', 'HEALTH', undefined, { side: 'read' })
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      const rec = value as { health?: number; power_mode?: number }
-      const label = HEALTH_LABELS[rec.health ?? 0] ?? String(rec.health ?? '?')
-      const hex = typeof rec.power_mode === 'number' ? ` (RDDPM 0x${rec.power_mode.toString(16).toUpperCase().padStart(2, '0')})` : ''
-      setHealthText(`${label}${hex}`)
-    }
+    const command = devices.services.catalog.contract('DISPLAY').commands.get('HEALTH')
+    if (command) setHealthText(showAnswer(command, 'read', value, devices.nameOf, devices.pinName, device.id))
   })
 
   const presets = (type?.presets ?? []).map((p): Choice<string> => ({ value: p.id, label: p.label, ...(p.description ? { description: p.description } : {}) }))
@@ -131,7 +120,7 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
           </FormRow>
         </FormGrid>
       )}
-      {healthText && <ScreenNote>Panel health: {healthText}</ScreenNote>}
+      {healthText && <ScreenNote>{healthText}</ScreenNote>}
       {type?.config && (
         <DisclosureSection label="Panel configuration" defaultOpen={!present}>
           {!device.system && (
@@ -259,13 +248,13 @@ export function DisplayScreen({ devices, owner, locked = false }: {
             setPhase('idle')
           }
         }
-      } catch {
-        // Ignore if connected firmware has no RENDER service
+      } catch (failure) {
+        if (!cancelled) showError(devices.explain(failure))
       }
     }
     void sync()
     return () => { cancelled = true }
-  }, [devices.connected, devices.services])
+  }, [devices.connected, devices.services, devices.explain, showError])
 
   const selectedPresent = displayId !== undefined && devices.connected && devices.live.get(displayId)?.state === 'present'
   const renderInstalled = installedDisplay !== undefined && phase !== 'idle'

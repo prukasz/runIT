@@ -5,7 +5,7 @@
  */
 
 /** Element type of an object (`vm_obj_t_e`, minus VM_OBJ_NONE). */
-export const OBJ_TYPES = ['ptr', 'u8', 'u32', 'i32', 'f32', 'bool', 'str'] as const
+const OBJ_TYPES = ['ptr', 'u8', 'u32', 'i32', 'f32', 'bool', 'str'] as const
 export type ObjType = (typeof OBJ_TYPES)[number]
 
 export type Scalar = number | boolean
@@ -50,5 +50,5 @@ export type IndexStep =
   | { readonly kind: 'name'; readonly name: string }
 
 /** Execution control commands the app sends (`vm_exec_command_e`). */
-export const EXEC_COMMANDS = ['scan', 'once', 'block', 'next', 'restart', 'normal', 'pause', 'resume', 'reset', 'ackFault', 'retainClear'] as const
+const EXEC_COMMANDS = ['scan', 'once', 'block', 'next', 'restart', 'normal', 'pause', 'resume', 'reset', 'ackFault', 'retainClear'] as const
 export type ExecCommand = (typeof EXEC_COMMANDS)[number]

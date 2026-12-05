@@ -12,19 +12,11 @@ import type { DeviceInfo } from '../devices/devices'
 
 export type ControllerKind = ControllerKindId
 
-/** Legacy type constants kept for tests/diagnostics; runtime lookup resolves by descriptor `controller` + `board.platform`. */
-export const UART_TYPE = 'esp32s3_uart'
-export const I2C_TYPE = 'esp32s3_i2c'
-export const SPI_TYPE = 'esp32s3_spi'
-export const INTERFACE_TYPES: ReadonlySet<string> = new Set([UART_TYPE, I2C_TYPE, SPI_TYPE, 'esp32_uart', 'esp32_i2c', 'esp32_spi'])
-
 /** Whether a device type is an SoC interface controller (managed on the Interfaces tabs, not in Add device). */
-export const isInterfaceType = (type: CatalogEntry | undefined): boolean =>
-  type?.controller !== undefined || (type !== undefined && INTERFACE_TYPES.has(type.id))
+export const isInterfaceType = (type: CatalogEntry | undefined): boolean => type?.controller !== undefined
 
 /** Which controller kind a device type belongs to, from its descriptor metadata. */
-export const controllerKindOf = (type: CatalogEntry | undefined): ControllerKind | undefined =>
-  type?.controller?.kind ?? (type?.id === UART_TYPE ? 'uart' : type?.id === I2C_TYPE ? 'i2c' : type?.id === SPI_TYPE ? 'spi' : undefined)
+export const controllerKindOf = (type: CatalogEntry | undefined): ControllerKind | undefined => type?.controller?.kind
 
 /** The UART the console has (the board's console provider): taken unless a device of this board uses it. */
 export const CONSOLE_UART = 0
@@ -40,11 +32,8 @@ export interface Controller {
   readonly portField: string
 }
 
-/** The config field that is a controller's port (fallback map when no catalog entry is passed). */
-export const PORT_FIELD: Readonly<Record<ControllerKind, string>> = { uart: 'uart_num', i2c: 'port', spi: 'host' }
-
 /** The controller device type for `kind` on `platform` (falls back to any controller of `kind` if `platform` is unset). */
-export const controllerType = (catalog: ServiceCatalog, kind: ControllerKind, platform?: string): CatalogEntry | undefined => {
+const controllerType = (catalog: ServiceCatalog, kind: ControllerKind, platform?: string): CatalogEntry | undefined => {
   const candidates = [...catalog.devices.values()].filter((d) => d.controller?.kind === kind)
   if (platform) {
     const exact = candidates.find((d) => d.platform === platform)
@@ -53,21 +42,17 @@ export const controllerType = (catalog: ServiceCatalog, kind: ControllerKind, pl
   return candidates.find((d) => !d.platform) ?? candidates[0]
 }
 
-/** Config field that selects a controller's port for `kind` on `platform`. */
-export const portFieldOf = (catalog: ServiceCatalog, kind: ControllerKind, platform?: string): string =>
-  controllerType(catalog, kind, platform)?.controller?.portField ?? PORT_FIELD[kind]
-
 /** Every controller of a kind the board's MCU platform has: the choices of its type's `port_field`. */
 export const controllers = (catalog: ServiceCatalog, kind: ControllerKind, platform?: string): Controller[] => {
   const type = controllerType(catalog, kind, platform)
   if (!type) return []
-  const portField = type.controller?.portField ?? PORT_FIELD[kind]
+  const portField = type.controller!.portField
   return (type.config?.fields.find((f) => f.id === portField)?.choices ?? [])
     .map((c) => ({ kind, port: Number(c.value), label: c.label, typeId: type.id, portField }))
 }
 
 /** The device of this board that holds a controller, when one does. */
-export const holderOf = (devices: readonly DeviceInfo[], controller: Controller): DeviceInfo | undefined =>
+const holderOf = (devices: readonly DeviceInfo[], controller: Controller): DeviceInfo | undefined =>
   devices.find((d) => d.board === undefined && d.type?.id === controller.typeId && Number(d.config[controller.portField]) === controller.port)
 
 /** What holds a controller: a device, the console, a link to another board, or nothing. */

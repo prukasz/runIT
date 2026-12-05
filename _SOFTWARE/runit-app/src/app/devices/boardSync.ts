@@ -103,7 +103,7 @@ export const projectBootFrames = (catalog: ServiceCatalog, sections: readonly Se
 ]
 
 /** The records a write of `project` stores and runs at boot, each as a section: settings, devices, VM program, BLE link, boot list. */
-export const projectRecords = (defs: LinkDefinitions, catalog: ServiceCatalog, board: BoardDescriptor, project: ProjectFile) => {
+const projectRecords = (defs: LinkDefinitions, catalog: ServiceCatalog, board: BoardDescriptor, project: ProjectFile) => {
   // The project's power manager is started first (its record), then its settings can be taken; without it the board has none.
   const settings = [
     ...(project.powerManager ? [powerManagerSection(catalog, board)] : []),
@@ -241,12 +241,3 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
         : ''
   return `Written and run: ${settings.length} setting record(s), ${sections.length - settings.length} device record(s), ${project.actions.length} action(s). Saved to run automatically at boot.${progNote}${removed}`
 }
-
-/** What reading the board gives: the project it keeps a copy of (none: the board keeps none) and the notes for the user. */
-export interface BoardRead {
-  readonly project?: ProjectFile
-  readonly notes: readonly string[]
-}
-
-/** The board keeps no copy of the project: the project is the app's. */
-export const readFromBoard = async (): Promise<BoardRead> => ({ notes: ['The board keeps no copy of the project: it stays in this app, Write puts its devices on the board.'] })

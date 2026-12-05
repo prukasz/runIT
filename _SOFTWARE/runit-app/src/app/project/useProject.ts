@@ -3,7 +3,7 @@ import { bundledServiceCatalog } from '@backend'
 import { bundledProfiles } from '../devices/profileLibrary'
 import { changeProfileLibrary, profileLibrary } from '../devices/profileStore'
 import { adoptProfiles, embeddedProfiles } from '../devices/projectProfiles'
-import { editTracked, redoTracked, resetTracked, startTracked, undoTracked } from './history'
+import { editEverywhere, editTracked, redoTracked, resetTracked, startTracked, undoTracked } from './history'
 import type { TrackedHistory } from './history'
 import { boardProject, emptyProject, parseProject, PROJECT_EXTENSION, projectFileName, serializeProject, withBoardProject } from './projectFile'
 import type { ProjectFile } from './projectFile'
@@ -53,13 +53,6 @@ const startIndex = (): { index: ProjectIndex; project: ProjectFile } => {
   return { index, project }
 }
 
-/** What the last file action said: a message, an error, or the mistakes found in an opened project. */
-export interface FileNote {
-  readonly tone: 'info' | 'error'
-  readonly text: string
-  readonly problems?: readonly string[]
-}
-
 /** The file chooser: a file the user picks, as text; undefined when the chooser is closed. */
 export const chooseFile = (accept = `${PROJECT_EXTENSION},.json,application/json`): Promise<{ name: string; text: string } | undefined> =>
   new Promise((resolve) => {
@@ -76,7 +69,7 @@ export const chooseFile = (accept = `${PROJECT_EXTENSION},.json,application/json
   })
 
 /** Hands the text to the user as a file (the browser's download; the desktop app asks where to save it). */
-export const download = (name: string, text: string) => {
+const download = (name: string, text: string) => {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
   const link = document.createElement('a')
   link.href = url
@@ -89,9 +82,7 @@ export function useProject(onError?: (text: string) => void) {
   const [start] = useState(startIndex)
   const [index, setIndex] = useState<ProjectIndex>(start.index)
   const [tracked, setTracked] = useState<TrackedHistory<ProjectFile>>(() => startTracked(start.project))
-  const [note, setNote] = useState<FileNote | undefined>()
   const reportError = useCallback((text: string, problems?: readonly string[]) => {
-    setNote({ tone: 'error', text, ...(problems ? { problems } : {}) })
     onError?.(problems && problems.length > 0 ? `${text} ${problems[0]}` : text)
   }, [onError])
   const { history, recordSeq, resetSeq } = tracked
@@ -121,6 +112,8 @@ export function useProject(onError?: (text: string) => void) {
     const next = change(t.history.present)
     return next === t.history.present ? t : { ...t, history: { ...t.history, present: next } }
   }), [])
+  /** What a board reports of itself (its id, address, name, the boards linked to it): in every state, so Undo never takes it back. */
+  const editReported = useCallback((change: (project: ProjectFile) => ProjectFile) => setTracked((t) => editEverywhere(t, change)), [])
   const rename = useCallback((name: string) => edit((p) => (p.name === name ? p : { ...p, name }), 'name'), [edit])
   const undo = useCallback(() => setTracked(keepingBoards(undoTracked)), [])
   const redo = useCallback(() => setTracked(keepingBoards(redoTracked)), [])
@@ -142,7 +135,6 @@ export function useProject(onError?: (text: string) => void) {
 
   const newProject = () => {
     add(emptyProject())
-    setNote(undefined)
   }
 
   const switchTo = (id: string) => {
@@ -150,7 +142,6 @@ export function useProject(onError?: (text: string) => void) {
     const contents = readProjectText(id)
     if (!contents) return reportError('That project is no longer readable.')
     show(index, id, contents)
-    setNote(undefined)
   }
 
   /** Deletes project `id`; deleting the open one opens the last changed other one, or a new empty one when it was the only one. */
@@ -182,24 +173,20 @@ export function useProject(onError?: (text: string) => void) {
     const adopted = adoptProfiles(read.project, read.profiles ?? [], profileLibrary(), bundledProfiles(bundledServiceCatalog()))
     changeProfileLibrary(() => adopted.library)
     add(adopted.project)
-    if (read.problems.length) {
-      reportError(`${file.name} imported with ${read.problems.length} issue(s):`, read.problems)
-    } else {
-      setNote({ tone: 'info', text: `${file.name} imported.` })
-    }
+    if (read.problems.length) reportError(`${file.name} imported with ${read.problems.length} issue(s):`, read.problems)
   }
 
   const exportFile = () => {
     const name = projectFileName(project.name)
     // The file carries the board profiles it names that another app may not have.
     download(name, serializeProject(project, embeddedProfiles(project, profileLibrary(), bundledProfiles(bundledServiceCatalog()))))
-    setNote({ tone: 'info', text: `Exported as ${name}.` })
   }
 
   return {
     project,
     edit,
     editQuiet,
+    editReported,
     rename,
     undo,
     redo,
@@ -218,8 +205,6 @@ export function useProject(onError?: (text: string) => void) {
     remove,
     importFile: () => void importFile(),
     exportFile,
-    note,
-    clearNote: () => setNote(undefined),
   }
 }
 
@@ -253,6 +238,7 @@ export function useBoardView(main: ProjectState, id: number): ProjectState {
   return {
     ...main, project, edit, rename, undo, redo,
     editQuiet: (change) => editQuiet((p) => withBoardProject(p, id, change(boardProject(p, id)))),
+    editReported: (change) => main.editReported((p) => withBoardProject(p, id, change(boardProject(p, id)))),
     canUndo: history.past.length > 0, canRedo: history.future.length > 0, recordSeq, resetSeq,
   }
 }

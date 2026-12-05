@@ -1,7 +1,7 @@
 import type { FieldValues } from '../catalog/codec'
 import type { ServiceCatalog, Side } from '../catalog/services'
 import { bundledServiceCatalog } from '../definitions'
-import { createDeviceCall, createProviderCall, createRemoteDeviceCall, decodeAnswer, deviceCall, serviceCall } from '../protocol/calls'
+import { createDeviceCall, createRemoteDeviceCall, decodeAnswer, deviceCall, serviceCall } from '../protocol/calls'
 import type { CallArgs, Decoded, ServiceCall } from '../protocol/calls'
 import type { CommandOptions } from './commands'
 import type { RunitLink } from './link'
@@ -14,7 +14,6 @@ import type { RunitLink } from './link'
  *   const { value } = await services.call('SYS', 'PING')                                         // { uptime_ms: 1234 }
  *   await services.device(3, 'IO', 'LEVEL', { pin: 22, level: 'High' }, { side: 'write' })
  *   await services.create(20, 'servo', { pwm_pin: { device: 3, pin: 4 }, servo_type: 'SERVO_TYPE_ANGLE' })
- *   await services.createProvider(8, 'ble', { svc: 0xee00, chr: 0xee01, name: 'temp' })
  */
 
 export interface Answer {
@@ -55,11 +54,6 @@ export class Services {
   /** Makes device `device` an alias of device `remoteId` of board `board` (CREATE_REMOTE). */
   createRemote(device: number, type: string | number, board: number, remoteId: number, link: 'wired' | 'wireless' = 'wireless', options?: CommandOptions): Promise<Answer> {
     return this.send(createRemoteDeviceCall(this.catalog, device, type, board, remoteId, link), options)
-  }
-
-  /** Creates provider `id` of a type (a provider descriptor's id, `ble`) with its config. */
-  createProvider(id: number, type: string | number, config?: FieldValues, options?: CommandOptions): Promise<Answer> {
-    return this.send(createProviderCall(this.catalog, id, type, config), options)
   }
 
   /** Any call built with `protocol/calls.ts`. */

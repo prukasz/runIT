@@ -2,7 +2,7 @@ import type { Catalog } from '../catalog/catalog'
 import type { Diagnostic } from '../model/program/diagnostics'
 import type { ObjectPath } from '../model/paths/paths'
 import { concretePins } from '../model/program/pins'
-import type { BlockInstance, Project, Source } from '../model/program/program'
+import type { Project, Source } from '../model/program/program'
 import { DEFAULT_LIMITS } from '../wire/load/limits'
 import type { VmLimits } from '../wire/load/limits'
 
@@ -176,10 +176,4 @@ export const arrange = (catalog: Catalog, project: Project, limits: VmLimits = D
   }
 
   return { order, spans, diagnostics }
-}
-
-/** The blocks of `project` in execution order. */
-export const inExecutionOrder = (project: Project, arrangement: Arrangement): BlockInstance[] => {
-  const byId = new Map(project.blocks.map((b) => [b.id, b]))
-  return arrangement.order.map((id) => byId.get(id)!)
 }

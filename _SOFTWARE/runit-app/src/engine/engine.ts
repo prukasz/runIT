@@ -5,9 +5,8 @@ import type { BlockCodec, CodecRegistry } from './compiler/block/codecs'
 import { compile } from './compiler/compile'
 import type { CompileOptions, CompileResult } from './compiler/compile'
 import { expressionCodecs } from './compiler/block/expressionCodec'
-import { loadFrames } from './wire/load/frames'
 import { watchPlan } from './compiler/watch'
-import type { WatchDetail, WatchPlan } from './compiler/watch'
+import type { WatchPlan } from './compiler/watch'
 import { variableTelemetryReader, variableWriteFrames } from './compiler/runtime'
 import type { VariableWrite } from './compiler/runtime'
 import { expressionLanguage } from './expression'
@@ -111,9 +110,9 @@ export class Engine {
     return variableTelemetryReader(this.vm, result)
   }
 
-  /** What to subscribe to for a live view (`flow`) or a debug view (`full`), within the board's limits (`watchPlan`). */
-  watch(result: CompileResult, detail: WatchDetail): WatchPlan {
-    return watchPlan(result, detail, this.limits)
+  /** What to subscribe to for the live and the debug view, within the board's limits (`watchPlan`). */
+  watch(result: CompileResult): WatchPlan {
+    return watchPlan(result, this.limits)
   }
 
   reset(): LoadFrame {

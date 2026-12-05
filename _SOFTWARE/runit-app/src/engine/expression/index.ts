@@ -1,4 +1,4 @@
-export { decompileCode, decompileState } from './decompile'
+export { decompileState } from './decompile'
 export type { DecompileResult } from './decompile'
 export { compileFormula, formulaContext, formulaState, parseFormulaState } from './formula'
 export type { Formula, FormulaContext, FormulaResult } from './formula'

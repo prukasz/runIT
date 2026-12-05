@@ -12,7 +12,7 @@ const CONNECT_VIEW: Partial<Record<LinkState, { label: string; tone: string; Ico
 }
 
 /** The right panel when the connection button is open: which board (its name and address), Connect / Disconnect, the boards nearby (desktop app), connecting automatically, forgetting the board, and the project the connected board runs. */
-export function ConnectionPanel({ state, board, searching, bluetoothOff, reason, available, scan, auto, onAuto, sync, onSync, onConnect, onDisconnect, onForget, onChoose, onCancelScan, runs }: {
+export function ConnectionPanel({ state, board, searching, bluetoothOff, reason, available, scan, auto, onAuto, onConnect, onDisconnect, onForget, onChoose, onCancelScan, runs }: {
   state: LinkState
   board?: RememberedBoard
   /** Looking for the remembered board (connection.ts). */
@@ -25,9 +25,6 @@ export function ConnectionPanel({ state, board, searching, bluetoothOff, reason,
   scan?: readonly ScanResult[]
   auto: boolean
   onAuto: (on: boolean) => void
-  /** Read the board into the project each time it connects. */
-  sync: boolean
-  onSync: (on: boolean) => void
   onConnect: () => void
   onDisconnect: () => void
   onForget: () => void
@@ -73,7 +70,6 @@ export function ConnectionPanel({ state, board, searching, bluetoothOff, reason,
         </div>
       )}
       <Switch checked={auto} onChange={onAuto} label="Connect automatically" />
-      <Switch checked={sync} onChange={onSync} label="Read the board when it connects" />
       <div className="connection-actions">
         <Button block disabled={!available || !board} onClick={onForget}>Forget device</Button>
       </div>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { emptyProject, parseProject, PROJECT_VERSION, projectCounts, projectFileName, serializeProject } from '../../src/app/project/projectFile'
+import { emptyProject, parseProject, projectCounts, projectFileName, serializeProject } from '../../src/app/project/projectFile'
 import type { ProjectFile } from '../../src/app/project/projectFile'
-import { amend, editTracked, record, redo, redoTracked, resetTracked, startHistory, startTracked, undo, undoTracked } from '../../src/app/project/history'
+import { amend, editEverywhere, editTracked, record, redo, redoTracked, resetTracked, startHistory, startTracked, undo, undoTracked } from '../../src/app/project/history'
 import { withBoardProjectsOf } from '../../src/app/project/useProject'
 import { dropTarget, isTextInputTarget, popRedo, popUndo, pushTarget, startTimeline } from '../../src/app/project/undoTimeline'
 
@@ -50,9 +50,8 @@ describe('the project file', () => {
   it('a file that is not a project is a message, never an exception', () => {
     expect(parseProject('not json')).toMatchObject({ ok: false, error: expect.stringMatching(/not JSON/) })
     expect(parseProject('{"a":1}')).toMatchObject({ ok: false, error: expect.stringMatching(/not a runIT project/) })
-    expect(parseProject(JSON.stringify({ format: 'runit-project', version: PROJECT_VERSION + 1 }))).toMatchObject({ ok: false, error: expect.stringMatching(/newer app/) })
-    expect(parseProject(JSON.stringify({ format: 'runit-project', version: 1, program: {} }))).toMatchObject({ ok: false, error: expect.stringMatching(/no program/) })
-    expect(parseProject(JSON.stringify({ format: 'runit-project', version: 1, program: { variables: [], blocks: [] }, devices: [{ id: 'x' }] }))).toMatchObject({ ok: false })
+    expect(parseProject(JSON.stringify({ format: 'runit-project', program: {} }))).toMatchObject({ ok: false, error: expect.stringMatching(/no program/) })
+    expect(parseProject(JSON.stringify({ format: 'runit-project', program: { variables: [], blocks: [] }, devices: [{ id: 'x' }] }))).toMatchObject({ ok: false })
   })
 
   it('a project with mistakes opens and lists them', () => {
@@ -70,6 +69,18 @@ describe('the project file', () => {
 })
 
 describe('undo and redo', () => {
+  it('a change made everywhere stays through Undo and Redo, and is no step', () => {
+    let t = startTracked({ name: 'a', id: 0 })
+    t = editTracked(t, (p) => ({ ...p, name: 'b' }), undefined, 0)
+    t = undoTracked(editTracked(t, (p) => ({ ...p, name: 'c' }), undefined, 10_000))
+    const reported = editEverywhere(t, (p) => ({ ...p, id: 7 }))
+    expect(reported.recordSeq).toBe(t.recordSeq)
+    expect(reported.history.present).toEqual({ name: 'b', id: 7 })
+    expect(undoTracked(reported).history.present).toEqual({ name: 'a', id: 7 })
+    expect(redoTracked(reported).history.present).toEqual({ name: 'c', id: 7 })
+    expect(editEverywhere(reported, (p) => p)).toBe(reported)
+  })
+
   it("the main board's undo leaves each board's own project as it is now; a board brought back keeps its own", () => {
     const arm = (name: string): ProjectFile => emptyProject(name)
     const past: ProjectFile = { ...emptyProject('Two'), boards: [{ id: 2, name: 'Arm', project: arm('Arm v1') }] }

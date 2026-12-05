@@ -10,8 +10,8 @@ import type { BlockContext } from '../blocks'
 
 /** Canvas units per grid cell (px at 100 % zoom). */
 export const GRID = 20
-export const ZOOM_MIN = 0.25
-export const ZOOM_MAX = 2
+const ZOOM_MIN = 0.25
+const ZOOM_MAX = 2
 
 export interface Point {
   readonly x: number
@@ -96,7 +96,7 @@ let measuring: CanvasRenderingContext2D | null | undefined
 const family = (): string => (typeof document === 'undefined' ? 'sans-serif' : getComputedStyle(document.body).fontFamily)
 
 /** Measures in the browser (a 2D context); an estimate where there is none. */
-export const measureText: Measure = (text, font, perChar) => {
+const measureText: Measure = (text, font, perChar) => {
   if (measuring === undefined) {
     try {
       measuring = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d')

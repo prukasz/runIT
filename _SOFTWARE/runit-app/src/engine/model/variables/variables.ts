@@ -160,7 +160,7 @@ export interface VariableProblem {
 }
 
 /** A name a path can address: not empty, at most NAME_MAX bytes of UTF-8, no control characters. */
-export const nameProblem = (name: string): string | undefined => {
+const nameProblem = (name: string): string | undefined => {
   if (name.length === 0) return 'The name is empty.'
   const bytes = utf8Length(name)
   if (bytes > NAME_MAX) return `The name is ${bytes} bytes; the limit is ${NAME_MAX}.`

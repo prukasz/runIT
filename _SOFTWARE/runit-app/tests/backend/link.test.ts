@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CommandError, errorCatalog, RunitLink } from '@backend'
+import { bundledServiceCatalog, CommandError, DEADMAN_COMMANDS, errorCatalog, RunitLink, serviceCall } from '@backend'
 import type { LinkStatus, Request } from '@backend'
 import { answer, CLIENT_ID, defs, elapse, FakeBoard, until, within } from './fakes'
 import { record } from './records'
@@ -22,7 +22,7 @@ describe('opening', () => {
   it('opens the runIT service: written on the session characteristic, heard on it and on the raw logs and telemetry', async () => {
     const board = new FakeBoard()
     const link = await linkTo(board)
-    expect(board.spec).toEqual({ service: defs.gatt.service, write: defs.gatt.session, notify: [defs.gatt.session], optional: [defs.gatt.logs, defs.gatt.telemetry, defs.gatt.bridge] })
+    expect(board.spec).toEqual({ service: defs.gatt.service, write: defs.gatt.session, notify: [defs.gatt.session], optional: [defs.gatt.logs, defs.gatt.telemetry] })
     expect(board.clientHello?.id).toBe(CLIENT_ID)
     expect(link.session).toMatchObject({ clientId: CLIENT_ID, boardId: board.boardId, bootId: board.bootId, buildId: 0xb17d1d, deadmanMs: 0 })
     await link.close()
@@ -242,6 +242,18 @@ describe('the session', () => {
     await until(() => seen.some((s) => s.state === 'connected'))
     expect(seen[0]).toMatchObject({ state: 'reconnecting', reason: 'The board restarted.' })
     expect(link.session?.bootId).toBe(2)
+    await link.close()
+  })
+
+  it('setDeadman writes the DEADMAN of the descriptor, and the link PINGs to keep it', async () => {
+    const board = new FakeBoard()
+    board.respond = (r, send) => send(answer(r))
+    const link = await linkTo(board)
+    await link.setDeadman(150)
+    const expected = serviceCall(bundledServiceCatalog(), DEADMAN_COMMANDS.service, DEADMAN_COMMANDS.set, { [DEADMAN_COMMANDS.timeout]: 150 }, 'write').request
+    expect(board.requests.some((r) => r.key === expected.key && [...r.data].join() === [...expected.body].join())).toBe(true)
+    expect(link.session?.deadmanMs).toBe(150)
+    await until(() => board.pings >= 2)
     await link.close()
   })
 

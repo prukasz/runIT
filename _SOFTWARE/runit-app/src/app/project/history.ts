@@ -13,7 +13,7 @@ export interface History<T> {
 export const HISTORY_LIMIT = 100
 
 /** Edits of one field closer together than this are one undo step. */
-export const COALESCE_MS = 1500
+const COALESCE_MS = 1500
 
 export const startHistory = <T>(present: T): History<T> => ({ past: [], present, future: [] })
 
@@ -84,6 +84,17 @@ export const undoTracked = <T>(state: TrackedHistory<T>): TrackedHistory<T> => {
 export const redoTracked = <T>(state: TrackedHistory<T>): TrackedHistory<T> => {
   const history = redo(state.history)
   return history === state.history ? state : { ...state, history, lastKey: undefined, lastAt: 0 }
+}
+
+/** `change` made in every state, past and undone ones too: a fact no Undo or Redo takes back (what a board reports of itself). */
+export const editEverywhere = <T>(state: TrackedHistory<T>, change: (state: T) => T): TrackedHistory<T> => {
+  const all = (states: readonly T[]) => {
+    const changed = states.map(change)
+    return changed.every((s, i) => s === states[i]) ? states : changed
+  }
+  const { past, present, future } = state.history
+  const history = { past: all(past), present: change(present), future: all(future) }
+  return history.past === past && history.present === present && history.future === future ? state : { ...state, history }
 }
 
 /** Starts a fresh history at `present` and bumps `resetSeq` so timelines drop stale entries for this store. */

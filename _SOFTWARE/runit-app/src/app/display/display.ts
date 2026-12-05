@@ -9,7 +9,7 @@ import type { ProjectFile } from '../project/projectFile'
  */
 
 /** The display type the screen is made of. */
-export const DISPLAY_TYPE = 'spi_lcd'
+const DISPLAY_TYPE = 'spi_lcd'
 
 /** The SPI bus a screen goes on: the first there is. */
 export const spiBus = (devices: readonly DeviceInfo[]): DeviceInfo | undefined =>

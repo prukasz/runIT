@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { bundledServiceCatalog } from '../../src/backend'
+import { bundledEnums, bundledServiceCatalog } from '../../src/backend'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import { withScreen } from '../../src/app/display/display'
 import { emptyProject } from '../../src/app/project/projectFile'
+import { showAnswer } from '../../src/app/devices/devices'
 import type { DeviceInfo } from '../../src/app/devices/devices'
 
 describe('turning the screen on', () => {
@@ -19,5 +20,15 @@ describe('turning the screen on', () => {
   it('makes no bus: without one nothing changes', () => {
     const project = emptyProject()
     expect(withScreen(project, [], board, catalog)).toBe(project)
+  })
+})
+
+describe('the panel health', () => {
+  it('names the state as the firmware does', () => {
+    const health = bundledServiceCatalog().contract('DISPLAY').commands.get('HEALTH')!
+    const value = (name: string) => bundledEnums().sys_display_health_e!.members.find((m) => m.name === name)!.value
+    const shown = (name: string) => showAnswer(health, 'read', { health: value(name), power_mode: 0x9c }, () => undefined, () => '')
+    expect(shown('SYS_DISPLAY_HEALTH_NO_ANSWER')).toContain('No answer')
+    expect(shown('SYS_DISPLAY_HEALTH_RESTARTED')).toContain('Restarted')
   })
 })

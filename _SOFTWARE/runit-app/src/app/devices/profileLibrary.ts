@@ -93,7 +93,7 @@ export const freeName = (entries: readonly ProfileEntry[], name: string): string
 }
 
 /** A new id for one of the user's profiles. */
-export const newProfileId = (library: ProfileLibrary): string => {
+const newProfileId = (library: ProfileLibrary): string => {
   let n = library.own.length + 1
   while (library.own.some((e) => e.id === `own:${n}`)) n++
   return `own:${n}`

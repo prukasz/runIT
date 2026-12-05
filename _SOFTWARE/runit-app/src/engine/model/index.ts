@@ -21,8 +21,8 @@ export {
   toPath,
 } from './paths/pathBuilder'
 export type { ChildOption, DraftProblem, DraftStep, DraftView, NextSteps, PathDraft, PositionOption, RootOption } from './paths/pathBuilder'
-export { formatPath, parsePath, resolvePath } from './paths/paths'
-export type { ObjectPath, ParsedPath, PathStep, Resolution, Target } from './paths/paths'
+export { formatPath, resolvePath } from './paths/paths'
+export type { ObjectPath, PathStep, Resolution, Target } from './paths/paths'
 export { concretePins } from './program/pins'
 export type { ConcretePin, ConcretePins } from './program/pins'
 export { newBlock } from './program/program'
@@ -34,7 +34,6 @@ export {
   flattenVariables,
   locate,
   moveVariable,
-  nameProblem,
   removeVariable,
   renameVariable,
   updateVariable,

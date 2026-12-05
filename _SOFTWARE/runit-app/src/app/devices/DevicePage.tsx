@@ -24,7 +24,7 @@ const PICTURE = /^!\[([^\]]*)\]\(([^)]+)\)\s*$/
 const ITEM = /^\s*([-*]|\d+\.)\s+(.*)$/
 
 /** The blocks of a manual: headings, paragraphs, lists, code, and pictures on a line of their own. */
-export const parseManual = (text: string): readonly Block[] => {
+const parseManual = (text: string): readonly Block[] => {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   const blocks: Block[] = []
   let i = 0
@@ -148,7 +148,7 @@ const C_TYPES = new Set(['void', 'bool', 'char', 'int', 'long', 'short', 'float'
 const C_TOKEN = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\.|[^"\\n])*"|'(?:\.|[^'\\n])*')|(^[ \t]*#[^\n]*)|(\b(?:0[xX][0-9a-fA-F]+|\d+)[uUlL]*\b)|([A-Za-z_]\w*)/gm
 
 /** A C file as React elements, its tokens coloured by class (`tok-*`); nothing from the file is inserted as HTML. */
-export const highlightC = (text: string): ReactNode[] => {
+const highlightC = (text: string): ReactNode[] => {
   const out: ReactNode[] = []
   let last = 0
   for (const match of text.matchAll(C_TOKEN)) {

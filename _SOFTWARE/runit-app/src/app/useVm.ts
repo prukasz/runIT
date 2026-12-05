@@ -55,6 +55,10 @@ export interface SafeState {
 /** The `vm_run_mode_e` member name of a number, from the published enums (never a number typed in here). */
 const runModeNames = (): ReadonlyMap<number, string> => new Map(bundledEnums().vm_run_mode_e?.members.map((member) => [member.value, member.name]) ?? [])
 
+/** Whether a `VM STATUS` answer says a program is started: its run mode is one in which it runs or waits for its next pass. */
+export const statusRuns = (status: unknown): boolean =>
+  (runModeNames().get(Number((status as { readonly mode?: unknown } | undefined)?.mode)) ?? '') in STARTED
+
 /** The safe state's reasons (`sys_safe_reason_e`), by value and by name. */
 const safeReasons = () => bundledEnums().sys_safe_reason_e?.members ?? []
 
@@ -78,7 +82,6 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const [board, setBoard] = useState<BoardRun | undefined>()
   const [safe, setSafe] = useState<SafeState | undefined>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | undefined>()
   const [progress, setProgress] = useState<string | undefined>()
   /** What this session loaded into the board and how it was started; the program of the project is `stale` when it has changed since. */
   const [loaded, setLoaded] = useState<{ program: Project; mode: RunMode; slow: number } | undefined>()
@@ -137,7 +140,6 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   useEffect(() => {
     setBoard(undefined)
     setSafe(undefined)
-    setError(undefined)
     if (!connected) return
     void refresh()
     // The board sends the two answers by itself from here on; the watches are added again when the link comes back.
@@ -211,13 +213,10 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
 
   const act = useCallback(async (command: () => Promise<unknown>) => {
     setBusy(true)
-    setError(undefined)
     try {
       await command()
     } catch (failure) {
-      const msg = errorText(failure)
-      setError(msg)
-      onError?.(msg)
+      onError?.(errorText(failure))
     } finally {
       setBusy(false)
       await refresh()
@@ -258,7 +257,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
           await send(frame, 'VM load')
           setProgress(`Loading the program ${i + 1}/${result.frames.length}`)
         }
-        const plan = mode === 'run' ? undefined : engine.watch(result, mode === 'debug' ? 'full' : 'flow')
+        const plan = mode === 'run' ? undefined : engine.watch(result)
         if (plan) watch.current = { result, reader: engine.telemetry(result), plan, mode }
         if (plan) await send(engine.subscribe(plan.ids), 'VM SUBSCRIBE')
         await send(engine.speed(mode === 'debug' ? slow : 1, mode === 'debug' ? stepMs : STEP_MS_BOARD), 'VM SPEED')
@@ -289,7 +288,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       const result = extra.length === 0 ? base : { ...base, ok: base.ok && !extra.some((d) => d.severity === 'error'), diagnostics: [...base.diagnostics, ...extra] }
       if (!result.ok) throw new Error(refusal(result))
       stopWatching()
-      const plan = engine.watch(result, 'flow')
+      const plan = engine.watch(result)
       watch.current = { result, reader: engine.telemetry(result), plan, mode: 'live' }
       await send(engine.subscribe(plan.ids), 'VM SUBSCRIBE')
     })
@@ -345,11 +344,9 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
     /** Whether a program is loaded and complete on the board: Run and Stop act on it. */
     real,
     running,
-    error,
     /** While a program is being loaded: how far. */
     progress,
-    /** What is loaded was started by this session: how, and whether the project's program has changed since. */
-    loaded: loaded && { mode: loaded.mode, slow: loaded.slow },
+    /** The running program was loaded by this session and the project's program has changed since. */
     stale,
     /** What the board says of the program that runs, for the screens (the `LiveContext`). */
     live,

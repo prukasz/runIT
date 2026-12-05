@@ -14,8 +14,7 @@ import type { BoardPower } from '../devices/boardDescriptor'
  * message, a project with mistakes in it opens and lists them (a mistake in a project is a diagnostic, AGENTS.md).
  */
 
-export const PROJECT_FORMAT = 'runit-project'
-export const PROJECT_VERSION = 1
+const PROJECT_FORMAT = 'runit-project'
 /** The extension a saved project gets. */
 export const PROJECT_EXTENSION = '.runit.json'
 
@@ -203,7 +202,7 @@ export interface EmbeddedProfile {
 
 /** The project as a file; `profiles`: the board profiles it names that another app's library may not have (Export). */
 export const serializeProject = (project: ProjectFile, profiles?: readonly EmbeddedProfile[]): string =>
-  JSON.stringify({ format: PROJECT_FORMAT, version: PROJECT_VERSION, ...project, ...(profiles && profiles.length > 0 ? { profiles } : {}) }, null, 2)
+  JSON.stringify({ format: PROJECT_FORMAT, ...project, ...(profiles && profiles.length > 0 ? { profiles } : {}) }, null, 2)
 
 export type ParseResult =
   | { readonly ok: true; readonly project: ProjectFile; readonly problems: readonly string[]; readonly profiles?: readonly EmbeddedProfile[] }
@@ -219,9 +218,6 @@ export const parseProject = (text: string): ParseResult => {
     return { ok: false, error: 'The file is not a project: it is not JSON.' }
   }
   if (!isObject(data) || data.format !== PROJECT_FORMAT) return { ok: false, error: 'The file is not a runIT project.' }
-  if (typeof data.version !== 'number' || data.version > PROJECT_VERSION) {
-    return { ok: false, error: `The project was saved by a newer app (format version ${String(data.version)}); this one reads up to ${PROJECT_VERSION}.` }
-  }
   const read = readProject(data)
   if (!read.ok || !Array.isArray(data.profiles)) return read
   // The profiles the file brings: one that does not read is a problem, the project still opens.

@@ -4,7 +4,7 @@ import { emptyProject } from '../../src/app/project/projectFile'
 import type { ProjectFile } from '../../src/app/project/projectFile'
 import { deviceList } from '../../src/app/devices/devices'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
-import { activate, CONSOLE_UART, controllers, devicesOnBus, holder, SPI_TYPE, UART_TYPE } from '../../src/app/interfaces/interfaces'
+import { activate, CONSOLE_UART, controllers, devicesOnBus, holder } from '../../src/app/interfaces/interfaces'
 import { describeBytes, encodeNumberBytes, formatHexDump, hexBytes, parseByte, signedBytes, stepByte } from '../../src/app/interfaces/i2c'
 
 const catalog = bundledServiceCatalog()
@@ -24,7 +24,7 @@ describe('the interface controllers', () => {
     const [spi2] = controllers(catalog, 'spi', board.platform)
     const empty = emptyProject()
     const { project: withSpi, id: spiId } = activate(empty, board, catalog, spi2!, undefined)
-    expect(withSpi.devices.find((d) => d.id === spiId)).toMatchObject({ type: SPI_TYPE, name: 'SPI2', config: { host: 2 } })
+    expect(withSpi.devices.find((d) => d.id === spiId)).toMatchObject({ type: 'esp32s3_spi', name: 'SPI2', config: { host: 2 } })
     const held = holder(deviceList(withSpi, catalog, board), withSpi, spi2!)
     expect(held.kind === 'device' && held.device.id).toBe(spiId)
     // Even if a display is listed before its SPI bus in project.devices, creationOrder places the SPI bus first.
@@ -47,7 +47,7 @@ describe('the interface controllers', () => {
     expect(holder(devices(linked), linked, uart1!).kind).toBe('link')
     expect(holder(devices(linked), linked, uart2!).kind).toBe('link')
     const { project, id } = activate(empty, board, catalog, uart2!, 1)
-    expect(project.devices.find((d) => d.id === id)).toMatchObject({ type: UART_TYPE, name: uart2!.label, config: { uart_num: 2, mode: 1 } })
+    expect(project.devices.find((d) => d.id === id)).toMatchObject({ type: 'esp32s3_uart', name: uart2!.label, config: { uart_num: 2, mode: 1 } })
     const held = holder(devices(project), project, uart2!)
     expect(held.kind === 'device' && held.device.id).toBe(id)
   })

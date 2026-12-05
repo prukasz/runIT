@@ -12,7 +12,7 @@ import type { PowerReading } from './powerDisplay'
  * anyway every few seconds), the short view's only unless `more`. The app asks for nothing after the first request (SYS_WATCH.MD).
  */
 
-export const POWER_REFRESH_MS = 1000
+const POWER_REFRESH_MS = 1000
 
 /** Each reading's value by its position in the list; undefined while unread or when its command did not answer. */
 export type PowerValues = readonly unknown[]

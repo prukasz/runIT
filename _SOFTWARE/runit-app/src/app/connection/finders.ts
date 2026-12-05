@@ -16,7 +16,7 @@ export const SCAN_MS = 8000
 const UNNAMED = 'runit'
 
 /** What a Chromium browser needs before a reloaded page can open the board with no chooser (`getDevices`, `watchAdvertisements`). */
-export const RESTORE_FLAGS = 'This browser cannot reconnect after a reload. Enable "Use the new permissions backend for Web Bluetooth" and '
+const RESTORE_FLAGS = 'This browser cannot reconnect after a reload. Enable "Use the new permissions backend for Web Bluetooth" and '
   + '"Experimental Web Platform features" in chrome://flags (edge://flags), restart it and connect once. Until then press Connect.'
 
 export const desktopFinder = (scanner: DesktopScanner, platform: WebBluetoothPlatform): BoardFinder => ({

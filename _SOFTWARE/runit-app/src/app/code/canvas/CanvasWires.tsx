@@ -13,7 +13,7 @@ import type { BlockShape, CanvasLayout, Point, RibbonSpan } from './layout'
 
 const anchorOfSource = (pin: BlockPin): 'eno' | { side: 'out'; index: number } => (pin === 'eno' ? pin : { side: 'out', index: pin })
 const wireClass = (wire: Wire): string => (wire.from.pin === 'eno' ? 'is-eno' : wire.to.side === 'en' ? 'is-gate' : 'is-data')
-export const wireKey = (wire: Wire): string => `${wire.from.block}:${wire.from.pin}>${wire.to.block}:${wire.to.side}${wire.to.index ?? ''}`
+const wireKey = (wire: Wire): string => `${wire.from.block}:${wire.from.pin}>${wire.to.block}:${wire.to.side}${wire.to.index ?? ''}`
 
 interface ChipWire {
   readonly key: string

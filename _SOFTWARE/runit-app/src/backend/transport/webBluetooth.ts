@@ -54,7 +54,7 @@ export interface WebBluetooth {
 const BASE_UUID = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i
 
 /** The 16-bit alias of a UUID the browser reports (`0000ffe1-0000-1000-8000-00805f9b34fb` is 0xFFE1); NaN for any other. */
-export const shortUuid = (uuid: string): number => {
+const shortUuid = (uuid: string): number => {
   const match = BASE_UUID.exec(uuid)
   return match ? Number.parseInt(match[1]!, 16) : Number.NaN
 }
@@ -218,7 +218,6 @@ export class WebBluetoothPlatform implements BlePlatform {
     }
 
     let written: Characteristic
-    const taken = new Map<number, Characteristic>()
     try {
       if (!gatt.connected) throw new Error('The board disconnected while the link opened.')
       const find = (uuid: number) => characteristics.find((c) => shortUuid(c.uuid) === uuid)
@@ -236,7 +235,6 @@ export class WebBluetoothPlatform implements BlePlatform {
           const value = (event.target as Characteristic).value
           if (value) handlers.onPacket(uuid, new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)))
         }
-        taken.set(uuid, characteristic)
         characteristic.addEventListener('characteristicvaluechanged', listener)
         listeners.set(characteristic, listener)
         await gattOp(() => characteristic.startNotifications())
@@ -251,11 +249,7 @@ export class WebBluetoothPlatform implements BlePlatform {
     // Without a response when the characteristic takes it: about ten times faster. The link's window is the flow control.
     const send = (to: Characteristic, packet: Uint8Array) => (to.properties.writeWithoutResponse ? to.writeValueWithoutResponse(packet) : to.writeValueWithResponse(packet))
     return {
-      write: (packet, uuid) => {
-        const to = uuid === undefined ? written : taken.get(uuid)
-        if (!to) return Promise.reject(new Error(`The board's service ${hex(spec.service)} has no characteristic ${hex(uuid!)}.`))
-        return gattOp(() => send(to, packet))
-      },
+      write: (packet) => gattOp(() => send(written, packet)),
       close: async () => {
         ours = true
         cleanup()

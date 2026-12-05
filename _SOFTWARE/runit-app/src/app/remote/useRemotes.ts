@@ -219,7 +219,7 @@ export function useRemotes(
     if (!held) return
     await enqueue(async () => {
       if (held.link.state !== 'idle' && held.link.state !== 'closed') await held.link.disconnect().catch(() => undefined)
-      if (master.state === 'connected') await held.platform.release(held.target.kind).catch(() => undefined)
+      if (master.state === 'connected') await held.platform.release().catch(() => undefined)
     })
   }, [editLinks, enqueue, master])
 

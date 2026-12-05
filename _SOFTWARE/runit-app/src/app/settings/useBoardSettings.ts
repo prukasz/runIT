@@ -150,8 +150,6 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
 
   return {
     sections, connected, busy, live,
-    /** The catalog the commands come from. */
-    sectionCatalog: services.catalog,
     error: (key: string) => errors[key],
 
     /* ---- forms ---- */

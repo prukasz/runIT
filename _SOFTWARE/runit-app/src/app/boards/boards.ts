@@ -194,7 +194,7 @@ export const boardNameOf = (project: ProjectFile, id: number | undefined): strin
 export const devicesOn = (project: ProjectFile, id: number): ProjectDevice[] => project.devices.filter((d) => d.board === id)
 
 /** Whether a device on another board is that board's own (board.json): it is set up there, never created. */
-export const isBoardOwn = (board: BoardDescriptor, device: ProjectDevice): boolean => board.devices.some((d) => d.id === boardDeviceId(device))
+const isBoardOwn = (board: BoardDescriptor, device: ProjectDevice): boolean => board.devices.some((d) => d.id === boardDeviceId(device))
 
 /** A value with every `device` key that names a device of board `id` moved to its id there (a config's pins, a step's device). */
 const onBoard = (project: ProjectFile, id: number) => {
@@ -206,9 +206,6 @@ const onBoard = (project: ProjectFile, id: number) => {
   }
   return walk
 }
-
-/** A config or a step of a device on board `id` as that board takes it: the devices it names by their ids there. */
-export const onBoardValue = <T,>(project: ProjectFile, id: number, value: T): T => onBoard(project, id)(value) as T
 
 /**
  * The device sections of board `id`'s stored project: each device of the project on it, in creation order, as that board's
@@ -229,20 +226,21 @@ export const boardSections = (defs: LinkDefinitions, catalog: ServiceCatalog, pr
 
 /**
  * The devices another board has: those of its profile (with the names the profile gives them), then those it made since (a row
- * of its registry's LIST, `{ id, type_id }`), named by that board's own project when present, else by their type and id. A row
- * whose type this app does not know is left out.
+ * of its registry's LIST, `{ id, type_id }`, a type id read as the variant of the board's MCU `platform`), named by that board's
+ * own project when present, else by their type and id. A row whose type this app does not know is left out.
  */
 export const linkedBoardDevices = (
   catalog: ServiceCatalog,
   profile: readonly KnownBoardDevice[],
   rows: readonly { readonly id: unknown; readonly type_id: unknown }[],
   projectDevices: readonly { readonly id: number; readonly name: string }[] = [],
+  platform?: string,
 ): KnownBoardDevice[] => {
   const found = [...profile]
   for (const row of rows) {
     const id = Number(row.id)
     if (found.some((d) => d.id === id)) continue
-    const type = catalog.byTypeId.get(Number(row.type_id))
+    const type = catalog.typeOf(Number(row.type_id), platform)
     if (!type) continue
     const ownName = projectDevices.find((d) => d.id === id)?.name.trim()
     found.push({ id, type: type.id, name: ownName || `${type.label} ${id}` })

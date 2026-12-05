@@ -15,7 +15,7 @@ describe('the telemetry a live view asks for', () => {
   it('follows the flow and the variables, a folder as one id for its children', () => {
     const result = sample()
     expect(result.ok, JSON.stringify(result.diagnostics)).toBe(true)
-    const plan = watchPlan(result, 'flow')
+    const plan = watchPlan(result)
     const keys = [...plan.targets.values()].flat()
     expect(keys).toContain(doneKey('e'))
     for (const id of ['in', 'z', 'on']) expect(keys).toContain(variableKey(id))
@@ -33,7 +33,7 @@ describe('the telemetry a live view asks for', () => {
     const result = engine.compile(p, { allEnableOuts: true })
     expect(result.ok, JSON.stringify(result.diagnostics)).toBe(true)
     const own = result.ids.outputs.get(outputKey('e', 0))!
-    const flow = watchPlan(result, 'flow')
+    const flow = watchPlan(result)
     expect(flow.ids).toContain(own)
     expect(flow.targets.get(own)).toEqual([outputKey('e', 0)])
     expect(flow.ids.indexOf(own)).toBeGreaterThan(flow.ids.indexOf(result.ids.variables.get('x')!))
@@ -41,10 +41,10 @@ describe('the telemetry a live view asks for', () => {
 
   it("drops what the board's limits do not let it follow, the flow first", () => {
     const result = sample()
-    const plan = watchPlan(result, 'flow', { ...engine.limits, subscribeMax: 1 })
+    const plan = watchPlan(result, { ...engine.limits, subscribeMax: 1 })
     expect(plan.ids).toHaveLength(1)
     expect(plan.targets.get(plan.ids[0]!)).toContain(doneKey('e'))
     expect(plan.dropped).toBeGreaterThan(0)
-    expect(watchPlan(result, 'flow', { ...engine.limits, subscribeTracked: 2 }).ids.length).toBeLessThanOrEqual(2)
+    expect(watchPlan(result, { ...engine.limits, subscribeTracked: 2 }).ids.length).toBeLessThanOrEqual(2)
   })
 })

@@ -18,7 +18,7 @@ export const CONSOLE_SHOWS = ['all', 'errors', 'logs'] as const
 /** The key of what an error is about, its name and kind: its first device, else a settings tab, else the board. */
 export interface Subject { readonly key: string; readonly name: string; readonly kind: 'device' | 'settings' | 'board' }
 
-export const BOARD_SUBJECT: Subject = { key: 'board', name: 'The board', kind: 'board' }
+const BOARD_SUBJECT: Subject = { key: 'board', name: 'The board', kind: 'board' }
 
 export const subjectOf = (entry: ErrorEntry, jumps: ConsoleJumps): Subject => {
   for (const kind of ['device', 'settings'] as const) {

@@ -141,7 +141,7 @@ export interface LiveView {
   readonly text: (key: string) => string | undefined
 }
 
-export const NO_LIVE: LiveView = { mode: undefined, dropped: 0, next: undefined, active: () => false, changed: () => false, flag: () => undefined, text: () => undefined }
+const NO_LIVE: LiveView = { mode: undefined, dropped: 0, next: undefined, active: () => false, changed: () => false, flag: () => undefined, text: () => undefined }
 
 export const LiveContext = createContext<LiveView>(NO_LIVE)
 

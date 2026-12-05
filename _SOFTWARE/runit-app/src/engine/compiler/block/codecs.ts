@@ -28,7 +28,7 @@ export interface BlockCodec {
 export type CodecRegistry = ReadonlyMap<string, BlockCodec>
 
 /** The cases of a switch are only names the user gives the outputs: the block has no state. */
-export const switchCasesCodec: BlockCodec = {
+const switchCasesCodec: BlockCodec = {
   editor: 'switch-cases',
   encode: () => new Uint8Array(),
 }

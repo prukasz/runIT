@@ -7,7 +7,7 @@ import type { ConsoleJumps, ConsoleState } from './useConsole'
 
 const severities = bundledEnums().err_sev_e?.members ?? []
 /** A severity's name as errors.json gives it (`High`). */
-export const severityName = (severity: number): string => severities.find((m) => m.value === severity)?.alias ?? `Severity ${severity}`
+const severityName = (severity: number): string => severities.find((m) => m.value === severity)?.alias ?? `Severity ${severity}`
 
 /** A time of day, to the second. */
 export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })

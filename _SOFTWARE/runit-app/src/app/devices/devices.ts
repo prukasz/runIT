@@ -208,24 +208,20 @@ const listDevices = (project: ProjectFile, catalog: ServiceCatalog, board: Board
   })),
 ]
 
-/** Legacy descriptor name of the ESP32-S3 I2C bus; `i2cBuses` matches every SoC I2C controller descriptor. */
-export const I2C_BUS_DESCRIPTOR = 'device_esp32s3_i2c'
-const I2C_BUS_DESCRIPTORS: ReadonlySet<string> = new Set(['device_esp32s3_i2c', 'device_esp32_i2c'])
-
 /**
  * The controller port of the bus of the user's devices: port 0 belongs to the board's own chips, so a project device gets the user
  * bus and its form does not offer the choice. (Unlocking the internal bus is a setting of the app, later.)
  */
-export const USER_I2C_PORT = 1
+const USER_I2C_PORT = 1
 
 /** The field of a config that names an I2C bus: a device of the I2C contract. */
 export const isBusField = (field: WireField): boolean => field.type === 'device' && field.requiresContract === 'I2C'
 
 /** The I2C bus devices of a board, with the controller port each is. */
-export const i2cBuses = (board: BoardDescriptor): readonly BoardDevice[] => board.devices.filter((d) => I2C_BUS_DESCRIPTORS.has(d.descriptor) || d.descriptor.endsWith('_i2c'))
+const i2cBuses = (board: BoardDescriptor): readonly BoardDevice[] => board.devices.filter((d) => d.descriptor.endsWith('_i2c'))
 
 /** The device of the I2C bus on controller port `port`. */
-export const busDeviceOf = (board: BoardDescriptor, port: number): number | undefined => i2cBuses(board).find((d) => d.config.port === port)?.id
+const busDeviceOf = (board: BoardDescriptor, port: number): number | undefined => i2cBuses(board).find((d) => d.config.port === port)?.id
 
 /** The config a new project device starts from: its I2C bus is the user bus. */
 /** A device's config with the descriptor's default for every field it does not set: what the device runs with. */
@@ -635,7 +631,7 @@ export const startSettings = (device: DeviceInfo, command: CommandDef): FieldVal
  * (the ADS7128's analogue inputs). The test panel does not offer its MODE write: the firmware keeps it for the devices that prepare its
  * pins, but it could only set the mode the pin has.
  */
-export const noModeChoice = (type: CatalogEntry | undefined): boolean => {
+const noModeChoice = (type: CatalogEntry | undefined): boolean => {
   const pins = type?.pins
   return pins !== undefined && (pins.fixedModes === true || (pins.modes.length === 1 && pins.defaultMode === pins.modes[0]))
 }
@@ -710,7 +706,7 @@ export const stepCall = (defs: LinkDefinitions, catalog: ServiceCatalog, step: E
     : deviceCall(catalog, step.device, step.contract, step.command, step.args, 'write')
 
 /** The install packet of a project device: CREATE with its type and config. */
-export const installFrame = (defs: LinkDefinitions, catalog: ServiceCatalog, device: ProjectDevice): Uint8Array =>
+const installFrame = (defs: LinkDefinitions, catalog: ServiceCatalog, device: ProjectDevice): Uint8Array =>
   requestFrame(createDeviceCall(catalog, device.id, device.type, device.config).request)
 
 /** The alias on this board of a project device that is on another board: CREATE_REMOTE (SYS_DEVICE_REMOTE.MD). */
@@ -726,7 +722,7 @@ export const remoteFrame = (
  * The frames of a device's record on this board: CREATE for a project device, then its start commands; a device on another board
  * only its alias (its CREATE and start commands are that board's, `boards/boards.ts`).
  */
-export const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, project: ProjectFile, device: DeviceInfo): Uint8Array[] => {
+const deviceFrames = (defs: LinkDefinitions, catalog: ServiceCatalog, project: ProjectFile, device: DeviceInfo): Uint8Array[] => {
   const own = project.devices.find((d) => d.id === device.id)
   if (own?.board !== undefined) {
     return [remoteFrame(defs, catalog, { ...own, board: own.board }, boardLinkKind(project, own.board))]
@@ -916,12 +912,8 @@ export const showAnswer = (command: CommandDef, side: Side, value: unknown, name
   return `${returns.label ? `${returns.label}: ` : ''}${Array.isArray(value) ? value.map(show).join(', ') : show(value)}`
 }
 
-/** Legacy set of builtin types; runtime code prefers `isBuiltinType(type)` from descriptor `builtin: true`. */
-export const SINGLE_TYPES: ReadonlySet<string> = new Set(['esp32s3_gpio', 'esp32_gpio'])
-
 /** Whether a device type is created automatically by firmware at boot (e.g. SoC GPIO: no CREATE frame, cannot be added). */
-export const isBuiltinType = (type: CatalogEntry | undefined): boolean =>
-  type?.builtin === true || (type !== undefined && SINGLE_TYPES.has(type.id))
+export const isBuiltinType = (type: CatalogEntry | undefined): boolean => type?.builtin === true
 
 /** UI bounds and label for a numeric `WireField`, honoring `scale`, `unit`, `min`, `max`, `step` and `rawType`. */
 const FIELD_RAW_BOUNDS: Readonly<Record<string, readonly [number, number]>> = {

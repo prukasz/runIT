@@ -44,7 +44,7 @@ export const blockPinChoices = (state: Pick<DevicesState, 'catalog' | 'board' | 
 }
 
 /** Whether device `d` implements the contract or matches the device type required by block `type`. */
-export const deviceFitsBlock = (d: DeviceInfo, type: BlockType): boolean =>
+const deviceFitsBlock = (d: DeviceInfo, type: BlockType): boolean =>
   type.device?.contract
     ? !!d.type?.contracts.includes(type.device.contract)
     : type.device?.deviceType
@@ -259,10 +259,6 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
   const update = (id: string, change: (block: BlockInstance) => BlockInstance, key?: string) =>
     edit((p) => ({ ...p, program: { ...p.program, blocks: p.program.blocks.map((b) => (b.id === id ? { ...change(b), id } : b)) } }), key)
 
-  /** Changes several blocks at once (a link between two of them): one undo step. */
-  const updateMany = (change: (block: BlockInstance) => BlockInstance) =>
-    edit((p) => ({ ...p, program: { ...p.program, blocks: p.program.blocks.map((b) => ({ ...change(b), id: b.id })) } }))
-
   const remove = (ids: readonly string[]) => {
     if (!ids.length) return
     edit((p) => ({ ...p, program: { ...p.program, blocks: removeBlocks(p.program.blocks, ids) }, canvas: withoutBlocks(p.canvas, ids) }))
@@ -309,7 +305,7 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
     viewport, setViewport, surfaceSize, paletteDrag,
     armed, arm: setArmed,
     selecting, setSelecting,
-    add, update, updateMany, remove, moveTo, moveBy,
+    add, update, remove, moveTo, moveBy,
     copy, paste, canPaste: clipboard.length > 0,
     addChip, moveChip, removeChip,
     /** What the user calls a block. */

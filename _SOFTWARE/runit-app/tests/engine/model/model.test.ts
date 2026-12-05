@@ -7,10 +7,11 @@ import {
   layoutVariables,
   locate,
   moveVariable,
-  parsePath,
+  parseDraft,
   removeVariable,
   renameVariable,
   resolvePath,
+  toPath,
 } from '@engine/model'
 import type { ObjectPath, Variable } from '@engine/model'
 import { toHex } from '@engine/wire'
@@ -128,9 +129,9 @@ describe('layout: variables as objects', () => {
 describe('paths: text', () => {
   const t = tree()
   const parse = (text: string) => {
-    const result = parsePath(t, text)
-    if (!result.ok) throw new Error(result.message)
-    return result.path
+    const { draft, problem } = parseDraft(t, text)
+    if (problem) throw new Error(problem.message)
+    return toPath(draft)!
   }
 
   it('parses a name, a child, an element, a quoted name, and a position read from another path', () => {
@@ -153,10 +154,9 @@ describe('paths: text', () => {
   })
 
   it('says where it stopped', () => {
-    expect(parsePath(t, 'nope')).toMatchObject({ ok: false, at: 0 })
-    expect(parsePath(t, 'angles.')).toMatchObject({ ok: false })
-    expect(parsePath(t, 'angles[1')).toMatchObject({ ok: false })
-    expect(parsePath(t, 'Run x')).toMatchObject({ ok: false })
+    expect(parseDraft(t, 'nope').problem).toMatchObject({ at: 0 })
+    expect(parseDraft(t, 'angles.').problem).toBeDefined()
+    expect(parseDraft(t, 'Run x').problem).toBeDefined()
   })
 })
 

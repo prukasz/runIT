@@ -44,26 +44,20 @@
   background: color-mix(in srgb, var(--color-amber-soft) 14%, var(--panel));
 }
 
-.tree-slab-row.link-target,
 .tree-slab-row.is-search-match,
-.shell .tree-slab-row.link-target,
 .shell .tree-slab-row.is-search-match {
   border-color: var(--color-amber);
   background: color-mix(in srgb, var(--color-amber) 18%, var(--panel));
   box-shadow: 0 0 10px color-mix(in srgb, var(--color-amber) 45%, transparent);
-  animation: link-pulse 1.8s ease-in-out infinite alternate;
+  animation: match-pulse 1.8s ease-in-out infinite alternate;
 }
 
-.tree-slab-row.link-target { cursor: pointer; }
-
-@keyframes link-pulse {
+@keyframes match-pulse {
   from { box-shadow: 0 0 6px color-mix(in srgb, var(--color-amber) 30%, transparent); }
   to { box-shadow: 0 0 14px color-mix(in srgb, var(--color-amber) 65%, transparent); }
 }
 
-.tree-slab-row.link-target:hover,
 .tree-slab-row.is-search-match:hover,
-.shell .tree-slab-row.link-target:hover,
 .shell .tree-slab-row.is-search-match:hover {
   border-color: var(--color-amber);
   background: color-mix(in srgb, var(--color-amber) 30%, var(--panel));
@@ -74,12 +68,6 @@
 .shell .tree-slab-row.is-search-match.selected {
   border-color: var(--color-amber);
   box-shadow: inset 3px 0 var(--color-amber), 0 0 12px color-mix(in srgb, var(--color-amber) 55%, transparent);
-}
-
-.tree-slab-row.link-disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-  pointer-events: none;
 }
 
 .tree-slab-row.is-dragging {
@@ -258,75 +246,7 @@
   margin-right: 0 !important;
 }
 
-/* =========================================================================
-   TWO-ROW NARROW LAYOUT:
-   Row 1: Icon (first badge) + Text
-   Row 2: Badges
-   ========================================================================= */
-@container (max-width: 290px) {
-  .tree-slab-row.has-badges.two-row-narrow,
-  .shell .tree-slab-row.has-badges.two-row-narrow {
-    min-height: 48px !important;
-    height: auto !important;
-    padding: 5px 6px !important;
-    align-items: flex-start !important;
-  }
-
-  .tree-slab-row.has-badges.two-row-narrow .tree-slab-item,
-  .shell .tree-slab-row.has-badges.two-row-narrow .tree-slab-item {
-    align-items: flex-start !important;
-    height: auto !important;
-    min-height: 38px !important;
-    gap: 8px;
-    padding: 0 2px;
-  }
-
-  .tree-slab-row.has-badges.two-row-narrow .tree-slab-icon {
-    margin-top: 1px !important;
-    flex-shrink: 0;
-  }
-
-  .tree-slab-row.has-badges.two-row-narrow .tree-slab-disclosure {
-    margin-top: 2px !important;
-    flex-shrink: 0;
-  }
-
-  .tree-slab-row.has-badges.two-row-narrow .tree-slab-action {
-    margin-top: 2px !important;
-    flex-shrink: 0;
-  }
-
-  .tree-slab-row.has-badges.two-row-narrow .tree-slab-content {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
-    justify-content: center !important;
-    gap: 4px !important;
-    width: 100% !important;
-    min-width: 0 !important;
-  }
-
-  .tree-slab-row.has-badges.two-row-narrow .tree-slab-header {
-    display: flex !important;
-    align-items: center !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    height: 18px !important;
-  }
-
-  .tree-slab-row.has-badges.two-row-narrow .tree-slab-badges {
-    display: flex !important;
-    align-items: center !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    margin-left: 0 !important;
-    margin-top: 1px !important;
-    gap: 4px !important;
-    flex-wrap: wrap !important;
-  }
-}
-
-/* Also support explicit .two-row class */
+/* The two-row layout (`twoRow`): the label on the first row, the badges on the second. */
 .tree-slab-row.has-badges.two-row,
 .shell .tree-slab-row.has-badges.two-row {
   min-height: 48px !important;

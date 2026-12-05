@@ -9,8 +9,8 @@ import type { Decoded, RunitLink, ServiceCatalog } from '@backend'
  */
 
 /** How often the board reads the followed pins, and the longest it stays silent when nothing changes. */
-export const LIVE_PERIOD_MS = 200
-export const LIVE_SILENCE_MS = 2000
+const LIVE_PERIOD_MS = 200
+const LIVE_SILENCE_MS = 2000
 /** How much of a pin's past is kept and drawn. */
 export const LIVE_WINDOW_MS = 30_000
 

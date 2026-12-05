@@ -15,7 +15,7 @@ export interface LoadFrame {
 }
 
 /** A batch frame body: `u8 count` and the records. */
-export const batchBody = (records: readonly Uint8Array[]): Uint8Array => {
+const batchBody = (records: readonly Uint8Array[]): Uint8Array => {
   const out = new ByteWriter().u8(records.length)
   for (const record of records) out.bytes(record)
   return out.finish()

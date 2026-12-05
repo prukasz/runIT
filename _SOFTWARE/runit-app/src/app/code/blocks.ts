@@ -1,5 +1,5 @@
 import { concretePins, formatPath, resolvePath, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, ObjectPath, Project, Source, ValueKind, Variant } from '@engine'
+import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, Project, Source, ValueKind, Variant } from '@engine'
 
 /*
  * The Code view's blocks, pure: new ids, what a block is called and what its pins read, the words of its header, the wires
@@ -92,20 +92,13 @@ export const chipLabel = (label: string, max = 16): string => {
 
 /* ---- sources and pins ---- */
 
-export const sameSource = (a: Source | null | undefined, b: Source | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+const sameSource = (a: Source | null | undefined, b: Source | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 export const sameTarget = (a: PinTarget | undefined, b: PinTarget | undefined): boolean =>
   !!a && !!b && a.block === b.block && a.side === b.side && (a.index ?? -1) === (b.index ?? -1)
 
 /** The source a block pin stands for, read by another block. */
 export const blockSource = (block: string, pin: BlockPin): Source => (pin === 'eno' ? { kind: 'eno', block } : { kind: 'output', block, pin })
-
-/** The variable a pin holds (an input reading one, an enable, an output writing one), if it holds a variable. */
-export const pinVariable = (block: BlockInstance, target: PinTarget): ObjectPath | undefined => {
-  if (target.side === 'out') return block.outputs[target.index]?.path ?? undefined
-  const source = target.side === 'in' ? block.inputs[target.index] : target.index === undefined ? undefined : block.enables[target.index]
-  return source?.kind === 'variable' ? source.path : undefined
-}
 
 /**
  * A source onto a pin: an input takes it in place of what it had, the enables get one more (once), an output writes the variable
@@ -239,7 +232,7 @@ export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field)
 }
 
 /** The block's variant, when its type has them. */
-export const variantFor = (type: BlockType, block: BlockInstance): Variant | undefined => variantOf(type, block.variant)
+const variantFor = (type: BlockType, block: BlockInstance): Variant | undefined => variantOf(type, block.variant)
 
 /** The formula of an expression block as text with each wired input written as what it reads (`speed * 2 + in1`). */
 export const formulaText = (ctx: BlockContext, block: BlockInstance): string | undefined => {

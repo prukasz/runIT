@@ -42,7 +42,7 @@ export const OP_INFO: Readonly<Record<Flavor, Readonly<Record<string, OpInfo>>>>
 })()
 
 /** The stack plumbing: in the bytecode, never written in a formula. */
-export const PLUMBING: ReadonlySet<string> = new Set(['END', 'IN', 'K', 'DUP', 'DROP', 'SWAP'])
+const PLUMBING: ReadonlySet<string> = new Set(['END', 'IN', 'K', 'DUP', 'DROP', 'SWAP'])
 
 export interface Syntax {
   /** Binary operators by precedence, low to high: [symbol, opcode name]. Words (`or`, `mod`) are operators too. */

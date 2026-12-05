@@ -54,8 +54,8 @@ export interface LinkDefinitions {
   readonly streams: Readonly<Record<StreamName, number>>
   readonly status: { readonly ok: number; readonly error: number }
   readonly flags: { readonly urgent: number; readonly noReply: number }
-  /** The runIT service: the session's characteristic (written and notified, framed), the bridge (the same, with no session: a tunnel to another board), and the raw logs and telemetry (notify). */
-  readonly gatt: { readonly service: number; readonly session: number; readonly bridge: number; readonly logs: number; readonly telemetry: number }
+  /** The runIT service: the session's characteristic (written and notified, framed), and the raw logs and telemetry (notify). */
+  readonly gatt: { readonly service: number; readonly session: number; readonly logs: number; readonly telemetry: number }
   /** The data matrix's kind of a provider's port (`data_matrix_port_kind_e`): the high byte of its name. */
   readonly providerPortKind: number
   readonly frag: { readonly last: number; readonly first: number; readonly countMask: number }
@@ -84,7 +84,7 @@ const value = (enums: EnumTables, group: string, symbol: string): number => {
   return member.value
 }
 
-export const linkDefinitions = (enums: EnumTables): LinkDefinitions => {
+const linkDefinitions = (enums: EnumTables): LinkDefinitions => {
   const v = (group: string, symbol: string) => value(enums, group, symbol)
   const modules = enums.module_id
   if (!modules) throw new Error("generated/common/enums.json has no group 'module_id'.")
@@ -114,7 +114,6 @@ export const linkDefinitions = (enums: EnumTables): LinkDefinitions => {
     gatt: {
       service: v('ble_runit_uuid', 'RUNIT_BLE_SERVICE'),
       session: v('ble_runit_uuid', 'RUNIT_BLE_SESSION'),
-      bridge: v('ble_runit_uuid', 'RUNIT_BLE_BRIDGE'),
       logs: v('ble_runit_uuid', 'RUNIT_BLE_LOGS'),
       telemetry: v('ble_runit_uuid', 'RUNIT_BLE_TELEMETRY'),
     },
@@ -242,7 +241,6 @@ export interface IdKindInfo {
 }
 
 interface ErrorsFile {
-  readonly severities: Readonly<Record<string, number>>
   readonly id_kinds: Readonly<Record<string, IdKindInfo>>
   readonly esp_errs: readonly { readonly value: number; readonly name: string; readonly description?: string }[]
   readonly modules: readonly {
@@ -270,6 +268,3 @@ export const errorIdKinds = (file: ErrorsFile = bundledErrors()): ReadonlyMap<st
 /** The esp_err_t codes by value as a user reads them, `ESP_ERR_TIMEOUT (Operation timed out)` (`esp_errs` of errors.json: ESP-IDF's esp_err_to_name table). */
 export const espErrorNames = (file: ErrorsFile = bundledErrors()): ReadonlyMap<number, string> =>
   new Map(file.esp_errs.map((e) => [e.value, e.description ? `${e.name} (${e.description})` : e.name]))
-
-/** The severities by symbol (`ERR_SEV_NONE` ... `ERR_SEV_CRITICAL`). */
-export const errorSeverities = (file: ErrorsFile = bundledErrors()): Readonly<Record<string, number>> => file.severities

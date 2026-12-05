@@ -24,7 +24,7 @@ import { useAppPrefs } from '../appSettings/AppPrefs'
  */
 
 /** A board profile's file: a project file whose devices are the board's (devices/boardEditor.ts). */
-export const PROFILE_EXTENSION = '.runit-board.json'
+const PROFILE_EXTENSION = '.runit-board.json'
 
 /** What `useDevices` edits: a project file and the change of it. */
 export interface ProfileState {

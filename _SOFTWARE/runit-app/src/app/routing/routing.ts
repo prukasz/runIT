@@ -13,7 +13,7 @@ const enumValue = (group: string, symbol: string): number => {
   return member.value
 }
 
-export const PORT_KIND = {
+const PORT_KIND = {
   module: enumValue('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_MODULE'),
   provider: enumValue('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_PROVIDER'),
   session: enumValue('data_matrix_port_kind_e', 'DATA_MATRIX_PORT_SESSION'),
@@ -43,7 +43,7 @@ export const SESSION_ROLE = {
 export const CMD_SEND_NOWAIT = enumValue('cmd_send_flag', 'CMD_SEND_NOWAIT')
 
 /** Encodes a data_matrix_port_id_t (`DATA_MATRIX_PORT(kind, id)`). */
-export const makePort = (kind: number, id: number): number => (((kind & 0xff) << 8) | (id & 0xff)) >>> 0
+const makePort = (kind: number, id: number): number => (((kind & 0xff) << 8) | (id & 0xff)) >>> 0
 export const modulePort = (moduleId: number): number => makePort(PORT_KIND.module, moduleId)
 export const providerPort = (providerId: number): number => makePort(PORT_KIND.provider, providerId)
 export const sessionPort = (providerId: number, moduleId = 0): number => makePort(PORT_KIND.session | (providerId & 0x7f), moduleId)

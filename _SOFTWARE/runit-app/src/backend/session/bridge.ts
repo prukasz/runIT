@@ -13,17 +13,12 @@ import { Services } from './services'
 import { Sessions } from './sessions'
 
 /*
- * The platform of a link to a board behind the one this app is connected to (the master): a tunnel (DATA_MATRIX.MD) through
- * the master's bridge characteristic (RUNIT.MD "The bridge") onto a UART of the master's that goes to the other board's. A
- * link on it is a session of its own with that board, end to end: the master passes the frames whole and reads none of them,
- * and the app's session with the master goes on beside it.
+ * The link to a board behind the one this app is connected to (the master), wired over a UART of the master's or wireless over
+ * its BLE central: the master holds a slave session with it (`SYS_SESSION_SLAVE`), and `ProxyPlatform` carries a `RunitLink`'s
+ * requests to that board over the master's session (`SESSION FORWARD`), its streams back.
  *
- *   const remote = new RunitLink(new BridgePlatform(master, () => wire))
+ *   const remote = new RunitLink(new ProxyPlatform(master, () => target))
  *   await remote.connect(REMOTE_BOARD, { retry: true })
- *
- * Opening makes the UART on the master anew (a device under `bridgeDevice` of its controller; the firmware makes a framed UART's provider by
- * itself, PROVIDER_UART.MD) and links it with the bridge both ways. It is made at run time: a master that restarts loses it, and
- * the link's next attempt makes it again. A master that drops closes the tunnel, so this link drops with it and comes back with it.
  */
 
 /**
@@ -40,8 +35,6 @@ export const bridgeDevice = (uart: number): number => BRIDGE_DEVICE + 1 - uart
 const UART_PROVIDER_BASE = 0x40
 /** The provider id of the master's bridge/slave UART on controller `uart` (`UART_PROVIDER_BASE + bridgeDevice(uart)`). */
 export const bridgeUartProvider = (uart: number): number => UART_PROVIDER_BASE + bridgeDevice(uart)
-/** The master's provider of the bridge characteristic (`RUNIT_PROVIDER_BLE_BRIDGE`, runit_ids.h). */
-export const BRIDGE_PROVIDER = 0x06
 /** The provider id of the master's outgoing BLE central link to a slave board (below FIRST_WAY_PROVIDER 0x10). */
 export const BRIDGE_BLE_PROVIDER = 0x07
 
@@ -179,112 +172,6 @@ const enumValue = (group: string, symbol: string): number => {
   return member.value
 }
 
-export class BridgePlatform implements BlePlatform {
-  readonly available = true
-  private readonly services: Services
-  private packets = 0
-
-  constructor(
-    private readonly master: RunitLink,
-    private readonly wire: () => BridgeWire,
-    private readonly catalog: ServiceCatalog = bundledServiceCatalog(),
-  ) {
-    this.services = new Services(master, catalog)
-  }
-
-  /** Packets that came from the other board since the last open: some with no session says the board is heard and does not hear. */
-  get heard(): number {
-    return this.packets
-  }
-
-  requestDevice(): Promise<BleDeviceRef> {
-    return Promise.resolve(REMOTE_BOARD)
-  }
-
-  knownDevices(): Promise<readonly BleDeviceRef[]> {
-    return Promise.resolve([REMOTE_BOARD])
-  }
-
-  forget(): Promise<void> {
-    return Promise.resolve()
-  }
-
-  async open(_device: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {
-    this.packets = 0
-    if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
-    await this.makeWire()
-    // The other board's frames come on the bridge as the session's do on its own characteristic: the link takes them as those.
-    return this.master.tunnel(this.master.defs.gatt.bridge, {
-      onPacket: (_characteristic, packet) => {
-        this.packets++
-        handlers.onPacket(spec.write, packet)
-      },
-      onClosed: (reason) => handlers.onClosed(reason),
-    })
-  }
-
-  /** Creates the master's framed UART device for the wire. */
-  private async createUart(): Promise<void> {
-    const wire = this.wire()
-    const uart = uartDeviceType(this.catalog)
-    const create = createDeviceCall(this.catalog, bridgeDevice(wire.uart), uart.id, {
-      uart_num: wire.uart,
-      mode: enumValue('sys_uart_mode_e', 'SYS_UART_MODE_FRAMED'),
-      baud: wire.baud,
-      parity: enumValue('sys_uart_parity_e', 'SYS_UART_PARITY_NONE'),
-      stop_bits: 1,
-      tx_pin: { device: 0, pin: wire.tx },
-      rx_pin: { device: 0, pin: wire.rx },
-      rts_pin: null,
-      cts_pin: null,
-    } as never)
-    await this.services.send(create)
-  }
-
-  /** Detaches any master session on the bridge UART provider (no-op when none is attached). */
-  async detachSession(): Promise<void> {
-    await this.services.call('SESSION', 'DETACH', { provider: bridgeUartProvider(this.wire().uart) }, { side: 'write', timeoutMs: 1000, label: 'bridge SESSION DETACH' }).catch(() => undefined)
-  }
-
-  /** The UART on the master and its two links with the bridge, made anew (app ↔ slave tunnel). */
-  private async makeWire(): Promise<void> {
-    await this.release()
-    await this.createUart()
-    const port = (provider: number) => (this.master.defs.providerPortKind << 8) | provider
-    const bridge = port(BRIDGE_PROVIDER)
-    const uart = port(bridgeUartProvider(this.wire().uart))
-    for (const [from, to] of [[bridge, uart], [uart, bridge]] as const) {
-      await this.services.call('DATA_MATRIX', 'CONNECT', { from, to }, { side: 'write' })
-    }
-  }
-
-  /** Hands the UART to the master board itself as a slave-board session (`SYS_SESSION_SLAVE`) so the master's VM can call the slave directly. */
-  async attachSlave(): Promise<void> {
-    if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
-    await this.release()
-    await this.createUart()
-    const wire = this.wire()
-    await this.services.call('SESSION', 'ATTACH', {
-      provider: bridgeUartProvider(wire.uart),
-      flags: enumValue('session_flag', 'SYS_SESSION_SLAVE') | (wire.safety ? enumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
-      deadman_ms: wire.deadmanMs ?? 0,
-      modules: Uint8Array.from([]),
-    }, { side: 'write', label: 'slave SESSION ATTACH' })
-  }
-
-  /** Takes the bridge's session and UART off the master (its provider and links); nothing when the master has none. */
-  async release(): Promise<void> {
-    await this.detachSession()
-    const lifecycle = this.catalog.byContractId.get(this.catalog.lifecycleContractId!)!
-    const { value } = await this.services.device(this.catalog.allDevices!, lifecycle.id, 'LIST', undefined, { side: 'read', label: 'devices LIST (bridge)' })
-    const id = bridgeDevice(this.wire().uart)
-    const there = (value as readonly Record<string, unknown>[]).find((row) => Number(row.id) === id)
-    if (!there) return
-    if (Number(there.type_id) !== uartDeviceType(this.catalog).typeId) throw new Error(`The main board's device ${id} is not a UART: the bridge needs that ID.`)
-    await this.services.device(id, lifecycle.id, 'REMOVE', undefined, { side: 'write', label: 'bridge UART REMOVE' })
-  }
-}
-
 /** `SESSION_OP_FORWARD` (sys_session_router.h): `[board_id u8][inner request...]`. */
 const SESSION_OP_FORWARD = 5
 /** Offset applied to proxied remote watch IDs so they never collide with master's `sys_watch_client` slots (1..24). */
@@ -296,9 +183,6 @@ const WATCH_OP_REMOVE = 2
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-const normalizeTarget = (raw: RemoteTarget | BridgeWire): RemoteTarget =>
-  'kind' in raw ? raw : { kind: 'uart', wire: raw }
-
 /**
  * Proxies a `RunitLink` session to the slave board (wired over UART or wireless over BLE central) through the master's
  * already-open `SYS_SESSION_SLAVE` session using `SESSION FORWARD` (and relayed `errors`/`events`/`watches`/`vm` streams).
@@ -307,24 +191,15 @@ const normalizeTarget = (raw: RemoteTarget | BridgeWire): RemoteTarget =>
  */
 export class ProxyPlatform implements BlePlatform {
   readonly available = true
-  private readonly bridge: BridgePlatform
   private readonly services: Services
   private readonly sessions: Sessions
-  private readonly catalog: ServiceCatalog
-  private readonly target: () => RemoteTarget
   private packets = 0
 
   constructor(
     private readonly master: RunitLink,
-    target: () => RemoteTarget | BridgeWire,
-    catalog: ServiceCatalog = bundledServiceCatalog(),
+    private readonly target: () => RemoteTarget,
+    private readonly catalog: ServiceCatalog = bundledServiceCatalog(),
   ) {
-    this.catalog = catalog
-    this.target = () => normalizeTarget(target())
-    this.bridge = new BridgePlatform(master, () => {
-      const t = this.target()
-      return t.kind === 'uart' ? t.wire : DEFAULT_WIRE
-    }, catalog)
     this.services = new Services(master, catalog)
     this.sessions = new Sessions(master, this.services)
   }
@@ -363,12 +238,19 @@ export class ProxyPlatform implements BlePlatform {
 
   /** Forces a fresh `SYS_SESSION_SLAVE` attach (for BLE, also stores `SYS_ACTIONS_ID_LINKS` so master reconnects on boot). */
   async attachSlave(): Promise<void> {
+    if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
     const t = this.target()
     if (t.kind === 'uart') {
-      await this.bridge.attachSlave()
+      await this.releaseUart(t.wire)
+      await this.createUart(t.wire)
+      await this.services.call('SESSION', 'ATTACH', {
+        provider: bridgeUartProvider(t.wire.uart),
+        flags: enumValue('session_flag', 'SYS_SESSION_SLAVE') | (t.wire.safety ? enumValue('session_flag', 'SYS_SESSION_SAFETY') : 0),
+        deadman_ms: t.wire.deadmanMs ?? 0,
+        modules: new Uint8Array(0),
+      }, { side: 'write', label: 'slave SESSION ATTACH' })
       return
     }
-    if (this.master.state !== 'connected') throw new Error('The main board is not connected.')
     await this.releaseBle(false)
     const create = createProviderCall(this.catalog, BRIDGE_BLE_PROVIDER, 'ble_central', {
       addr_type: t.link.addrType,
@@ -398,14 +280,38 @@ export class ProxyPlatform implements BlePlatform {
     }
   }
 
+  /** The master's framed UART device for the wire, under the controller's own ID (`bridgeDevice`). */
+  private async createUart(wire: BridgeWire): Promise<void> {
+    const create = createDeviceCall(this.catalog, bridgeDevice(wire.uart), uartDeviceType(this.catalog).id, {
+      uart_num: wire.uart,
+      mode: enumValue('sys_uart_mode_e', 'SYS_UART_MODE_FRAMED'),
+      baud: wire.baud,
+      parity: enumValue('sys_uart_parity_e', 'SYS_UART_PARITY_NONE'),
+      stop_bits: 1,
+      tx_pin: { device: 0, pin: wire.tx },
+      rx_pin: { device: 0, pin: wire.rx },
+      rts_pin: null,
+      cts_pin: null,
+    } as never)
+    await this.services.send(create)
+  }
+
+  /** Takes the wire's slave session and UART off the master (with the UART its provider); nothing when the master has none. */
+  private async releaseUart(wire: BridgeWire): Promise<void> {
+    await this.services.call('SESSION', 'DETACH', { provider: bridgeUartProvider(wire.uart) }, { side: 'write', timeoutMs: 1000, label: 'bridge SESSION DETACH' }).catch(() => undefined)
+    const lifecycle = this.catalog.byContractId.get(this.catalog.lifecycleContractId!)!
+    const { value } = await this.services.device(this.catalog.allDevices!, lifecycle.id, 'LIST', undefined, { side: 'read', label: 'devices LIST (bridge)' })
+    const id = bridgeDevice(wire.uart)
+    const there = (value as readonly Record<string, unknown>[]).find((row) => Number(row.id) === id)
+    if (!there) return
+    if (Number(there.type_id) !== uartDeviceType(this.catalog).typeId) throw new Error(`The main board's device ${id} is not a UART: the bridge needs that ID.`)
+    await this.services.device(id, lifecycle.id, 'REMOVE', undefined, { side: 'write', label: 'bridge UART REMOVE' })
+  }
+
   /** Releases the active slave session and its transport on master (for BLE, also drops `SYS_ACTIONS_ID_LINKS`). */
-  async release(kind?: 'uart' | 'ble'): Promise<void> {
-    const which = kind ?? this.target().kind
-    if (which === 'ble') {
-      await this.releaseBle(true)
-      return
-    }
-    await this.bridge.release()
+  async release(): Promise<void> {
+    const t = this.target()
+    await (t.kind === 'ble' ? this.releaseBle(true) : this.releaseUart(t.wire))
   }
 
   async open(_device: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {

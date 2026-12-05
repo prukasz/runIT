@@ -23,9 +23,6 @@ export const generatedEnums = (enumsJson as unknown as { enums: EnumTables }).en
 /** The VM's contract, when the firmware publishes one (none: no wire numbers). */
 const vmContracts = Object.values(import.meta.glob('@generated/services/contract_vm.json', { eager: true, import: 'default' })) as VmContract[]
 
-/** Whether the firmware's descriptors have a VM: without it the engine cannot make a wire frame. */
-export const vmPublished = (): boolean => vmContracts.length > 0
-
 /** The wire numbers of the bundled firmware descriptors; undefined without a VM: the engine then checks a program but builds no frames. */
 export const loadWireDefinitions = (): WireDefinitions | undefined => {
   const contract = vmContracts[0]

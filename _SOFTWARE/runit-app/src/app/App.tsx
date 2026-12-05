@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveDownload, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
-import { Badge, ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
+import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { DetailsPanel, ExplorerPanel, MainScreen, PanelToggle, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
 import { barWidth } from '@ui/layout/panelWidth'
@@ -85,10 +85,10 @@ import type { CodeState } from './code/useCode'
 
 /** The screens, as tabs along the top of the left panel (the Console's on the right). */
 const VIEWS = [
-  { name: 'Project', icon: FolderOpen, title: 'Project', note: 'The projects, what the board is made of and its settings.' },
-  { name: 'Devices', icon: Cpu, title: 'Devices', note: 'The board\'s devices, their pins and commands.' },
-  { name: 'Code', icon: Code2, title: 'Code', note: 'Variables, blocks and the canvas.' },
-  { name: 'Console', icon: ScrollText, title: 'Console', note: 'The logs and errors of the board.' },
+  { name: 'Project', icon: FolderOpen, title: 'Project' },
+  { name: 'Devices', icon: Cpu, title: 'Devices' },
+  { name: 'Code', icon: Code2, title: 'Code' },
+  { name: 'Console', icon: ScrollText, title: 'Console' },
 ] as const
 type ViewName = (typeof VIEWS)[number]['name']
 
@@ -98,9 +98,6 @@ type ViewName = (typeof VIEWS)[number]['name']
  */
 const SCREEN_MODES = ['details', 'canvas'] as const
 type ScreenMode = (typeof SCREEN_MODES)[number]
-const SCREENS: Partial<Record<ViewName, Record<ScreenMode, string>>> = {
-  Code: { details: 'The variables and the blocks.', canvas: 'The blocks and the flow between them.' },
-}
 
 /** What the left panel of the Code view lists: the variables, or the block palette. */
 const CODE_PALETTES = [['variables', 'Variables'], ['blocks', 'Blocks']] as const
@@ -349,7 +346,6 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const covered = connectionOpen || debugOpen
   // Help mode for this session: numbered notes over the fields and buttons of the screen (HelpOverlay).
   const [help, setHelp] = useState(false)
-  const [autoSync, setAutoSync] = usePersistedFlag('runit.autoSync', true)
   const boardProfile = useBoardProfile(project, behind ? 'devkit' : 'pcb', showError)
   // On the main board, the other boards' aliases get their board's profile and pin setup, so Code filters pins accurately.
   const library = useProfileLibrary()
@@ -373,7 +369,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const projectTag = useMemo(() => ({ project: project.current, name: projectName, ...(behind ? { board: perspective } : {}) }), [project.current, projectName, behind, perspective])
   const ownsConnection = link === main.link
   const connection = useMemo(() => ({ foreign, onWritten: () => { if (ownsConnection) onWritten(projectTag, project.project.powerManager === true) } }), [foreign, ownsConnection, onWritten, projectTag, project.project.powerManager])
-  const devices = useDevices(link, state, project, autoSync, boardProfile, 'app', remoteContext, remotes?.beginMasterWrite, afterProjectWrite, showError, projectTag, connection)
+  const devices = useDevices(link, state, project, boardProfile, 'app', remoteContext, remotes?.beginMasterWrite, afterProjectWrite, showError, projectTag, connection)
   const validateProgram = useCallback(
     () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live),
     [code.engine.catalog, project.project.program, devices.devices, devices.live],
@@ -382,12 +378,12 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   // The other boards' devices are in the project by themselves, as aliases on this board (a section each in Devices): those of each
   // board's profile and part of the project, made with the board away or not, and those last read from it.
   const boardsKnown = !behind ? JSON.stringify((boardsOf ?? []).map((b) => [b.id, b.name, boardDevicesOf(b, remoteContext?.find((r) => r.boardId === b.id)?.devices)])) : undefined
-  const { edit: editProject } = project
+  const { editReported } = project
   const contextRef = useRef(remoteContext)
   contextRef.current = remoteContext
   useEffect(() => {
-    if (boardsKnown !== undefined) editProject((p) => withBoardAliases(p, devices.services.catalog, devices.board, contextRef.current) ?? p, 'boards')
-  }, [boardsKnown, editProject, devices.services.catalog, devices.board])
+    if (boardsKnown !== undefined) editReported((p) => withBoardAliases(p, devices.services.catalog, devices.board, contextRef.current) ?? p)
+  }, [boardsKnown, editReported, devices.services.catalog, devices.board])
   // Opened from a device of this board on the main board: that device, at once.
   useEffect(() => {
     if (initialDevice === undefined) return
@@ -402,7 +398,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
     return true
   }
   // The board profile mode's Devices: the same Devices state over the board's profile alone.
-  const boardEditor = useDevices(link, state, boardProfile, false, boardProfile, 'board', undefined, undefined, undefined, showError)
+  const boardEditor = useDevices(link, state, boardProfile, boardProfile, 'board', undefined, undefined, undefined, showError)
   const blocks = useBlocks(project, code.engine, devices)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
   // A variable picked in the centre (its entry) is what the right panel shows; one picked in the tree feeds the selected block's pins.
@@ -626,10 +622,6 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   // hides it when it already shows that block (`toggleDetails`).
   const onCodeCanvas = view === 'Code' && codeMode === 'canvas'
   const onCanvas = onCodeCanvas
-  const openDetails = () => {
-    setConnectionOpen(false); setDebugOpen(false)
-    panels.setRightOpen(true)
-  }
   const toggleDetails = (block?: string) => {
     const showing = panels.rightOpen && !covered && detailsKey !== undefined && (block === undefined || codeBlock === block)
     setConnectionOpen(false); setDebugOpen(false)
@@ -729,8 +721,6 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
       )}
     </span>
   )
-  const current = VIEWS.find((v) => v.name === view)!
-  const screens = SCREENS[view]
   const [mode, setMode] = [codeMode, setCodeMode]
 
   // The right toolbar. Open header: Run (Pause while the program runs), the eye, the bug, Write, the console, the connection, and
@@ -760,10 +750,10 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
         <Bug aria-hidden="true" />
       </button>
       </>)}
-      {(view === 'Devices' || view === 'Project') && (
-        <button aria-label={profileMode ? 'Read the board profile' : 'Read from the board'} data-help="Reads the settings, devices, start commands and actions the board keeps into the project. Undo goes back. In the board profile mode: the profile the board holds, chosen in the list." title={state !== 'connected' ? 'Connect the board first' : profileMode ? 'Read the profile the board holds (chosen in the profile list)' : 'Read from the board: the devices, their start commands and the actions it keeps (Undo goes back)'}
-          className={profileMode ? 'profile-io' : undefined} disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
-          {profileMode ? <span className="profile-io-icon" aria-hidden="true"><Cpu /><ArrowDown /></span> : <HardDriveDownload aria-hidden="true" />}
+      {profileMode && (view === 'Devices' || view === 'Project') && (
+        <button aria-label="Read the board profile" data-help="Reads the profile the board holds into the board profile mode, chosen in the profile list." title={state !== 'connected' ? 'Connect the board first' : 'Read the profile the board holds (chosen in the profile list)'}
+          className="profile-io" disabled={state !== 'connected' || ed.busy !== undefined} onClick={ed.read}>
+          <span className="profile-io-icon" aria-hidden="true"><Cpu /><ArrowDown /></span>
         </button>
       )}
       <button aria-label={profileMode ? 'Write the board profile' : 'Write to the board'} data-help="Writes the project to the board: the settings it keeps, its devices, their start commands, the program and the actions. In the board profile mode: the board's profile, and the board restarts." title={state !== 'connected' ? 'Connect the board first' : profileMode ? 'Write the board profile to the board (it restarts to create its devices)' : ed.pending ? 'Write to the board: there are changes to write (the devices, their start commands, the program and the actions)' : 'Write to the board: the devices, their start commands, the program and the actions (the stored project)'}
@@ -832,9 +822,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                 ? <DevicesExplorer key="board-profile" state={boardEditor} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }} onOpenDisplay={() => { boardEditor.select(undefined); setView('Project'); setProjectTab(DISPLAY_TAB) }} />
                 : view === 'Devices'
                 ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { setView('Project'); setProjectTab(DISPLAY_TAB) }} />
-                : view === 'Console'
-                ? <ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject} />
-                : <div className="view-placeholder"><h2>{current.title}</h2><p>{current.note}</p></div>}
+                : <ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject} />}
             </div>
           )
           : <div className="side-panel-icons"><ViewTabs view={view} onView={(next) => { showView(next); panels.setLeftOpen(true) }} profile={profileMode} /></div>}
@@ -849,7 +837,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
           label="Main screen"
           toolbar={
             <>
-              {screens && (
+              {view === 'Code' && (
                 // One button, a full touch target: it shows the screen it switches to.
                 <button aria-label={mode === 'canvas' ? 'Show the details' : 'Show the canvas'} data-help="Switches between the lists and settings of this screen and its drawing." title={mode === 'canvas' ? 'Details: lists and settings' : 'Canvas: the drawing'} onClick={() => setMode(mode === 'canvas' ? 'details' : 'canvas')}>
                   {mode === 'canvas' ? <SlidersHorizontal aria-hidden="true" /> : <Workflow aria-hidden="true" />}
@@ -926,8 +914,6 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
             : view === 'Code'
             ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
-            : screens
-            ? <div className={`view-placeholder ${mode === 'canvas' ? 'canvas-empty' : ''}`}><h2>{current.title} · {mode === 'canvas' ? 'Canvas' : 'Details'}</h2><p>{screens[mode]}</p></div>
             : view === 'Project' && projectTab === APP_TAB
               ? <AppSettingsScreen zoom={appZoom} theme={theme} onTheme={onTheme} />
             : view === 'Project' && (projectTab === UART_TAB || projectTab === I2C_TAB || projectTab === SPI_TAB)
@@ -958,8 +944,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
               ? <DisplayScreen devices={profileMode ? boardEditor : devices} owner={profileMode ? boardProfile : project} locked={profileMode && boardProfile.current.locked} />
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
               ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
-            : view === 'Project'
-              ? (projectTab === CONNECTIONS_TAB
+            : projectTab === CONNECTIONS_TAB
                 ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)} settings={settingsCards}
                     wired={wired} refresh={routingReads} />
                 : projectTab === BOARDS_TAB
@@ -979,8 +964,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                   />
                 : profileMode
                 ? <BoardProfileScreen profile={boardProfile} notice={mismatchNotice} />
-                : <ProjectScreen project={project} {...(behind ? { of: projectName } : {})} onOpenBoard={onPerspective} notice={mismatchNotice} />)
-              : <div className="view-placeholder"><h2>{current.title}</h2><p>Nothing here yet.</p></div>}
+                : <ProjectScreen project={project} {...(behind ? { of: projectName } : {})} onOpenBoard={onPerspective} notice={mismatchNotice} />}
         </MainScreen>
       </div>
 
@@ -1018,7 +1002,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                 {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
                 onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}
                 onNext={() => void vm.control(vm.stepping === 'step' ? 'next' : 'once')} onRewind={() => void vm.control('restart')} onSlow={(f) => void vm.slowTo(f, runSettings.stepMs)} onStepMs={(ms) => void vm.slowTo(runSettings.slow, ms)} />}
-              {connectionOpen && <ConnectionPanel state={main.state} runs={runs} board={myBoard} searching={searching} bluetoothOff={bluetoothOff} reason={reason} available={available} scan={scan} onChoose={choose} onCancelScan={cancelScan} auto={auto} onAuto={onAuto} sync={autoSync} onSync={setAutoSync} onConnect={() => void connect()} onDisconnect={() => void disconnect()} onForget={() => void forget()} />}
+              {connectionOpen && <ConnectionPanel state={main.state} runs={runs} board={myBoard} searching={searching} bluetoothOff={bluetoothOff} reason={reason} available={available} scan={scan} onChoose={choose} onCancelScan={cancelScan} auto={auto} onAuto={onAuto} onConnect={() => void connect()} onDisconnect={() => void disconnect()} onForget={() => void forget()} />}
             </div>
           )
           : <div className="side-panel-icons">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{perspectiveButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} board={devices.board} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />{vm.running && <div className="safe-stop-dock">{safeStopButton}</div>}</div>}

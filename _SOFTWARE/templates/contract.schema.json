@@ -58,10 +58,6 @@
       "description": "Czytelna nazwa kontraktu wyświetlana w UI (np. 'Kontrakt wejść/wyjść (IO)').",
       "examples": ["Kontrakt wejść/wyjść (IO)", "Podstawowe operacje urządzenia", "Regulator zasilania"]
     },
-    "label": {
-      "type": "string",
-      "description": "Krótka etykieta kontraktu (zamienna z 'alias')."
-    },
     "description": {
       "type": "string",
       "description": "Szczegółowy opis przeznaczenia kontraktu i zapewnianych funkcji."
@@ -93,13 +89,6 @@
       "items": {
         "$ref": "#/$defs/event"
       }
-    },
-    "config": {
-      "type": "array",
-      "description": "Wymagane pola konfiguracyjne, które urządzenie musi zapewnić przy implementacji tego kontraktu.",
-      "items": {
-        "$ref": "#/$defs/field"
-      }
     }
   },
   "additionalProperties": false,
@@ -114,38 +103,26 @@
           "description": "Co robi ta strona."
         },
         "args": {
-          "description": "Parametry wejściowe przekazywane do polecenia (prosta lista pól lub obiekt struktury C).",
-          "oneOf": [
-            {
+          "type": "object",
+          "required": ["fields"],
+          "description": "Parametry wejściowe przekazywane do polecenia: struktura argumentów w C.",
+          "properties": {
+            "struct": {
+              "type": "string",
+              "description": "Nazwa typu struktury C (np. 'sys_io_set_level_t')."
+            },
+            "array": {
+              "type": "boolean",
+              "description": "Ciąg takich struktur (wiersze), np. macierz odpowiedzi."
+            },
+            "fields": {
               "type": "array",
-              "description": "Prosta lista parametrów wejściowych.",
               "items": {
                 "$ref": "#/$defs/field"
               }
-            },
-            {
-              "type": "object",
-              "required": ["fields"],
-              "description": "Jawnie nazwana struktura argumentów w C.",
-              "properties": {
-                "struct": {
-                  "type": "string",
-                  "description": "Nazwa typu struktury C (np. 'sys_io_set_level_t')."
-                },
-                "array": {
-                  "type": "boolean",
-                  "description": "Ciąg takich struktur (wiersze), np. macierz odpowiedzi."
-                },
-                "fields": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/$defs/field"
-                  }
-                }
-              },
-              "additionalProperties": false
             }
-          ]
+          },
+          "additionalProperties": false
         },
         "returns": {
           "$ref": "#/$defs/commandReturn"
@@ -174,13 +151,9 @@
           "default": false,
           "description": "Czy polecenie ma priorytet natychmiastowy (omija kolejkę bufora i ustawia bit urgent w ramce)."
         },
-        "alias": {
-          "type": "string",
-          "description": "Czytelna nazwa polecenia (np. 'Ustaw stan', 'Odczytaj stan')."
-        },
         "label": {
           "type": "string",
-          "description": "Etykieta polecenia (zamienna z 'alias')."
+          "description": "Czytelna nazwa polecenia (np. 'Ustaw stan', 'Odczytaj stan')."
         },
         "description": {
           "type": "string",
@@ -265,10 +238,6 @@
               "type": "string",
               "description": "Etykieta zwracanego wyniku."
             },
-            "alias": {
-              "type": "string",
-              "description": "Alternatywna etykieta wyniku."
-            },
             "description": {
               "type": "string",
               "description": "Opis zwracanego wyniku."
@@ -307,10 +276,6 @@
             "label": {
               "type": "string",
               "description": "Etykieta zbiorcza odpowiedzi."
-            },
-            "alias": {
-              "type": "string",
-              "description": "Alternatywna etykieta odpowiedzi."
             },
             "description": {
               "type": "string",
@@ -356,13 +321,9 @@
           "default": false,
           "description": "Czy zdarzenie powoduje automatyczne wypchnięcie powiadomienia (push notify) z firmware."
         },
-        "alias": {
-          "type": "string",
-          "description": "Czytelna nazwa zdarzenia (np. 'Zbocze narastające')."
-        },
         "label": {
           "type": "string",
-          "description": "Etykieta zdarzenia (zamienna z 'alias')."
+          "description": "Czytelna nazwa zdarzenia (np. 'Zbocze narastające')."
         },
         "description": {
           "type": "string",
@@ -410,10 +371,6 @@
         "label": {
           "type": "string",
           "description": "Czytelna etykieta wyświetlana użytkownikowi w formularzu UI."
-        },
-        "alias": {
-          "type": "string",
-          "description": "Alternatywna etykieta parametru (zamienna z 'label')."
         },
         "description": {
           "type": "string",

@@ -282,6 +282,10 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       const accessor = accessorFor(id, 'in', i, cp.pin, source)
       if (accessor === undefined) return
       const slot = slotOf(i)
+      if (slot < 0) {
+        here('error', 'pin-missing', `'${cp.pin.alias}' is no argument of ${variant?.alias ?? 'this operation'}: the device block cannot carry it.`, { pin: { side: 'in', index: i } })
+        return
+      }
       slots[slot] = accessor
       if (cp.pin.field !== undefined) wiredFields.add(cp.pin.field)
     })

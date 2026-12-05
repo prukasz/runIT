@@ -6,16 +6,13 @@ import type { CompileResult } from './compile'
  * What to ask the board to send while the program runs (SUBSCRIBE, VM_CORE.MD "Telemetry is the same command"). The board follows a
  * subscribed object and everything its PTR children reach (8 levels), so a folder is one id for all of its variables.
  *
- *   flow   what a live view shows: every variable, each block's When done (the block acted on this pass) and the value of every
- *          block output (the block's own objects included, last: the first left out when the board takes no more). Needs a
- *          program compiled with `allEnableOuts`, or only the blocks something reads have a When done.
- *   full   a debug view: the same.
+ * What the live view and the debug view show: each block's When done (the block acted on this pass), every variable, and the value
+ * of every block output (the block's own objects included, last: the first left out when the board takes no more). Needs a program
+ * compiled with `allEnableOuts`, or only the blocks something reads have a When done.
  *
  * A target is a name for what an object stands for in the project (`watchKey`): a variable, a block's output, a block's When done.
  * One object can be several (a block that writes a variable).
  */
-
-export type WatchDetail = 'flow' | 'full'
 
 export const variableKey = (variable: string): string => `variable:${variable}`
 export const outputKey = (block: string, index: number): string => `${block}:out${index}`
@@ -33,7 +30,7 @@ export interface WatchPlan {
 /** How deep the board follows PTR children (`vm_sub.h`). */
 const FOLLOW_DEPTH = 8
 
-export const watchPlan = (result: CompileResult, detail: WatchDetail, limits: VmLimits = DEFAULT_LIMITS): WatchPlan => {
+export const watchPlan = (result: CompileResult, limits: VmLimits = DEFAULT_LIMITS): WatchPlan => {
   const ir = result.ir
   if (!ir) return { ids: [], targets: new Map(), dropped: 0 }
   const targets = new Map<number, string[]>()
@@ -47,13 +44,11 @@ export const watchPlan = (result: CompileResult, detail: WatchDetail, limits: Vm
     }
   }
   // Priority: the flow, then the variables, then the block outputs.
-  for (const [key, object] of result.ids.outputs) if (key.endsWith(':eno')) want(object, doneKey(key.slice(0, -4)))
+  // `result.ids.outputs` is keyed by `doneKey` / `outputKey` already.
+  for (const [key, object] of result.ids.outputs) if (key.endsWith(':eno')) want(object, key)
   for (const [variable, object] of result.ids.variables) want(object, variableKey(variable))
   // An output the user named is the variable's object: its output key goes to the same object.
-  for (const [key, object] of result.ids.outputs) if (!key.endsWith(':eno')) {
-    const at = key.lastIndexOf(':out')
-    want(object, outputKey(key.slice(0, at), Number(key.slice(at + 4))))
-  }
+  for (const [key, object] of result.ids.outputs) if (!key.endsWith(':eno')) want(object, key)
 
   const children = new Map<number, number[]>()
   const ptr = new Set(ir.objects.filter((o) => o.type === 'ptr').map((o) => o.id))

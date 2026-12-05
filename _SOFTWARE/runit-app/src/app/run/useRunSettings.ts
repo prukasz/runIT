@@ -4,11 +4,11 @@ import { SLOW_FACTORS } from '../useVm'
 import type { Stepping } from '../useVm'
 
 /** How long a block's pulse and a changed value stay lit, ms: a pass lasts a few of them, an eye needs a few hundred. */
-export const HOLD_DEFAULT_MS = 500
+const HOLD_DEFAULT_MS = 500
 export const HOLD_MAX_MS = 10000
 
 /** Program time one pass asked for adds while stepping, ms: a pass at full speed is about 10, a step you can follow is longer. */
-export const STEP_MS_DEFAULT = 100
+const STEP_MS_DEFAULT = 100
 export const STEP_MS_MAX = 60000
 
 const STEPPINGS = ['continuous', 'loop', 'step'] as const satisfies readonly Stepping[]

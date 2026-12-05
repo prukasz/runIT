@@ -1,5 +1,5 @@
 import { modulePort, parsePort, providerPort, sessionPort } from './routing'
-import type { MatrixLink, ModulePortSpec, RoutingSnapshot } from './routing'
+import type { MatrixLink, ModulePortSpec } from './routing'
 
 /*
  * The Connections window's model (pure): a provider is a card, and what it carries is a set of chips, one per module. A chip is
@@ -10,7 +10,7 @@ import type { MatrixLink, ModulePortSpec, RoutingSnapshot } from './routing'
 /** Which side of a link: the endpoint a chip links its module to. */
 export type Endpoint = { readonly kind: 'provider'; readonly provider: number } | { readonly kind: 'session'; readonly provider: number }
 
-export const endpointPort = (module: number, endpoint: Endpoint): number =>
+const endpointPort = (module: number, endpoint: Endpoint): number =>
   endpoint.kind === 'session' ? sessionPort(endpoint.provider, module) : providerPort(endpoint.provider)
 
 /** The links a module chip stands for: the module's out to the endpoint and the endpoint's out to the module's in. */
@@ -52,7 +52,7 @@ export const subPortLinks = (links: readonly MatrixLink[], provider: number): Ma
   }))
 
 /** The dead-man's choices, in ms (0: off); the session's own value is added when it is none of them. */
-export const DEADMAN_CHOICES = [0, 1000, 3000, 10000, 30000, 60000] as const
+const DEADMAN_CHOICES = [0, 1000, 3000, 10000, 30000, 60000] as const
 
 export const deadmanLabel = (ms: number): string => (ms === 0 ? 'Off' : ms % 1000 === 0 ? `${ms / 1000} s` : `${ms} ms`)
 

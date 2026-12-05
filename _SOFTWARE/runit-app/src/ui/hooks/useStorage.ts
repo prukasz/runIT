@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 /** Browser storage is a convenience: it can be missing, full or unreadable, and then the app runs on its defaults. */
 
@@ -22,19 +22,6 @@ export function writeStored(key: string, text: string): void {
   } catch {
     // A preference only.
   }
-}
-
-/** Save `value` under `key` whenever it changes. `serialize` may throw; nothing is written then. */
-export function usePersistEffect<T>(key: string, value: T, serialize: (value: T) => string = JSON.stringify): void {
-  useEffect(() => {
-    try {
-      localStorage.setItem(key, serialize(value))
-    } catch {
-      // Nothing is written.
-    }
-    // `serialize` is a fixed function of the caller; only the value's change is a reason to save.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, value])
 }
 
 /** A remembered choice among fixed strings (a tab, a mode, a theme). */
