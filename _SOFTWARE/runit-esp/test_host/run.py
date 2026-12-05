@@ -9,7 +9,7 @@
 A component's host/host_test.json says what to build:
     sources   its .c files (relative to the component folder) built together with the tests
     tests     the test files (each has a main() with Unity: it is one executable)
-    includes  more include folders of the component (relative to it), when its CMakeLists has more than "."
+    includes  more include folders of the component (relative to it), when its CMakeLists has more than "."; `x/*`: each
     config    a header with the component's CONFIG_* defaults (becomes part of the generated sdkconfig.h)
     deps      other components whose sources (and config) are built in too
     variants  name -> extra compiler flags; the tests run once per variant
@@ -78,7 +78,8 @@ def build_and_run(name, comps, variant, flags, test_filter):
     incs = [out, ROOT / "include", FAKE_RTOS / "freertos", UNITY]
     for p in parts:  # the component folder and the include folders its CMakeLists names beyond it
         incs.append(comps[p][0])
-        incs += [comps[p][0] / d for d in comps[p][1].get("includes", [])]
+        for d in comps[p][1].get("includes", []):  # `folder/*`: every folder in it
+            incs += sorted(i for i in comps[p][0].glob(d) if i.is_dir())
     incs = [rel(i) for i in incs]
     srcs = sorted((ROOT / "src").glob("*.c")) + [UNITY / "unity.c"]
     srcs += sorted((FAKE_RTOS / "stubs").glob("*.c"))

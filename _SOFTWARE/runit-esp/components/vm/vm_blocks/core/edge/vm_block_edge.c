@@ -1,7 +1,5 @@
 #include <string.h>
-#include "vm_block_helpers.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_EDGE, 8)  // Edge
+#include "vm_blocks.h"
 
 /*
  *           -------------
@@ -38,7 +36,6 @@ static inline void vm_edge_init(void* buffer, vm_edge_type_e type) {
 }
 
 #include <string.h>
-#include "vm_blocks.h"
 
 static bool vm_verify_edge(vm_block_h b) {
   vm_block_edge_data_t state;
@@ -70,5 +67,6 @@ static void vm_blk_edge(vm_block_h b) {
   vm_block_set_eno(b, fired);
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_EDGE,
-                     .run = vm_blk_edge, .check = vm_verify_edge, .min_in = 0, .max_in = 0, .min_q = 0, .max_q = 0, .min_en = 1, .state_len = sizeof(vm_block_edge_data_t));
+// Edge
+VM_BLOCK_TYPE_DEFINE(VM_BLK_EDGE, 8, .run = vm_blk_edge, .check = vm_verify_edge, .min_en = 1,
+                     .state_len = sizeof(vm_block_edge_data_t));

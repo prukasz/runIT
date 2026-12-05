@@ -1,6 +1,4 @@
-#include "vm_block_helpers.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_CLONE, 7)  // Clone
+#include "vm_blocks.h"
 
 #define VM_CLONE_CUSTOM_LEN 0u
 
@@ -21,8 +19,6 @@ typedef enum vm_in_clone_e {
   VM_IN_CLONE_CELL,
 } vm_in_clone_e;
 
-#include "vm_blocks.h"
-
 static void vm_blk_clone(vm_block_h b) {
   const vm_accessor_t* src = vm_block_get_inputs(b)[VM_IN_CLONE_SOURCE];
   const vm_accessor_t* cell = vm_block_get_inputs(b)[VM_IN_CLONE_CELL];
@@ -37,5 +33,5 @@ static void vm_blk_clone(vm_block_h b) {
   vm_block_set_eno(b, false);
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_CLONE,
-                     .run = vm_blk_clone, .min_in = 2, .max_in = 2, .min_q = 0, .max_q = 0, .required_in = 0x3u);
+// Clone
+VM_BLOCK_TYPE_DEFINE(VM_BLK_CLONE, 7, .run = vm_blk_clone, .max_in = 2, .required_in = 0x3u);

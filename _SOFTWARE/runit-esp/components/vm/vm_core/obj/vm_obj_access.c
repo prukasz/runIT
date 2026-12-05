@@ -70,6 +70,22 @@ err_h vm_obj_clone_into(const vm_accessor_t* source, const vm_accessor_t* target
 }
 
 // ===========================================================================
+// Raw data
+// ===========================================================================
+
+err_h vm_obj_data_range(vm_obj_h obj, uint16_t id, uint16_t start_idx, uint16_t len, uint8_t width) {
+  const uint16_t items = vm_obj_get_items_cnt(obj);
+  if (width == 0 || (len % width) != 0) {
+    return ERR_NEW(ERR_VM_LOAD_DATA_RANGE, .id = id, .start_idx = start_idx, .len = len, .items = items);
+  }
+  const uint16_t n = (uint16_t)(len / width);
+  if ((uint32_t)start_idx + n > items) {
+    return ERR_NEW(ERR_VM_LOAD_DATA_RANGE, .id = id, .start_idx = start_idx, .len = n, .items = items);
+  }
+  return NULL;
+}
+
+// ===========================================================================
 // 3. Link APIs
 // ===========================================================================
 

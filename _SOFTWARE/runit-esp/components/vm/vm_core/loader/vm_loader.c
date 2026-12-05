@@ -2,6 +2,7 @@
 #include <string.h>
 #include "vm_errors.h"
 #include "vm_blocks.h"
+#include "vm_cursor.h"
 #include "vm_event.h"
 #include "vm_exec.h"
 #include "vm_sub.h"
@@ -164,18 +165,10 @@ static MUST_USE err_h set_data_unlocked(uint16_t id, uint16_t start_idx, const u
     return ERR_NEW(ERR_VM_ACC_UNKNOWN_ID, .id = id);
   }
 
-  uint16_t items = vm_obj_get_items_cnt(obj);
-
   if ((vm_obj_t_e)obj->head.d.obj_t == VM_OBJ_PTR) {
     // Child IDs, VM_OBJ_PTR_WIRE_SIZE bytes each, little-endian
-    if ((len % VM_OBJ_PTR_WIRE_SIZE) != 0) {
-      return ERR_NEW(ERR_VM_LOAD_DATA_RANGE, .id = id, .start_idx = start_idx, .len = len, .items = items);
-    }
-    uint16_t n = len / VM_OBJ_PTR_WIRE_SIZE;
-    if ((uint32_t)start_idx + n > items) {
-      return ERR_NEW(ERR_VM_LOAD_DATA_RANGE, .id = id, .start_idx = start_idx, .len = n, .items = items);
-    }
-    for (uint16_t i = 0; i < n; i++) {
+    ERR_TRY(vm_obj_data_range(obj, id, start_idx, len, VM_OBJ_PTR_WIRE_SIZE));
+    for (uint16_t i = 0; i < len / VM_OBJ_PTR_WIRE_SIZE; i++) {
       uint16_t child_id;
       memcpy(&child_id, data + (size_t)i * VM_OBJ_PTR_WIRE_SIZE, sizeof(child_id));
       vm_obj_h child = vm_obj_get_by_id(child_id);
@@ -187,15 +180,8 @@ static MUST_USE err_h set_data_unlocked(uint16_t id, uint16_t start_idx, const u
     return NULL;
   }
 
-  uint8_t w = vm_obj_get_type_size(obj);
-  if (w == 0 || (len % w) != 0) {
-    return ERR_NEW(ERR_VM_LOAD_DATA_RANGE, .id = id, .start_idx = start_idx, .len = len, .items = items);
-  }
-  uint16_t n = (uint16_t)(len / w);
-  if ((uint32_t)start_idx + n > items) {
-    return ERR_NEW(ERR_VM_LOAD_DATA_RANGE, .id = id, .start_idx = start_idx, .len = n, .items = items);
-  }
-
+  const uint8_t w = vm_obj_get_type_size(obj);
+  ERR_TRY(vm_obj_data_range(obj, id, start_idx, len, w));
   memcpy(obj->payload + (size_t)start_idx * w, data, len);
   return NULL;
 }
@@ -213,31 +199,21 @@ static MUST_USE err_h add_accessor_unlocked(uint16_t acc_id, uint16_t root_obj_i
   vm_accessor_t* acc = NULL;
   ERR_TRY(vm_accessor_create(&acc, acc_id, root_obj_id, idx_count));
 
-  /* Index steps are vm_wire_idx_*_t records back to back; `need` bounds each
-     one before it is copied out. */
-  size_t off = 0;
-#define NEED(n)                                                                                           \
-  do {                                                                                                    \
-    if (off + (n) > idx_len) {                                                                            \
-      return ERR_NEW(ERR_CMD_BAD_LEN, .got = (uint16_t)(idx_len - off), .need = (uint16_t)(n));           \
-    }                                                                                                     \
-  } while (0)
+  // Index steps are vm_wire_idx_*_t records back to back; the first byte of each is its kind.
+  vm_cursor_t c = {.data = idx_data, .len = idx_len};
   for (uint8_t i = 0; i < idx_count; i++) {
-    NEED(1);
-    switch (idx_data[off]) {
+    ERR_TRY(vm_cursor_need(&c, 1));
+    const uint8_t kind = idx_data[c.off];
+    switch (kind) {
       case VM_IDX_LITERAL: {
         vm_wire_idx_literal_t step;
-        NEED(sizeof(step));
-        memcpy(&step, idx_data + off, sizeof(step));
-        off += sizeof(step);
+        ERR_TRY(vm_cursor_read(&c, &step, sizeof(step)));
         ERR_TRY(vm_accessor_set_literal(acc, i, step.value));
         break;
       }
       case VM_IDX_REF: {
         vm_wire_idx_ref_t step;
-        NEED(sizeof(step));
-        memcpy(&step, idx_data + off, sizeof(step));
-        off += sizeof(step);
+        ERR_TRY(vm_cursor_read(&c, &step, sizeof(step)));
         // Target accessor must already exist to prevent reference cycles. The accessor being built is bound already,
         // so it is left out by hand: a reference to itself would be a cycle.
         vm_accessor_t* ref = step.acc_id == acc_id ? NULL : vm_accessor_get_by_id(step.acc_id);
@@ -249,21 +225,18 @@ static MUST_USE err_h add_accessor_unlocked(uint16_t acc_id, uint16_t root_obj_i
       }
       case VM_IDX_NAME: {
         vm_wire_idx_name_t step;
-        NEED(sizeof(step));
-        memcpy(&step, idx_data + off, sizeof(step));
-        off += sizeof(step);
-        NEED(step.name_len);
-        ERR_TRY(vm_accessor_set_name(acc, i, (const char*)(idx_data + off), step.name_len));
-        off += step.name_len;
+        ERR_TRY(vm_cursor_read(&c, &step, sizeof(step)));
+        const uint8_t* name = NULL;
+        ERR_TRY(vm_cursor_take(&c, &name, step.name_len));
+        ERR_TRY(vm_accessor_set_name(acc, i, (const char*)name, step.name_len));
         break;
       }
       default:
-        return ERR_NEW(ERR_VM_ACC_BAD_KIND, .acc_id = acc_id, .pos = i, .kind = idx_data[off]);
+        return ERR_NEW(ERR_VM_ACC_BAD_KIND, .acc_id = acc_id, .pos = i, .kind = kind);
     }
   }
-#undef NEED
-  if (off != idx_len) {
-    return ERR_NEW(ERR_CMD_BAD_LEN, .got = idx_len, .need = (uint16_t)off);
+  if (c.off != idx_len) {
+    return ERR_NEW(ERR_CMD_BAD_LEN, .got = idx_len, .need = (uint16_t)c.off);
   }
 
   return vm_accessor_bind(acc);  // the root exists; a fixed path is resolved now or refused
@@ -280,9 +253,6 @@ err_h vm_loader_add_accessor(uint16_t acc_id, uint16_t root_obj_id, uint8_t idx_
 static MUST_USE err_h add_block_unlocked(uint16_t blk_id, const vm_block_cfg_t* cfg) {
   ERR_CHECK(cfg != NULL, ERR_NULL_PTR);
   ERR_TRY(wire_id_check(VM_REG_BLK, blk_id));
-
-  // Validate block_type against the palette before allocating arena memory
-  ERR_TRY(vm_exec_check_block_type(blk_id, cfg->block_type));
 
   vm_block_h blk = NULL;
   ERR_TRY(vm_block_create(&blk, blk_id, cfg));

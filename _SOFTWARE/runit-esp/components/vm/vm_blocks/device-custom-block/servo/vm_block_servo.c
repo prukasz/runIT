@@ -1,7 +1,5 @@
 #include "vm_block_device.h"
 
-VM_BLOCK_TYPE_DECLARE(VM_BLK_SERVO, 39)  // the servo device's own ops: position, home, release
-
 /*
  *            ----------------
  *  ->EN      |              | ->ENO
@@ -27,8 +25,6 @@ VM_BLOCK_TYPE_DECLARE(VM_BLK_SERVO, 39)  // the servo device's own ops: position
  *  where it is, sent once when the block is not enabled.
  */
 
-#include "vm_blocks.h"
-
 /* The servo's own ops: its driver is one source nothing includes, so the numbers are its table's (OWN_SERVO_OPERATIONS,
  * device_servo.c), checked against it by the app's tests. TARGET's and TRIM's value is one i16. */
 #define OWN_SERVO_OP_HOME    SYS_DEVICE_OWN_OP(0x00)
@@ -47,15 +43,5 @@ static const vm_dev_op_t k_ops[] = {
     {.op = OWN_SERVO_OP_RELEASE, .act = VM_DEV_ACT_EDGE, .result = VM_DEV_R_NONE, .nfield = 0},
     VM_DEV_OP(OWN_SERVO_OP_TRIM, VM_DEV_ACT_CHANGE, VM_DEV_R_NONE, 1, VM_DEV_F_I16),
 };
-static const vm_dev_contract_t k_contract = {.ops = k_ops, .count = ARRAY_LEN(k_ops), .naddr = 0};
 
-static bool vm_verify_servo(vm_block_h b) {
-  return vm_device_check(b, &k_contract);
-}
-
-static void vm_blk_servo(vm_block_h b) {
-  vm_device_run(b, &k_contract);
-}
-
-VM_BLOCK_TYPE_DEFINE(VM_BLK_SERVO, .run = vm_blk_servo, .check = vm_verify_servo, .min_in = 0, .max_in = 1, .min_q = 0,
-                     .max_q = 0, .state_len = sizeof(vm_block_device_data_t));
+VM_DEVICE_BLOCK_DEFINE(VM_BLK_SERVO, 39, k_ops, 0);  // the servo device's own ops: position, home, release

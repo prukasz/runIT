@@ -1,3 +1,4 @@
+#include "vm_exec.h"
 #include "vm_expr_core.h"
 #include <math.h>
 
@@ -8,7 +9,7 @@
 _Static_assert(VM_EXPR_END == 0 && VM_BIT_END == 0, "vm_expr_check() stops at opcode 0 in both sets");
 
 static bool vm_expr_reject(vm_block_h b, uint16_t pc, uint8_t op, uint8_t reason) {
-  vm_block_emit(ERR_NEW(ERR_VM_EXPR_BAD_CODE, .block_idx = b->cfg.block_idx, .pc = pc, .opcode = op, .reason = reason));
+  vm_exec_report(ERR_NEW(ERR_VM_EXPR_BAD_CODE, .block_idx = b->cfg.block_idx, .pc = pc, .opcode = op, .reason = reason));
   return false;
 }
 

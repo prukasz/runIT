@@ -14,14 +14,6 @@
 
 static const char* TAG = "vm_exec";
 
-err_h vm_exec_check_block_type(uint16_t blk_id, uint8_t block_type) {
-  if (!vm_block_fn_for(block_type)) {
-    return ERR_NEW(ERR_VM_BLK_UNKNOWN_TYPE, .blk_id = blk_id, .block_type = block_type);
-  }
-  return NULL;
-}
-
-
 /* The task runs on core CONFIG_VM_EXEC_TASK_CORE so a tight pass cannot starve BLE on core 0.
    Priority sits above the idle task and below the drivers and the BLE host --
    a late pass is a late pass, a late radio is a dropped connection. */
@@ -56,15 +48,31 @@ static struct {
 
 static portMUX_TYPE s_program_mux = portMUX_INITIALIZER_UNLOCKED;
 
+// A mode in which no pass starts by itself: paused, or waiting for the operator's next step.
+static inline bool mode_waits(vm_run_mode_e mode) {
+  return mode == VM_RUN_FROZEN || mode == VM_RUN_SCAN || mode == VM_RUN_BLOCK;
+}
+
+// The stop takes effect: STOPPED, the request and the cancel it raised are done with.
+static void enter_stopped_locked(void) {
+  s_exec.mode = VM_RUN_STOPPED;
+  s_exec.stop_requested = false;
+  s_exec.cancel = false;
+}
+
+// A start command: the mode the operator chose, a stop still pending is dropped.
+static void select_mode_locked(vm_run_mode_e mode) {
+  s_exec.stop_requested = s_exec.cancel = false;
+  s_exec_preset.selected = s_exec.mode = mode;
+}
+
 static void request_stop_locked(void) {
   s_exec.stop_requested = true;
   s_exec.cancel = true;
   if (!s_exec.pass_active && !s_exec.program_locked) {
-    s_exec.mode = VM_RUN_STOPPED;
+    enter_stopped_locked();
     s_exec.waiting = false;
     s_exec_preset.next_block = UINT16_MAX;
-    s_exec.stop_requested = false;
-    s_exec.cancel = false;
   }
 }
 
@@ -118,9 +126,7 @@ err_h vm_exec_program_lock(vm_run_mode_e* out_previous) {
 void vm_exec_program_unlock(vm_run_mode_e mode) {
   portENTER_CRITICAL(&s_program_mux);
   if (s_exec.stop_requested || s_exec.fault.latched) {
-    s_exec.mode = VM_RUN_STOPPED;
-    s_exec.stop_requested = false;
-    s_exec.cancel = false;
+    enter_stopped_locked();
   } else {
     s_exec.mode = mode;
     s_exec.cancel = false;
@@ -219,7 +225,7 @@ static bool block_gate(uint16_t id) {
   bool sampled = false;
   for (;;) {
     portENTER_CRITICAL(&s_program_mux);
-    bool hold = s_exec.mode == VM_RUN_FROZEN || s_exec.mode == VM_RUN_SCAN || s_exec.mode == VM_RUN_BLOCK;
+    bool hold = mode_waits(s_exec.mode);
     if (s_exec.cancel || !hold) {
       bool run = !s_exec.cancel;
       if (run && s_exec.mode == VM_RUN_BLOCK_STEP) s_exec.mode = VM_RUN_BLOCK;
@@ -276,10 +282,7 @@ void vm_exec_run_range(uint16_t start, uint16_t end) {
   if (s_exec.current_block &&
       (start != s_exec.child_bounds.start || end <= start || end > s_exec.child_bounds.end)) {
     vm_block_mark_failed(s_exec.current_block);
-    if (!(s_exec.current_block->cfg.rt & VM_BLK_RT_SPAN_BAD)) {
-      s_exec.current_block->cfg.rt |= VM_BLK_RT_SPAN_BAD;
-      err_report(ERR_NEW(ERR_VM_EXEC_BAD_SPAN, .block_idx = s_exec.current_block->cfg.block_idx, .start = start, .end = end));
-    }
+    vm_block_report_bad_span(s_exec.current_block, start, end);
     return;
   }
   if (unlikely(s_exec.span_depth >= CONFIG_VM_EXEC_MAX_SPAN_DEPTH)) {
@@ -300,23 +303,13 @@ void vm_exec_run_range(uint16_t start, uint16_t end) {
       continue;
     }
 
-    /* The load rejects a type the table does not fill
-       (vm_exec_check_block_type), so a miss here means the table in force
-       changed under a loaded program -- which only a test can do. Skipping is
-       the only safe answer: there is nothing to call. */
-    vm_block_fn fn = vm_block_fn_for(b->cfg.block_type);
-    if (unlikely(!fn)) {
-      i++;
-      continue;
-    }
-
     if (!block_gate(i)) break;
     s_exec.current_block = b;
     s_exec.child_bounds = (vm_span_t){(uint16_t)(i + 1), end};
     const bool quiet = unlikely(s_exec_preset.wd_quiet == i);  // only a block reported hung is timed here
     const uint64_t call_t0 = quiet ? vm_clock_us() : 0;
     wd_enter(i);
-    run_block(b, fn);
+    run_block(b, vm_block_type_of(b->cfg.block_type)->run);  // the load refused an unknown type
     wd_leave();
     if (quiet && vm_clock_us() - call_t0 < (uint64_t)CONFIG_VM_EXEC_BLOCK_WD_MS * 1000u) {
       s_exec_preset.wd_quiet = VM_ID_NONE;  // its episode is over
@@ -330,10 +323,8 @@ void vm_exec_run_range(uint16_t start, uint16_t end) {
       const vm_span_t* sp = vm_block_get_span(b);
       if (likely(sp && sp->start == next && sp->end > sp->start && sp->end <= end)) {
         next = sp->end;
-      } else if (!(b->cfg.rt & VM_BLK_RT_SPAN_BAD)) {
-        b->cfg.rt |= VM_BLK_RT_SPAN_BAD;
-        err_report(ERR_NEW(ERR_VM_EXEC_BAD_SPAN, .block_idx = b->cfg.block_idx, .start = sp ? sp->start : 0,
-                    .end = sp ? sp->end : 0));
+      } else {
+        vm_block_report_bad_span(b, sp ? sp->start : 0, sp ? sp->end : 0);
       }
     }
 
@@ -358,7 +349,7 @@ void vm_exec_pass(void) {
       s_exec.mode == VM_RUN_STOPPED &&
       (s_exec.stop_requested || s_exec.fault.latched || (vm_exec_task_h && pass_task == vm_exec_task_h));
   if (s_exec.fault.latched || s_exec.program_locked || s_exec.pass_active || stopped_holds_caller ||
-      s_exec.mode == VM_RUN_FROZEN || s_exec.mode == VM_RUN_SCAN || s_exec.mode == VM_RUN_BLOCK) {
+      mode_waits(s_exec.mode)) {
     portEXIT_CRITICAL(&s_program_mux);
     return;
   }
@@ -404,11 +395,7 @@ void vm_exec_pass(void) {
   s_exec.pass_active = false;
   /* Publish STOPPED only after the pass no longer owns VM handles. Readers of
      the lock-free mode accessor can therefore treat STOPPED as quiescent. */
-  if (!s_exec.program_locked && s_exec.stop_requested) {
-    s_exec.mode = VM_RUN_STOPPED;
-    s_exec.stop_requested = false;
-    s_exec.cancel = false;
-  }
+  if (!s_exec.program_locked && s_exec.stop_requested) enter_stopped_locked();
   portEXIT_CRITICAL(&s_program_mux);
 
   vm_stats_pass_end(completed, (uint32_t)(t_end - t0));  // also the periodic log line
@@ -449,7 +436,7 @@ static void vm_exec_task(void* arg) {
   for (;;) {
     vm_run_mode_e mode = vm_exec_mode();
     publish_state(mode);
-    if (mode == VM_RUN_STOPPED || mode == VM_RUN_FROZEN || mode == VM_RUN_SCAN || mode == VM_RUN_BLOCK) {
+    if (mode == VM_RUN_STOPPED || mode_waits(mode)) {
       if (s_exec.save_req) save_retained();
       vm_clock_hold_begin();  // not running passes: this time doesn't count for the program
       vTaskDelay(MSEC(10));
@@ -478,7 +465,7 @@ err_h vm_exec_start(void) {
 
   U_TASK_START_ON_CORE(vm_exec_task_h, vm_exec_task, NULL, CONFIG_VM_EXEC_TASK_PRIO, CONFIG_VM_EXEC_TASK_CORE);
 
-  ESP_LOGD(TAG, "supervisor started on core %d, %u block types in the palette", CONFIG_VM_EXEC_TASK_CORE, vm_block_types_count());
+  ESP_LOGD(TAG, "supervisor started on core %d", CONFIG_VM_EXEC_TASK_CORE);
   return NULL;
 }
 
@@ -570,16 +557,13 @@ err_h vm_exec_control(vm_exec_command_e command) {
   bool valid = !s_exec.program_locked && !(s_exec.stop_requested && s_exec.pass_active);
   if (valid) switch (command) {
     case VM_EXEC_SCAN_MODE:
-      s_exec.stop_requested = s_exec.cancel = false;
-      s_exec_preset.selected = s_exec.mode = VM_RUN_SCAN;
+      select_mode_locked(VM_RUN_SCAN);
       break;
     case VM_EXEC_BLOCK_MODE:
-      s_exec.stop_requested = s_exec.cancel = false;
-      s_exec_preset.selected = s_exec.mode = VM_RUN_BLOCK;
+      select_mode_locked(VM_RUN_BLOCK);
       break;
     case VM_EXEC_NORMAL_MODE:
-      s_exec.stop_requested = s_exec.cancel = false;
-      s_exec_preset.selected = s_exec.mode = VM_RUN_RUNNING;
+      select_mode_locked(VM_RUN_RUNNING);
       break;
     case VM_EXEC_ONCE:
       valid = s_exec_preset.selected == VM_RUN_SCAN && (s_exec.mode == VM_RUN_SCAN || s_exec.mode == VM_RUN_FROZEN);

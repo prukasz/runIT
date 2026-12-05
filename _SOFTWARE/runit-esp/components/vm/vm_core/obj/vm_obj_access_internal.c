@@ -14,7 +14,7 @@
  *   2. Read & index conversion (vm_get_as_*, payload_as_index)
  *   3. Accessor walk (vm_acc_walk): the accessors without a cached payload
  *   4. Dynamic slot management (slot_store)
- *   5. Tree comparison, copy, clone, and link engines (copy_values, copy_tree, vm_internal_shape_matches, vm_internal_obj_copy_content, vm_internal_obj_copy_direct, vm_internal_clone_shape, vm_internal_obj_clone_into, vm_internal_obj_link)
+ *   5. Tree comparison, copy, clone, and link engines (copy_values, copy_tree, copy_checked, vm_internal_shape_matches, vm_internal_obj_copy_content, vm_internal_obj_copy_direct, vm_internal_clone_shape, vm_internal_obj_clone_into, vm_internal_obj_link)
  */
 
 // ===========================================================================
@@ -320,20 +320,22 @@ bool vm_internal_shape_matches(vm_obj_h a, vm_obj_h b, uint8_t depth, bool schem
   return true;
 }
 
+// The whole destination is checked before a byte is written: a refused copy leaves it as it was.
+static MUST_USE err_h copy_checked(vm_obj_payload_t s, vm_obj_payload_t d, vm_obj_h d_owner, bool user) {
+  ERR_TRY(copy_tree(s, d, d_owner, 0, false, user));
+  return copy_tree(s, d, d_owner, 0, true, user);
+}
+
 err_h vm_internal_obj_copy_content(const vm_accessor_t* source, const vm_accessor_t* target, bool user) {
   vm_obj_payload_t src, dst;
   ERR_TRY(vm_acc_resolve(source, &src));
   ERR_TRY(vm_acc_resolve(target, &dst));
-  ERR_TRY(copy_tree(src, dst, dst.owner, 0, false, user));
-  return copy_tree(src, dst, dst.owner, 0, true, user);
+  return copy_checked(src, dst, dst.owner, user);
 }
 
 err_h vm_internal_obj_copy_direct(vm_obj_h src, vm_obj_h dst, bool user) {
   if (unlikely(!src || !dst)) return vm_obj_null_obj_err();
-  vm_obj_payload_t s = vm_make_payload(src);
-  vm_obj_payload_t d = vm_make_payload(dst);
-  ERR_TRY(copy_tree(s, d, dst, 0, false, user));
-  return copy_tree(s, d, dst, 0, true, user);
+  return copy_checked(vm_make_payload(src), vm_make_payload(dst), dst, user);
 }
 
 /*
@@ -417,8 +419,7 @@ err_h vm_internal_obj_clone_into(const vm_accessor_t* source, const vm_accessor_
     return e;
   }
 
-  ERR_TRY(copy_tree(vm_make_payload(src), vm_make_payload(*cell), *cell, 0, false, user));
-  return copy_tree(vm_make_payload(src), vm_make_payload(*cell), *cell, 0, true, user);
+  return copy_checked(vm_make_payload(src), vm_make_payload(*cell), *cell, user);
 }
 
 err_h vm_internal_obj_link(const vm_accessor_t* child, const vm_accessor_t* target, bool user) {

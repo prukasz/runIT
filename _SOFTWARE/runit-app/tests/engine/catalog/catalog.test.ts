@@ -36,27 +36,19 @@ describe('the catalog from generated/', () => {
 })
 
 describe('held against the firmware source', () => {
-  it('wire ids equal the numbers the blocks declare (VM_BLOCK_TYPE_DECLARE in their sources)', () => {
-    const ids = new Map(filesUnder('vm_blocks', '.c').flatMap((file) =>
-      [...read(file).matchAll(/VM_BLOCK_TYPE_DECLARE\(VM_BLK_([A-Z0-9_]+),\s*(\d+)\)/g)].map((m) => [m[1]!.toLowerCase(), Number(m[2])] as const)))
-    for (const block of catalog.blocks) expect(ids.get(block.id), `VM_BLK_${block.id.toUpperCase()}`).toBe(block.wireId)
-    // every declared block with a descriptor, and no descriptor without a block
-    const described = new Set(catalog.blocks.map((b) => b.id))
-    for (const id of ids.keys()) expect(described.has(id), `${id} has no descriptor`).toBe(true)
-  })
-
-  /** `VM_BLOCK_TYPE_DEFINE(VM_BLK_X, .min_in = 0, ...)` of every block file, as numbers. */
+  /** `VM_BLOCK_TYPE_DEFINE(VM_BLK_X, n, .max_in = 1, ...)` of every block file, as numbers; a device block's most pins are
+   *  the engine's (VM_DEVICE_BLOCK_DEFINE). */
   const palette = (() => {
-    const symbols: Record<string, number> = { CONFIG_VM_BLOCK_MAX_IN: 16, CONFIG_VM_BLOCK_MAX_OUT: 16, CONFIG_VM_BLOCK_MAX_EN: 16, VM_DEV_FIELDS_MAX: 4 }
+    const symbols: Record<string, number> = { CONFIG_VM_BLOCK_MAX_IN: 16, CONFIG_VM_BLOCK_MAX_OUT: 16, CONFIG_VM_BLOCK_MAX_EN: 16 }
     const out = new Map<string, Record<string, number>>()
     for (const file of filesUnder('vm_blocks', '.c')) {
-      for (const m of read(file).matchAll(/VM_BLOCK_TYPE_DEFINE\(\s*VM_BLK_([A-Z0-9_]+)\s*,([\s\S]*?)\);/g)) {
-        const entry: Record<string, number> = {}
-        for (const kv of m[2]!.matchAll(/\.(min_in|max_in|min_q|max_q|min_en|required_in)\s*=\s*([A-Za-z0-9_]+)/g)) {
+      for (const m of read(file).matchAll(/VM_(BLOCK_TYPE|DEVICE_BLOCK)_DEFINE\(\s*VM_BLK_([A-Z0-9_]+)\s*,([\s\S]*?)\);/g)) {
+        const entry: Record<string, number> = m[1] === 'DEVICE_BLOCK' ? { max_in: 4, max_q: 4 } : {}
+        for (const kv of m[3]!.matchAll(/\.(max_in|min_q|max_q|min_en|required_in)\s*=\s*([A-Za-z0-9_]+)/g)) {
           const raw = kv[2]!
           entry[kv[1]!] = raw in symbols ? symbols[raw]! : Number(raw.replace(/u$/i, '')) // `0x1u` is a C unsigned literal
         }
-        out.set(m[1]!.toLowerCase(), entry)
+        out.set(m[2]!.toLowerCase(), entry)
       }
     }
     return out
@@ -71,9 +63,9 @@ describe('held against the firmware source', () => {
       const c = palette.get(block.id)!
       const s = shapeOf(block)
       expect(
-        { minIn: s.minIn, maxIn: s.maxIn, minQ: s.minQ, maxQ: s.maxQ, minEn: s.minEn, requiredIn: s.requiredIn },
+        { maxIn: s.maxIn, minQ: s.minQ, maxQ: s.maxQ, minEn: s.minEn, requiredIn: s.requiredIn },
         block.id,
-      ).toEqual({ minIn: c.min_in ?? 0, maxIn: c.max_in ?? 0, minQ: c.min_q ?? 0, maxQ: c.max_q ?? 0, minEn: c.min_en ?? 0, requiredIn: c.required_in ?? 0 })
+      ).toEqual({ maxIn: c.max_in ?? 0, minQ: c.min_q ?? 0, maxQ: c.max_q ?? 0, minEn: c.min_en ?? 0, requiredIn: c.required_in ?? 0 })
     }
   })
 
@@ -86,28 +78,6 @@ describe('held against the firmware source', () => {
         expect(s.maxQ, `${block.id}.${variant.id} outputs`).toBeLessThanOrEqual(c.max_q ?? 0)
       }
     }
-  })
-
-  it('state_len of every descriptor equals the .state_len of its VM_BLOCK_TYPE_DEFINE', () => {
-    // sizeof(T) of every `_Static_assert(... sizeof(T) == N ...)` of the VM sources
-    const sizes = new Map<string, number>()
-    const sources = filesUnder('.', '.h').concat(filesUnder('.', '.c'))
-    for (const file of sources) {
-      for (const [, condition] of read(file).matchAll(/_Static_assert\s*\(([\s\S]*?),\s*"/g)) {
-        for (const [, type, size] of condition!.matchAll(/sizeof\s*\(\s*(\w+)\s*\)\s*==\s*(\d+)/g)) sizes.set(type!, Number(size))
-      }
-    }
-    const lengths = new Map<string, number>()
-    for (const file of filesUnder('vm_blocks', '.c')) {
-      for (const [, macro, body] of read(file).matchAll(/VM_BLOCK_TYPE_DEFINE\s*\(\s*(VM_BLK_\w+)\s*,([\s\S]*?)\);/g)) {
-        const found = /\.state_len\s*=\s*(?:sizeof\s*\(\s*(\w+)\s*\)|(\d+))/.exec(body!)
-        const length = found ? (found[2] ? Number(found[2]) : sizes.get(found[1]!)) : 0
-        expect(length, `${macro} .state_len`).toBeDefined()
-        lengths.set(macro!.replace('VM_BLK_', '').toLowerCase(), length!)
-      }
-    }
-    for (const block of catalog.blocks) expect(block.stateLength, `${block.id} state_len`).toBe(lengths.get(block.id))
-    expect(lengths.size).toBe(catalog.blocks.length)
   })
 
   it('the device block state is laid out as vm_block_device_data_t is', () => {

@@ -2,25 +2,12 @@
 #include "vm_block.h"
 
 /* Shared block plumbing. Helpers never choose ENO. A block's shape (pin counts,
- * required pins, state size) is checked once at load (vm_block_verify), so
+ * required pins, state size) is checked once at load (vm_block_create), so
  * bodies don't re-check it. */
 static inline bool vm_block_check(vm_block_h b, err_h e) {
   if (!e) return true;
   vm_block_report_error(e, b);
   return false;
-}
-
-/* Load-time shape predicate used by vm_block_verify(); the builder reports. */
-static inline bool vm_block_shape_valid(vm_block_h b, const vm_block_type_t* type) {
-  if (b->cfg.in_cnt < type->min_in || b->cfg.in_cnt > type->max_in) return false;
-  if (b->cfg.q_cnt < type->min_q || b->cfg.q_cnt > type->max_q) return false;
-  if (b->cfg.en_cnt < type->min_en) return false;
-  const uint16_t required_inputs = type->required_in;
-  for (uint8_t pin = 0; pin < CONFIG_VM_BLOCK_MAX_IN; ++pin) {
-    if (!(required_inputs & (1u << pin))) continue;
-    if (pin >= b->cfg.in_cnt || !vm_block_get_inputs(b)[pin]) return false;
-  }
-  return true;
 }
 
 /* Absence is a valid fallback, never an error-producing required-pin lookup. */

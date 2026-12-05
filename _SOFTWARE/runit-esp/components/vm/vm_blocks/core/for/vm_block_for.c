@@ -1,7 +1,5 @@
-#include "vm_block_helpers.h"
+#include "vm_blocks.h"
 #include "vm_exec.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_FOR, 5)  // For
 
 /*
  *           -------------
@@ -64,7 +62,6 @@ _Static_assert(sizeof(vm_for_code_t) == 24, "wire format header size");
 #define VM_FOR_BAD_NOT_FINITE 1u
 
 #include <math.h>
-#include "vm_blocks.h"
 
 static void vm_for_bad_loop(vm_block_h b, vm_for_code_t* c, uint32_t turns, uint8_t reason) {
   vm_block_mark_failed(b);
@@ -155,5 +152,6 @@ static void vm_blk_for(vm_block_h b) {
   c->rt &= (uint8_t)~VM_FOR_RT_BAD;
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_FOR,
-                     .run = vm_blk_for, .check = vm_verify_for, .min_in = 0, .max_in = 3, .min_q = 0, .max_q = 1, .state_len = sizeof(vm_for_code_t));
+// For
+VM_BLOCK_TYPE_DEFINE(VM_BLK_FOR, 5, .run = vm_blk_for, .check = vm_verify_for, .max_in = 3, .max_q = 1,
+                     .state_len = sizeof(vm_for_code_t));

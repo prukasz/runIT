@@ -1,6 +1,4 @@
-#include "vm_block_helpers.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_IF, 3)  // If
+#include "vm_blocks.h"
 
 /*
  *           -------------
@@ -21,7 +19,6 @@ typedef enum vm_out_if_e {
   VM_OUT_IF_NO,
 } vm_out_if_e;
 
-#include "vm_blocks.h"
 #include "vm_branch_core.h"
 
 static void vm_blk_if(vm_block_h b) {
@@ -37,5 +34,5 @@ static void vm_blk_if(vm_block_h b) {
   vm_block_set_eno(b, (taken != VM_BRANCH_NONE) && !vm_block_failed(b));
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_IF,
-                     .run = vm_blk_if, .min_in = 1, .max_in = 1, .min_q = 2, .max_q = 2, .required_in = 0x1u);
+// If
+VM_BLOCK_TYPE_DEFINE(VM_BLK_IF, 3, .run = vm_blk_if, .max_in = 1, .min_q = 2, .max_q = 2, .required_in = 0x1u);

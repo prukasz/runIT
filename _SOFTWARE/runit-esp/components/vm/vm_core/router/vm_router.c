@@ -4,6 +4,7 @@
 
 #include "vm_blocks.h"
 #include "vm_clock.h"
+#include "vm_cursor.h"
 #include "vm_event.h"
 #include "vm_exec.h"
 #include "vm_loader.h"
@@ -17,16 +18,7 @@
 
 /* The ops of VM_CORE.MD "Remote", from the table of vm_router.h. A frame of a fixed size, and the head of one with a
    tail, are checked by the table (ERR_CMD_BAD_LEN); the records of a tail are read here with the packed records of
-   vm_wire.h, a bounds check before every copy (everything from the wire is untrusted), and a record cut short is
-   ERR_CMD_BAD_LEN too. The record layouts are shared with the telemetry encoder (vm_sub.c). */
-
-// The next `want` bytes of a tail at `off`, or ERR_CMD_BAD_LEN {the bytes left, the bytes wanted}.
-static inline MUST_USE err_h need(size_t off, size_t len, size_t want) {
-  if (unlikely((uint32_t)off + (uint32_t)want > (uint32_t)len)) {
-    return ERR_NEW(ERR_CMD_BAD_LEN, .got = (uint16_t)(len > off ? len - off : 0), .need = (uint16_t)want);
-  }
-  return NULL;
-}
+   vm_wire.h through a cursor that bounds-checks every step (vm_cursor.h: everything from the wire is untrusted). The record layouts are shared with the telemetry encoder (vm_sub.c). */
 
 /* Fail closed: a failing load op discards the whole program (vm_loader_abort), whatever the failure (a truncated
    record, a bad id, no memory, a rejected block). While the VM runs it is refused without touching the program (no
@@ -48,21 +40,15 @@ ROUTER_WRITE(VM, OP_OPEN) {
 }
 
 static err_h add_objects(uint8_t n, const uint8_t* tail, size_t len) {
-  size_t off = 0;
+  vm_cursor_t c = {.data = tail, .len = len};
   for (uint8_t i = 0; i < n; i++) {
     vm_wire_obj_t rec;
-    ERR_TRY(need(off, len, sizeof(rec)));
-    memcpy(&rec, tail + off, sizeof(rec));
-    off += sizeof(rec);
-
+    ERR_TRY(vm_cursor_read(&c, &rec, sizeof(rec)));
     vm_obj_head_t head = vm_wire_head_unpack(&rec.head);
 
-    uint8_t name_len = head.d.name_size;
-    ERR_TRY(need(off, len, name_len));
-    const char* name = name_len ? (const char*)(tail + off) : NULL;
-    off += name_len;
-
-    ERR_TRY(vm_loader_add_obj(rec.id, &head, name));
+    const uint8_t* name = NULL;
+    ERR_TRY(vm_cursor_take(&c, &name, head.d.name_size));
+    ERR_TRY(vm_loader_add_obj(rec.id, &head, head.d.name_size ? (const char*)name : NULL));
   }
   return NULL;
 }
@@ -72,20 +58,18 @@ ROUTER_WRITE_TAIL(VM, OP_ADD_OBJECTS) {
 }
 
 static err_h set_data(uint8_t n, const uint8_t* tail, size_t len) {
-  size_t off = 0;
+  vm_cursor_t c = {.data = tail, .len = len};
   for (uint8_t i = 0; i < n; i++) {
     vm_wire_data_t rec;
-    ERR_TRY(need(off, len, sizeof(rec)));
-    memcpy(&rec, tail + off, sizeof(rec));
-    off += sizeof(rec);
+    ERR_TRY(vm_cursor_read(&c, &rec, sizeof(rec)));
 
-    ERR_TRY(need(off, len, rec.byte_len));
+    const uint8_t* data = NULL;
+    ERR_TRY(vm_cursor_take(&c, &data, rec.byte_len));
     if (vm_exec_mode() != VM_RUN_STOPPED) {
-      ERR_TRY(vm_override_post(rec.id, rec.start_idx, tail + off, rec.byte_len));  // applied at the next pass start
+      ERR_TRY(vm_override_post(rec.id, rec.start_idx, data, rec.byte_len));  // applied at the next pass start
     } else {
-      ERR_TRY(vm_loader_set_data(rec.id, rec.start_idx, tail + off, rec.byte_len));
+      ERR_TRY(vm_loader_set_data(rec.id, rec.start_idx, data, rec.byte_len));
     }
-    off += rec.byte_len;
   }
   return NULL;
 }
@@ -95,30 +79,20 @@ ROUTER_WRITE_TAIL(VM, OP_DATA) {
 }
 
 static err_h add_accessors(uint8_t n, const uint8_t* tail, size_t len) {
-  size_t off = 0;
+  vm_cursor_t c = {.data = tail, .len = len};
   for (uint8_t i = 0; i < n; i++) {
     vm_wire_acc_t rec;
-    ERR_TRY(need(off, len, sizeof(rec)));
-    memcpy(&rec, tail + off, sizeof(rec));
-    off += sizeof(rec);
+    ERR_TRY(vm_cursor_read(&c, &rec, sizeof(rec)));
 
-    ERR_TRY(need(off, len, rec.idx_len));
-    ERR_TRY(vm_loader_add_accessor(rec.acc_id, rec.root_obj_id, rec.idx_count, tail + off, rec.idx_len));
-    off += rec.idx_len;
+    const uint8_t* steps = NULL;
+    ERR_TRY(vm_cursor_take(&c, &steps, rec.idx_len));
+    ERR_TRY(vm_loader_add_accessor(rec.acc_id, rec.root_obj_id, rec.idx_count, steps, rec.idx_len));
   }
   return NULL;
 }
 
 ROUTER_WRITE_TAIL(VM, OP_ADD_ACCESSORS) {
   return load_result(add_accessors(args->n, tail, tail_len), VM_OP_ADD_ACCESSORS);
-}
-
-// The pin id arrays of a block frame: `count` u16 at `off`, bounds-checked, copied out (the frame is unaligned).
-static err_h pin_ids(const uint8_t* tail, size_t len, size_t* off, uint16_t* dst, uint8_t count) {
-  ERR_TRY(need(*off, len, (size_t)count * sizeof(*dst)));
-  memcpy(dst, tail + *off, (size_t)count * sizeof(*dst));
-  *off += (size_t)count * sizeof(*dst);
-  return NULL;
 }
 
 static err_h add_block(const vm_wire_block_t* rec, const uint8_t* tail, size_t len) {
@@ -133,26 +107,28 @@ static err_h add_block(const vm_wire_block_t* rec, const uint8_t* tail, size_t l
       .custom_len = rec->custom_len,
       .eno_obj_id = rec->eno_obj_id,
   };
-  size_t off = 0;
 
   if (cfg.in_cnt > CONFIG_VM_BLOCK_MAX_IN || cfg.q_cnt > CONFIG_VM_BLOCK_MAX_OUT || cfg.en_cnt > CONFIG_VM_BLOCK_MAX_EN) {
     return ERR_NEW(ERR_VM_BLK_BAD_SHAPE, .blk_id = cfg.block_idx, .in_cnt = cfg.in_cnt, .q_cnt = cfg.q_cnt);
   }
 
+  // The pin id arrays, copied out (the frame is unaligned), then the block's own data
+  vm_cursor_t c = {.data = tail, .len = len};
   uint16_t in_ids[CONFIG_VM_BLOCK_MAX_IN];
-  ERR_TRY(pin_ids(tail, len, &off, in_ids, cfg.in_cnt));
+  ERR_TRY(vm_cursor_read(&c, in_ids, cfg.in_cnt * sizeof(*in_ids)));
   cfg.in_acc_ids = cfg.in_cnt ? in_ids : NULL;
 
   uint16_t out_ids[CONFIG_VM_BLOCK_MAX_OUT];
-  ERR_TRY(pin_ids(tail, len, &off, out_ids, cfg.q_cnt));
+  ERR_TRY(vm_cursor_read(&c, out_ids, cfg.q_cnt * sizeof(*out_ids)));
   cfg.out_obj_ids = cfg.q_cnt ? out_ids : NULL;
 
   uint16_t en_ids[CONFIG_VM_BLOCK_MAX_EN];
-  ERR_TRY(pin_ids(tail, len, &off, en_ids, cfg.en_cnt));
+  ERR_TRY(vm_cursor_read(&c, en_ids, cfg.en_cnt * sizeof(*en_ids)));
   cfg.en_acc_ids = cfg.en_cnt ? en_ids : NULL;
 
-  ERR_TRY(need(off, len, cfg.custom_len));
-  cfg.custom_data = cfg.custom_len ? (tail + off) : NULL;
+  const uint8_t* custom = NULL;
+  ERR_TRY(vm_cursor_take(&c, &custom, cfg.custom_len));
+  cfg.custom_data = cfg.custom_len ? custom : NULL;
   return vm_loader_add_block(rec->blk_id, &cfg);
 }
 
@@ -163,11 +139,13 @@ ROUTER_WRITE_TAIL(VM, OP_ADD_BLOCK) {
 // n = 0 clears; more than CONFIG_VM_SUB_MAX_SUBSCRIBERS is ERR_RANGE and changes nothing.
 ROUTER_WRITE_TAIL(VM, OP_SUBSCRIBE) {
   ERR_CHECK_RANGE(args->n, 0, CONFIG_VM_SUB_MAX_SUBSCRIBERS);
-  ERR_TRY(need(0, tail_len, (size_t)args->n * sizeof(vm_wire_sub_t)));
+  vm_cursor_t cur = {.data = tail, .len = tail_len};
+  const uint8_t* recs = NULL;
+  ERR_TRY(vm_cursor_take(&cur, &recs, (size_t)args->n * sizeof(vm_wire_sub_t)));
   uint16_t ids[CONFIG_VM_SUB_MAX_SUBSCRIBERS];
   for (uint8_t i = 0; i < args->n; i++) {
     vm_wire_sub_t rec;
-    memcpy(&rec, tail + (size_t)i * sizeof(rec), sizeof(rec));
+    memcpy(&rec, recs + (size_t)i * sizeof(rec), sizeof(rec));
     ids[i] = rec.id;
   }
   return vm_sub_subscribe(ids, args->n);

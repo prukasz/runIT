@@ -10,7 +10,8 @@
   runit-app/generated/sources/<id>/  the device's own .c and .h            (runit-esp/components/devices/**/device_*/)
 
 A copy is the same JSON with its `$schema` pointing at templates/ from the new place. Copies of descriptors that no longer
-exist are deleted from the five folders. The manual and the source copies are byte-for-byte, keyed by the device's `id`; the
+exist are deleted from the five folders. A block's copy also gets `wire_id` and `state_len`, read from its C definition
+(_blocks.py); the descriptor next to the code holds neither. The manual and the source copies are byte-for-byte, keyed by the device's `id`; the
 pictures are the manual folder's image files. Nothing in runit-app/generated/ is edited by hand.
 
 Usage: python templates/generate_bundle.py [--check]
@@ -18,6 +19,7 @@ Usage: python templates/generate_bundle.py [--check]
 import json
 import re
 
+from _blocks import block_numbers, state_lengths
 from _common import BOARDS_DIR, CHECK, COMPONENTS_DIR, GENERATED, fail, read, render, rel, sources, sync_file
 
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
@@ -64,7 +66,27 @@ def copy_of(source, schema, target):
     document = json.loads(read(source))
     document.pop("$schema", None)
     depth = target.count("/") + 1  # runit-app/generated/<folder>/<file>: three levels up reach _SOFTWARE
+    if schema == "vm-block.schema.json":
+        document = with_block_type(source, document)
     return {"$schema": "../" * (depth + 1) + f"templates/{schema}", **document}
+
+
+def with_block_type(source, document):
+    """The block descriptor with the number and the state size of its C definition (VM_BLK_<ID>)."""
+    written = sorted({"wire_id", "state_len"} & set(document))
+    if written:
+        fail(f"{rel(source)}: {', '.join(written)} come from the C definition: remove them")
+    numbers, limit = block_numbers()
+    lengths, problems = state_lengths()
+    macro = f"VM_BLK_{document['id'].upper()}"
+    if problems:
+        fail("; ".join(problems))
+    if macro not in numbers:
+        fail(f"{rel(source)}: {macro} is defined by no block (VM_BLOCK_TYPE_DEFINE)")
+    if numbers[macro] >= limit:
+        fail(f"{rel(source)}: {macro} is {numbers[macro]}, not below VM_BLOCK_TYPES_MAX ({limit})")
+    head = {key: document[key] for key in ("schemaVersion", "kind", "id") if key in document}
+    return {**head, "wire_id": numbers[macro], "state_len": lengths[macro], **document}
 
 
 def docs_plan():

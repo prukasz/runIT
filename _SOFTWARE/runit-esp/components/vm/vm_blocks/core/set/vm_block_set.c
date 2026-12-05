@@ -1,10 +1,6 @@
-
-#include "vm_blocks.h"
 #include <math.h>
 #include <string.h>
-#include "vm_block_helpers.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_SET, 6)  // Set
+#include "vm_blocks.h"
 
 /*
  *           -------------
@@ -59,5 +55,6 @@ static void vm_blk_set(vm_block_h b) {
   vm_block_set_eno(b, false);
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_SET,
-                     .run = vm_blk_set, .check = vm_verify_set, .min_in = 2, .max_in = 2, .min_q = 0, .max_q = 0, .required_in = 0x2u, .state_len = sizeof(vm_block_set_data_t));
+// Set
+VM_BLOCK_TYPE_DEFINE(VM_BLK_SET, 6, .run = vm_blk_set, .check = vm_verify_set, .max_in = 2, .required_in = 0x2u,
+                     .state_len = sizeof(vm_block_set_data_t));

@@ -1,7 +1,5 @@
 #include "vm_block_device.h"
 
-VM_BLOCK_TYPE_DECLARE(VM_BLK_DC_MOTOR, 42)  // the DC motor device's own ops: speed, stop, brake, coast, readings
-
 /*
  *            ----------------
  *  ->EN      |              | ->ENO
@@ -23,8 +21,6 @@ VM_BLOCK_TYPE_DECLARE(VM_BLK_DC_MOTOR, 42)  // the DC motor device's own ops: sp
  *
  *  Idle: `idle_op` STOP, BRAKE or COAST (0 = keep running), sent once when the block is not enabled.
  */
-
-#include "vm_blocks.h"
 
 /* The DC motor's own ops: its driver is one source nothing includes, so the numbers are its table's
  * (OWN_DC_MOTOR_OPERATIONS, device_dc_motor.c), checked against it by the app's tests. SPEED's value is one i16 in
@@ -53,15 +49,5 @@ static const vm_dev_op_t k_ops[] = {
     VM_DEV_OP(OWN_DC_MOTOR_OP_CURRENT, VM_DEV_ACT_READ, VM_DEV_R_I32, 0),
     VM_DEV_OP(OWN_DC_MOTOR_OP_STALLED, VM_DEV_ACT_READ, VM_DEV_R_U8, 0),
 };
-static const vm_dev_contract_t k_contract = {.ops = k_ops, .count = ARRAY_LEN(k_ops), .naddr = 0};
 
-static bool vm_verify_dc_motor(vm_block_h b) {
-  return vm_device_check(b, &k_contract);
-}
-
-static void vm_blk_dc_motor(vm_block_h b) {
-  vm_device_run(b, &k_contract);
-}
-
-VM_BLOCK_TYPE_DEFINE(VM_BLK_DC_MOTOR, .run = vm_blk_dc_motor, .check = vm_verify_dc_motor, .min_in = 0, .max_in = 1,
-                     .min_q = 0, .max_q = 1, .state_len = sizeof(vm_block_device_data_t));
+VM_DEVICE_BLOCK_DEFINE(VM_BLK_DC_MOTOR, 42, k_ops, 0);  // the DC motor device's own ops: speed, stop, brake, coast, readings

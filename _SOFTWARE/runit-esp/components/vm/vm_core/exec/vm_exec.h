@@ -56,13 +56,6 @@ typedef struct vm_exec_fault_status_t {
 #include "vm_blocks.h"
 
 /* ========================================================================= */
-/* Palette Dispatch                                                          */
-/* ========================================================================= */
-
-/** @brief Validate block_type against the palette at load time. */
-MUST_USE err_h vm_exec_check_block_type(uint16_t blk_id, uint8_t block_type);
-
-/* ========================================================================= */
 /* Supervisor Task & Lifecycle                                               */
 /* ========================================================================= */
 

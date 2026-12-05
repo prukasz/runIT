@@ -1,6 +1,4 @@
-#include "vm_block_helpers.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_SWITCH, 4)  // Switch
+#include "vm_blocks.h"
 
 /*
  *           -------------
@@ -19,7 +17,6 @@ typedef enum vm_out_switch_e {
   VM_OUT_SWITCH_BRANCH_ANY = 0,  // One per case, 0..15.
 } vm_out_switch_e;
 
-#include "vm_blocks.h"
 #include "vm_branch_core.h"
 
 static void vm_blk_switch(vm_block_h b) {
@@ -37,5 +34,6 @@ static void vm_blk_switch(vm_block_h b) {
   vm_block_set_eno(b, (taken != VM_BRANCH_NONE) && !vm_block_failed(b));
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_SWITCH,
-                     .run = vm_blk_switch, .min_in = 1, .max_in = 1, .min_q = 1, .max_q = CONFIG_VM_BLOCK_MAX_OUT, .required_in = 0x1u);
+// Switch
+VM_BLOCK_TYPE_DEFINE(VM_BLK_SWITCH, 4, .run = vm_blk_switch, .max_in = 1, .min_q = 1, .max_q = CONFIG_VM_BLOCK_MAX_OUT,
+                     .required_in = 0x1u);

@@ -22,22 +22,10 @@ static MUST_USE err_h validate_override_target(uint16_t id, uint16_t start_idx, 
   if ((vm_obj_t_e)obj->head.d.obj_t == VM_OBJ_PTR) {
     return ERR_NEW(ERR_VM_OVERRIDE_PTR_UNSUPPORTED, .obj_id = id);
   }
-  if (!obj->head.f.mutable) {
-    return ERR_NEW(ERR_VM_OBJ_NOT_MUTABLE, .obj_id = id);
-  }
-  if (obj->head.f.usr_protected) {
-    return ERR_NEW(ERR_VM_OBJ_USR_PROTECTED, .obj_id = id);
-  }
+  ERR_TRY(vm_internal_obj_writable(obj, true));
 
-  uint8_t w = vm_obj_get_type_size(obj);
-  uint16_t items = vm_obj_get_items_cnt(obj);
-  if (w == 0 || (len % w) != 0) {
-    return ERR_NEW(ERR_VM_LOAD_DATA_RANGE, .id = id, .start_idx = start_idx, .len = len, .items = items);
-  }
-  uint16_t n = len / w;
-  if ((uint32_t)start_idx + n > items) {
-    return ERR_NEW(ERR_VM_LOAD_DATA_RANGE, .id = id, .start_idx = start_idx, .len = n, .items = items);
-  }
+  const uint8_t w = vm_obj_get_type_size(obj);
+  ERR_TRY(vm_obj_data_range(obj, id, start_idx, len, w));
 
   if (out_obj) *out_obj = obj;
   if (out_width) *out_width = w;

@@ -3,7 +3,6 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "random",
-  "wire_id": 17,
   "alias": "Random",
   "description": "Gives a new random value on every pass, from Min to Max: with decimals (37.82) or whole numbers only (1, 2, 3).",
   "category": "data",
@@ -18,7 +17,6 @@
     "whole number"
   ],
   "integration": "core",
-  "state_len": 12,
   "activation": {
     "kind": "enabled",
     "text": "Draws a new value on every pass while enabled; gate it with Every for a new one at a steady rate. Not enabled, Y keeps its last value."

@@ -6,8 +6,7 @@
   command    one with a read and a write side is a mirror: read.returns has the fields of write.args (id, raw_type, size)
   device     a contract with a `channel` field needs the device's provides.channels (or provides.pins)
   field      a `control` fits its field: slider = a number with min, max and a default, switch = a choice of two options
-  vm-block   wire_id is unique, below VM_BLOCK_TYPES_MAX and equals the number its block declares (VM_BLOCK_TYPE_DECLARE)
-             state_len equals the `.state_len` of the block's VM_BLOCK_TYPE_DEFINE (a sizeof resolved from a _Static_assert; 0 when absent)
+  vm-block   no two block types have one number
              device.contract / device.device_type name an existing contract / device
              variant "op" is a command of that contract, "dir" one of its sides (needed when it has both); "args" keys are
              arguments of that side
@@ -24,16 +23,11 @@ Usage: python templates/crosscheck.py
 import json
 import re
 
-from _common import COMPONENTS_DIR, GENERATED, fail, read, rel, sources
+from _blocks import block_numbers
+from _common import GENERATED, fail, read, rel, sources
 
-BLOCK_TYPE_H = COMPONENTS_DIR / "vm" / "vm_core" / "block" / "vm_block.h"
-BLOCK_DECLARE_RE = re.compile(r"VM_BLOCK_TYPE_DECLARE\((VM_BLK_\w+),\s*(\d+)\)")
 ENUMS = GENERATED / "common" / "enums.json"
 PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
-ASSERT_RE = re.compile(r"_Static_assert\s*\((.*?),\s*\"", re.DOTALL)
-SIZEOF_RE = re.compile(r"sizeof\s*\(\s*(\w+)\s*\)\s*==\s*(\d+)")
-BLOCK_TYPE_RE = re.compile(r"VM_BLOCK_TYPE_DEFINE\s*\(\s*(VM_BLK_\w+)\s*,(.*?)\);", re.DOTALL)
-STATE_LEN_RE = re.compile(r"\.state_len\s*=\s*(?:sizeof\s*\(\s*(\w+)\s*\)|(\d+))")
 
 
 def load(prefix):
@@ -44,41 +38,6 @@ def load(prefix):
             document = json.loads(read(path))
             found[document["id"]] = (path, document)
     return found
-
-
-def block_numbers():
-    """({VM_BLK_<ID>: number}, VM_BLOCK_TYPES_MAX): every VM_BLOCK_TYPE_DECLARE of a block's source, the limit of vm_block.h."""
-    numbers = {}
-    for path in sources(".c"):
-        numbers.update({name: int(value) for name, value in BLOCK_DECLARE_RE.findall(read(path))})
-    limit = re.search(r"#define\s+VM_BLOCK_TYPES_MAX\s+(\d+)", read(BLOCK_TYPE_H))
-    return numbers, int(limit.group(1)) if limit else 64
-
-
-def struct_sizes():
-    """{type name: bytes} of every `sizeof(T) == N` a _Static_assert under runit-esp/components/ pins down."""
-    sizes = {}
-    for path in sources(".c", ".h"):
-        for condition in ASSERT_RE.findall(read(path)):
-            sizes.update({name: int(size) for name, size in SIZEOF_RE.findall(condition)})
-    return sizes
-
-
-def state_lengths():
-    """({VM_BLK_<ID>: bytes}, problems): the `.state_len` of every VM_BLOCK_TYPE_DEFINE, 0 when it names none."""
-    sizes, lengths, problems = struct_sizes(), {}, []
-    for path in sources(".c"):
-        for macro, body in BLOCK_TYPE_RE.findall(read(path)):
-            found = STATE_LEN_RE.search(body)
-            if found is None:
-                lengths[macro] = 0
-            elif found.group(2):
-                lengths[macro] = int(found.group(2))
-            elif found.group(1) in sizes:
-                lengths[macro] = sizes[found.group(1)]
-            else:
-                problems.append(f"{rel(path)}: {macro}: .state_len is sizeof({found.group(1)}), which no _Static_assert pins to a number")
-    return lengths, problems
 
 
 def pin_ids(pins):
@@ -145,25 +104,12 @@ class Checker:
         numbers, limit = block_numbers()
         if not numbers:
             return 0, []
-        lengths, problems = state_lengths()
-        self.problems.extend(problems)
         blocks = load("block_")
-        seen = {}
+        for number in sorted(set(numbers.values())):
+            names = sorted(n for n, v in numbers.items() if v == number)
+            if len(names) > 1:
+                self.problems.append(f"block number {number}: defined by {', '.join(names)}")
         for block_id, (path, block) in blocks.items():
-            wire, macro = block["wire_id"], f"VM_BLK_{block_id.upper()}"
-            if macro not in numbers:
-                self.error(path, "wire_id", f"{macro} is declared by no block (VM_BLOCK_TYPE_DECLARE)")
-            elif numbers[macro] != wire:
-                self.error(path, "wire_id", f"{wire} but its block declares {macro} as {numbers[macro]}")
-            if wire >= limit:
-                self.error(path, "wire_id", f"{wire} is not below VM_BLOCK_TYPES_MAX ({limit})")
-            if wire in seen:
-                self.error(path, "wire_id", f"{wire} is also the wire_id of '{seen[wire]}'")
-            seen[wire] = block_id
-            if macro not in lengths:
-                self.error(path, "state_len", f"{macro} has no VM_BLOCK_TYPE_DEFINE under runit-esp/components/")
-            elif lengths[macro] != block["state_len"]:
-                self.error(path, "state_len", f"{block['state_len']} but the .state_len of {macro} is {lengths[macro]} in C")
             self.block(path, block)
         described = {f"VM_BLK_{b.upper()}" for b in blocks}
         missing = sorted(n.removeprefix("VM_BLK_").lower() for n in numbers if n not in described and n != "VM_BLK_NONE")

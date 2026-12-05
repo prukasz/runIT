@@ -1,8 +1,8 @@
 import type { BlockType, Field, Pin, PinGroup, PinSpec, ValueKind, Variant } from './types'
 
 /*
- * What the board checks of a block's wiring at load (`vm_block_verify`, block/vm_blocks.c; the numbers of each type are in its
- * VM_BLOCK_TYPE_DEFINE): the least and most inputs and outputs, the enables it needs, which inputs must be wired. They follow
+ * What the board checks of a block's wiring at load (`vm_block_create`, block/vm_block_build.c; the numbers of each type are in its
+ * VM_BLOCK_TYPE_DEFINE): the most inputs, the least and most outputs, the enables it needs, which inputs must be wired. They follow
  * from the descriptor: a pin is a slot, a required pin raises the least count, a group adds its own range.
  */
 
@@ -12,7 +12,6 @@ export interface BlockShape {
   readonly outputs: readonly PinSpec[]
   /** Shared fields, then the variant's. */
   readonly fields: readonly Field[]
-  readonly minIn: number
   readonly maxIn: number
   readonly minQ: number
   readonly maxQ: number
@@ -90,7 +89,6 @@ export const shapeOf = (block: BlockType, variantId?: string): BlockShape => {
     inputs,
     outputs,
     fields,
-    minIn: i.min,
     maxIn: i.max,
     minQ: q.min,
     maxQ: q.max,

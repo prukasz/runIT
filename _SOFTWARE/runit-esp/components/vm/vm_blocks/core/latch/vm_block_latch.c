@@ -1,6 +1,4 @@
-#include "vm_block_helpers.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_LATCH, 12)  // Latch
+#include "vm_blocks.h"
 
 /*
  *           -------------
@@ -42,7 +40,6 @@ typedef enum vm_in_latch_e {
 } vm_in_latch_e;
 
 #include <string.h>
-#include "vm_blocks.h"
 
 static bool vm_verify_latch(vm_block_h b) {
   vm_block_latch_data_t d;
@@ -75,5 +72,6 @@ static void vm_blk_latch(vm_block_h b) {
   vm_block_set_eno(b, next);
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_LATCH,
-                     .run = vm_blk_latch, .check = vm_verify_latch, .min_in = 0, .max_in = 1, .min_q = 0, .max_q = 0, .min_en = 1, .state_len = sizeof(vm_block_latch_data_t));
+// Latch
+VM_BLOCK_TYPE_DEFINE(VM_BLK_LATCH, 12, .run = vm_blk_latch, .check = vm_verify_latch, .max_in = 1, .min_en = 1,
+                     .state_len = sizeof(vm_block_latch_data_t));

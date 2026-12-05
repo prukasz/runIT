@@ -34,7 +34,7 @@ type Json = Record<string, unknown>
 export interface GeneratedBlock extends Json {
   readonly id: string
   readonly wire_id: number
-  /** The firmware's `.state_len` (checked against the C by templates/crosscheck.py). */
+  /** The firmware's `.state_len` (put into the copy by templates/generate_bundle.py). */
   readonly state_len: number
 }
 

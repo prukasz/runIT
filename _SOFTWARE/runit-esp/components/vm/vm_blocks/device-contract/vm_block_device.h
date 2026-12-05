@@ -1,7 +1,7 @@
 #pragma once
 #include "sys_device.h"
 #include "utils.h"  // ARRAY_LEN, for the tables
-#include "vm_block_helpers.h"
+#include "vm_blocks.h"
 
 /*
  *            ---------------
@@ -37,8 +37,9 @@
  *  What an operation takes is in the contract's table (vm_block_device.c); the shape is checked once at load.
  */
 
-#define VM_DEV_FIELDS_MAX 4u
-#define VM_DEV_ARGS_BYTES 12u  // the packed argument fields of any op in the tables
+#define VM_DEV_FIELDS_MAX  4u
+#define VM_DEV_RESULTS_MAX 4u  // outputs a read can fill (VM_DEV_R_U8X4)
+#define VM_DEV_ARGS_BYTES  12u // the packed argument fields of any op in the tables
 
 typedef enum vm_dev_ftype_e {
   VM_DEV_F_NONE = 0,
@@ -108,3 +109,20 @@ _Static_assert(sizeof(vm_block_device_data_t) == 56, "vm_block_device_data_t mus
 /* The engine behind every contract block: the body and the load-time check, given the contract's table. */
 void vm_device_run(vm_block_h b, const vm_dev_contract_t* contract);
 bool vm_device_check(vm_block_h b, const vm_dev_contract_t* contract);
+
+/**
+ * @brief Defines a device block type from its table: the body and the check are the engine's. The pin counts of one
+ * operation are the check's (vm_device_check), the palette entry holds the most any operation takes.
+ * @usage VM_DEVICE_BLOCK_DEFINE(VM_BLK_SERVO, 39, k_ops, 0);
+ */
+#define VM_DEVICE_BLOCK_DEFINE(ID, number, ops_, naddr_)                                                            \
+  static const vm_dev_contract_t s_vm_contract_##ID = {.ops = (ops_), .count = ARRAY_LEN(ops_), .naddr = (naddr_)}; \
+  static bool vm_verify_##ID(vm_block_h b) {                                                                        \
+    return vm_device_check(b, &s_vm_contract_##ID);                                                                 \
+  }                                                                                                                 \
+  static void vm_blk_##ID(vm_block_h b) {                                                                           \
+    vm_device_run(b, &s_vm_contract_##ID);                                                                          \
+  }                                                                                                                 \
+  VM_BLOCK_TYPE_DEFINE(ID, number, .run = vm_blk_##ID, .check = vm_verify_##ID, .max_in = VM_DEV_FIELDS_MAX,        \
+                       .max_q = VM_DEV_RESULTS_MAX, .state_len = sizeof(vm_block_device_data_t))
+

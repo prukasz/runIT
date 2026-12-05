@@ -1,7 +1,5 @@
 #include "vm_expr_core.h"
 
-VM_BLOCK_TYPE_DECLARE(VM_BLK_EXPR_BIT, 2)  // Bit Expression
-
 /*
  *  VM_BLK_EXPR_BIT -- evaluates a bitwise formula over its inputs (uint32): custom_data bytecode on a stack machine, the result to output 0.
  *  The bytecode, its opcodes and the evaluator are shared with the other expression block: vm_expr_core.h.
@@ -37,5 +35,6 @@ static void vm_blk_expr_bit(vm_block_h b) {
   vm_block_set_eno(b, false);
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_EXPR_BIT,
-                     .run = vm_blk_expr_bit, .check = vm_verify_expr_bit, .min_in = 0, .max_in = CONFIG_VM_BLOCK_MAX_IN, .min_q = 1, .max_q = 1, .state_len = sizeof(vm_expr_code_t));
+// Bit Expression
+VM_BLOCK_TYPE_DEFINE(VM_BLK_EXPR_BIT, 2, .run = vm_blk_expr_bit, .check = vm_verify_expr_bit,
+                     .max_in = CONFIG_VM_BLOCK_MAX_IN, .min_q = 1, .max_q = 1, .state_len = sizeof(vm_expr_code_t));

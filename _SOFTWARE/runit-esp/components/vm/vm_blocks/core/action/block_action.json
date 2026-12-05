@@ -3,14 +3,12 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "action",
-  "wire_id": 14,
   "alias": "Run action",
   "description": "Runs a stored action once each time its enable turns on: a user action, a system setting or a device's defaults. The action runs outside the program pass.",
   "category": "system",
   "order": 10,
   "tags": ["action", "record", "run", "call", "stored", "settings"],
   "integration": "core",
-  "state_len": 8,
   "activation": {
     "kind": "enable-rising",
     "text": "Runs once each time its enable turns on. A pulse from Edge, Every or On event fires it once per pulse; a block with no enable sources fires once, when the program starts."

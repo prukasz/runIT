@@ -1,8 +1,6 @@
-#include "vm_block_helpers.h"
+#include "vm_blocks.h"
 #include "vm_time_unit.h"
 #include "vm_exec.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_PERIODIC, 13)  // Every
 
 /*
  *            -------------
@@ -48,7 +46,6 @@ typedef enum vm_in_periodic_e {
 } vm_in_periodic_e;
 
 #include <string.h>
-#include "vm_blocks.h"
 
 static bool vm_verify_periodic(vm_block_h b) {
   vm_block_periodic_data_t d;
@@ -112,7 +109,7 @@ static void vm_blk_periodic(vm_block_h b) {
        on_error must not withdraw it. */
     if (!(state.flags & VM_PERIODIC_F_OVERRUN)) {
       state.flags |= VM_PERIODIC_F_OVERRUN;
-      vm_block_emit(ERR_NEW(ERR_VM_PERIODIC_OVERRUN, .block_idx = b->cfg.block_idx, .missed = missed,
+      vm_exec_report(ERR_NEW(ERR_VM_PERIODIC_OVERRUN, .block_idx = b->cfg.block_idx, .missed = missed,
                       .period_ms = period_ms > UINT32_MAX ? UINT32_MAX : (uint32_t)period_ms));
     }
   } else if (tick) {
@@ -123,5 +120,6 @@ static void vm_blk_periodic(vm_block_h b) {
   vm_block_set_eno(b, tick);
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_PERIODIC,
-                     .run = vm_blk_periodic, .check = vm_verify_periodic, .min_in = 0, .max_in = 1, .min_q = 0, .max_q = 0, .state_len = sizeof(vm_block_periodic_data_t));
+// Every
+VM_BLOCK_TYPE_DEFINE(VM_BLK_PERIODIC, 13, .run = vm_blk_periodic, .check = vm_verify_periodic, .max_in = 1,
+                     .state_len = sizeof(vm_block_periodic_data_t));

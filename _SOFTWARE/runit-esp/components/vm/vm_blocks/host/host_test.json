@@ -6,24 +6,7 @@
     "host/test_vm_blocks.c"
   ],
   "includes": [
-    "core/expr_core",
-    "core/branch_core",
-    "core/time_core",
-    "core/action",
-    "core/clone",
-    "core/edge",
-    "core/expr",
-    "core/expr_bit",
-    "core/for",
-    "core/if",
-    "core/latch",
-    "core/map",
-    "core/on_event",
-    "core/periodic",
-    "core/random",
-    "core/set",
-    "core/switch",
-    "core/timer"
+    "core/*"
   ],
   "deps": [
     "vm_core"

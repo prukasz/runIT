@@ -75,9 +75,9 @@ An empty slot stands for the first entry while the draft is inspected, so what f
 |---|---|---|
 | Op ids, enum values, flags | `generated/common/enums.json`, `generated/services/contract_vm.json` | `wire/frames.test.ts` (against the firmware's own numbers) |
 | Record layouts, arena rules, load checks | `runit-esp/components/vm/vm_core/loader/vm_wire.h`, `store/vm_store.c`, `block/vm_block_build.c`, `loader/vm_loader.c` | `vm-golden.json` frames byte for byte; the arena test replays the allocator |
-| Blocks: pins, fields, offsets, variants | `generated/blocks/block_*.json` | `catalog.test.ts` parses `VM_BLOCK_TYPE_DEFINE` and each block's `VM_BLOCK_TYPE_DECLARE`: pin shape and wire ids must equal the C |
+| Blocks: pins, fields, offsets, variants | `generated/blocks/block_*.json` | `catalog.test.ts` parses each block's `VM_BLOCK_TYPE_DEFINE` / `VM_DEVICE_BLOCK_DEFINE`: the pin shape must equal the C |
 | Device block ops and arguments | `generated/contracts/*.json`, `generated/devices/*.json` | `catalog.test.ts` (every variant resolves; the op code equals `SYS_DEVICE_OP` / the driver's `SYS_DEVICE_OWN_OP`), `palette.test.ts` (every variant compiles) |
-| State sizes | `state_len` of `generated/blocks/block_*.json` | `templates/crosscheck.py` and `catalog.test.ts` compare it with the `.state_len` of each `VM_BLOCK_TYPE_DEFINE` (a `sizeof` pinned by a `_Static_assert`) |
+| Block numbers and state sizes | `wire_id`, `state_len` of `generated/blocks/block_*.json` | not written by hand: `templates/generate_bundle.py` reads them from each block's C definition |
 | Device state layout | `catalog/layouts.ts` | `catalog.test.ts` lays out `vm_block_device_data_t` from `vm_block_device.h` |
 | Expression opcodes and stack effects | enums + `vm_expr_ops` / `vm_bit_ops` in `vm_expr_core.h` | `expression.test.ts` compares the table to the header and runs formulas on a reference stack machine; `language.test.ts` covers the per-block language, tokens and the decompile round trip |
 | Telemetry and run-time writes | `VM_CORE.MD` "Telemetry is the same command" (`vm_wire.h` records) | `tests/hardware/l-vm.hw.test.ts` runs a program on a board and reads a variable out of its stream |
@@ -86,13 +86,13 @@ An empty slot stands for the first entry while the draft is inspected, so what f
 
 ## Extending it
 
-- **A new block:** a `block_<name>.json` in the firmware (with `state_len`, which `crosscheck.py` compares with the C) and `sync.sh`: it appears in the catalog with no engine change. A block whose data grows with what the user wrote has `state_variable` and a codec for its `editor`.
+- **A new block:** a `block_<name>.json` in the firmware next to its source and `sync.sh`: it appears in the catalog with no engine change. A block whose data grows with what the user wrote has `state_variable` and a codec for its `editor`.
 - **A new editor:** `createEngine({ codecs: [{ editor: 'my-editor', encode(ctx) { ... } }] })`; the block descriptor names it in `editor`, the user's data lives in `BlockInstance.editor`.
 - **Another board:** its `generated/` carries its own `limits.json`; or `createEngine({ limits: { maxIn: 8 } })` for one figure, or `new Engine({ definitions })` with your own descriptors.
 
 ## What the firmware publishes for the engine
 
-Three things are published and checked at the source, not held in the engine: `state_len` of every block (descriptor field, compared with the C), the `op` of every device variant (the servo's too), and the limits (`generated/common/limits.json`). The engine reads them; the tests hold the published values against the C and `sdkconfig`.
+Three things are published from the source, not held in the engine: `state_len` of every block (from its C definition), the `op` of every device variant (the servo's too), and the limits (`generated/common/limits.json`). The engine reads them; the tests hold the published values against the C and `sdkconfig`.
 
 `tests/engine/fixtures/vm-golden.json` is the load frames of the firmware host suite's builder (`vm_lib.Prog`, run against the board) for a sample program. `wire/frames.test.ts` compares byte for byte. It pins the packing policy of that builder (400 bytes a frame, a value cut at 192), which is why `frameBudget` and `dataChunk` default to those: the board takes any frame up to `frameMax`.
 

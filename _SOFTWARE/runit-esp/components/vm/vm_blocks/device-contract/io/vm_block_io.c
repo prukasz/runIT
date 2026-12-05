@@ -1,7 +1,5 @@
 #include "vm_block_device.h"
 
-VM_BLOCK_TYPE_DECLARE(VM_BLK_IO, 32)  // IO contract: pins
-
 /*
  *            ---------------
  *  ->EN      |             | ->ENO
@@ -29,7 +27,6 @@ VM_BLOCK_TYPE_DECLARE(VM_BLK_IO, 32)  // IO contract: pins
  */
 
 #include "sys_io_contract.h"
-#include "vm_blocks.h"
 
 /* The table: each row's fields, in the order of the contract's argument struct. A _Static_assert keeps them the size
  * of the structs the device parses. */
@@ -60,15 +57,5 @@ static const vm_dev_op_t k_ops[] = {
      .ftype = {VM_DEV_F_U8, VM_DEV_F_I32},
      .scale = {0, 1000.0f}},  // pin, voltage in volts (mV on the wire)
 };
-static const vm_dev_contract_t k_contract = {.ops = k_ops, .count = ARRAY_LEN(k_ops), .naddr = 1};
 
-static bool vm_verify_io(vm_block_h b) {
-  return vm_device_check(b, &k_contract);
-}
-
-static void vm_blk_io(vm_block_h b) {
-  vm_device_run(b, &k_contract);
-}
-
-VM_BLOCK_TYPE_DEFINE(VM_BLK_IO, .run = vm_blk_io, .check = vm_verify_io, .min_in = 0, .max_in = VM_DEV_FIELDS_MAX,
-                     .min_q = 0, .max_q = 1, .state_len = sizeof(vm_block_device_data_t));
+VM_DEVICE_BLOCK_DEFINE(VM_BLK_IO, 32, k_ops, 1);  // IO contract: pins

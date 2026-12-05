@@ -1,9 +1,7 @@
 #include <string.h>
-#include "vm_block_helpers.h"
+#include "vm_blocks.h"
 #include "vm_time_unit.h"
 #include "vm_exec.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_TIMER, 9)  // Timer
 
 /*
  *           -------------
@@ -81,7 +79,6 @@ typedef enum vm_out_timer_e {
 } vm_out_timer_e;
 
 #include <string.h>
-#include "vm_blocks.h"
 
 static bool vm_timer_elapsed(vm_block_timer_data_t* d, uint32_t pt, uint64_t now) {
   const uint64_t scale = vm_timer_unit_scale_ms(d->time_base);
@@ -218,5 +215,6 @@ static void vm_blk_timer(vm_block_h b) {
   }
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_TIMER,
-                     .run = vm_blk_timer, .check = vm_verify_timer, .min_in = 0, .max_in = 1, .min_q = 0, .max_q = 1, .state_len = sizeof(vm_block_timer_data_t));
+// Timer
+VM_BLOCK_TYPE_DEFINE(VM_BLK_TIMER, 9, .run = vm_blk_timer, .check = vm_verify_timer, .max_in = 1, .max_q = 1,
+                     .state_len = sizeof(vm_block_timer_data_t));

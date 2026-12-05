@@ -1,3 +1,4 @@
+#include "vm_exec.h"
 #include "vm_block_device.h"
 
 #include <math.h>
@@ -158,7 +159,7 @@ static err_h field_get(vm_block_h b, const vm_dev_op_t* op, vm_block_device_data
     d->flags |= VM_DEV_F_HELD;
     const float unit = op->scale[i] > 0.0f ? op->scale[i] : 1.0f;
     const int32_t lo = limited(op, i, INT32_MIN);
-    vm_block_emit(ERR_NEW(ERR_VM_DEV_HELD, .block_idx = b->cfg.block_idx, .field = i,
+    vm_exec_report(ERR_NEW(ERR_VM_DEV_HELD, .block_idx = b->cfg.block_idx, .field = i,
                     .value = op->scale[i] > 0.0f ? shown : (float)*out, .min = (float)lo / unit,
                     .max = (float)op->lim[i] / unit));
   }

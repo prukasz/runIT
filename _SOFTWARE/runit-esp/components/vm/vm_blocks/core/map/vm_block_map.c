@@ -1,6 +1,4 @@
-#include "vm_block_helpers.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_MAP, 16)  // Map
+#include "vm_blocks.h"
 
 /*
  *           -------------
@@ -52,7 +50,6 @@ _Static_assert(offsetof(vm_block_map_data_t, curve) == 17, "curve must be at off
 
 #include <math.h>
 #include <string.h>
-#include "vm_blocks.h"
 
 static bool vm_verify_map(vm_block_h b) {
   vm_block_map_data_t d;
@@ -103,5 +100,6 @@ static void vm_blk_map(vm_block_h b) {
   vm_block_set_eno(b, false);
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_MAP, .run = vm_blk_map, .check = vm_verify_map, .min_in = 1, .max_in = 1, .min_q = 1,
-                     .max_q = 1, .required_in = 0x1u, .state_len = sizeof(vm_block_map_data_t));
+// Map
+VM_BLOCK_TYPE_DEFINE(VM_BLK_MAP, 16, .run = vm_blk_map, .check = vm_verify_map, .max_in = 1, .min_q = 1, .max_q = 1,
+                     .required_in = 0x1u, .state_len = sizeof(vm_block_map_data_t));

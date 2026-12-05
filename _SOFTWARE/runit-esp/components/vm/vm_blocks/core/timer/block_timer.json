@@ -3,14 +3,12 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "timer",
-  "wire_id": 9,
   "alias": "Timer",
   "description": "On-delay, off-delay or pulse timer (and their inverted versions), driven by the block's enable. The output is held as a level and the elapsed time counts in the chosen unit.",
   "category": "time",
   "order": 20,
   "tags": ["delay", "ton", "tof", "tp", "pulse", "wait", "timeout", "iec"],
   "integration": "core",
-  "state_len": 32,
   "activation": {
     "kind": "enabled",
     "text": "Runs every pass, also when its enable is off: a disabled timer sees a false signal, so an off-delay or a pulse finishes on its own and an on-delay resets."

@@ -1,7 +1,5 @@
 #include "vm_expr_core.h"
 
-VM_BLOCK_TYPE_DECLARE(VM_BLK_EXPR, 1)  // Expression
-
 /*
  *  VM_BLK_EXPR -- evaluates a float formula over its inputs: custom_data bytecode on a stack machine, the result to output 0.
  *  The bytecode, its opcodes and the evaluator are shared with the other expression block: vm_expr_core.h.
@@ -37,5 +35,6 @@ static void vm_blk_expr(vm_block_h b) {
   vm_block_set_eno(b, false);
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_EXPR,
-                     .run = vm_blk_expr, .check = vm_verify_expr, .min_in = 0, .max_in = CONFIG_VM_BLOCK_MAX_IN, .min_q = 1, .max_q = 1, .state_len = sizeof(vm_expr_code_t));
+// Expression
+VM_BLOCK_TYPE_DEFINE(VM_BLK_EXPR, 1, .run = vm_blk_expr, .check = vm_verify_expr, .max_in = CONFIG_VM_BLOCK_MAX_IN,
+                     .min_q = 1, .max_q = 1, .state_len = sizeof(vm_expr_code_t));

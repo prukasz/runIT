@@ -3,14 +3,12 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "for",
-  "wire_id": 5,
   "alias": "For",
   "description": "Runs the blocks below it repeatedly within one pass, like a C loop: for (i = start; i compared with end; i = i changed by step), bounded by a turn budget.",
   "category": "flow",
   "order": 30,
   "tags": ["loop", "repeat", "iterate", "counter", "index", "while"],
   "integration": "core",
-  "state_len": 24,
   "activation": {
     "kind": "enabled",
     "text": "Runs every pass while enabled. The whole loop runs inside the pass: a long loop makes the pass long and delays everything else in the program."

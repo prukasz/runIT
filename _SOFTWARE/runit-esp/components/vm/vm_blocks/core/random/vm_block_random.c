@@ -1,6 +1,4 @@
-#include "vm_block_helpers.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_RANDOM, 17)  // Random
+#include "vm_blocks.h"
 
 /*
  *           -------------
@@ -31,7 +29,6 @@ _Static_assert(offsetof(vm_block_random_data_t, whole) == 8, "whole must be at o
 #include <math.h>
 #include <string.h>
 #include "esp_random.h"
-#include "vm_blocks.h"
 
 /* The widest span of whole numbers: every one of them is exact in a float. */
 #define VM_RANDOM_WHOLE_SPAN 16777215.0f
@@ -67,5 +64,6 @@ static void vm_blk_random(vm_block_h b) {
   vm_block_set_eno(b, false);
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_RANDOM, .run = vm_blk_random, .check = vm_verify_random, .min_q = 1, .max_q = 1,
+// Random
+VM_BLOCK_TYPE_DEFINE(VM_BLK_RANDOM, 17, .run = vm_blk_random, .check = vm_verify_random, .min_q = 1, .max_q = 1,
                      .state_len = sizeof(vm_block_random_data_t));

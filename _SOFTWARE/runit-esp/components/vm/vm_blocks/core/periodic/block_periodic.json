@@ -3,14 +3,12 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "periodic",
-  "wire_id": 13,
   "alias": "Every",
   "description": "Pulses its output for one pass every period while enabled. Never bursts after a slow pass.",
   "category": "time",
   "order": 10,
   "tags": ["timer", "interval", "repeat", "tick", "clock", "cycle"],
   "integration": "core",
-  "state_len": 16,
   "activation": {
     "kind": "enabled",
     "text": "Runs every pass while enabled. The first tick is on the pass the block becomes enabled, then every period; disabling stops it and enabling again restarts the phase."

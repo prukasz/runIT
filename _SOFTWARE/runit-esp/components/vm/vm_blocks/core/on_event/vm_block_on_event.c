@@ -1,7 +1,5 @@
-#include "vm_block_helpers.h"
+#include "vm_blocks.h"
 #include "vm_event.h"
-
-VM_BLOCK_TYPE_DECLARE(VM_BLK_ON_EVENT, 15)  // On Event
 
 /*
  *           -------------
@@ -37,7 +35,6 @@ typedef enum vm_out_on_event_e {
 } vm_out_on_event_e;
 
 #include <string.h>
-#include "vm_blocks.h"
 
 /* Enable-driven: acts only on a pass that holds a matching event. */
 static void vm_blk_on_event(vm_block_h b) {
@@ -71,5 +68,6 @@ static void vm_blk_on_event(vm_block_h b) {
   vm_block_set_eno(b, !vm_block_failed(b));
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_ON_EVENT, .events = true,
-                     .run = vm_blk_on_event, .min_q = 0, .max_q = 1, .state_len = sizeof(vm_block_on_event_data_t));
+// On Event
+VM_BLOCK_TYPE_DEFINE(VM_BLK_ON_EVENT, 15, .events = true, .run = vm_blk_on_event, .max_q = 1,
+                     .state_len = sizeof(vm_block_on_event_data_t));

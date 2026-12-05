@@ -3,14 +3,12 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "set",
-  "wire_id": 6,
   "alias": "Set",
   "description": "Copies the source object (whole trees included) into the destination, or writes a constant when the source is unwired. Types and counts must match.",
   "category": "data",
   "order": 20,
   "tags": ["assign", "copy", "write", "store"],
   "integration": "core",
-  "state_len": 8,
   "activation": {
     "kind": "enabled",
     "text": "Writes on every pass while enabled: the destination follows the source (or holds the constant). To write once, enable it with a pulse (an edge, a tick, an event)."

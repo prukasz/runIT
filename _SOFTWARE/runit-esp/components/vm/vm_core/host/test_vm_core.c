@@ -11,9 +11,6 @@
 
 /* ---- The test's blocks ---- */
 
-#define T_COPY  60  // out0 = in0 (a float), while enabled; ENO on when it acted
-#define T_FAIL  61  // fails (ERR_BAD_ARG) while in0 > 0; else ENO on
-#define T_CLOCK 62  // out0 = the program clock (ms)
 
 static void blk_copy(vm_block_h b) {
   if (!vm_block_is_enabled(b)) {
@@ -28,7 +25,8 @@ static void blk_copy(vm_block_h b) {
   }
   vm_block_set_eno(b, true);
 }
-VM_BLOCK_TYPE_DEFINE(T_COPY, .run = blk_copy, .min_in = 1, .max_in = 1, .min_q = 1, .max_q = 1, .required_in = 0x1u)
+// T_COPY: out0 = in0 (a float), while enabled; ENO on when it acted
+VM_BLOCK_TYPE_DEFINE(T_COPY, 60, .run = blk_copy, .max_in = 1, .min_q = 1, .max_q = 1, .required_in = 0x1u);
 
 static void blk_fail(vm_block_h b) {
   float v = 0.0f;
@@ -40,13 +38,15 @@ static void blk_fail(vm_block_h b) {
   }
   vm_block_set_eno(b, true);
 }
-VM_BLOCK_TYPE_DEFINE(T_FAIL, .run = blk_fail, .min_in = 1, .max_in = 1, .required_in = 0x1u)
+// T_FAIL: fails (ERR_BAD_ARG) while in0 > 0; else ENO on
+VM_BLOCK_TYPE_DEFINE(T_FAIL, 61, .run = blk_fail, .max_in = 1, .required_in = 0x1u);
 
 static void blk_clock(vm_block_h b) {
   const uint32_t now = (uint32_t)vm_now_ms();
   (void)vm_block_check(b, VM_OBJ_SET_SCALAR(now, vm_block_get_outputs(b)[0]));
 }
-VM_BLOCK_TYPE_DEFINE(T_CLOCK, .run = blk_clock, .min_q = 1, .max_q = 1)
+// T_CLOCK: out0 = the program clock (ms)
+VM_BLOCK_TYPE_DEFINE(T_CLOCK, 62, .run = blk_clock, .min_q = 1, .max_q = 1);
 
 /* The run-action request of a block (sys_actions is above the test's reach): what was asked. */
 static uint32_t s_action;

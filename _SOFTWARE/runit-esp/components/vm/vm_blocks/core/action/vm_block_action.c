@@ -1,6 +1,5 @@
-#include "vm_block_helpers.h"
+#include "vm_blocks.h"
 
-VM_BLOCK_TYPE_DECLARE(VM_BLK_ACTION, 14)  // Run Action
 #include "vm_exec.h"
 
 /*
@@ -39,7 +38,6 @@ typedef enum vm_in_action_e {
 } vm_in_action_e;
 
 #include <string.h>
-#include "vm_blocks.h"
 
 static bool vm_verify_action(vm_block_h b) {
   vm_block_action_data_t d;
@@ -77,6 +75,6 @@ static void vm_blk_action(vm_block_h b) {
   vm_block_set_eno(b, !vm_block_failed(b));
 }
 
-VM_BLOCK_TYPE_DEFINE(VM_BLK_ACTION,
-                     .run = vm_blk_action, .check = vm_verify_action, .min_in = 0, .max_in = 1, .min_q = 0, .max_q = 0,
+// Run Action
+VM_BLOCK_TYPE_DEFINE(VM_BLK_ACTION, 14, .run = vm_blk_action, .check = vm_verify_action, .max_in = 1,
                      .state_len = sizeof(vm_block_action_data_t));

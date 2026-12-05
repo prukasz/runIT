@@ -3,7 +3,6 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "map",
-  "wire_id": 16,
   "alias": "Map",
   "description": "Maps a value from one range onto another: X from In min..In max gives Y from Out min..Out max, along a straight line or a curve (logarithmic, exponential, square, square root, S).",
   "category": "data",
@@ -24,7 +23,6 @@
     "ease"
   ],
   "integration": "core",
-  "state_len": 20,
   "activation": {
     "kind": "enabled",
     "text": "Computes on every pass while enabled, so Y always follows X. Not enabled, Y keeps its last value."

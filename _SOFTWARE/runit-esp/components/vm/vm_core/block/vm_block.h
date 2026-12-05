@@ -91,7 +91,7 @@ _Static_assert(sizeof(struct vm_block_data_t) == 16, "the block header feeds the
 typedef vm_block_data_t* vm_block_h;
 
 /**
- * @brief Block execution handler signature (the run member of a vm_block_type_t palette entry).
+ * @brief Block execution handler signature (the run member of a vm_block_type_t).
  */
 typedef void (*vm_block_fn)(vm_block_h);
 
@@ -101,42 +101,32 @@ typedef void (*vm_block_fn)(vm_block_h);
  */
 typedef bool (*vm_block_verify_fn)(vm_block_h);
 
-/* The block type numbers: the `block_type` byte of VM_OP_ADD_BLOCK and the index into the palette. A block states its
- * own number in its source with VM_BLOCK_TYPE_DECLARE: no list of the numbers exists. They are part of the program
- * format: a number is never reused for another block and never changes. The logic blocks take numbers under 32, the
- * device blocks (one per contract, then one per device's own ops) from 32. templates/sync.sh checks that no two blocks
- * share a number (crosscheck.py: a descriptor's wire_id against the block's declaration), and vm_init asserts it. */
+/* The block type numbers: the `block_type` byte of VM_OP_ADD_BLOCK and the index into the palette. A block gives its
+ * number where it defines its type (VM_BLOCK_TYPE_DEFINE, vm_blocks.h): no list of the numbers exists. They are part of
+ * the program format: a number is never reused for another block and never changes. The logic blocks take numbers under
+ * 32, the device blocks (one per contract, then one per device's own ops) from 32. templates/sync.sh checks that no two
+ * blocks share a number (crosscheck.py: a descriptor's wire_id against the block's definition), and vm_init asserts it. */
 #define VM_BLK_NONE        0   // reserved: a block_type nobody set is zero and resolves to no block
 #define VM_BLOCK_TYPES_MAX 64  // the palette holds numbers below this
 
 /**
- * @brief Gives a block type its number, once, in the block's header: the enumerator `ID` (VM_BLK_<NAME>), which its
- * VM_BLOCK_TYPE_DEFINE and the tests name. A number outside 1..VM_BLOCK_TYPES_MAX - 1 fails to compile.
- * @usage VM_BLOCK_TYPE_DECLARE(VM_BLK_SET, 6)  // Set
- */
-#define VM_BLOCK_TYPE_DECLARE(ID, number) \
-  enum { ID = (number) };                 \
-  _Static_assert((number) > VM_BLK_NONE && (number) < VM_BLOCK_TYPES_MAX, #ID ": not a number of the palette");
-
-/**
  * @brief One palette entry: everything the VM knows about a block type.
  *
- * Indexed by block_type in g_vm_block_types[]; each block file defines its own
- * entry with VM_BLOCK_TYPE_DEFINE (vm_blocks.h): the body and check, the pin
- * shape (min / max counts, required inputs) and the size of its state struct. vm_block_verify() checks a built block against
- * it once at load, so bodies never re-check their own shape.
+ * Each block file defines its own with VM_BLOCK_TYPE_DEFINE (vm_blocks.h): its number, the body and check, the pin
+ * shape (counts, required inputs) and the size of its state struct. A built block is checked against it once at load
+ * (vm_block_create), so bodies never re-check their own shape.
  */
 typedef struct vm_block_type_t {
-  vm_block_fn run;           // Body, called every pass (NULL: type not in the palette)
-  vm_block_verify_fn check;  // Extra private-state check at load; NULL = none
+  uint8_t id;                // The type's number (VM_BLK_*)
   bool events;               // Reads the board's events: a program with one has them queued (vm_event_listen)
-  uint8_t min_in;            // in_cnt >= min_in
   uint8_t max_in;            // in_cnt <= max_in
   uint8_t min_q;             // q_cnt >= min_q
   uint8_t max_q;             // q_cnt <= max_q
   uint8_t min_en;            // en_cnt >= min_en (1: at least one enable source)
-  uint16_t required_in;      // Bit n: input n must be wired
+  uint16_t required_in;      // Bit n: input n must be wired (so in_cnt > n)
   uint16_t state_len;        // custom_len >= state_len
+  vm_block_fn run;           // Body, called every pass
+  vm_block_verify_fn check;  // Extra private-state check at load; NULL = none
 } vm_block_type_t;
 
 // ===========================================================================
@@ -269,9 +259,6 @@ static inline bool vm_block_failed(vm_block_h b) {
  */
 void vm_block_report_error(err_h cause, vm_block_h b);
 
-/** @brief Reports @p chain from a block body; the block watchdog does not count the time reporting takes. */
-void vm_block_emit(err_h chain);
-
 /**
  * @brief Evaluates block enable status across en_cnt sources (0 = always enabled).
  */
@@ -311,6 +298,9 @@ static inline const vm_span_t* vm_block_get_span(vm_block_h b) {
   if (b->cfg.custom_len < sizeof(vm_span_t)) return NULL;
   return (const vm_span_t*)vm_block_get_custom_data(b);
 }
+
+/** @brief Reports ERR_VM_EXEC_BAD_SPAN for @p b, once per load (a span is a standing condition). */
+void vm_block_report_bad_span(vm_block_h b, uint16_t start, uint16_t end);
 
 /**
  * @brief Takes over [start, end) range so outer execution walk jumps over it.

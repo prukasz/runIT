@@ -4,10 +4,26 @@
 #include "vm_blocks.h"
 #include "vm_exec.h"
 
+// The pin counts, the required pins and the private-state size against the type, then the type's own check.
+static bool shape_valid(vm_block_h b, const vm_block_type_t* type) {
+  if (b->cfg.in_cnt > type->max_in || b->cfg.q_cnt < type->min_q || b->cfg.q_cnt > type->max_q) return false;
+  if (b->cfg.en_cnt < type->min_en || b->cfg.custom_len < type->state_len) return false;
+  for (uint8_t pin = 0; pin < CONFIG_VM_BLOCK_MAX_IN; ++pin) {
+    if (!(type->required_in & (1u << pin))) continue;
+    if (pin >= b->cfg.in_cnt || !vm_block_get_inputs(b)[pin]) return false;
+  }
+  return type->check ? type->check(b) : true;
+}
+
 err_h vm_block_create(vm_block_h* out, uint16_t id, const vm_block_cfg_t* cfg) {
   ERR_CHECK(out != NULL, ERR_NULL_PTR);
   ERR_CHECK(cfg != NULL, ERR_NULL_PTR);
   *out = NULL;
+
+  const vm_block_type_t* type = vm_block_type_of(cfg->block_type);
+  if (!type) {
+    return ERR_NEW(ERR_VM_BLK_UNKNOWN_TYPE, .blk_id = cfg->block_idx, .block_type = cfg->block_type);
+  }
 
   if (cfg->in_cnt > CONFIG_VM_BLOCK_MAX_IN || cfg->q_cnt > CONFIG_VM_BLOCK_MAX_OUT || cfg->en_cnt > CONFIG_VM_BLOCK_MAX_EN) {
     return ERR_NEW(ERR_VM_BLK_BAD_SHAPE, .blk_id = cfg->block_idx, .in_cnt = cfg->in_cnt, .q_cnt = cfg->q_cnt);
@@ -109,7 +125,7 @@ err_h vm_block_create(vm_block_h* out, uint16_t id, const vm_block_cfg_t* cfg) {
 
   /* The type's own check needs the built block. A rejected block stays bound but its outputs are
      not claimed below, and the load is aborted, so it never runs. */
-  if (!vm_block_verify(b)) {
+  if (!shape_valid(b, type)) {
     return ERR_NEW(ERR_VM_BLK_BAD_SHAPE, .blk_id = cfg->block_idx, .in_cnt = cfg->in_cnt, .q_cnt = cfg->q_cnt);
   }
 
@@ -136,9 +152,5 @@ void vm_block_report_error(err_h cause, vm_block_h b) {
   }
   b->cfg.rt |= VM_BLK_RT_REPORTED;
   b->cfg.err_key = key;
-  vm_block_emit(ERR_WRAP(cause, ERR_VM_BLK_FAILED, .block_idx = b->cfg.block_idx, .block_type = b->cfg.block_type));
-}
-
-void vm_block_emit(err_h chain) {
-  vm_exec_report(chain);
+  vm_exec_report(ERR_WRAP(cause, ERR_VM_BLK_FAILED, .block_idx = b->cfg.block_idx, .block_type = b->cfg.block_type));
 }

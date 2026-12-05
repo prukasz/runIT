@@ -74,6 +74,11 @@ MUST_USE err_h vm_obj_clone_shape(vm_obj_h* out, vm_obj_h src);
  *  A matching destination is preflighted and refilled in place. */
 MUST_USE err_h vm_obj_clone_into(const vm_accessor_t* source, const vm_accessor_t* target);
 
+// Raw data
+/** @brief `len` bytes of items `width` bytes each, written from item `start_idx` on, fit `obj` (`id`: what the error
+ * names): ERR_VM_LOAD_DATA_RANGE when they are not whole items (`len` in bytes) or run past the end (`len` in items). */
+MUST_USE err_h vm_obj_data_range(vm_obj_h obj, uint16_t id, uint16_t start_idx, uint16_t len, uint8_t width);
+
 // Link
 MUST_USE err_h vm_obj_link(const vm_accessor_t* child, const vm_accessor_t* target);
 MUST_USE err_h vm_obj_link_direct(vm_obj_h cell, uint16_t index, vm_obj_h child);

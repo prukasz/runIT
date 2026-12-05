@@ -3,7 +3,6 @@
   "schemaVersion": 3,
   "kind": "vm-block",
   "id": "dc_motor",
-  "wire_id": 42,
   "alias": "DC motor",
   "description": "Runs a DC motor at a speed: it gets there along its ramps, goes through stop when it changes direction, and can stop, brake or coast. Reads the speed it runs at, its current and whether it stalled.",
   "category": "device",
@@ -16,7 +15,6 @@
     "ramp"
   ],
   "integration": "custom",
-  "state_len": 56,
   "device": {
     "device_type": "dc_motor"
   },
