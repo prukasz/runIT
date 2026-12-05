@@ -60,7 +60,7 @@ menu "VM Configuration"
             help
                 Size of the stored record (2 + per object: 4 + name + value).
                 A program retaining more is refused at load
-                (ERR_VM_RETAIN_TOO_BIG). Costs twice this in RAM.
+                (ERR_VM_RETAIN_TOO_BIG). Costs this much RAM.
 
         config VM_RETAIN_TASK_STACK
             int "Retain task stack (bytes)"

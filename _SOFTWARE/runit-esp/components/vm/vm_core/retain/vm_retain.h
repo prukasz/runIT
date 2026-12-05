@@ -11,16 +11,21 @@
  * under that name, like a PLC retain variable, so an edited program keeps it as
  * long as the name, type and size still match.
  *
+ * - **The record:** one buffer in RAM holds the newest record, stored or not
+ *   yet: read from the store at boot (nvs_store, partition "nvs", namespace
+ *   "vm", key "retain"), then each capture of the running program.
  * - **Save:** at the end of a completed pass, every CONFIG_VM_RETAIN_PERIOD_S,
- *   the VM task captures all retentive objects into a staging buffer (one
- *   consistent snapshot). If anything changed since the last save, the retain
- *   task writes the whole set as one record (NVS blob "vm/retain") —
+ *   the VM task captures all retentive objects into the record (one
+ *   consistent snapshot; the lock only try-taken, a busy one is retried on the
+ *   next pass). If that changed it, the retain task writes the whole record —
  *   flash is never written on the VM task. A program is also saved right before
  *   it is torn down (RESET, OPEN), and in the board's safe state (SAFE: the VM
  *   task saves once the stopped pass let go, vm_exec_request_retain_save).
  * - **Restore:** on the first start after a load (an EXEC run command), before the
- *   first pass: each stored value goes into the retentive object with the same
- *   name, type and size; a mismatch keeps the uploaded value and is reported.
+ *   first pass, from the record in RAM (never flash): each kept value goes into
+ *   the retentive object with the same name, type and size; a mismatch keeps
+ *   the uploaded value and is reported. The record then becomes this program's,
+ *   stored only if that changed it.
  * - **Active window:** saving only happens between a program's start and its
  *   teardown, so an empty or unstarted program never overwrites stored values.
  * - **Clear (reset all):** vm_retain_clear() erases the store and stops saving
@@ -31,7 +36,7 @@
  * fit CONFIG_VM_RETAIN_MAX_BYTES; the loader checks it per object.
  */
 
-/** @brief Start the retain task. Boot step. */
+/** @brief Start the retain task and read the kept record. Boot step, after nvs_store_init. */
 MUST_USE err_h vm_retain_init(void);
 
 /** @brief New program: reset the size budget and arm the restore for its first start. */

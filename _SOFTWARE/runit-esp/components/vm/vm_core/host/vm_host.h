@@ -464,6 +464,7 @@ static inline void vmh_boot(void) {
 static inline void vmh_clean(void) {
   TEST_ASSERT_NULL(vmh_op(VM_OP_RESET, NULL, 0));
   err_free(vmh_exec(VM_EXEC_ACK_FAULT));  // a latch a test left: refused when none
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RETAIN_CLEAR));  // no value kept from another test
   const vm_wire_speed_t speed = {.factor = 1, .step_ms = 10};
   TEST_ASSERT_NULL(vmh_op(VM_OP_SPEED, &speed, sizeof(speed)));
   const vm_wire_count_t none = {.n = 0};

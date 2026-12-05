@@ -30,7 +30,7 @@ An implementation includes `nvs_store_iface.h`, writes its functions as the `nvs
 | `nvs_store_erase(ns, key)` | Erases one value (`ERR_NVS_NOT_FOUND`), or with `key` NULL every value of the namespace, and commits |
 | `nvs_store_keys(ns, fn, ctx)` | Calls `fn(key, ctx)` per key of the namespace; `fn` never writes or erases in it |
 
-Keys are at most 15 characters. Who keeps what: `board_id` (BOARD_ID.MD), `sys_actions` (SYS_ACTIONS.MD "Storage"), `sys_board`'s JSON (SYS_BOARD.MD).
+Keys are at most 15 characters. Who keeps what: `board_id` (BOARD_ID.MD), `sys_actions` (SYS_ACTIONS.MD "Storage"), `sys_board`'s JSON (SYS_BOARD.MD), the VM's retained values (VM_CORE.MD).
 
 ## JSON files
 

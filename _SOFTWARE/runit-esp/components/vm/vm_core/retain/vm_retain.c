@@ -2,122 +2,84 @@
 #include <string.h>
 #include "vm_errors.h"
 
-#include "nvs.h"
+#include "nvs_store.h"
 #include "utils.h"
 #include "vm_obj_access.h"
 #include "vm_store.h"
 
-#define VM_RETAIN_NS     "vm"          // NVS namespace (default partition)
-#define VM_RETAIN_KEY    "retain"     // the one blob in it
-#define RETAIN_HDR_LEN   2u          // u16 count
-#define RETAIN_REC_FIXED 4u        // u8 name_len + u8 type + u16 size
+#define VM_RETAIN_PART   "nvs"        // the default partition (made ready by the boot step "nvs")
+#define VM_RETAIN_NS     "vm"         // its namespace
+#define VM_RETAIN_KEY    "retain"     // the one value in it
+#define RETAIN_HDR_LEN   2u           // u16 count
+#define RETAIN_REC_FIXED 4u           // u8 name_len + u8 type + u16 size
 #define RETAIN_PERIOD_MS ((uint64_t)CONFIG_VM_RETAIN_PERIOD_S * 1000u)
 
 U_TASK_DEFINE(vm_retain_task_h, CONFIG_VM_RETAIN_TASK_STACK);
 
-/* The retained snapshot is one NVS blob, in the default partition (initialised by the boot step "nvs"). */
+/* Guards the record (rec, len, dirty) and the change of `active` on clear. The VM task only try-locks it, so a flash
+   write in progress never stalls a pass: the capture is taken on a later pass instead. */
+U_MUTEX_DEFINE(vm_retain_mutex);
+
 static struct {
-  nvs_handle_t nvs;
-  bool nvs_ready;
+  nvs_store_ns_t ns;
 
-  /* Capture buffer: written by the VM task at a pass end, or by a control task
-     while the VM is quiescent -- never both at once. */
-  uint8_t stage[CONFIG_VM_RETAIN_MAX_BYTES];
-  size_t stage_len;
+  /* The record as it is to be stored: read from the store at boot, then each capture of the running program. The
+     newest values are always here, stored or not yet (dirty): a restore reads them from here, not from flash. */
+  uint8_t rec[CONFIG_VM_RETAIN_MAX_BYTES];
+  uint32_t len;  // 0: nothing kept
+  bool dirty;    // rec not stored yet
 
-  /* Last snapshot handed to the retain task (under vm_retain_mutex). */
-  uint8_t last[CONFIG_VM_RETAIN_MAX_BYTES];
-  size_t last_len;
-  bool dirty;  // last not written yet
-
-  uint32_t budget;               // record bytes the loaded program reserved
+  uint32_t budget;                // record bytes the loaded program reserved
   volatile bool restore_pending;  // loaded, not started yet
   volatile bool active;           // started, not torn down or cleared: saving allowed
   uint64_t next_ms;
-  bool retry;  // hand-over failed (retain task busy): try on the next pass
+  bool retry;  // the lock was busy (a flash write): capture on the next pass
 } s_retain;
 
-static err_h retain_nvs_open(void) {
-  if (s_retain.nvs_ready) return NULL;
-  ERR_TRY_ESP(nvs_open(VM_RETAIN_NS, NVS_READWRITE, &s_retain.nvs));
-  s_retain.nvs_ready = true;
-  return NULL;
+// `n` bytes into the record at `*off`; true when they differ from what was there.
+static bool put(uint32_t* off, const void* src, uint32_t n) {
+  uint8_t* dst = &s_retain.rec[*off];
+  const bool diff = memcmp(dst, src, n) != 0;
+  memcpy(dst, src, n);
+  *off += n;
+  return diff;
 }
 
-static err_h retain_store(const void* data, size_t len) {
-  ERR_TRY(retain_nvs_open());
-  ERR_TRY_ESP(nvs_set_blob(s_retain.nvs, VM_RETAIN_KEY, data, len));
-  return ERR_ESP(nvs_commit(s_retain.nvs));
-}
-
-// `found` false when nothing is stored (not an error).
-static err_h retain_load(void* buf, size_t cap, size_t* len, bool* found) {
-  *found = false;
-  ERR_TRY(retain_nvs_open());
-  size_t stored = 0;
-  esp_err_t rc = nvs_get_blob(s_retain.nvs, VM_RETAIN_KEY, NULL, &stored);
-  if (rc == ESP_ERR_NVS_NOT_FOUND) return NULL;
-  ERR_TRY_ESP(rc);
-  ERR_CHECK(stored <= cap, ERR_VM_RETAIN_CORRUPT, .offset = (uint32_t)stored);
-  ERR_TRY_ESP(nvs_get_blob(s_retain.nvs, VM_RETAIN_KEY, buf, &stored));
-  *len = stored;
-  *found = true;
-  return NULL;
-}
-
-static err_h retain_erase(void) {
-  ERR_TRY(retain_nvs_open());
-  esp_err_t rc = nvs_erase_key(s_retain.nvs, VM_RETAIN_KEY);
-  if (rc != ESP_ERR_NVS_NOT_FOUND) ERR_TRY_ESP(rc);
-  return ERR_ESP(nvs_commit(s_retain.nvs));
-}
-
-/* Guards s_retain.last / s_retain.last_len / s_retain.dirty and the s_retain.active change on clear. The
-   VM task only ever try-locks it, so a flash write in progress never stalls a
-   pass: the capture is handed over on a later pass instead. */
-U_MUTEX_DEFINE(vm_retain_mutex);
-
-/* Serialize every retentive object; the load-time budget guarantees it fits. */
-static size_t capture(uint8_t* buf) {
+/* Every retentive object into the record, under the lock; the load-time budget guarantees it fits. True when the
+   record changed. */
+static bool capture(void) {
   const vm_registry_t* g = &g_vm_store.reg[VM_REG_OBJ];
-  size_t off = RETAIN_HDR_LEN;
+  uint32_t off = RETAIN_HDR_LEN;
   uint16_t count = 0;
+  bool changed = false;
   for (uint16_t i = 0; i < g->count; i++) {
     vm_obj_h o = (vm_obj_h)g->items[i];
     if (!o || !o->head.f.retentive) continue;
     uint8_t name_len = 0;
     const char* name = vm_obj_get_tag(o, &name_len);
+    const uint8_t type = o->head.d.obj_t;
     const uint16_t size = o->head.payload_size;
-    if (off + RETAIN_REC_FIXED + name_len + size > CONFIG_VM_RETAIN_MAX_BYTES) break;
-    buf[off++] = name_len;
-    memcpy(&buf[off], name, name_len);
-    off += name_len;
-    buf[off++] = o->head.d.obj_t;
-    memcpy(&buf[off], &size, sizeof(size));
-    off += sizeof(size);
-    memcpy(&buf[off], o->payload, size);
-    off += size;
+    changed |= put(&off, &name_len, 1);
+    changed |= put(&off, name, name_len);
+    changed |= put(&off, &type, 1);
+    changed |= put(&off, &size, sizeof(size));
+    changed |= put(&off, o->payload, size);
     count++;
   }
-  memcpy(buf, &count, sizeof(count));
-  return off;
+  uint32_t hdr = 0;
+  changed |= put(&hdr, &count, sizeof(count));
+  changed |= off != s_retain.len;
+  s_retain.len = off;
+  return changed;
 }
 
-/* Give the capture to the retain task if it differs from the last one. False
-   when the lock was busy (VM task: try again next pass). */
+/* Capture and give a change to the retain task. False when the lock was busy (VM task: try again next pass). */
 static bool hand_over(bool wait) {
   if (!xSemaphoreTake(vm_retain_mutex, wait ? portMAX_DELAY : 0)) return false;
-  bool changed = false;
-  if (s_retain.active) {
-    changed = s_retain.stage_len != s_retain.last_len || memcmp(s_retain.stage, s_retain.last, s_retain.stage_len) != 0;
-    if (changed) {
-      memcpy(s_retain.last, s_retain.stage, s_retain.stage_len);
-      s_retain.last_len = s_retain.stage_len;
-      s_retain.dirty = true;
-    }
-  }
+  const bool changed = s_retain.active && capture();
+  s_retain.dirty |= changed;
   xSemaphoreGive(vm_retain_mutex);
-  if (changed && vm_retain_task_h) xTaskNotifyGive(vm_retain_task_h);
+  if (changed) xTaskNotifyGive(vm_retain_task_h);
   return true;
 }
 
@@ -136,18 +98,19 @@ static vm_obj_h find_retentive(const char* name, uint8_t name_len, uint16_t* out
   return NULL;
 }
 
-/* Put stored values into matching objects. The record is read from flash, so
-   every length is checked; a malformed record stops at the bad byte. */
-static MUST_USE err_h apply(const uint8_t* buf, size_t len) {
+/* Put the kept values into matching objects. The record may have come from flash, so every length is checked; a
+   malformed record stops at the bad byte. */
+static MUST_USE err_h apply(const uint8_t* buf, uint32_t len) {
+  if (len == 0) return NULL;  // nothing kept
   if (len < RETAIN_HDR_LEN) return ERR_NEW(ERR_VM_RETAIN_CORRUPT, .offset = 0);
   uint16_t count;
   memcpy(&count, buf, sizeof(count));
-  size_t off = RETAIN_HDR_LEN;
+  uint32_t off = RETAIN_HDR_LEN;
   for (uint16_t i = 0; i < count; i++) {
-    if (off + 1 > len) return ERR_NEW(ERR_VM_RETAIN_CORRUPT, .offset = (uint32_t)off);
+    if (off + 1 > len) return ERR_NEW(ERR_VM_RETAIN_CORRUPT, .offset = off);
     const uint8_t name_len = buf[off++];
     if (name_len == 0 || name_len > VM_OBJ_NAME_MAX || off + name_len + 3u > len) {
-      return ERR_NEW(ERR_VM_RETAIN_CORRUPT, .offset = (uint32_t)off);
+      return ERR_NEW(ERR_VM_RETAIN_CORRUPT, .offset = off);
     }
     const char* name = (const char*)&buf[off];
     off += name_len;
@@ -155,7 +118,7 @@ static MUST_USE err_h apply(const uint8_t* buf, size_t len) {
     uint16_t size;
     memcpy(&size, &buf[off], sizeof(size));
     off += sizeof(size);
-    if (off + size > len) return ERR_NEW(ERR_VM_RETAIN_CORRUPT, .offset = (uint32_t)off);
+    if (off + size > len) return ERR_NEW(ERR_VM_RETAIN_CORRUPT, .offset = off);
 
     uint16_t id = 0;
     vm_obj_h o = find_retentive(name, name_len, &id);
@@ -174,12 +137,11 @@ static MUST_USE err_h apply(const uint8_t* buf, size_t len) {
 
 static void vm_retain_task(void* arg) {
   (void)arg;
-  for (;;) {
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) > 0) {
     xSemaphoreTake(vm_retain_mutex, portMAX_DELAY);
     err_h err = NULL;
     if (s_retain.dirty) {
-      err = retain_store(s_retain.last, s_retain.last_len);
+      err = nvs_store_set(s_retain.ns, VM_RETAIN_KEY, s_retain.rec, s_retain.len);
       if (!err) s_retain.dirty = false;  // on failure it stays dirty and goes out with the next change
     }
     xSemaphoreGive(vm_retain_mutex);
@@ -188,20 +150,26 @@ static void vm_retain_task(void* arg) {
 }
 
 err_h vm_retain_init(void) {
-  if (vm_retain_task_h == NULL) {
-    U_TASK_START(vm_retain_task_h, vm_retain_task, NULL, CONFIG_VM_RETAIN_TASK_PRIO);
+  U_TASK_START(vm_retain_task_h, vm_retain_task, NULL, CONFIG_VM_RETAIN_TASK_PRIO);
+  ERR_TRY(nvs_store_open(VM_RETAIN_PART, VM_RETAIN_NS, &s_retain.ns));
+  uint32_t len = sizeof(s_retain.rec);
+  err_h err = nvs_store_get(s_retain.ns, VM_RETAIN_KEY, s_retain.rec, &len);
+  s_retain.len = err ? 0 : len;
+  if (err_find(err, ERR_NVS_NOT_FOUND)) {  // nothing kept yet
+    err_free(err);
+    return NULL;
   }
-  return retain_nvs_open();
+  return err;
 }
 
 void vm_retain_on_open(void) {
-  s_retain.budget = 0;
+  s_retain.budget = RETAIN_HDR_LEN;
   s_retain.active = false;
   s_retain.restore_pending = true;
 }
 
 void vm_retain_on_reset(void) {
-  s_retain.budget = 0;
+  s_retain.budget = RETAIN_HDR_LEN;
   s_retain.active = false;
   s_retain.restore_pending = false;
 }
@@ -210,8 +178,7 @@ err_h vm_retain_reserve(uint16_t obj_id, const vm_obj_head_t* head) {
   ERR_CHECK(head != NULL, ERR_NULL_PTR);
   if (!head->f.retentive) return NULL;
   if (head->d.name_size == 0) return ERR_NEW(ERR_VM_RETAIN_UNNAMED, .obj_id = obj_id);
-  const uint32_t used = s_retain.budget ? s_retain.budget : RETAIN_HDR_LEN;
-  const uint32_t need = used + RETAIN_REC_FIXED + head->d.name_size + head->payload_size;
+  const uint32_t need = s_retain.budget + RETAIN_REC_FIXED + head->d.name_size + head->payload_size;
   if (need > CONFIG_VM_RETAIN_MAX_BYTES) {
     return ERR_NEW(ERR_VM_RETAIN_TOO_BIG, .obj_id = obj_id, .need = need, .max = CONFIG_VM_RETAIN_MAX_BYTES);
   }
@@ -223,26 +190,19 @@ err_h vm_retain_restore(void) {
   if (!s_retain.restore_pending) return NULL;
   s_retain.restore_pending = false;
 
-  size_t len = 0;
-  bool found = false;
-  err_h err = retain_load(s_retain.stage, sizeof(s_retain.stage), &len, &found);
-  if (!err && found) err = apply(s_retain.stage, len);
-
-  /* What the objects hold now is what is stored: no rewrite on the first
-     period unless something changes. Saving starts even if the restore
-     failed, so the program's values are kept from here on. */
-  s_retain.stage_len = capture(s_retain.stage);
+  /* The kept values go in, then the record becomes this program's: stored only if that changed it (another set of
+     retentive objects), so a reload of the same program writes nothing. Saving starts even if the restore failed, so
+     the program's values are kept from here on. */
   xSemaphoreTake(vm_retain_mutex, portMAX_DELAY);
-  memcpy(s_retain.last, s_retain.stage, s_retain.stage_len);
-  s_retain.last_len = s_retain.stage_len;
-  s_retain.dirty = false;
+  err_h err = apply(s_retain.rec, s_retain.len);
   s_retain.active = true;
+  const bool changed = capture();
+  s_retain.dirty |= changed;
   xSemaphoreGive(vm_retain_mutex);
+  if (changed) xTaskNotifyGive(vm_retain_task_h);
   s_retain.next_ms = 0;
   s_retain.retry = false;
-
-  ERR_TRY(err);
-  return NULL;
+  return err;
 }
 
 void vm_retain_on_pass(uint64_t now_ms) {
@@ -250,13 +210,10 @@ void vm_retain_on_pass(uint64_t now_ms) {
   if (s_retain.next_ms == 0) s_retain.next_ms = now_ms + RETAIN_PERIOD_MS;
   if (!s_retain.retry && now_ms < s_retain.next_ms) return;
   s_retain.next_ms = now_ms + RETAIN_PERIOD_MS;
-  s_retain.stage_len = capture(s_retain.stage);
   s_retain.retry = !hand_over(false);
 }
 
 void vm_retain_save_stopped(void) {
-  if (!s_retain.active) return;
-  s_retain.stage_len = capture(s_retain.stage);
   (void)hand_over(true);
 }
 
@@ -264,9 +221,12 @@ err_h vm_retain_clear(void) {
   xSemaphoreTake(vm_retain_mutex, portMAX_DELAY);
   s_retain.active = false;  // until the next start: the next start begins from uploaded values
   s_retain.dirty = false;
-  s_retain.last_len = 0;
-  err_h err = retain_erase();
+  s_retain.len = 0;
+  err_h err = nvs_store_erase(s_retain.ns, VM_RETAIN_KEY);
   xSemaphoreGive(vm_retain_mutex);
-  ERR_TRY(err);
-  return NULL;
+  if (err_find(err, ERR_NVS_NOT_FOUND)) {  // nothing was kept
+    err_free(err);
+    return NULL;
+  }
+  return err;
 }

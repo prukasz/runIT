@@ -2,7 +2,7 @@
  * per episode, program time, telemetry, retained values, runtime writes, the safe state and the fault latch. The
  * blocks are the test's own (COPY, FAIL, CLOCK): the core knows no block. */
 #include "host_assert.h"
-#include "nvs.h"
+#include "nvs_store.h"
 #include "sys_actions.h"
 #include "sys_system.h"
 #include "sys_system_events.h"
@@ -73,7 +73,6 @@ static void prog_copy(vmh_prog_t* p, uint16_t* a, uint16_t* b) {
 
 void setUp(void) {
   vmh_clean();
-  host_nvs_clear();
   s_action = 0;
 }
 
@@ -489,6 +488,35 @@ static void test_a_retained_value_survives_a_reload_until_cleared(void) {
   TEST_ASSERT_EQUAL_FLOAT(0.0f, vmh_get_f(kept, 0));
 }
 
+/* The record in the store (nvs_store: partition "nvs", namespace "vm", key "retain"): its length, 0 when none. */
+static uint32_t kept_record_len(void) {
+  nvs_store_ns_t ns = 0;
+  TEST_ASSERT_NULL(nvs_store_open("nvs", "vm", &ns));
+  uint32_t len = 0;
+  err_h e = nvs_store_get(ns, "retain", NULL, &len);
+  if (err_find(e, ERR_NVS_NOT_FOUND)) {
+    err_free(e);
+    return 0;
+  }
+  TEST_ASSERT_NULL(e);
+  return len;
+}
+
+static void test_the_retained_values_are_stored_off_the_vm_task_and_erased_by_a_clear(void) {
+  vmh_prog_t p;
+  uint16_t kept;
+  prog_kept(&p, &kept);
+  vmh_start_scan(&p);
+  TEST_ASSERT_NULL(vmh_write_f(kept, 7.0f));
+  vmh_pass();
+  TEST_ASSERT_NULL(vmh_op(VM_OP_RESET, NULL, 0));
+  host_idle();
+  TEST_ASSERT_EQUAL_UINT32(2u + 4u + 4u + 4u, kept_record_len());  // count, then "kept": head, name, one f32
+
+  TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RETAIN_CLEAR));
+  TEST_ASSERT_EQUAL_UINT32(0u, kept_record_len());
+}
+
 static void test_a_retentive_object_without_a_name_is_refused(void) {
   vmh_prog_t p;
   vmh_init(&p);
@@ -566,6 +594,7 @@ int main(void) {
   RUN_TEST(test_a_protected_object_refuses_a_runtime_write);
   RUN_TEST(test_telemetry_sends_a_subscribed_object_once_then_only_its_changes);
   RUN_TEST(test_a_retained_value_survives_a_reload_until_cleared);
+  RUN_TEST(test_the_retained_values_are_stored_off_the_vm_task_and_erased_by_a_clear);
   RUN_TEST(test_a_retentive_object_without_a_name_is_refused);
   RUN_TEST(test_a_load_tells_loaded_and_a_start_tells_its_state);
   RUN_TEST(test_the_safe_state_stops_and_a_device_fault_latches_until_acknowledged);

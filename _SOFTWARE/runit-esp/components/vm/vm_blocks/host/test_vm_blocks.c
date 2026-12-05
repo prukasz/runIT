@@ -4,7 +4,6 @@
 #include <math.h>
 
 #include "esp_random.h"
-#include "nvs.h"
 #include "sys_event.h"
 #include "vm_blocks.h"
 /* The blocks are one source each (VM_BLOCKS.MD): the test builds them from their state structs, so it holds them. */
@@ -37,7 +36,6 @@ err_h sys_actions_request(uint32_t id, bool urgent) {
 
 void setUp(void) {
   vmh_clean();
-  host_nvs_clear();
   s_action = 0;
   s_actions = 0;
 }
