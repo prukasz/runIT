@@ -10,7 +10,7 @@ menu "device_esp_spi"
 
     config ESP_SPI_QUEUE_MAX
         int "Queued transfers per chip"
-        default 4
+        default 6
         range 1 16
         help
           The largest queue_depth an ATTACH may ask for: the transactions a

@@ -101,9 +101,19 @@ typedef struct {
     uint8_t *rx;       /**< Data read after tx (with SYS_SPI_XFER_DUPLEX: during it), NULL: none */
     size_t rx_len;     /**< Bytes of rx */
     sys_spi_cb_f pre;  /**< ISR, before the transfer starts (a D/C pin); NULL: none */
+    void *pre_ctx;     /**< Passed to pre */
     sys_spi_cb_f done; /**< ISR, after the transfer ended; NULL: none */
-    void *ctx;         /**< Passed to pre and done */
+    void *ctx;         /**< Passed to done */
 } spi_xfer_t;
+
+/**
+ * @brief QUEUE_BATCH args: several queued transfers submitted in one bus call.
+ */
+typedef struct {
+    uint8_t cs;              /**< An attached chip select (the client sets it) */
+    uint8_t count;           /**< Number of transfers in `xfers`, at least 1 */
+    const spi_xfer_t *xfers; /**< Transfers queued in order; buffers stay valid until done */
+} spi_batch_t;
 
 /** @cond */ /* sizes, the same on every target */
 _Static_assert(sizeof(spi_cs_args_t) == 1, "spi_cs_args_t: 1 byte");
@@ -120,7 +130,8 @@ _Static_assert(sizeof(spi_attach_args_t) == 7, "spi_attach_args_t: 7 bytes");
       SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_LOCAL)                                                  \
     X(P, OP_DETACH, 0x01, cmd_none_t, spi_cs_args_t, SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_LOCAL)   \
     X(P, OP_XFER, 0x02, cmd_none_t, spi_xfer_t, SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_LOCAL)        \
-    X(P, OP_QUEUE, 0x03, cmd_none_t, spi_xfer_t, SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_LOCAL)
+    X(P, OP_QUEUE, 0x03, cmd_none_t, spi_xfer_t, SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_LOCAL)       \
+    X(P, OP_QUEUE_BATCH, 0x04, cmd_none_t, spi_batch_t, SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_LOCAL)
 
 SYS_DEVICE_CONTRACT_DECLARE(CONTRACT_SPI, MODULE_ID_SPI)
 
@@ -211,6 +222,16 @@ MUST_USE err_h sys_spi_transfer(const sys_spi_dev_t *dev, const uint8_t *tx, uin
  * ERR_SPI_QUEUE_FULL{depth}, ERR_SPI_TOO_LONG
  */
 MUST_USE err_h sys_spi_queue(const sys_spi_dev_t *dev, const spi_xfer_t *xfer);
+
+/**
+ * @brief Queues `count` transfers in one bus call (e.g. LCD CASET/RASET/RAMWR + pixel DMA).
+ *        Each item's `cs` is ignored (the chip's CS is used).
+ * @param[in] dev   The chip
+ * @param[in] xfers Array of `count` transfers
+ * @param[in] count Number of transfers, at least 1
+ * @return NULL, ERR_BAD_ARG, ERR_SPI_QUEUE_FULL{depth}, ERR_SPI_TOO_LONG
+ */
+MUST_USE err_h sys_spi_queue_batch(const sys_spi_dev_t *dev, const spi_xfer_t *xfers, uint8_t count);
 
 #ifdef __cplusplus
 }

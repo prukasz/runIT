@@ -11,9 +11,12 @@
 #include "driver/gpio.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_continuous.h"
+#include "esp_attr.h"
 #include "esp_gpio.h"
 #include "esp_private/esp_gpio_reserve.h"
+#include "hal/gpio_ll.h"
 #include "sdkconfig.h"
+#include "soc/gpio_struct.h"
 #include "soc/soc_caps.h"
 #if defined(CONFIG_USJ_ENABLE_USB_SERIAL_JTAG) && CONFIG_USJ_ENABLE_USB_SERIAL_JTAG
 #include "soc/usb_pins.h"
@@ -346,6 +349,29 @@ OP_DECLARE_WRITE(CONTRACT_IO, OP_TOGGLE) {
   return drive(c, args->pin, LEVEL_TOGGLE);
 }
 
+static void IRAM_ATTR fast_low_isr(void* ctx) {
+  gpio_ll_set_level(&GPIO, (gpio_num_t)(uintptr_t)ctx, 0u);
+}
+
+static void IRAM_ATTR fast_high_isr(void* ctx) {
+  gpio_ll_set_level(&GPIO, (gpio_num_t)(uintptr_t)ctx, 1u);
+}
+
+/*******************************************************************************
+ * CONTRACT_IO : OP_FAST_DRIVE (read, LOCAL)
+ * Returns IRAM-resident ISR-safe low/high setters for a caller-owned output pin.
+ ******************************************************************************/
+OP_DECLARE_READ(CONTRACT_IO, OP_FAST_DRIVE) {
+  ERR_TRY(sys_io_pins_check_free(&c->pins, c->id, args->pin));
+  esp_gpio_pin_t* p;
+  esp_gpio_lock();
+  err_h err = pin_in_mode(c, args->pin, is_digital_output, &p);
+  esp_gpio_unlock();
+  ERR_TRY(err);
+  return CMD_REPLY(CONTRACT_IO, OP_FAST_DRIVE, .set_low = fast_low_isr, .set_high = fast_high_isr,
+                   .ctx = (void*)(uintptr_t)args->pin);
+}
+
 /*******************************************************************************
  * CONTRACT_IO : OP_VOLTAGE (read)
  * Returns the ADC task's latest filtered voltage reading in mV.
@@ -624,7 +650,7 @@ static const sys_device_op_t k_ops[] = {
     OP_ENTRY(CONTRACT_IO, OP_LEVEL),       OP_ENTRY_W(CONTRACT_IO, OP_TOGGLE),  OP_ENTRY_W(CONTRACT_IO, OP_PWM_DUTY),
     OP_ENTRY_W(CONTRACT_IO, OP_PWM_FREQ),  OP_ENTRY_W(CONTRACT_IO, OP_MODE),    OP_ENTRY_W(CONTRACT_IO, OP_RESET),
     OP_ENTRY_R(CONTRACT_IO, OP_VOLTAGE),   OP_ENTRY_W(CONTRACT_IO, OP_INTR),    OP_ENTRY_R(CONTRACT_IO, OP_LEVELS),
-    OP_ENTRY_R(CONTRACT_IO, OP_VOLTAGES),
+    OP_ENTRY_R(CONTRACT_IO, OP_VOLTAGES),  OP_ENTRY_R(CONTRACT_IO, OP_FAST_DRIVE),
     SYS_IO_PINS_ENTRIES,
 };
 

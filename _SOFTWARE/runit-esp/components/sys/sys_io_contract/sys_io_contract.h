@@ -145,6 +145,16 @@ typedef struct __attribute__((packed)) {
   sys_io_intr_cfg_t cfg;  /**< Interrupt configuration */
 } io_intr_args_t;
 
+/** @brief ISR-safe fast pin drive callback (OP_FAST_DRIVE): sets a claimed output pin without locks. */
+typedef void (*sys_io_fast_cb_f)(void* ctx);
+
+/** @brief FAST_DRIVE answer: ISR-safe low/high callbacks supplied by an MCU GPIO driver. */
+typedef struct {
+  sys_io_fast_cb_f set_low;   /**< ISR-safe: drives the pin low */
+  sys_io_fast_cb_f set_high;  /**< ISR-safe: drives the pin high */
+  void* ctx;                  /**< Passed to set_low / set_high */
+} io_fast_drive_t;
+
 /* ----------------------------------------------------------------------------
  * The contract and its events
  * ------------------------------------------------------------------------- */
@@ -171,7 +181,8 @@ typedef struct __attribute__((packed)) {
   X(P, OP_LOCK,         0x0A, cmd_none_t,     io_pin_args_t,     SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_LOCAL) \
   X(P, OP_UNLOCK,       0x0B, cmd_none_t,     io_pin_args_t,     SYS_DEVICE_OP_ALWAYS | SYS_DEVICE_OP_LOCAL) \
   X(P, OP_LEVELS,       0x0C, io_pins_args_t, io_levels_t,       0)                                          \
-  X(P, OP_VOLTAGES,     0x0D, io_pins_args_t, io_voltage_args_t, 0)
+  X(P, OP_VOLTAGES,     0x0D, io_pins_args_t, io_voltage_args_t, 0)                                          \
+  X(P, OP_FAST_DRIVE,   0x0E, io_pin_args_t,  io_fast_drive_t,   SYS_DEVICE_OP_LOCAL)
 
 SYS_DEVICE_CONTRACT_DECLARE(CONTRACT_IO, MODULE_ID_IO)
 

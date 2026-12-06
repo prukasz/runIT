@@ -9,6 +9,7 @@
 #include "freertos/task.h"
 
 #include "driver/spi_master.h"
+#include "esp_attr.h"
 #include "sdkconfig.h"
 #include "soc/soc_caps.h"
 #include "sys_device_driver.h"
@@ -17,9 +18,10 @@
 
 SYS_DEVICE_TYPE_DECLARE(ESP_SPI, 0x004F)
 
-#define SLOTS CONFIG_ESP_SPI_SLOTS
-#define QUEUE_MAX CONFIG_ESP_SPI_QUEUE_MAX
-#define BOUNCE CONFIG_ESP_SPI_BOUNCE_BYTES
+#define SLOTS            CONFIG_ESP_SPI_SLOTS
+#define QUEUE_MAX        CONFIG_ESP_SPI_QUEUE_MAX
+#define BOUNCE           CONFIG_ESP_SPI_BOUNCE_BYTES
+#define DRAIN_RACE_TICKS 1u /**< Okno między post_cb a ret_queue na drugim rdzeniu */
 
 /** @brief Struktura CREATE (format na drucie) */
 typedef struct __attribute__((packed)) {
@@ -34,6 +36,7 @@ typedef struct __attribute__((packed)) {
 typedef struct {
     spi_transaction_t t;
     sys_spi_cb_f pre;
+    void *pre_ctx;
     sys_spi_cb_f done;
     void *ctx;
 } trans_t;
@@ -71,16 +74,16 @@ static int gpio_of(sys_io_pin_t p)
     return p.device == SYS_IO_PIN_NONE_DEVICE ? -1 : (int)p.pin;
 }
 
-/* ISR: callbacki układu z transakcji. */
-static void pre_isr(spi_transaction_t *t)
+/* ISR: callbacki układu z transakcji (w IRAM, zgodnie z CONFIG_SPI_MASTER_ISR_IN_IRAM). */
+static void IRAM_ATTR pre_isr(spi_transaction_t *t)
 {
     const trans_t *x = t->user;
     if (x != NULL && x->pre != NULL) {
-        x->pre(x->ctx);
+        x->pre(x->pre_ctx);
     }
 }
 
-static void post_isr(spi_transaction_t *t)
+static void IRAM_ATTR post_isr(spi_transaction_t *t)
 {
     const trans_t *x = t->user;
     if (x != NULL && x->done != NULL) {
@@ -238,11 +241,8 @@ static err_h check_xfer(const esp_spi_t *c, const spi_xfer_t *x, bool queued)
 /* Transakcja ESP-IDF z transferu; sekwencyjny z odczytem idzie przez bufor pośredni. */
 static void fill_trans(esp_spi_t *c, trans_t *t, const spi_xfer_t *x)
 {
-    *t = (trans_t){.pre = x->pre, .done = x->done, .ctx = x->ctx};
+    *t = (trans_t){.pre = x->pre, .pre_ctx = x->pre_ctx, .done = x->done, .ctx = x->ctx};
     t->t.user = t;
-#if defined(CONFIG_SPIRAM) && defined(SPI_TRANS_DMA_USE_PSRAM) && !CONFIG_IDF_TARGET_ESP32
-    t->t.flags = SPI_TRANS_DMA_USE_PSRAM; /* aligned PSRAM buffers (LVGL draw bufs) go zero-copy */
-#endif
     if ((x->flags & SYS_SPI_XFER_DUPLEX) != 0) {
         t->t.length = x->tx_len * 8u;
         t->t.rxlength = x->rx_len * 8u;
@@ -250,6 +250,12 @@ static void fill_trans(esp_spi_t *c, trans_t *t, const spi_xfer_t *x)
         t->t.rx_buffer = x->rx;
     } else if (x->rx == NULL) {
         t->t.length = x->tx_len * 8u;
+        if (x->tx_len <= sizeof(t->t.tx_data)) {
+            /* Short write (1..4 B, e.g. LCD CASET/RASET/RAMWR): inline register TX avoids DMA/malloc bounce. */
+            t->t.flags = SPI_TRANS_USE_TXDATA;
+            memcpy(t->t.tx_data, x->tx, x->tx_len);
+            return;
+        }
         t->t.tx_buffer = x->tx;
     } else {
         if (x->tx_len > 0) {
@@ -261,6 +267,9 @@ static void fill_trans(esp_spi_t *c, trans_t *t, const spi_xfer_t *x)
         t->t.tx_buffer = c->bounce_tx;
         t->t.rx_buffer = c->bounce_rx;
     }
+#if defined(CONFIG_SPIRAM) && defined(SPI_TRANS_DMA_USE_PSRAM) && !CONFIG_IDF_TARGET_ESP32
+    t->t.flags = SPI_TRANS_DMA_USE_PSRAM; /* aligned PSRAM buffers go zero-copy */
+#endif
 }
 
 OP_DECLARE_WRITE(CONTRACT_SPI, OP_XFER)
@@ -284,6 +293,31 @@ OP_DECLARE_WRITE(CONTRACT_SPI, OP_XFER)
     return NULL;
 }
 
+/* Zwalnia zakończone transakcje, by zmieścić `need` nowych; dopuszcza 1 tick na wyścig post_cb -> ret_queue. */
+static err_h reserve_slots(esp_spi_t *c, chip_t *ch, uint8_t cs, uint8_t need)
+{
+    (void)drain(ch, 0);
+    if ((uint32_t)ch->queued + need > ch->depth) {
+        (void)drain(ch, DRAIN_RACE_TICKS);
+    }
+    ERR_CHECK((uint32_t)ch->queued + need <= ch->depth, ERR_SPI_QUEUE_FULL, .bus = c->id, .cs = cs,
+              .depth = ch->depth);
+    return NULL;
+}
+
+/* Wstawia jedną zwalidowaną transakcję do kolejki sprzętowej kontrolera SPI. */
+static err_h enqueue_one(esp_spi_t *c, chip_t *ch, const spi_xfer_t *args)
+{
+    trans_t *x = &ch->q[(ch->head + ch->queued) % ch->depth];
+    fill_trans(c, x, args);
+    esp_err_t rc = spi_device_queue_trans(ch->h, &x->t, 0);
+    if (rc != ESP_OK) {
+        return ERR_WRAP(ERR_ESP(rc), ERR_SPI_XFER, .bus = c->id, .cs = args->cs);
+    }
+    ch->queued++;
+    return NULL;
+}
+
 /*******************************************************************************
  * CONTRACT_SPI : OP_QUEUE
  ******************************************************************************/
@@ -292,16 +326,29 @@ OP_DECLARE_WRITE(CONTRACT_SPI, OP_QUEUE)
     chip_t *ch = NULL;
     ERR_TRY(owned(c, args->cs, &ch));
     ERR_TRY(check_xfer(c, args, true));
-    (void)drain(ch, 0); /* zakończone zwalniają miejsce */
-    ERR_CHECK(ch->queued < ch->depth, ERR_SPI_QUEUE_FULL, .bus = c->id, .cs = args->cs,
-              .depth = ch->depth);
-    trans_t *x = &ch->q[(ch->head + ch->queued) % ch->depth];
-    fill_trans(c, x, args);
-    esp_err_t rc = spi_device_queue_trans(ch->h, &x->t, 0);
-    if (rc != ESP_OK) {
-        return ERR_WRAP(ERR_ESP(rc), ERR_SPI_XFER, .bus = c->id, .cs = args->cs);
+    ERR_TRY(reserve_slots(c, ch, args->cs, 1u));
+    return enqueue_one(c, ch, args);
+}
+
+/*******************************************************************************
+ * CONTRACT_SPI : OP_QUEUE_BATCH
+ ******************************************************************************/
+OP_DECLARE_WRITE(CONTRACT_SPI, OP_QUEUE_BATCH)
+{
+    chip_t *ch = NULL;
+    ERR_TRY(owned(c, args->cs, &ch));
+    ERR_CHECK(args->xfers != NULL && args->count > 0u, ERR_BAD_ARG);
+    ERR_TRY(reserve_slots(c, ch, args->cs, args->count));
+    for (uint8_t i = 0; i < args->count; i++) {
+        spi_xfer_t xi = args->xfers[i];
+        xi.cs = args->cs;
+        ERR_TRY(check_xfer(c, &xi, true));
     }
-    ch->queued++;
+    for (uint8_t i = 0; i < args->count; i++) {
+        spi_xfer_t xi = args->xfers[i];
+        xi.cs = args->cs;
+        ERR_TRY(enqueue_one(c, ch, &xi));
+    }
     return NULL;
 }
 
@@ -370,6 +417,7 @@ static const sys_device_op_t k_ops[] = {
     OP_ENTRY_W(CONTRACT_SPI, OP_DETACH),
     OP_ENTRY_W(CONTRACT_SPI, OP_XFER),
     OP_ENTRY_W(CONTRACT_SPI, OP_QUEUE),
+    OP_ENTRY_W(CONTRACT_SPI, OP_QUEUE_BATCH),
 };
 
 SYS_DEVICE_TYPE_DEFINE(ESP_SPI, esp_spi_cfg_t, create, suspend, resume, k_ops)

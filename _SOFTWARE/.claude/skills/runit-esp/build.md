@@ -41,7 +41,7 @@ Rules for running from the agent:
 
 Success looks like `Project build complete`.
 
-**Partition table & PSRAM:** `PARTITION_TABLE_SINGLE_APP_LARGE` (a single 1.5 MB app partition, `nvs` 24 KB, the records of `sys_actions` and the board's JSON) on 8 MB of flash (`ESPTOOLPY_FLASHSIZE_8MB`; a 16 MB chip uses its first 8 MB), and 8 MB Octal PSRAM at 80 MHz (`CONFIG_SPIRAM=y`, `SPIRAM_MODE_OCT`, `SPIRAM_USE_CAPS_ALLOC`, `sdkconfig.defaults`) so regular `malloc()` stays in internal RAM while `sys_render` takes its LVGL pool and DMA draw buffers from PSRAM.
+**Partition table & PSRAM:** `PARTITION_TABLE_SINGLE_APP_LARGE` (a single 1.5 MB app partition, `nvs` 24 KB, the records of `sys_actions` and the board's JSON) on 8 MB of flash (`ESPTOOLPY_FLASHSIZE_8MB`; a 16 MB chip uses its first 8 MB), and 8 MB Octal PSRAM at 80 MHz (`CONFIG_SPIRAM=y`, `SPIRAM_MODE_OCT`, `SPIRAM_USE_CAPS_ALLOC`, `sdkconfig.defaults.esp32s3`) so regular `malloc()` stays in internal RAM while `sys_render` puts its LVGL pool in PSRAM and prefers fast internal DMA SRAM for its draw buffers (with PSRAM DMA fallback). Both targets run at 240 MHz CPU and 80 MHz flash (`sdkconfig.defaults`).
 
 ## 2a. Flash and monitor
 
@@ -59,7 +59,7 @@ Success looks like `Project build complete`.
 
 **Healthy boot:** ROM → `ESP-IDF v6.1 2nd stage bootloader` → partition table → the boot steps of RUNIT.MD "Boot order" → `runIT rework: up, uptime N ms`. On the PCB the status LED (TCA6424A pin 23) lights once the board's profile has set it. A failing step is logged with its name and the boot goes on.
 
-**Open findings from the boot log:** `BLE Advertising started ...` is logged twice (a restart to apply the device name set after sync; cosmetic). The CPU runs at 160 MHz (240 MHz possible).
+**Open findings from the boot log:** `BLE Advertising started ...` is logged twice (a restart to apply the device name set after sync; cosmetic).
 
 ## 3. Kconfig changes → reconfigure
 

@@ -85,3 +85,11 @@ err_h sys_spi_queue(const sys_spi_dev_t *dev, const spi_xfer_t *xfer_in)
     q.cs = dev->cs; /* pole wołającego jest ignorowane */
     return SYS_DEVICE_WRITE(dev->bus, CONTRACT_SPI, OP_QUEUE, &q);
 }
+
+err_h sys_spi_queue_batch(const sys_spi_dev_t *dev, const spi_xfer_t *xfers, uint8_t count)
+{
+    ERR_TRY(check_dev(dev));
+    ERR_CHECK(xfers != NULL && count > 0u, ERR_BAD_ARG);
+    const spi_batch_t batch = {.cs = dev->cs, .count = count, .xfers = xfers};
+    return SYS_DEVICE_WRITE(dev->bus, CONTRACT_SPI, OP_QUEUE_BATCH, &batch);
+}

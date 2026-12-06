@@ -21,6 +21,8 @@
 
 SYS_DEVICE_TYPE_DECLARE(DEVICE_SPI_LCD, 0x0050)
 
+#define FLUSH_BATCH_DEPTH 6u /**< CASET(2) + RASET(2) + RAMWR(1) + piksele(1) */
+
 /* Komendy MIPI DCS */
 #define CMD_SWRESET 0x01u
 #define CMD_SLPIN 0x10u
@@ -134,6 +136,13 @@ typedef struct {
     uint16_t brightness; /**< Jasność ustawiona przez użytkownika, 0 .. BRIGHTNESS_MAX */
     uint8_t id;          /**< ID urządzenia (do błędów) */
     bool busy;           /**< FLUSH w toku: od kolejki do done z ISR; tylko atomowo */
+    bool caset_valid;    /**< Ostatnie okno X (CASET) aktualne w rejestrze panelu */
+    bool raset_valid;    /**< Ostatnie okno Y (RASET) aktualne w rejestrze panelu */
+    uint16_t last_x1;
+    uint16_t last_x2;
+    uint16_t last_y1;
+    uint16_t last_y2;
+    io_fast_drive_t dc_fast;         /**< Opcjonalne szybkie sterowanie DC w ISR (OP_FAST_DRIVE) */
     display_flush_done_f flush_done; /**< done użytkownika bieżącego FLUSH */
     void *flush_ctx;                 /**< done_ctx bieżącego FLUSH */
 } lcd_t;
@@ -237,6 +246,8 @@ OP_DECLARE_WRITE(CONTRACT_SYS_DEVICE, OP_RESET)
     (void)args;
     (void)out;
     __atomic_store_n(&c->busy, false, __ATOMIC_RELAXED);  // ISR, który przyjdzie po tym, nic nie robi
+    c->caset_valid = false;
+    c->raset_valid = false;
     ERR_TRY(panel_init(c));
     return backlight(c, c->brightness);
 }
@@ -254,6 +265,8 @@ static err_h suspend(lcd_t *c)
 /* RESUME: SLPOUT, DISPON, jasność domyślna z konfiguracji. */
 static err_h resume(lcd_t *c)
 {
+    c->caset_valid = false;
+    c->raset_valid = false;
     ERR_TRY(cmd(c, CMD_SLPOUT, NULL, 0));
     wait_ms(WAKE_MS);
     ERR_TRY(cmd(c, CMD_DISPON, NULL, 0));
@@ -291,10 +304,20 @@ static err_h create(uint8_t id, lcd_t *c, const display_cfg_t *cfg)
     c->id = id;
     __atomic_store_n(&c->busy, false, __ATOMIC_RELAXED);
     ERR_TRY(claim_pins(id, c, cfg));
+    bool batch_fast = false;
+    if (sys_io_claim_fast_drive(&c->dc, &c->dc_fast)) {
+        err_h batch_err = sys_device_require_op(id, cfg->bus, CONTRACT_SPI_OP_QUEUE_BATCH, CMD_DIR_WRITE);
+        if (batch_err == NULL) {
+            batch_fast = true;
+        } else {
+            err_free(batch_err);
+            c->dc_fast = (io_fast_drive_t){0};
+        }
+    }
     const spi_attach_args_t attach = {
         .cs = pin_none(cfg->cs) ? SYS_SPI_CS_NONE : cfg->cs.pin,
         .mode = cfg->spi_mode,
-        .queue_depth = 1,
+        .queue_depth = batch_fast ? FLUSH_BATCH_DEPTH : 1u,
         .clock_Hz = cfg->freq_hz,
     };
     ERR_TRY(sys_spi_dev_attach(id, &c->spi, cfg->bus, &attach));
@@ -335,6 +358,8 @@ OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_ORIENTATION)
         return ERR_NEW(ERR_DISPLAY_FLUSH_BUSY, .id = c->id);
     }
     c->orientation = args->orientation;
+    c->caset_valid = false;
+    c->raset_valid = false;
     return cmd_byte(c, CMD_MADCTL, madctl(c));
 }
 
@@ -457,8 +482,79 @@ OP_DECLARE_WRITE(CONTRACT_DISPLAY, OP_FLUSH)
     uint16_t ox;
     uint16_t oy;
     ram_offset(c, &ox, &oy);
-    ERR_TRY(set_range(c, CMD_CASET, (uint16_t)(ox + w->x1), (uint16_t)(ox + w->x2)));
-    ERR_TRY(set_range(c, CMD_RASET, (uint16_t)(oy + w->y1), (uint16_t)(oy + w->y2)));
+    const uint16_t x1 = (uint16_t)(ox + w->x1);
+    const uint16_t x2 = (uint16_t)(ox + w->x2);
+    const uint16_t y1 = (uint16_t)(oy + w->y1);
+    const uint16_t y2 = (uint16_t)(oy + w->y2);
+    const bool need_caset = !c->caset_valid || c->last_x1 != x1 || c->last_x2 != x2;
+    const bool need_raset = !c->raset_valid || c->last_y1 != y1 || c->last_y2 != y2;
+
+    if (c->dc_fast.set_low != NULL) {
+        /* Potokowy batch: CASET(jeśli zmienione) + RASET(jeśli zmienione) + RAMWR + piksele w jednym
+         * wywołaniu magistrali, ze sterowaniem DC przez szybkie callbacki IO w pre_isr. */
+        static const uint8_t k_op_caset = CMD_CASET;
+        static const uint8_t k_op_raset = CMD_RASET;
+        static const uint8_t k_op_ramwr = CMD_RAMWR;
+        const uint8_t caset_data[4] = {(uint8_t)(x1 >> 8), (uint8_t)x1, (uint8_t)(x2 >> 8), (uint8_t)x2};
+        const uint8_t raset_data[4] = {(uint8_t)(y1 >> 8), (uint8_t)y1, (uint8_t)(y2 >> 8), (uint8_t)y2};
+        spi_xfer_t batch[FLUSH_BATCH_DEPTH];
+        uint8_t n = 0;
+        if (need_caset) {
+            batch[n++] = (spi_xfer_t){
+                .tx = &k_op_caset, .tx_len = 1, .pre = c->dc_fast.set_low, .pre_ctx = c->dc_fast.ctx};
+            batch[n++] = (spi_xfer_t){
+                .tx = caset_data, .tx_len = 4, .pre = c->dc_fast.set_high, .pre_ctx = c->dc_fast.ctx};
+        }
+        if (need_raset) {
+            batch[n++] = (spi_xfer_t){
+                .tx = &k_op_raset, .tx_len = 1, .pre = c->dc_fast.set_low, .pre_ctx = c->dc_fast.ctx};
+            batch[n++] = (spi_xfer_t){
+                .tx = raset_data, .tx_len = 4, .pre = c->dc_fast.set_high, .pre_ctx = c->dc_fast.ctx};
+        }
+        batch[n++] = (spi_xfer_t){
+            .tx = &k_op_ramwr, .tx_len = 1, .pre = c->dc_fast.set_low, .pre_ctx = c->dc_fast.ctx};
+        batch[n++] = (spi_xfer_t){.tx = args->pixels,
+                                  .tx_len = args->len,
+                                  .pre = c->dc_fast.set_high,
+                                  .pre_ctx = c->dc_fast.ctx,
+                                  .done = flush_done_isr,
+                                  .ctx = c};
+
+        c->flush_done = args->done;
+        c->flush_ctx = args->done_ctx;
+        __atomic_store_n(&c->busy, true, __ATOMIC_RELEASE);
+        err_h e = sys_spi_queue_batch(&c->spi, batch, n);
+        if (e != NULL) {
+            __atomic_store_n(&c->busy, false, __ATOMIC_RELAXED);
+            c->caset_valid = false;
+            c->raset_valid = false;
+            return e;
+        }
+        if (need_caset) {
+            c->last_x1 = x1;
+            c->last_x2 = x2;
+            c->caset_valid = true;
+        }
+        if (need_raset) {
+            c->last_y1 = y1;
+            c->last_y2 = y2;
+            c->raset_valid = true;
+        }
+        return NULL;
+    }
+
+    if (need_caset) {
+        ERR_TRY(set_range(c, CMD_CASET, x1, x2));
+        c->last_x1 = x1;
+        c->last_x2 = x2;
+        c->caset_valid = true;
+    }
+    if (need_raset) {
+        ERR_TRY(set_range(c, CMD_RASET, y1, y2));
+        c->last_y1 = y1;
+        c->last_y2 = y2;
+        c->raset_valid = true;
+    }
     ERR_TRY(cmd(c, CMD_RAMWR, NULL, 0));
     c->flush_done = args->done;
     c->flush_ctx = args->done_ctx;

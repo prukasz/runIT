@@ -8,6 +8,8 @@ import type { Choice } from '@ui/components'
 import type { ProjectFile } from '../project/projectFile'
 import { FieldsForm } from '../devices/FieldsForm'
 import { spiBus, withScreen } from './display'
+import { displayOrientation, effectiveRotation, EMPTY_SCREENS, isRotation, setScreenRotation } from '../screens/screens'
+import type { ScreenRotation } from '../screens/screens'
 import { DEVICE_COMMANDS, baseConfig, showAnswer } from '../devices/devices'
 import type { DeviceInfo } from '../devices/devices'
 import type { DevicesState } from '../devices/useDevices'
@@ -168,10 +170,11 @@ function DisplayPanel({ device, devices, onBeforeRemove, tools }: {
  * Project → Board → Display: manages DISPLAY devices (wiring, presets, backlight, health) and the
  * board's LVGL render adapter (`RENDER`: install, pool size, refresh rate, rotation, start/stop/reset, test screen).
  */
-export function DisplayScreen({ devices, owner, locked = false }: {
+export function DisplayScreen({ devices, owner, profileMode = false, locked = false }: {
   devices: DevicesState
   /** Where the screen turned on is made: the project, or the board profile in its mode. */
   owner: { readonly project: ProjectFile; readonly edit: (change: (p: ProjectFile) => ProjectFile) => void }
+  profileMode?: boolean
   locked?: boolean
 }) {
   const { showError } = useErrorToast()
@@ -183,10 +186,14 @@ export function DisplayScreen({ devices, owner, locked = false }: {
   const rotations = writeField(devices.services.catalog.service('RENDER'), 'ROTATION', 'rotation').choices!.map((c): Choice<number> => ({ value: Number(c.value), label: c.label, ...(c.description ? { description: c.description } : {}) }))
   const [poolKb, setPoolKb] = useState<number>(Number(pool.default) / 1024)
   const [refreshHz, setRefreshHz] = useState<number>(Number(refresh.default))
-  const [rotation, setRotation] = useState<number>(0)
   const [phase, setPhase] = useState<RenderPhase>('idle')
   const [installedDisplay, setInstalledDisplay] = useState<number | undefined>()
   const { busy, run } = useBusy(devices.explain)
+
+  const screen = displays.find((d) => d.id === displayId) ?? displays[0]
+  const rotation: ScreenRotation = screen
+    ? (profileMode ? displayOrientation(screen) : effectiveRotation(owner.project.screens ?? EMPTY_SCREENS, screen))
+    : 0
 
   // Keep selected display aligned when displays are added or removed.
   const firstDisplayId = displays[0]?.id
@@ -215,11 +222,6 @@ export function DisplayScreen({ devices, owner, locked = false }: {
             if (typeof rec.heap_bytes === 'number' && rec.heap_bytes >= pool.min!) setPoolKb(Math.round(rec.heap_bytes / 1024))
             if (typeof rec.refresh_hz === 'number' && rec.refresh_hz >= refresh.min!) setRefreshHz(rec.refresh_hz)
             setPhase((prev) => (prev === 'idle' ? 'running' : prev))
-            const rotRes = await devices.services.call('RENDER', 'ROTATION', undefined, { side: 'read' })
-            if (!cancelled && rotRes.value && typeof rotRes.value === 'object' && !Array.isArray(rotRes.value)) {
-              const rot = (rotRes.value as { rotation?: number }).rotation
-              if (typeof rot === 'number') setRotation(rot)
-            }
           } else {
             setInstalledDisplay(undefined)
             setPhase('idle')
@@ -253,9 +255,7 @@ export function DisplayScreen({ devices, owner, locked = false }: {
         refresh_hz: refreshHz,
       }, { side: 'write' })
       setInstalledDisplay(displayId)
-      if (rotation !== 0) {
-        await devices.services.call('RENDER', 'ROTATION', { rotation }, { side: 'write' })
-      }
+      await devices.services.call('RENDER', 'ROTATION', { rotation }, { side: 'write' })
       await devices.services.call('RENDER', 'TEST_SCREEN', undefined, { side: 'write' })
       await devices.services.call('RENDER', 'START', undefined, { side: 'write' })
       setPhase('running')
@@ -283,8 +283,20 @@ export function DisplayScreen({ devices, owner, locked = false }: {
   })
 
   const changeRotation = (next: number | undefined) => {
-    if (next === undefined) return
-    setRotation(next)
+    if (!isRotation(next)) return
+    if (profileMode) {
+      if (screen && !locked) {
+        devices.updateDevice(screen.id, (d) => ({ ...d, config: { ...d.config, orientation: next } }), `device-config:${screen.id}`)
+      }
+    } else {
+      const base = screen ? displayOrientation(screen) : 0
+      owner.edit((p) => {
+        const screens = setScreenRotation(p.screens ?? EMPTY_SCREENS, next, base)
+        if (screens.objects.length > 0 || screens.rotation !== undefined) return { ...p, screens }
+        const { screens: _gone, ...rest } = p
+        return rest
+      })
+    }
     if (!renderInstalled || !devices.connected) return
     void run(async () => {
       await devices.services.call('RENDER', 'ROTATION', { rotation: next }, { side: 'write' })
@@ -300,7 +312,6 @@ export function DisplayScreen({ devices, owner, locked = false }: {
   const statusTone = phase === 'running' ? 'success' : phase === 'stopped' ? 'warning' : 'neutral'
   const statusLabel = phase === 'running' ? 'Rendering' : phase === 'stopped' ? 'Paused' : 'Idle'
 
-  const screen = displays.find((d) => d.id === displayId) ?? displays[0]
   const bus = spiBus(devices.devices)
   // A bus with no pin set is refused by the board: its pins are the SPI tab's.
   const busNoPins = bus !== undefined && !Object.values(bus.config).some((v) => v !== null && typeof v === 'object' && 'pin' in v)
@@ -357,7 +368,7 @@ export function DisplayScreen({ devices, owner, locked = false }: {
                 aria-label="LVGL screen rotation"
                 value={rotation}
                 choices={rotations}
-                disabled={busy}
+                disabled={busy || (profileMode && locked)}
                 onChange={changeRotation}
               />
             </FormRow>

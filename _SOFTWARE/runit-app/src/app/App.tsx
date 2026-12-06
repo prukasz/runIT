@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, Type, Gauge, SquareDashed } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, Type, Gauge, SquareDashed } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
@@ -84,6 +84,7 @@ import { changeProfileLibrary, profileLibrary } from './devices/profileStore'
 import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
 import { useScreens } from './screens/useScreens'
+import { rotationLabel } from './screens/screens'
 import { ScreensExplorer } from './screens/ScreensExplorer'
 import { ScreenCanvas } from './screens/ScreenCanvas'
 import { ScreenDetails } from './screens/ScreenDetails'
@@ -847,6 +848,10 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                   <button aria-label="Add a label" data-help="Adds a label to the selected screen or container (else to the selected widget's)." title="Add a label" disabled={!screens.display} onClick={() => screens.newWidget('label')}><Type aria-hidden="true" /></button>
                   <button aria-label="Add a bar" data-help="Adds a bar, a value 0 to 100, to the selected screen or container." title="Add a bar" disabled={!screens.display} onClick={() => screens.newWidget('bar')}><Gauge aria-hidden="true" /></button>
                   <button aria-label="Add a container" data-help="Adds a container, a box that holds other widgets, to the selected screen or container." title="Add a container" disabled={!screens.display} onClick={() => screens.newWidget('container')}><SquareDashed aria-hidden="true" /></button>
+                  <button aria-label="Rotate display" data-help="Rotates the display by 90° clockwise for this project (0°, 90°, 180°, 270°). Saved with the project and applied on Write and Live."
+                    title={!screens.display ? 'Turn the screen on in Project, Display first' : `Rotate display 90° (now ${rotationLabel(screens.rotation)})`} disabled={!screens.display} onClick={screens.rotate}>
+                    <RotateCw aria-hidden="true" />
+                  </button>
                   <button className={screens.live ? 'selected' : undefined} aria-label="Live on the board" aria-pressed={screens.live} data-help="Shows the design on the board's display as it is edited: the screen started afresh once, then only what changes. Write stores it to show at start."
                     title={!screens.canLive ? (state !== 'connected' ? 'Connect the board first' : 'Turn the screen on in Project, Display first') : screens.live ? 'Live on the board (press to stop sending)' : 'Show the design on the board live'} disabled={!screens.canLive && !screens.live} onClick={screens.toggleLive}>
                     <Cast aria-hidden="true" />
@@ -914,7 +919,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                   explain={devices.explain}
                 />
             : view === 'Project' && projectTab === DISPLAY_TAB
-              ? <DisplayScreen devices={profileMode ? boardEditor : devices} owner={profileMode ? boardProfile : project} locked={profileMode && boardProfile.current.locked} />
+              ? <DisplayScreen devices={profileMode ? boardEditor : devices} owner={profileMode ? boardProfile : project} profileMode={profileMode} locked={profileMode && boardProfile.current.locked} />
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
               ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
             : projectTab === CONNECTIONS_TAB

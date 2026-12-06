@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { Monitor, Plus } from 'lucide-react'
 import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
-import { BAR_MAX, BAR_MIN, childrenOf, defaultSize, lvglLook, screenFonts, screenLimits, textBytes } from './screens'
+import { BAR_MAX, BAR_MIN, childrenOf, defaultSize, lvglLook, rotationLabel, screenFonts, screenLimits, textBytes } from './screens'
 import type { ScreenObject } from './screens'
 import type { ScreensState } from './useScreens'
 import './Screens.css'
@@ -204,7 +204,7 @@ export function ScreenCanvas({ state, onOpenDisplay, onToggleDetails }: { state:
   if (!shown) {
     return (
       <PageShell>
-        <ScreenNote>{`No screens yet. A screen is ${size.w} × ${size.h} px, the display's size.`}</ScreenNote>
+        <ScreenNote>{`No screens yet. A screen is ${size.w} × ${size.h} px (${rotationLabel(state.rotation)}), the display's size.`}</ScreenNote>
         <ActionRow><Button size="sm" variant="primary" onClick={state.newScreen}><Plus aria-hidden="true" />Add a screen</Button></ActionRow>
       </PageShell>
     )
@@ -259,7 +259,7 @@ export function ScreenCanvas({ state, onOpenDisplay, onToggleDetails }: { state:
           {childrenOf(state.drawn, shown.id).map((o) => <Widget key={o.id} object={o} state={state} look={look} typing={typing} onGrab={grab} onToggleDetails={onToggleDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
         </div>
       </div>
-      <div className="screens-caption">{shown.name} · {state.display.name} · {size.w} × {size.h} px · {Math.round(zoom * 100)}%</div>
+      <div className="screens-caption">{shown.name} · {state.display.name} · {size.w} × {size.h} px · {rotationLabel(state.rotation)} · {Math.round(zoom * 100)}%</div>
     </div>
   )
 }

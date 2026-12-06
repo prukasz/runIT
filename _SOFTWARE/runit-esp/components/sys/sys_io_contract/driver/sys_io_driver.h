@@ -245,6 +245,16 @@ MUST_USE err_h sys_io_claim_peripheral(uint8_t owner, sys_io_claim_t* p, sys_io_
  */
 MUST_USE err_h sys_io_claim_drive(const sys_io_claim_t* p, bool level);
 
+/**
+ * @brief Queries optional ISR-safe fast drive callbacks (OP_FAST_DRIVE) for a locked output pin.
+ *        Returns false (with `*out` zeroed) if the pin's IO device does not implement OP_FAST_DRIVE
+ *        (e.g. an I2C GPIO expander or a remote device).
+ * @param[in]  p   The taken pin
+ * @param[out] out Fast low/high callbacks and their context
+ * @return true when both callbacks are available
+ */
+bool sys_io_claim_fast_drive(const sys_io_claim_t* p, io_fast_drive_t* out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { bundledEnums, bundledEnumValue, bundledServiceCatalog } from '../../src/backend'
 import { parseProject, serializeProject, emptyProject, asProfile } from '../../src/app/project/projectFile'
 import {
-  addScreen, addWidget, buildCommands, diffCommands, displaySize, effectiveBackground, EMPTY_SCREENS, inheritedText,
-  LVGL_DPI, lvglLook, removeObject, screenLimits, screenOf, displayChain, LOOK, lookOf, readScreens, screenDisplay,
-  screenFonts, screenProblems, screensSection, startScreen, updateObject,
+  addScreen, addWidget, buildCommands, diffCommands, displayOrientation, displaySize, effectiveBackground,
+  effectiveRotation, EMPTY_SCREENS, inheritedText, LVGL_DPI, lvglLook, removeObject, renderStartCalls, screenLimits,
+  screenOf, displayChain, LOOK, lookOf, readScreens, screenDisplay, screenFonts, screenProblems, screensSection,
+  setScreenRotation, startScreen, updateObject,
 } from '../../src/app/screens/screens'
 import type { ProjectScreens, ScreenCommand } from '../../src/app/screens/screens'
 import { deviceList } from '../../src/app/devices/devices'
@@ -56,10 +57,32 @@ describe('the screens of a project', () => {
   })
 
   it('is kept in the project file, never in a board profile', () => {
-    const project = { ...emptyProject(), screens: { ...sample(), start: 1 } }
+    const project = { ...emptyProject(), screens: { ...sample(), start: 1, rotation: 1 as const } }
     const read = parseProject(serializeProject(project))
     expect(read.ok && read.project.screens).toEqual(project.screens)
     expect(asProfile(project).screens).toBeUndefined()
+  })
+
+  it('keeps project display rotation across edits, swaps canvas dimensions at 90°/270°, and writes RENDER ROTATION', () => {
+    const display = { config: { width: 240, height: 320, orientation: 0 } } as unknown as DeviceInfo
+    expect(displayOrientation(display)).toBe(0)
+    const rotated = setScreenRotation(sample(), 1, displayOrientation(display))
+    expect(rotated.rotation).toBe(1)
+    expect(effectiveRotation(rotated, display)).toBe(1)
+    expect(displaySize(display, effectiveRotation(rotated, display))).toEqual({ w: 320, h: 240 })
+    expect(displaySize(display, 2)).toEqual({ w: 240, h: 320 })
+    expect(displaySize(display, 3)).toEqual({ w: 320, h: 240 })
+    // Removing an object keeps rotation; returning to the display default omits rotation.
+    expect(removeObject(rotated, 2).rotation).toBe(1)
+    expect(setScreenRotation(rotated, 0, displayOrientation(display)).rotation).toBeUndefined()
+    // renderStartCalls and screensSection emit RENDER ROTATION between INSTALL and START.
+    const catalog = bundledServiceCatalog()
+    expect(renderStartCalls(catalog, 2, 1).map((c) => c.command)).toEqual(['RESET', 'INSTALL', 'ROTATION', 'START'])
+    expect(renderStartCalls(catalog, 2).map((c) => c.command)).toEqual(['RESET', 'INSTALL', 'START'])
+    const section = screensSection(catalog, rotated, 2)
+    const renderKey = bundledEnumValue('module_id', 'MODULE_ID_RENDER')
+    const rotFrame = section.frames.map((f) => [...f]).find((f) => f[0] === renderKey && f[2] === 3)
+    expect(rotFrame?.[3]).toBe(1)
   })
 })
 

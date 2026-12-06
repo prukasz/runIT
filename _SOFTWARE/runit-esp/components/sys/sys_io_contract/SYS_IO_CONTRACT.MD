@@ -39,6 +39,7 @@ The contract is the table `CONTRACT_IO_OPERATIONS(X, P)` (`X(P, OP_NAME, n, key_
 | LOCKED | R | u64: the locked ones |
 | LOCK | W | `{u8 pin}`; ALWAYS, LOCAL |
 | UNLOCK | W | `{u8 pin}`; ALWAYS, LOCAL |
+| FAST_DRIVE | R | key `{u8 pin}`; answer `io_fast_drive_t {set_low, set_high, ctx}` (ISR-safe); LOCAL, optional (MCU GPIO only) |
 
 - **Duty** is `0..IO_PWM_DUTY_MAX` (12-bit); a device with another resolution scales, or refuses with `ERR_DEV_RANGE`.
 - **Frequency**: a device with one frequency for all pins (PCA9685) ignores `pin`.
@@ -103,7 +104,7 @@ The driver keeps one `sys_io_claim_t` per pin it uses and takes it in its `creat
 
 Every take locks its pin, so a pin has one owner: a second take of it is refused (`ERR_DEV_PIN_LOCKED`), and so is anyone else's write.
 
-- `sys_io_claim_drive(p, level)` writes LEVEL of a pin the owner locked and does nothing for one that is not locked, so an optional pin needs no check. Any other write of a taken pin is the IO op itself: `SYS_IO_WRITE(p->pin, OP_INTR, ...)`.
+- `sys_io_claim_drive(p, level)` writes LEVEL of a pin the owner locked and does nothing for one that is not locked, so an optional pin needs no check. `sys_io_claim_fast_drive(p, &out)` queries the optional `OP_FAST_DRIVE` read for ISR-safe direct low/high callbacks (returns `false` on IO expanders or remote devices). Any other write of a taken pin is the IO op itself: `SYS_IO_WRITE(p->pin, OP_INTR, ...)`.
 - The release undoes what the take did: unsubscribe, UNLOCK, RESET (`sys_io_release`). Set `p->keep = true` after the take to leave an output as it is (PCA9685's OE stays at its outputs-off level).
 - `SYS_IO_PIN_NONE` is stored and nothing is done, so an optional pin needs no check at the call site.
 - Called from an op of the owner only (`create()`, `suspend()`, `resume()`, a timer's op, a subscribed event op): the pin's device lets its owner write because the owner is the caller.

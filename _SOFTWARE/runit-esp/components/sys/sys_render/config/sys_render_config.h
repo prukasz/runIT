@@ -26,7 +26,8 @@
 
 /** @brief Whole rows of the panel's native width in one draw buffer (before flush_max limits it).
  *  Targets without PSRAM use 8 lines (~3.8 KB per DMA buffer at 240 px width) to fit comfortably
- *  in contiguous internal DMA RAM alongside the LVGL object pool. */
+ *  in contiguous internal DMA RAM alongside the LVGL object pool; PSRAM targets use 20 lines
+ *  (matching CONFIG_DEVICE_SPI_LCD_FLUSH_MAX = 12800 B at 320 px width). */
 #if defined(ESP_PLATFORM) && !defined(CONFIG_SPIRAM)
 #define SYS_RENDER_BUF_LINES 8u
 #else
@@ -46,11 +47,13 @@
 #else
 #define SYS_RENDER_TASK_STACK 8192u
 #endif
-/** @brief Priority of the render task: above the application's idle work, below the system's
- * communication tasks */
-#define SYS_RENDER_TASK_PRIORITY 4u
-/** @brief Longest sleep of the render task while RUNNING (ms): widgets changed under the lock
- * without a wake-up are drawn at the latest then */
+/** @brief Priority of the render task: equal to router work / console RX so periodic console
+ * polling does not preempt a frame in progress */
+#define SYS_RENDER_TASK_PRIORITY 5u
+/** @brief Core the render task is pinned to on dual-core ESP targets (Core 0 runs BLE/esp_timer) */
+#define SYS_RENDER_TASK_CORE     1
+/** @brief Safety cap on render task sleep while RUNNING (ms); sys_render_unlock() wakes it
+ * immediately on widget changes */
 #define SYS_RENDER_TASK_SLEEP_MAX_MS 100u
 /** @brief What sys_render_task_step returns when nothing is to be drawn: sleep until woken */
 #define SYS_RENDER_TASK_SLEEP_FOREVER UINT32_MAX

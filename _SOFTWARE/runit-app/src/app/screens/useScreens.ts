@@ -5,23 +5,25 @@ import type { DevicesState } from '../devices/useDevices'
 import { createConfig } from '../devices/boardProfile'
 import type { FieldValues } from '@backend'
 import {
-  addScreen, addWidget, buildCommands, diffCommands, displayChain, displaySize, EMPTY_SCREENS, objectOf, removeObject, renderStartCalls, screenCalls,
-  screenDisplay, screenOf, startScreen, updateObject,
+  addScreen, addWidget, buildCommands, diffCommands, displayChain, displayOrientation, displaySize, effectiveRotation,
+  EMPTY_SCREENS, objectOf, removeObject, renderStartCalls, screenCalls, screenDisplay, screenOf, setScreenRotation,
+  startScreen, updateObject,
 } from './screens'
-import type { ProjectScreens, ScreenCall, ScreenObject, WidgetKind } from './screens'
+import type { ProjectScreens, ScreenCall, ScreenObject, ScreenRotation, WidgetKind } from './screens'
 
 /** What changes of an object: all but what it is and where it sits in the tree. */
 type ObjectChange = Partial<Omit<ScreenObject, 'id' | 'kind' | 'parent'>>
 
-/** A design and the screen shown: what the board shows, or should. */
+/** A design, rotation and the screen shown: what the board shows, or should. */
 interface LiveState {
   readonly screens: ProjectScreens
   readonly shown: number | undefined
+  readonly rotation: ScreenRotation
 }
 
-/** The project with `screens` (none left: the part goes). */
+/** The project with `screens` (none left and default rotation: the part goes). */
 const withScreens = (project: ProjectFile, screens: ProjectScreens): ProjectFile => {
-  if (screens.objects.length > 0) return { ...project, screens }
+  if (screens.objects.length > 0 || screens.rotation !== undefined) return { ...project, screens }
   const { screens: _gone, ...rest } = project
   return rest
 }
@@ -39,7 +41,8 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
   const selected = objectOf(screens, selectedId)
   const shown = screenOf(screens, selectedId) ?? startScreen(screens)
   const display = screenDisplay(devices.devices)
-  const size = display ? displaySize(display) : undefined
+  const rotation: ScreenRotation = display ? effectiveRotation(screens, display) : (screens.rotation ?? 0)
+  const size = display ? displaySize(display, rotation) : undefined
 
   const { edit: editProject } = project
   const edit = useCallback((change: (s: ProjectScreens) => ProjectScreens, key?: string) =>
@@ -74,6 +77,8 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
   /** Object `id` changed (an undo step; the same `key` in a row is one); a gesture's preview ends with it. */
   const update = (id: number, change: ObjectChange, key?: string) => { setDraft(undefined); edit((s) => updateObject(s, id, change), key) }
   const setStart = (id: number) => edit((s) => ({ ...s, start: id }))
+  const setRotation = (next: ScreenRotation) => edit((s) => setScreenRotation(s, next, display ? displayOrientation(display) : 0))
+  const rotate = () => setRotation(((rotation + 1) % 4) as ScreenRotation)
 
   /* ---- the live view ---- */
   // A gesture under way (a drag, a resize, the value slider): drawn and sent live, made an edit when it ends.
@@ -85,10 +90,10 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
 
   const [live, setLive] = useState(false)
   const [liveBusy, setLiveBusy] = useState(false)
-  // What the board shows now (the design and the screen of the last sends), and the latest wanted.
+  // What the board shows now (the design, rotation and screen of the last sends), and the latest wanted.
   const sent = useRef<LiveState | undefined>(undefined)
-  const wanted = useRef<LiveState>({ screens: drawn, shown: shown?.id })
-  wanted.current = { screens: drawn, shown: shown?.id }
+  const wanted = useRef<LiveState>({ screens: drawn, shown: shown?.id, rotation })
+  wanted.current = { screens: drawn, shown: shown?.id, rotation }
   const running = useRef(false)
   const { services, connected, isPresent, install, probe, explain, board, catalog } = devices
 
@@ -109,9 +114,12 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
         await install({ id: d.id, type: d.type!.id, config: (d.system && own ? createConfig(catalog, own) : d.config) as FieldValues })
       }
       if (missing.length > 0) void probe()
-      await send([...renderStartCalls(services.catalog, display.id), ...screenCalls(buildCommands(target.screens, target.shown))])
+      await send([...renderStartCalls(services.catalog, display.id, target.rotation), ...screenCalls(buildCommands(target.screens, target.shown))])
     } else {
-      await send(screenCalls(diff))
+      const rotCalls: ScreenCall[] = prev && prev.rotation !== target.rotation
+        ? [{ service: 'RENDER', command: 'ROTATION', args: { rotation: target.rotation } }]
+        : []
+      await send([...rotCalls, ...screenCalls(diff)])
     }
     sent.current = target
   }, [display, devices.devices, isPresent, board.devices, catalog, install, probe, send, services.catalog])
@@ -122,7 +130,7 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
     running.current = true
     setLiveBusy(true)
     try {
-      while (sent.current?.screens !== wanted.current.screens || sent.current.shown !== wanted.current.shown) await sync(wanted.current)
+      while (sent.current?.screens !== wanted.current.screens || sent.current.shown !== wanted.current.shown || sent.current.rotation !== wanted.current.rotation) await sync(wanted.current)
     } catch (failure) {
       onError(explain(failure))
       sent.current = undefined
@@ -139,7 +147,7 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
     if (!live) return
     if (!connected) { setLive(false); sent.current = undefined; return }
     void pump()
-  }, [live, connected, drawn, shown?.id, pump])
+  }, [live, connected, drawn, shown?.id, rotation, pump])
 
   const toggleLive = () => {
     if (live) { setLive(false); return }
@@ -148,8 +156,8 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
   }
 
   return {
-    screens, drawn, selected, selectedId, select: setSelectedId, shown, display, size,
-    newScreen, newWidget, remove, update, preview, setStart,
+    screens, drawn, selected, selectedId, select: setSelectedId, shown, display, size, rotation,
+    newScreen, newWidget, remove, update, preview, setStart, setRotation, rotate,
     live, liveBusy, toggleLive, canLive: connected && display !== undefined,
   }
 }

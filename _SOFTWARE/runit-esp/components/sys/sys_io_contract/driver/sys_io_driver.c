@@ -196,3 +196,17 @@ err_h sys_io_claim_peripheral(uint8_t owner, sys_io_claim_t* p, sys_io_pin_t pin
 err_h sys_io_claim_drive(const sys_io_claim_t* p, bool level) {
   return p->locked ? SYS_IO_WRITE(p->pin, OP_LEVEL, .level = level) : NULL;  // the pin's device lets its owner write
 }
+
+bool sys_io_claim_fast_drive(const sys_io_claim_t* p, io_fast_drive_t* out) {
+  *out = (io_fast_drive_t){0};
+  if (!p->locked) {
+    return false;
+  }
+  err_h err = SYS_DEVICE_GET(p->pin.device, CONTRACT_IO, OP_FAST_DRIVE, out, .pin = p->pin.pin);
+  if (err != NULL) {
+    err_free(err);
+    *out = (io_fast_drive_t){0};
+    return false;
+  }
+  return out->set_low != NULL && out->set_high != NULL;
+}

@@ -75,10 +75,18 @@ export const screenFonts = (): { readonly px: number; readonly label: string; re
     return { px, label: m.alias ?? `${px} px`, line: fontLineHeight(px) }
   })
 
-/** The project's screens: every object, a parent before its children, and the screen shown at start (absent: the first). */
+/** Display rotation matching `sys_display_orientation_e`: 0 = 0°, 1 = 90°, 2 = 180°, 3 = 270°. */
+export type ScreenRotation = 0 | 1 | 2 | 3
+
+export const isRotation = (value: unknown): value is ScreenRotation => value === 0 || value === 1 || value === 2 || value === 3
+
+export const rotationLabel = (rotation: ScreenRotation): string => `${rotation * 90}°`
+
+/** The project's screens: every object, a parent before its children, optional display rotation and start screen (absent: the first). */
 export interface ProjectScreens {
   readonly objects: readonly ScreenObject[]
   readonly start?: number
+  readonly rotation?: ScreenRotation
 }
 
 export const EMPTY_SCREENS: ProjectScreens = { objects: [] }
@@ -170,7 +178,17 @@ const descends = (s: ProjectScreens, id: number, ancestor: number): boolean => {
 /** The screens without `id` and everything inside it. */
 export const removeObject = (s: ProjectScreens, id: number): ProjectScreens => {
   const objects = s.objects.filter((o) => o.id !== id && !descends(s, o.id, id))
-  return { objects, ...(s.start !== undefined && objects.some((o) => o.id === s.start) ? { start: s.start } : {}) }
+  return {
+    objects,
+    ...(s.start !== undefined && objects.some((o) => o.id === s.start) ? { start: s.start } : {}),
+    ...(s.rotation !== undefined ? { rotation: s.rotation } : {}),
+  }
+}
+
+/** The screens with display rotation set (omitted when it matches the display's own default `base`). */
+export const setScreenRotation = (s: ProjectScreens, rotation: ScreenRotation, base?: ScreenRotation): ProjectScreens => {
+  const { rotation: _prev, ...rest } = s
+  return base !== undefined && rotation === base ? rest : { ...rest, rotation }
 }
 
 /** The screens with object `id` changed (keys set to `undefined` are removed so in-memory objects stay minimal). */
@@ -299,16 +317,24 @@ export const displayChain = (devices: readonly DeviceInfo[], display: DeviceInfo
   return chain
 }
 
-/** The display's size in px as LVGL lays it out: its glass's width and height (set, else the descriptor's), turned by its orientation (90 and 270 swap them). */
-export const displaySize = (display: DeviceInfo): { readonly w: number; readonly h: number } => {
+/** The display's own configured orientation (set, else the descriptor's default), as 0..3. */
+export const displayOrientation = (display: DeviceInfo): ScreenRotation => {
+  const raw = display.config.orientation ?? display.type?.config?.fields.find((f) => f.id === 'orientation')?.default
+  const value = typeof raw === 'string' ? bundledEnumValue('sys_display_orientation_e', raw) : typeof raw === 'number' ? raw : 0
+  return (isRotation(value) ? value : 0)
+}
+
+/** Effective rotation for `s` on `display`: project override if set, else the display's own orientation. */
+export const effectiveRotation = (s: ProjectScreens, display: DeviceInfo): ScreenRotation => s.rotation ?? displayOrientation(display)
+
+/** The display's size in px as LVGL lays it out: its glass's width and height (set, else the descriptor's), turned by `rotation` (absent: the display's own orientation; 90 and 270 swap them). */
+export const displaySize = (display: DeviceInfo, rotation?: ScreenRotation): { readonly w: number; readonly h: number } => {
   // A field left at its default is not in the config: the descriptor's default is what the board gets.
   const num = (id: string) => {
     const value = display.config[id] ?? display.type?.config?.fields.find((f) => f.id === id)?.default
     return typeof value === 'number' ? value : 0
   }
-  // An enum's default is its symbol.
-  const rawOrientation = display.config.orientation ?? display.type?.config?.fields.find((f) => f.id === 'orientation')?.default
-  const orientation = typeof rawOrientation === 'string' ? bundledEnumValue('sys_display_orientation_e', rawOrientation) : num('orientation')
+  const orientation = rotation ?? displayOrientation(display)
   const turned = orientation % 2 === 1
   return turned ? { w: num('height'), h: num('width') } : { w: num('width'), h: num('height') }
 }
@@ -321,13 +347,14 @@ const deviceNone = (): number => bundledEnumValue('device_id', 'SYS_DEVICE_ID_NO
 
 /**
  * The render adapter started afresh on `display`: RESET (it removes every object, `RENDER_EV_RESET`; nothing when it is
- * empty), INSTALL with the descriptor's pool and refresh rate, START.
+ * empty), INSTALL with the descriptor's pool and refresh rate, optional ROTATION, START.
  */
-export const renderStartCalls = (catalog: ServiceCatalog, display: number): ScreenCall[] => {
+export const renderStartCalls = (catalog: ServiceCatalog, display: number, rotation?: ScreenRotation): ScreenCall[] => {
   const field = (id: string) => catalog.service(RENDER).commands.get('INSTALL')!.write!.args!.fields.find((f) => f.id === id)!.default as number
   return [
     { service: RENDER, command: 'RESET' },
     { service: RENDER, command: 'INSTALL', args: { display, touch: deviceNone(), heap_bytes: field('heap_bytes'), refresh_hz: field('refresh_hz') } },
+    ...(rotation !== undefined ? [{ service: RENDER, command: 'ROTATION', args: { rotation } }] : []),
     { service: RENDER, command: 'START' },
   ]
 }
@@ -337,10 +364,10 @@ export const screenCalls = (commands: readonly ScreenCommand[]): ScreenCall[] =>
 /** The id of the screens' record (`SYS_ACTIONS_ID_SCREENS`). */
 export const screensRecordId = (): number => bundledEnumValue('settings_record', 'SYS_ACTIONS_ID_SCREENS')
 
-/** The record of the project's screens: the render adapter started on `display`, every object made, the start screen shown. */
+/** The record of the project's screens: the render adapter started on `display` (with any project rotation), every object made, the start screen shown. */
 export const screensSection = (catalog: ServiceCatalog, s: ProjectScreens, display: number): Section => ({
   id: screensRecordId(),
-  frames: [...renderStartCalls(catalog, display), ...screenCalls(buildCommands(s))]
+  frames: [...renderStartCalls(catalog, display, s.rotation), ...screenCalls(buildCommands(s))]
     .map((c) => requestFrame(serviceCall(catalog, c.service, c.command, c.args, 'write').request)),
 })
 
@@ -402,7 +429,7 @@ export const defaultSize = (kind: ScreenKind): { readonly w: number; readonly h:
 /** Reads the screens of a project file; whatever is not readable is left out. */
 export const readScreens = (data: unknown): ProjectScreens | undefined => {
   if (typeof data !== 'object' || data === null || !Array.isArray((data as { objects?: unknown }).objects)) return undefined
-  const raw = data as { objects: unknown[]; start?: unknown }
+  const raw = data as { objects: unknown[]; start?: unknown; rotation?: unknown }
   const num = (v: unknown) => (Number.isInteger(v) ? (v as number) : undefined)
   const objects: ScreenObject[] = []
   for (const o of raw.objects) {
@@ -416,5 +443,10 @@ export const readScreens = (data: unknown): ProjectScreens | undefined => {
     objects.push({ id: r.id as number, kind, name: r.name, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) })
   }
   const start = num(raw.start)
-  return { objects, ...(start !== undefined && objects.some((o) => o.id === start && o.kind === 'screen') ? { start } : {}) }
+  const rotation = isRotation(raw.rotation) ? raw.rotation : undefined
+  return {
+    objects,
+    ...(start !== undefined && objects.some((o) => o.id === start && o.kind === 'screen') ? { start } : {}),
+    ...(rotation !== undefined ? { rotation } : {}),
+  }
 }

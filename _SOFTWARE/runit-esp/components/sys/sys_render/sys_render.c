@@ -21,14 +21,21 @@
 #include "sdkconfig.h"
 #endif
 
-/* Targets with PSRAM (e.g. ESP32-S3 N16R8) put LVGL heap & DMA buffers in PSRAM; targets without PSRAM (ESP32 WROOM)
- * allocate from internal DRAM/DMA RAM instead. Host TDD builds (no ESP_PLATFORM) keep BOARD_MEM_SPIRAM. */
+/* Targets with PSRAM (e.g. ESP32-S3 N16R8) put the LVGL heap in PSRAM; draw buffers prefer fast
+ * internal DMA SRAM (falling back to PSRAM DMA if internal SRAM is tight) so software rendering
+ * runs at SRAM speed. Targets without PSRAM (ESP32) allocate everything from internal RAM. */
 #if defined(ESP_PLATFORM) && !defined(CONFIG_SPIRAM)
-#define RENDER_POOL_CAPS BOARD_MEM_INTERNAL
-#define RENDER_BUF_CAPS  (BOARD_MEM_INTERNAL | BOARD_MEM_DMA)
+#define RENDER_POOL_CAPS     BOARD_MEM_INTERNAL
+#define RENDER_BUF_CAPS      (BOARD_MEM_INTERNAL | BOARD_MEM_DMA)
+#define RENDER_BUF_FALLBACK  0u
+#elif defined(ESP_PLATFORM)
+#define RENDER_POOL_CAPS     BOARD_MEM_SPIRAM
+#define RENDER_BUF_CAPS      (BOARD_MEM_INTERNAL | BOARD_MEM_DMA)
+#define RENDER_BUF_FALLBACK  (BOARD_MEM_SPIRAM | BOARD_MEM_DMA)
 #else
-#define RENDER_POOL_CAPS BOARD_MEM_SPIRAM
-#define RENDER_BUF_CAPS  (BOARD_MEM_SPIRAM | BOARD_MEM_DMA)
+#define RENDER_POOL_CAPS     BOARD_MEM_SPIRAM
+#define RENDER_BUF_CAPS      (BOARD_MEM_SPIRAM | BOARD_MEM_DMA)
+#define RENDER_BUF_FALLBACK  0u
 #endif
 
 ERR_MODULE_DEFINE(MODULE_ID_RENDER, ERR_SYS_RENDER_MAP)
@@ -266,6 +273,9 @@ static err_h acquire(const sys_render_install_t *in, const panel_t *panel)
 
     for (uint32_t i = 0; i < SYS_RENDER_BUF_COUNT; i++) {
         s.buf[i] = board_mem_alloc(panel->buf_bytes, RENDER_BUF_CAPS);
+        if (s.buf[i] == NULL && RENDER_BUF_FALLBACK != 0u) {
+            s.buf[i] = board_mem_alloc(panel->buf_bytes, RENDER_BUF_FALLBACK);
+        }
         if (s.buf[i] == NULL) {
             return alloc_failed(panel->buf_bytes, RENDER_BUF_CAPS);
         }
@@ -375,7 +385,12 @@ void sys_render_lock(void)
 
 void sys_render_unlock(void)
 {
+    const bool wake = (s.state == SYS_RENDER_STATE_RUNNING) && (s_task != NULL) &&
+                      (xTaskGetCurrentTaskHandle() != s_task);
     (void)xSemaphoreGiveRecursive(s_lock);
+    if (wake) {
+        wake_task();
+    }
 }
 
 err_h sys_render_install(const sys_render_install_t *install)
@@ -564,6 +579,12 @@ static void render_task(void *arg)
 static void start_task(void)
 {
     if (s_task == NULL) {
+#if defined(ESP_PLATFORM) && defined(CONFIG_FREERTOS_NUMBER_OF_CORES) && (CONFIG_FREERTOS_NUMBER_OF_CORES > 1)
+        /* Pin to Core 1 so BLE/esp_timer/SPI interrupts on Core 0 never preempt LVGL rendering. */
+        U_TASK_START_ON_CORE(s_task, render_task, NULL, SYS_RENDER_TASK_PRIORITY,
+                             SYS_RENDER_TASK_CORE);
+#else
         U_TASK_START(s_task, render_task, NULL, SYS_RENDER_TASK_PRIORITY);
+#endif
     }
 }

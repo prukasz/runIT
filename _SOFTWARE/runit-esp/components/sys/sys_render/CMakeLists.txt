@@ -16,3 +16,5 @@ idf_component_get_property(lvgl_lib lvgl__lvgl COMPONENT_LIB)
 target_compile_definitions(${lvgl_lib} PUBLIC "LV_CONF_PATH=\"${CMAKE_CURRENT_LIST_DIR}/lvgl_impl/lv_conf.h\""
                                               LV_KCONFIG_IGNORE)
 target_include_directories(${lvgl_lib} PUBLIC "${CMAKE_CURRENT_LIST_DIR}/lvgl_impl")
+# Compile LVGL's software renderer at -O2 even when the firmware uses -Og/-Os for code size or debug.
+target_compile_options(${lvgl_lib} PRIVATE -O2)
