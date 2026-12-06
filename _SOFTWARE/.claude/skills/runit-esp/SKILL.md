@@ -7,9 +7,9 @@ description: Firmware skill for runIT-ESP32 (ESP-IDF v6.1, FreeRTOS, ESP32-S3) â
 
 Session context and hardware: `runit-root` skill ([SKILL.md](../runit-root/SKILL.md), [HARDWARE.md](../runit-root/HARDWARE.md)).
 
-**The component docs are the source of truth.** Every component has a `<NAME>.MD` (its API, wire format, behaviour) and an `AGENTS.md` (the rules for changing it) next to its code. Read both for the component you touch. This skill only holds the map, the rules that span components, and the recipes (build, tests).
+**The component docs are the source of truth.** Every component has a `<NAME>.MD` (its API, wire format, behaviour), an `AGENTS.md` (the rules for changing it) and, once it has one, a `DECISIONS.md` (each decision with its reason, one line each) next to its code. Read them for the component you touch. This skill only holds the map, the rules that span components, and the recipes (build, tests).
 
-**Every change updates the docs it makes stale, in the same change, without being asked:** the component's `*.MD` and `AGENTS.md`, this skill (the component table, architecture.md, conventions.md, errors.md, build.md), `runit-root` (repo map, HARDWARE.md), `templates/AGENTS.md` for wire / descriptor changes, `CLAUDE.md` and `.claude/memory.md`. A new component adds its row here; a removed one removes it. Docs describe the current state only: no history, no dates of changes, no references to removed code.
+**Every change updates the docs it makes stale, in the same change, without being asked:** the component's `*.MD`, `AGENTS.md` and `DECISIONS.md`, this skill (the component table, architecture.md, conventions.md, errors.md, build.md), `runit-root` (repo map, HARDWARE.md), `templates/AGENTS.md` for wire / descriptor changes, `CLAUDE.md` and `.claude/memory.md`. A new component adds its row here; a removed one removes it. Docs describe the current state only: no history, no dates of changes, no references to removed code.
 
 ## Skill files â€” read on demand
 
