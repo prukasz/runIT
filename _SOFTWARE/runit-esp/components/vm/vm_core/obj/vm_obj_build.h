@@ -47,7 +47,7 @@ MUST_USE err_h vm_obj_create(vm_obj_h* out, uint16_t id, const vm_obj_head_t* he
  * constraints. Shared by both arena and dynamic heap allocators.
  *
  * @param[in]  head      Object header to validate.
- * @param[out] out_total Receives total bytes (sizeof(vm_obj_head_t) + payload + name).
+ * @param[out] out_total Receives total bytes (VM_OBJ_MEM_HEAD_SIZE + payload + name).
  * @return err_h NULL on success, or validation error handle.
  */
 MUST_USE err_h vm_obj_shape(const vm_obj_head_t* head, uint32_t* out_total);

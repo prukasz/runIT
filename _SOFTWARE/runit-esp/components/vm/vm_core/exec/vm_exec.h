@@ -144,7 +144,8 @@ void vm_exec_run_range(uint16_t start, uint16_t end);
 /** @brief What a module that keeps something of the program does at its moments. Either may be NULL. */
 typedef struct {
   /** At the end of each completed pass and at each stop of block mode, on the VM task: no block runs, the values are
-   * the pass's. Short: the next pass waits for it. */
+   * the pass's, and the window of their changes was just closed (vm_obj_changed_since). Short: the next pass waits for
+   * it. */
   void (*sample)(void);
   /** The program is being replaced or reset (OPEN, RESET, a failed load), under the program barrier: drop what names
    * it. Before OPEN returns, so whatever comes after the OPEN is the new program's. */

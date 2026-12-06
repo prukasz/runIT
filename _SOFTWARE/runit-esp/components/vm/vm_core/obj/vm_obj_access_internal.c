@@ -237,6 +237,7 @@ err_h slot_store(vm_obj_h owner, vm_obj_h* cell, vm_obj_h child) {
   ERR_TRY(vm_obj_dyn_take(owner, child));
 
   *cell = child;
+  vm_obj_touch(owner);  // a PTR's value is its children
   vm_obj_dyn_release(prev);
   return NULL;
 }
@@ -248,12 +249,16 @@ err_h slot_store(vm_obj_h owner, vm_obj_h* cell, vm_obj_h child) {
 /* One payload of plain values. `s.ptr == d.ptr` is a copy onto itself, which
    is a no-op rather than an error -- and skipping it also keeps memcpy() off
    a source and destination that are the same bytes. */
-static MUST_USE err_h copy_values(vm_obj_payload_t s, vm_obj_payload_t d, bool commit) {
+static MUST_USE err_h copy_values(vm_obj_payload_t s, vm_obj_payload_t d, vm_obj_h d_owner, bool commit) {
   uint8_t w = vm_type_width((vm_obj_t_e)s.type);
   if (unlikely(s.type != d.type || s.count != d.count || w == 0)) {
     return ERR_NEW(ERR_VM_OBJ_COPY_MISMATCH, .src_type = s.type, .dst_type = d.type, .src_size = s.count, .dst_size = d.count);
   }
-  if (commit && likely(s.ptr != d.ptr)) memmove(d.ptr, s.ptr, (size_t)w * s.count);
+  const size_t n = (size_t)w * s.count;
+  if (commit && likely(s.ptr != d.ptr) && memcmp(d.ptr, s.ptr, n) != 0) {  // the same values again change nothing
+    memmove(d.ptr, s.ptr, n);
+    vm_obj_touch(d_owner);
+  }
   return NULL;
 }
 
@@ -273,7 +278,7 @@ differently from its source is a wiring error and says so.
 */
 static MUST_USE err_h copy_tree(vm_obj_payload_t s, vm_obj_payload_t d, vm_obj_h d_owner, uint8_t depth, bool commit, bool user) {
   ERR_TRY(vm_internal_obj_writable(d_owner, user));
-  if (likely(s.type != VM_OBJ_PTR && d.type != VM_OBJ_PTR)) return copy_values(s, d, commit);
+  if (likely(s.type != VM_OBJ_PTR && d.type != VM_OBJ_PTR)) return copy_values(s, d, d_owner, commit);
 
   if (unlikely(s.type != d.type || s.count != d.count)) {
     return ERR_NEW(ERR_VM_OBJ_COPY_MISMATCH, .src_type = s.type, .dst_type = d.type, .src_size = s.count, .dst_size = d.count);

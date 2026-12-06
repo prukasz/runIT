@@ -74,7 +74,7 @@ An empty slot stands for the first entry while the draft is inspected, so what f
 | Fact | Source | Held against it by |
 |---|---|---|
 | Op ids, enum values, flags | `generated/common/enums.json`, `generated/services/contract_vm.json` | `wire/frames.test.ts` (against the firmware's own numbers) |
-| Record layouts, arena rules, load checks | `runit-esp/components/vm/vm_core/loader/vm_wire.h`, `store/vm_store.c`, `block/vm_block_build.c`, `loader/vm_loader.c` | `vm-golden.json` frames byte for byte; the arena test replays the allocator |
+| Record layouts, arena rules, load checks | `runit-esp/components/vm/vm_core/loader/vm_wire.h`, `obj/vm_obj.h` (an object's bytes in memory), `store/vm_store.c`, `block/vm_block_build.c`, `loader/vm_loader.c` | `vm-golden.json` frames byte for byte; the arena test replays the allocator |
 | Blocks: pins, fields, offsets, variants | `generated/blocks/block_*.json` | `catalog.test.ts` parses each block's `VM_BLOCK_TYPE_DEFINE` / `VM_DEVICE_BLOCK_DEFINE`: the pin shape must equal the C |
 | Device block ops and arguments | `generated/contracts/*.json`, `generated/devices/*.json` | `catalog.test.ts` (every variant resolves; the op code equals `SYS_DEVICE_OP` / the driver's `SYS_DEVICE_OWN_OP`), `palette.test.ts` (every variant compiles) |
 | Block numbers and state sizes | `wire_id`, `state_len` of `generated/blocks/block_*.json` | not written by hand: `templates/generate_bundle.py` reads them from each block's C definition |

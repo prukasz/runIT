@@ -133,11 +133,11 @@ describe('arena size replays the board allocator', () => {
   const object = (id: number, count = 1, name = ''): ObjectDef => ({ id, type: 'f32', count, flags: {}, name })
 
   it('carves 4-aligned: registry tables first, then each object, accessor, name copy and block', () => {
-    // registries: objects 1*4 = 4 (offset 4); the object 4 head + 4 payload + 1 name = 9 at offset 4 -> 13.
-    expect(arenaUsage({ objects: [object(0, 1, 'a')], data: [], accessors: [], blocks: [] })).toEqual({ registries: 4, objects: 9, accessors: 0, blocks: 0, total: 13 })
+    // registries: objects 1*4 = 4 (offset 4); the object 8 head and window + 4 payload + 1 name = 13 at offset 4 -> 17.
+    expect(arenaUsage({ objects: [object(0, 1, 'a')], data: [], accessors: [], blocks: [] })).toEqual({ registries: 4, objects: 13, accessors: 0, blocks: 0, total: 17 })
 
-    // + one accessor with a name step 'x': registries 4 + 4 = 8, the object 9 at 8 -> 17; the accessor 20 + 1*8 = 28 at 20 -> 48;
-    // the name copy 'x\0' = 2 at 48 -> 50.
+    // + one accessor with a name step 'x': registries 4 + 4 = 8, the object 13 at 8 -> 21; the accessor 20 + 1*8 = 28 at 24 -> 52;
+    // the name copy 'x\0' = 2 at 52 -> 54.
     const withAccessor = arenaUsage({
       objects: [object(0, 1, 'a')],
       data: [],
@@ -146,7 +146,7 @@ describe('arena size replays the board allocator', () => {
     })
     expect(withAccessor.registries).toBe(8)
     expect(withAccessor.accessors).toBe(28 + 2)
-    expect(withAccessor.total).toBe(50)
+    expect(withAccessor.total).toBe(54)
   })
 
   it('counts a block as 16 + 4 per pin + its state', () => {

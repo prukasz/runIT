@@ -70,7 +70,7 @@ static struct {
 
 typedef struct {
   vm_obj_h obj;    /* NULL: free slot */
-  uint32_t value;  /* hash of the value last sent */
+  vm_pass_t from;  /* the window open when its value was last sent (vm_obj_changed_since) */
   uint16_t id;     /* wire ID (VM_OBJ_ID_DYN_BIT set for heap objects) */
   uint16_t head;   /* hash of the header last described | SUB_SEEN */
 } track_t;
@@ -147,7 +147,7 @@ static inline bool frame_fits(const sub_frame_t* f, size_t need) {
 }
 
 /* ---------------------------------------------------------------------------
- * Hashes (FNV-1a)
+ * Header hash (FNV-1a): a value's change is the object's window (vm_obj.h)
  * ------------------------------------------------------------------------- */
 
 #define FNV_INIT 2166136261u
@@ -209,7 +209,7 @@ static track_t* track_get(vm_obj_h o, bool* is_new) {
     }
     return NULL;
   }
-  s_track.slots[i] = (track_t){.obj = o, .value = 0, .id = vm_obj_get_id(o), .head = 0};
+  s_track.slots[i] = (track_t){.obj = o, .from = 0, .id = vm_obj_get_id(o), .head = 0};
   s_track.count++;
   *is_new = true;
   return &s_track.slots[i];
@@ -318,9 +318,9 @@ static void emit_value(const track_t* t, vm_obj_h o) {
  * Walk
  *
  * Post-order: children are tracked (and their IDs known) before their parent's
- * value is hashed. A PTR's value is its list of child IDs, so a child swapped
- * for another one resends the parent. Every object is visited once per pass
- * however many subscriptions reach it.
+ * value is sent. A PTR's value is its list of child IDs, so a child swapped
+ * for another one (a link marks the PTR changed) resends the parent. Every
+ * object is visited once per pass however many subscriptions reach it.
  * ------------------------------------------------------------------------- */
 
 static void walk(vm_obj_h o, uint8_t depth) {
@@ -341,17 +341,6 @@ static void walk(vm_obj_h o, uint8_t depth) {
     for (uint16_t i = 0; i < items; i++) walk(children[i], (uint8_t)(depth + 1u));
   }
 
-  uint32_t value = FNV_INIT;
-  if (is_ptr) {
-    vm_obj_h* children = (vm_obj_h*)o->payload;
-    for (uint16_t i = 0; i < items; i++) {
-      uint16_t cid = wire_id(children[i]);
-      value = fnv(value, (const uint8_t*)&cid, sizeof(cid));
-    }
-  } else {
-    value = fnv(value, o->payload, o->head.payload_size);
-  }
-
   bool resend = is_new;
 
   /* Heap objects are unknown to the app until described; program objects it
@@ -365,8 +354,8 @@ static void walk(vm_obj_h o, uint8_t depth) {
     }
   }
 
-  if (resend || value != t->value) {
-    t->value = value;
+  if (resend || vm_obj_changed_since(o, t->from)) {
+    t->from = g_vm_pass;
     emit_value(t, o);
   }
 }
@@ -425,6 +414,7 @@ err_h vm_sub_subscribe(const uint16_t* ids, uint16_t count) {
   if (vm_exec_mode() != VM_RUN_STOPPED) return NULL;
   vm_run_mode_e previous;
   ERR_TRY(vm_exec_program_lock(&previous));
+  vm_obj_pass_close();  // as a pass's sample does: what is written after it is new
   vm_sub_scan();
   vm_exec_program_unlock(previous);
   return NULL;

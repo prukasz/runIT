@@ -288,7 +288,10 @@ static inline bool vm_block_is_enabled(vm_block_h b) {
 
 /** @brief Writes the block's ENO (when it has one): true, it acted on this pass. */
 static inline void vm_block_set_eno(vm_block_h b, bool state) {
-  if (b->cfg.eno) *(uint8_t*)b->cfg.eno->payload = state ? 1 : 0;
+  if (b->cfg.eno && b->cfg.eno->payload[0] != (uint8_t)state) {
+    b->cfg.eno->payload[0] = (uint8_t)state;
+    vm_obj_touch(b->cfg.eno);
+  }
 }
 
 /**

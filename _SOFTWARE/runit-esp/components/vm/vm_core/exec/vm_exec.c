@@ -204,7 +204,9 @@ void vm_exec_hooks_reset(void) {
   }
 }
 
+// The window of the writes closes first, so every hook (and the retained values after them) reads the same changes.
 static void sample(void) {
+  vm_obj_pass_close();
   for (uint32_t i = 0u; i < s_hooks_n; i++) {
     if (s_hooks[i].sample != NULL) s_hooks[i].sample();
   }

@@ -49,7 +49,7 @@ err_h vm_obj_shape(const vm_obj_head_t* head, uint32_t* out_total) {
   }
 
   // Note: head->d.name_size is 4 bits, bounded to VM_OBJ_NAME_MAX (15)
-  *out_total = (uint32_t)sizeof(vm_obj_head_t) + head->payload_size + head->d.name_size;
+  *out_total = VM_OBJ_MEM_HEAD_SIZE + head->payload_size + head->d.name_size;
   return NULL;
 }
 

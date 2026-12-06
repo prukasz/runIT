@@ -431,6 +431,52 @@ static void test_a_protected_object_refuses_a_runtime_write(void) {
   TEST_ASSERT_EQUAL_FLOAT(0.0f, vmh_get_f(prot, 0));
 }
 
+/* ---- The window of a change ---- */
+
+static void test_a_value_is_changed_in_the_window_it_differs_in_and_not_by_the_same_value_again(void) {
+  vmh_prog_t p;
+  uint16_t a, b;
+  prog_copy(&p, &a, &b);
+  vmh_start_scan(&p);
+  const vm_obj_h oa = vm_obj_get_by_id(a), ob = vm_obj_get_by_id(b);
+
+  vm_pass_t from = g_vm_pass;
+  vmh_pass();
+  TEST_ASSERT_TRUE(vm_obj_changed_since(ob, from));  // 0 -> 3
+  TEST_ASSERT_TRUE(vm_obj_changed_since(oa, from));  // its value came with the load, in the same window
+
+  from = g_vm_pass;
+  vmh_pass();
+  TEST_ASSERT_FALSE(vm_obj_changed_since(ob, from));  // 3 again
+
+  TEST_ASSERT_NULL(vmh_write_f(a, 5.0f));
+  vmh_pass();
+  TEST_ASSERT_TRUE(vm_obj_changed_since(oa, from));  // the runtime write
+  TEST_ASSERT_TRUE(vm_obj_changed_since(ob, from));  // and the copy of it
+
+  from = g_vm_pass;
+  vmh_pass();
+  TEST_ASSERT_FALSE(vm_obj_changed_since(oa, from));
+  TEST_ASSERT_FALSE(vm_obj_changed_since(ob, from));
+}
+
+static void test_eno_is_changed_only_when_it_turns(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t a = vmh_f(&p, 3.0f), b = vmh_f(&p, 0.0f), e = vmh_b(&p, false);
+  const vmh_blk_t blk = {.type = T_COPY, .nin = 1, .in = {vmh_pin(&p, a)}, .nout = 1, .out = {b}, .eno = e, .has_eno = true};
+  vmh_block(&p, &blk);
+  vmh_start_scan(&p);
+  const vm_obj_h oe = vm_obj_get_by_id(e);
+
+  vm_pass_t from = g_vm_pass;
+  vmh_pass();
+  TEST_ASSERT_TRUE(vm_obj_changed_since(oe, from));  // off -> on
+  from = g_vm_pass;
+  vmh_pass();
+  TEST_ASSERT_FALSE(vm_obj_changed_since(oe, from));  // on again
+}
+
 /* ---- A module's hooks ---- */
 
 static uint32_t s_samples, s_resets;
@@ -641,6 +687,8 @@ int main(void) {
   RUN_TEST(test_a_literal_step_reads_an_element_and_one_past_the_end_is_refused);
   RUN_TEST(test_a_name_step_finds_a_child_through_a_ptr_cell);
   RUN_TEST(test_a_protected_object_refuses_a_runtime_write);
+  RUN_TEST(test_a_value_is_changed_in_the_window_it_differs_in_and_not_by_the_same_value_again);
+  RUN_TEST(test_eno_is_changed_only_when_it_turns);
   RUN_TEST(test_a_modules_hooks_sample_each_pass_and_reset_with_the_program);
   RUN_TEST(test_telemetry_sends_a_subscribed_object_once_then_only_its_changes);
   RUN_TEST(test_telemetry_with_no_link_samples_nothing_and_a_link_gets_the_change_since);

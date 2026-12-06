@@ -107,6 +107,8 @@ err_h vm_obj_link_direct(vm_obj_h cell, uint16_t index, vm_obj_h child) {
 // 4. Object IDs
 // ===========================================================================
 
+vm_pass_t g_vm_pass = 1u;
+
 uint16_t vm_obj_get_id(vm_obj_h obj) {
   if (!obj) return VM_ID_NONE;
   if (vm_obj_is_dynamic(obj)) {

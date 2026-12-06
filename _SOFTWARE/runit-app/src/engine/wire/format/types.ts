@@ -32,8 +32,8 @@ export const NAME_MAX = 15
 /** "No id": an unwired pin, no ENO. The board refuses it as the id of a new object, accessor or block (`VM_ID_NONE`). */
 export const ID_NONE = 0xffff
 
-/** Bytes of the object head on the wire (`VM_OBJ_HEAD_WIRE_SIZE`) and in memory (`sizeof(vm_obj_head_t)`). */
-export const OBJ_HEAD_SIZE = 4
+/** Bytes in front of an object's payload in the board's memory (`VM_OBJ_MEM_HEAD_SIZE`): its 4-byte head and the window of its last change. */
+export const OBJ_MEM_HEAD_SIZE = 8
 
 /** Bytes of the fixed part of a block in memory (`sizeof(vm_block_data_t)`) and of one pin pointer. */
 export const BLOCK_HEADER_SIZE = 16

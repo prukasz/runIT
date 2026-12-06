@@ -4,7 +4,7 @@ import {
   ACCESSOR_HEADER_SIZE,
   BLOCK_HEADER_SIZE,
   INDEX_STEP_SIZE,
-  OBJ_HEAD_SIZE,
+  OBJ_MEM_HEAD_SIZE,
   OBJ_WIDTH,
   POINTER_SIZE,
 } from '../format/types'
@@ -22,7 +22,7 @@ export interface ArenaUsage {
 /**
  * The bytes the board's arena uses for a program, by replaying its allocator: every allocation is zeroed and 4-aligned
  * (`arena_carve`, store/vm_store.c), in the order the loader makes them: the registry tables (obj, acc, blk; one pointer per
- * slot, none for an empty registry), then each object (`vm_obj_create`: head + payload + tag), then each accessor
+ * slot, none for an empty registry), then each object (`vm_obj_create`: head and change window + payload + tag), then each accessor
  * (`vm_accessor_create`: header + 8 per step, and a NUL-terminated copy of each name step, in step order), then each block
  * (`vm_block_calc_size`: header + 4 per pin + state). Heap objects the program creates at run time live outside the arena.
  */
@@ -41,7 +41,7 @@ export const arenaUsage = (ir: ProgramIR): ArenaUsage => {
 
   let objects = 0
   for (const object of ir.objects) {
-    objects += carve(OBJ_HEAD_SIZE + object.count * OBJ_WIDTH[object.type].mem + utf8Length(object.name))
+    objects += carve(OBJ_MEM_HEAD_SIZE + object.count * OBJ_WIDTH[object.type].mem + utf8Length(object.name))
   }
 
   let accessors = 0

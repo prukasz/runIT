@@ -98,6 +98,7 @@ err_h vm_obj_dyn_adopt(vm_obj_h parent, uint16_t index, vm_obj_h child) {
   vm_obj_h* cell = &((vm_obj_h*)parent->payload)[index];
   vm_obj_h prev = *cell;
   *cell = child;
+  vm_obj_touch(parent);  // a PTR's value is its children
   vm_obj_dyn_hdr(child)->owner = parent;
   if (vm_obj_is_dynamic(prev)) dyn_free(prev, 0);
   return NULL;

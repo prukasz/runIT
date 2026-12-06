@@ -85,22 +85,46 @@ typedef struct __attribute__((aligned(4))) vm_obj_head_t {
 
 _Static_assert(sizeof(vm_obj_head_t) == 4, "vm_obj_head_t must stay 4 bytes");
 
+/* A window of the program's writes: the number every write gets until the VM closes it, before each sample (a pass's
+ * end, a stop of block mode). It starts at 1 and only grows; 0 is never written. */
+typedef uint32_t vm_pass_t;
+
 /**
- * @brief VM object consisting of head descriptor followed by flexible-array payload.
+ * @brief VM object: the head, the window of its last change, then the payload (and the tag after it).
  */
 typedef struct vm_obj_t {
   vm_obj_head_t head;
+  vm_pass_t     changed;  // the window its value last changed in (vm_obj_touch); 0: not since it was made
   uint8_t       payload[];
 } vm_obj_t;
-
-
 
 /**
  * @brief Object handle used across all files
  */
 typedef vm_obj_t* vm_obj_h;
 
-_Static_assert(offsetof(vm_obj_t, payload) == 4, "payload must follow the head with no padding");
+/* In memory only: the wire has its own head (vm_wire_head_t), the app's arena size counts the 8 bytes. */
+#define VM_OBJ_MEM_HEAD_SIZE 8u
+_Static_assert(offsetof(vm_obj_t, payload) == VM_OBJ_MEM_HEAD_SIZE, "payload follows the head and the window");
+
+/* The window open now: what a write gets. Written by the VM task only (vm_obj_pass_close). */
+extern vm_pass_t g_vm_pass;
+
+/* A write changed the object's value: it gets the open window. Not a block's concern: the stores call it. */
+static __always_inline void vm_obj_touch(vm_obj_h o) {
+  o->changed = g_vm_pass;
+}
+
+/* Closes the open window: what is written from now on is newer than anything a reader has seen. */
+static __always_inline void vm_obj_pass_close(void) {
+  g_vm_pass++;
+}
+
+/* A reader of changes keeps `from`, the open window when it last looked (g_vm_pass, after vm_obj_pass_close), and asks
+ * whether the object changed since. A reader that never looked keeps 0: everything is new to it. */
+static __always_inline bool vm_obj_changed_since(vm_obj_h o, vm_pass_t from) {
+  return o->changed >= from;
+}
 
 // ===========================================================================
 // 2. Helpers (Type Shifts, Widths & Validation)
@@ -157,9 +181,9 @@ static inline uint16_t vm_obj_get_items_cnt(vm_obj_h obj) {
   return vm_type_ok(obj->head.d.obj_t) ? (uint16_t)(obj->head.payload_size >> vm_type_shift(obj->head.d.obj_t)) : 0;
 }
 
-// Head, payload and tag.
+// Head, window, payload and tag.
 static inline uint32_t vm_obj_get_total_size(vm_obj_h obj) {
-  return (uint32_t)sizeof(vm_obj_head_t) + obj->head.payload_size + obj->head.d.name_size;
+  return VM_OBJ_MEM_HEAD_SIZE + obj->head.payload_size + obj->head.d.name_size;
 }
 
 // The payload; NULL when it is empty.

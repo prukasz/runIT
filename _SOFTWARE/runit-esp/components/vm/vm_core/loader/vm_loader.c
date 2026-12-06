@@ -185,6 +185,7 @@ static MUST_USE err_h set_data_unlocked(uint16_t id, uint16_t start_idx, const u
   const uint8_t w = vm_obj_get_type_size(obj);
   ERR_TRY(vm_obj_data_range(obj, id, start_idx, len, w));
   memcpy(obj->payload + (size_t)start_idx * w, data, len);
+  vm_obj_touch(obj);
   return NULL;
 }
 

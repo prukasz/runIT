@@ -1,4 +1,6 @@
 #pragma once
+#include <string.h>
+
 #include "vm_obj_access_core.h"
 
 /* Shared object engines for the block permission boundary. Not consumer APIs. */
@@ -98,17 +100,21 @@ static __always_inline err_h vm_acc_scalar(const vm_accessor_t* acc, vm_obj_payl
 
 // --- Scalar store ---
 
+/* Converts `v` into a T and, when its bytes differ from the scalar at `ptr` (a float's too: -0 and NaN count), stores
+ * it and marks `owner` changed. */
+#define VM_INTERNAL_STORE_AS(T, owner, ptr, src_type, v)   do {                                                       T __st_n;                                                VM_INTERNAL_LOAD_SCALAR(&__st_n, (src_type), &(v));      if (memcmp((ptr), &__st_n, sizeof(T)) != 0) {              memcpy((ptr), &__st_n, sizeof(T));                       vm_obj_touch(owner);                                   }                                                      } while (0)
+
 /* Stores `v` (of type `src_type`, every member of vm_val_t starts at its address) into the scalar of type `type` at
- * `ptr` in `owner`, converted. `src_type` is a constant at every call (VM_TYPE_OF), so the same type folds to a plain
- * store. */
+ * `ptr` in `owner`, converted; the same value again changes nothing. `src_type` is a constant at every call
+ * (VM_TYPE_OF), so the same type folds to a plain compare and store. */
 static __always_inline err_h vm_internal_store(vm_obj_h owner, void* ptr, uint8_t type, vm_val_t v, vm_obj_t_e src_type) {
   switch (type) {
-    case VM_OBJ_F:   VM_INTERNAL_LOAD_SCALAR((float*)ptr, src_type, &v);    break;
-    case VM_OBJ_U32: VM_INTERNAL_LOAD_SCALAR((uint32_t*)ptr, src_type, &v); break;
-    case VM_OBJ_I32: VM_INTERNAL_LOAD_SCALAR((int32_t*)ptr, src_type, &v);  break;
+    case VM_OBJ_F:   VM_INTERNAL_STORE_AS(float, owner, ptr, src_type, v);    break;
+    case VM_OBJ_U32: VM_INTERNAL_STORE_AS(uint32_t, owner, ptr, src_type, v); break;
+    case VM_OBJ_I32: VM_INTERNAL_STORE_AS(int32_t, owner, ptr, src_type, v);  break;
     case VM_OBJ_U8:
-    case VM_OBJ_STR: VM_INTERNAL_LOAD_SCALAR((uint8_t*)ptr, src_type, &v);  break;
-    case VM_OBJ_B:   VM_INTERNAL_LOAD_SCALAR((bool*)ptr, src_type, &v);     break;
+    case VM_OBJ_STR: VM_INTERNAL_STORE_AS(uint8_t, owner, ptr, src_type, v);  break;
+    case VM_OBJ_B:   VM_INTERNAL_STORE_AS(bool, owner, ptr, src_type, v);     break;
     default:         return vm_obj_not_scalar_err(vm_obj_get_id(owner), (vm_obj_t_e)type, VM_ID_NONE);
   }
   return NULL;

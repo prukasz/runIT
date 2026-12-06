@@ -33,7 +33,8 @@ static struct {
   volatile bool restore_pending;  // loaded, not started yet
   volatile bool active;           // started, not torn down or cleared: saving allowed
   uint64_t next_ms;
-  bool retry;  // the lock was busy (a flash write): capture on the next pass
+  bool retry;      // the lock was busy (a flash write): capture on the next pass
+  vm_pass_t from;  // the window open at the last capture: a retentive object changed since is captured again
 } s_retain;
 
 // `n` bytes into the record at `*off`; true when they differ from what was there.
@@ -45,9 +46,20 @@ static bool put(uint32_t* off, const void* src, uint32_t n) {
   return diff;
 }
 
+/* Whether a retentive object changed since the last capture (vm_obj_changed_since). */
+static bool retentive_changed(void) {
+  const vm_registry_t* g = &g_vm_store.reg[VM_REG_OBJ];
+  for (uint16_t i = 0; i < g->count; i++) {
+    vm_obj_h o = (vm_obj_h)g->items[i];
+    if (o && o->head.f.retentive && vm_obj_changed_since(o, s_retain.from)) return true;
+  }
+  return false;
+}
+
 /* Every retentive object into the record, under the lock; the load-time budget guarantees it fits. True when the
    record changed. */
 static bool capture(void) {
+  s_retain.from = g_vm_pass;
   const vm_registry_t* g = &g_vm_store.reg[VM_REG_OBJ];
   uint32_t off = RETAIN_HDR_LEN;
   uint16_t count = 0;
@@ -75,6 +87,7 @@ static bool capture(void) {
 
 /* Capture and give a change to the retain task. False when the lock was busy (VM task: try again next pass). */
 static bool hand_over(bool wait) {
+  if (!s_retain.active || !retentive_changed()) return true;  // nothing new to keep: no lock, no copy
   if (!xSemaphoreTake(vm_retain_mutex, wait ? portMAX_DELAY : 0)) return false;
   const bool changed = s_retain.active && capture();
   s_retain.dirty |= changed;
@@ -128,6 +141,7 @@ static MUST_USE err_h apply(const uint8_t* buf, uint32_t len) {
         err_report(ERR_NEW(ERR_VM_RETAIN_MISMATCH, .obj_id = id, .type = type, .size = size));
       } else {
         memcpy(o->payload, &buf[off], size);
+        vm_obj_touch(o);
       }
     }
     off += size;
