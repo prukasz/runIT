@@ -87,7 +87,9 @@ import { useScreens } from './screens/useScreens'
 import { rotationLabel, widgetName, WIDGET_KINDS, WIDGETS } from './screens/screens'
 import { KIND_ICONS, ScreensExplorer } from './screens/ScreensExplorer'
 import { ScreenCanvas } from './screens/ScreenCanvas'
+import { ScreenDataExplorer } from './screens/ScreenDataExplorer'
 import { ScreenDetails } from './screens/ScreenDetails'
+import type { ScreenSource } from './screens/screenBindings'
 
 /** The screens, as tabs along the top of the left panel (the Console's on the right). */
 const VIEWS = [
@@ -109,6 +111,8 @@ type ScreenMode = (typeof SCREEN_MODES)[number]
 /** What the left panel of the Code view lists: the variables, or the block palette. */
 const CODE_PALETTES = [['variables', 'Variables'], ['blocks', 'Blocks']] as const
 type CodePalette = (typeof CODE_PALETTES)[number][0]
+const SCREEN_PALETTES = [['screens', 'Screens'], ['vm', 'VM data']] as const
+type ScreenPalette = (typeof SCREEN_PALETTES)[number][0]
 
 /** The left panel's tabs. The Console is not among them: its tab is on the right of the frame (`ViewButton`), with its red dot. */
 const LEFT_VIEWS = VIEWS.filter((v) => v.name !== 'Console')
@@ -377,7 +381,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
     () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live),
     [code.engine.catalog, project.project.program, devices.devices, devices.live],
   )
-  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram)
+  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, project.project.screens)
   // The other boards' devices are in the project by themselves, as aliases on this board (a section each in Devices): those of each
   // board's profile and part of the project, made with the board away or not, and those last read from it.
   const boardsKnown = !behind ? JSON.stringify((boardsOf ?? []).map((b) => [b.id, b.name, boardDevicesOf(b, remoteContext?.find((r) => r.boardId === b.id)?.devices)])) : undefined
@@ -407,6 +411,8 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const blocks = useBlocks(project, code.engine, devices)
   const screens = useScreens(project, devices, showError)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
+  const [screenPalette, setScreenPalette] = usePersistedChoice<ScreenPalette>('runit.screens.palette', SCREEN_PALETTES.map(([key]) => key), 'screens')
+  const [pickedScreenSource, setPickedScreenSource] = useState<ScreenSource | undefined>()
   // A variable picked in the centre (its entry) is what the right panel shows; one picked in the tree feeds the selected block's pins.
   const pickVariable: CodeState = { ...code, select: (id) => { blocks.select(undefined); code.select(id) } }
   // The variable picked in the tree, as a path: on the canvas a tap on a block offers its pins for it.
@@ -769,7 +775,16 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                   </div>
                 )
                 : view === 'Screens'
-                ? <ScreensExplorer state={screens} />
+                ? (
+                  <div className="code-left">
+                    <div className="code-palette-switch"><SegmentedSwitch label="The left panel lists" value={screenPalette} options={SCREEN_PALETTES} onChange={setScreenPalette} /></div>
+                    <div className="code-left-list">
+                      {screenPalette === 'vm'
+                        ? <ScreenDataExplorer code={code} program={project.project.program} catalog={code.engine.catalog} picked={pickedScreenSource} onPick={setPickedScreenSource} />
+                        : <ScreensExplorer state={screens} />}
+                    </div>
+                  </div>
+                )
                 : view === 'Devices' && profileMode
                 ? <DevicesExplorer key="board-profile" state={boardEditor} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }} onOpenDisplay={() => { boardEditor.select(undefined); openTab(DISPLAY_TAB) }} />
                 : view === 'Devices'
@@ -791,7 +806,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
             <>
               {view === 'Code' && (
                 // One button, a full touch target: it shows the screen it switches to.
-                <button aria-label={mode === 'canvas' ? 'Show the details' : 'Show the canvas'} data-help="Switches between the lists and settings of this screen and its drawing." title={mode === 'canvas' ? 'Details: lists and settings' : 'Canvas: the drawing'} onClick={() => setMode(mode === 'canvas' ? 'details' : 'canvas')}>
+                <button className="bar-mode-toggle" aria-label={mode === 'canvas' ? 'Show the details' : 'Show the canvas'} data-help="Switches between the lists and settings of this screen and its drawing." title={mode === 'canvas' ? 'Details: lists and settings' : 'Canvas: the drawing'} onClick={() => setMode(mode === 'canvas' ? 'details' : 'canvas')}>
                   {mode === 'canvas' ? <SlidersHorizontal aria-hidden="true" /> : <Workflow aria-hidden="true" />}
                 </button>
               )}
@@ -896,7 +911,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
             : view === 'Code' && mode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
             : view === 'Screens'
-            ? <ScreenCanvas state={screens} onOpenDisplay={() => openTab(DISPLAY_TAB)} onToggleDetails={() => toggleDetails()} />
+            ? <ScreenCanvas state={screens} program={project.project.program} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onToggleDetails={() => toggleDetails()} />
             : view === 'Code'
             ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
             : view === 'Project' && projectTab === APP_TAB
@@ -983,7 +998,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                 : <DeviceTestPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} />)}
               {!covered && codeBlock !== undefined && <BlockDetails key={codeBlock} blocks={blocks} code={code} />}
               {!covered && codeVariable !== undefined && <VariableDetails code={code} />}
-              {!covered && screenObject !== undefined && <ScreenDetails state={screens} />}
+              {!covered && screenObject !== undefined && <ScreenDetails state={screens} program={project.project.program} catalog={code.engine.catalog} picked={pickedScreenSource} />}
               {debugOpen && !connectionOpen && <DebugPanel settings={runSettings} canStart={vm.canWatch} stale={vm.stale} running={vm.running} stepping={vm.stepping} watching={vm.live.mode === 'debug'} {...(vm.progress ? { progress: vm.progress } : {})}
                 {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
                 onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}

@@ -14,32 +14,26 @@
 typedef struct {
   vm_screen_ref_t ref; /**< The value: an object and its element */
   uint8_t screen_id;   /**< The widget: a sys_screen ID */
-  uint8_t prop;        /**< sys_screen_prop_e, not TEXT */
+  uint8_t prop;        /**< sys_screen_prop_e (single-value) */
+  uint8_t mode;        /**< vm_screen_mode_e (LATEST or EVERY) */
 } __attribute__((packed)) vm_screen_wire_bind_t;
 
-/** @brief OP_TEMPLATE args: the label; its template, as the app compiles it, follows */
+/** @brief OP_BIND_TEMPLATE head; followed by `slot_n` vm_screen_slot_t entries and UTF-8 text with 0xFF markers */
 typedef struct {
-  uint8_t screen_id; /**< The label: a sys_screen ID */
+  uint8_t screen_id; /**< The widget: a sys_screen label ID */
+  uint8_t mode;      /**< vm_screen_mode_e (LATEST or EVERY) */
+  uint8_t slot_n;    /**< Slot count (1 .. CONFIG_VM_SCREEN_TEMPLATE_SLOTS_MAX) */
 } __attribute__((packed)) vm_screen_wire_template_t;
-
-/** @brief OP_PLACE args: a value bound to a place of a label's template */
-typedef struct {
-  vm_screen_ref_t ref; /**< The value: an object and its element */
-  uint8_t screen_id;   /**< The label, with its template */
-  uint8_t place;       /**< 0 .. its places - 1 */
-} __attribute__((packed)) vm_screen_wire_place_t;
 
 /**
  * @brief The table, once: X(P, OP_NAME, op code, key_t, value_t, flags) (cmd_table.h). Op codes are wire format:
  * never renumber.
- *   OP_BIND:     write binds a value to a widget's property (vm_screen_adapter_bind)
- *   OP_TEMPLATE: write gives a label its template: the head, then the template's bytes (vm_screen_adapter_template)
- *   OP_PLACE:    write binds a value to a place of a label's template (vm_screen_adapter_bind_place)
+ *   OP_BIND:          write binds a value to a widget's property (vm_screen_adapter_bind)
+ *   OP_BIND_TEMPLATE: write binds a text template to a label's TEXT (vm_screen_adapter_bind_template)
  */
-#define VM_SCREEN_OPERATIONS(X, P)                                              \
-  X(P, OP_BIND,     0x01, cmd_none_t, vm_screen_wire_bind_t,     0)              \
-  X(P, OP_TEMPLATE, 0x02, cmd_none_t, vm_screen_wire_template_t, 0)              \
-  X(P, OP_PLACE,    0x03, cmd_none_t, vm_screen_wire_place_t,    0)
+#define VM_SCREEN_OPERATIONS(X, P)                                           \
+  X(P, OP_BIND,          0x01, cmd_none_t, vm_screen_wire_bind_t,     0)     \
+  X(P, OP_BIND_TEMPLATE, 0x02, cmd_none_t, vm_screen_wire_template_t, 0)
 
 CMD_TABLE_DECLARE(VM_SCREEN)
 

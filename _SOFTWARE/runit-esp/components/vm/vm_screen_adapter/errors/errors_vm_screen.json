@@ -8,35 +8,27 @@
     },
     "ERR_VM_SCREEN_BIND_TAKEN": {
       "message": "Screen object {screen_id}: {prop} is set by another binding",
-      "hint": "Set each widget property from one variable or one text."
+      "hint": "Set each widget property from one variable."
     },
     "ERR_VM_SCREEN_PROP": {
       "message": "Screen object {screen_id}: {prop} cannot be bound to a variable",
-      "hint": "Bind a property the screen has; a label's text takes its variables through its text."
-    },
-    "ERR_VM_SCREEN_TEMPLATE": {
-      "message": "Screen object {screen_id}: its text is wrong at byte {pos} ({reason})",
-      "hint": "Give the text fewer values or make it shorter, then send the screen again."
-    },
-    "ERR_VM_SCREEN_TEMPLATES_FULL": {
-      "message": "No room for the text of screen object {screen_id}: {max} texts with values exist already",
-      "hint": "Show values in fewer labels."
-    },
-    "ERR_VM_SCREEN_NO_TEMPLATE": {
-      "message": "Screen object {screen_id} has no text with values",
-      "hint": "Send the label's text before the variables it shows."
-    },
-    "ERR_VM_SCREEN_PLACE": {
-      "message": "Screen object {screen_id}: its text has {places} values, not a value {place}",
-      "hint": "Bind the variable to a value the text has."
-    },
-    "ERR_VM_SCREEN_PLACE_TAKEN": {
-      "message": "Screen object {screen_id}: value {place} of its text is bound already",
-      "hint": "Bind one variable to each value of the text."
+      "hint": "Bind a property the screen has."
     },
     "ERR_VM_SCREEN_SET_FAILED": {
       "message": "Screen object {screen_id}: the program's value for {prop} was not taken",
       "hint": "Check that the widget exists and has the property; the cause says why."
+    },
+    "ERR_VM_SCREEN_MODE": {
+      "message": "Screen object {screen_id}: unknown update mode {mode}",
+      "hint": "Use latest or every."
+    },
+    "ERR_VM_SCREEN_TEMPLATE": {
+      "message": "Screen object {screen_id}: invalid text template",
+      "hint": "Check slot count, slot markers (0xFF), decimals (0..6) and template length."
+    },
+    "ERR_VM_SCREEN_TEMPLATES_FULL": {
+      "message": "No room for a text template on screen object {screen_id}: {max} templates are used already",
+      "hint": "Use fewer formatted text labels."
     }
   }
 }

@@ -1,58 +1,46 @@
 # vm_screen_adapter
 
-Which of the program's values set the widgets of the screen: what they show (a value, a text) and how (a position, a size, a colour, ...). Neither side knows of the other: the VM runs its program, sys_screen takes a property of an object by ID (`sys_screen_set`), and only this module holds the pairs between them. It is in the `vm` layer because it names the program's values: it keeps its own list of the values it shows and reads them itself at the end of each pass, through one file (`vm_screen_source.h`).
+Which of the program's values set the widgets of the screen. Neither side knows of the other: the VM runs its program, sys_screen takes a property of an object by ID (`sys_screen_set`), and only this module holds the pairs between them. It is in the `vm` layer because it names the program's values, and it depends on `sys_screen` for a property's byte size (`sys_screen_prop_size`) and for the head of a SET (`sys_screen_set_t`).
 
 ## Files
 
 | File | Role |
 |---|---|
-| `vm_screen_adapter.c/.h` | The direct bindings and the templates with their places: added, checked, read at each pass, set on the UI lane, dropped with the program |
-| `vm_screen_template.c/.h` | A label's template, compiled by the app: made (checked) once, rendered with the values into the text to show |
-| `vm_screen_source.h`, `vm_impl/vm_screen_source_vm.c` | The program's values by reference, read from the VM's objects (the only file that reads them; the host tests have their own) |
-| `vm_screen_events.h` | The adapter's event, `CHANGED` (lane UI) |
-| `router/` | Its ops (`MODULE_ID_VM_SCREEN`) and their descriptor `contract_vm_screen.json` |
+| `vm_screen_adapter.c/.h` | The bindings: added, checked, sent as SET events at each pass (`LATEST` or `EVERY`), set on the UI lane, dropped with the program |
+| `vm_screen_template.c/.h` | Text templates (`0xFF` slot markers + `vm_screen_slot_t` descriptors): validated, checked for changes across all slots, rendered to UTF-8 for `SYS_SCREEN_PROP_TEXT` |
+| `vm_screen_source.h`, `vm_impl/vm_screen_source_vm.c` | The program's values by reference, the current change window (`vm_screen_source_pass`) and side-effect-free change check (`vm_screen_source_changed`), read from the VM's objects (the only file that reads them; the host tests have their own) |
+| `vm_screen_events.h` | The adapter's event, `SET` (lane UI) |
+| `router/` | Its op (`MODULE_ID_VM_SCREEN`) and its descriptor `contract_vm_screen.json` |
 | `errors/` | The errors (`MODULE_ID_VM_SCREEN`) and their messages |
 
 ## Bindings
 
-A value of the program is a `vm_screen_ref_t`: an object's ID (vm_id.h) and its element (`idx`, 0 for a single value; a text, STR, is always whole and its `idx` is ignored). It sets the screen in one of two ways:
+A value of the program is a `vm_screen_ref_t`: an object's ID (vm_id.h) and its element (`idx`, 0 for a single value; a text, STR, is always whole and its `idx` is ignored). `BIND` (`vm_screen_adapter_bind(ref, screen_id, prop, mode)`) ties it to any single-value property `prop` of widget `screen_id` (`X`, `Y`, `WIDTH`, `HEIGHT`, `TEXT`, `VALUE`, colours, `FONT`, `POINTS`; multi-value `RANGE` is not bindable).
 
-| Binding | Op | Call | What a new value does |
-|---|---|---|---|
-| Direct | `BIND` | `vm_screen_adapter_bind(ref, screen_id, prop)` | Sets property `prop` of widget `screen_id`: any `sys_screen_prop_e` but `TEXT` |
-| Template | `TEMPLATE`, then `PLACE` for each place | `vm_screen_adapter_template(screen_id, tmpl, len)`, `vm_screen_adapter_bind_place(ref, screen_id, place)` | Renders label `screen_id`'s template again with the last value of each place and sets its `TEXT` |
+The value becomes the property's bytes as sys_screen takes them (`sys_screen_prop_size`): one number for `X`, `Y`, `WIDTH`, `HEIGHT` (i16), `VALUE` (i32), a colour (u32), `FONT` (u8), `POINTS` (u16); `TEXT` a STR whole, up to `min(VM_SCREEN_VALUE_MAX, CONFIG_SYS_SCREEN_TEXT_MAX)` bytes (cut between UTF-8 characters). A finite float in range is rounded; non-finite or out-of-range floats, a text for a number, a number for a text, an element past the end, or a missing object set nothing. Whether the widget exists and has the property is sys_screen's to say, when a value is set: the screen may be built after the bindings.
 
-A direct value becomes the property's bytes as sys_screen takes them (`k_shapes`): one number for `VALUE` (i32), a colour (u32), `FONT` (u8), `POINTS` (u16); two for `POS`, `SIZE` (i16 each) and `RANGE` (i32 each), the elements `idx` and `idx + 1` of one array. A float is rounded, a value with fewer elements than the property takes, a text, an object that is not there sets nothing.
+Two update modes (`vm_screen_mode_e`):
+- `VM_SCREEN_MODE_LATEST`: at most one `SET` waits in the UI lane (`s_in_flight`); intermediate changes while it waits are coalesced and the newest value goes once the lane finishes.
+- `VM_SCREEN_MODE_EVERY`: every VM pass in which the bound object changed queues a `SET` immediately without waiting for `s_in_flight` (e.g. a chart's points).
 
-A label's `TEXT` is only a template's: fixed text is the app's (through sys_screen's router), text from the program comes through a template, a lone place for a text or a number as it is. A template is given before its places; a place with no value renders as `?`. Whether the widget exists and has the property is sys_screen's to say, when a value is set: the screen may be built after the bindings.
+`BIND_TEMPLATE` (`vm_screen_adapter_bind_template(screen_id, mode, slot_n, data, data_len)`) binds a formatted text template to `SYS_SCREEN_PROP_TEXT` of `screen_id`: `slot_n` packed `vm_screen_slot_t` descriptors (`ref`, float `decimals` 0..6, `format` of `vm_screen_slot_format_e`) followed by UTF-8 literal bytes where each `0xFF` (`VM_SCREEN_TEMPLATE_SLOT_MARK`) marks the next slot. No `{}` parsing runs on the board; `STR` slots are concatenated directly, numbers formatted by the slot's `format`: `NUMBER` in decimal (`decimals` for `F`), `TIME` as a time of day `HH:MM:SS` from seconds (the day dropped: seconds since midnight or since 1970, as the Clock block gives), `DURATION` as `H:MM:SS` from seconds (the hours unbounded, a minus sign below 0); `--` when missing or non-finite, and the result is cut cleanly between UTF-8 characters to `min(VM_SCREEN_VALUE_MAX, CONFIG_SYS_SCREEN_TEXT_MAX)` bytes and sent as a standard `SET` for `SYS_SCREEN_PROP_TEXT`.
 
-Each call checks what it adds, fail closed: a property that is no `sys_screen_prop_e`, or `TEXT` bound directly (`ERR_VM_SCREEN_PROP`), a property or a label's text that is set already (`ERR_VM_SCREEN_BIND_TAKEN`), a template that is wrong (`ERR_VM_SCREEN_TEMPLATE`, with the byte and the reason, `vm_screen_template_e`), a place of a label with no template (`ERR_VM_SCREEN_NO_TEMPLATE`), a place the template does not have (`ERR_VM_SCREEN_PLACE`) or that has its value (`ERR_VM_SCREEN_PLACE_TAKEN`), a full table (`ERR_VM_SCREEN_BINDS_FULL`, `ERR_VM_SCREEN_TEMPLATES_FULL`).
+`BIND` is checked whole before it is stored, fail closed: a property that is no single-value `sys_screen_prop_e` (`ERR_VM_SCREEN_PROP`), an unknown mode (`ERR_VM_SCREEN_MODE`), a property that is bound already (`ERR_VM_SCREEN_BIND_TAKEN`), a full table (`ERR_VM_SCREEN_BINDS_FULL`, `CONFIG_VM_SCREEN_BINDS_MAX`), a malformed template (`ERR_VM_SCREEN_TEMPLATE`), or a full template table (`ERR_VM_SCREEN_TEMPLATES_FULL`, `CONFIG_VM_SCREEN_TEMPLATES_MAX`). A new binding starts `dirty` so its initial value is sent on the next pass.
 
 ## With the program
 
-The bindings are part of the program: the app sends `BIND`, `TEMPLATE` and `PLACE` after the program's `OPEN` (`MODULE_ID_VM`), and the stored program replays them the same way. The VM's reset hook (`vm_exec_add_hooks`: `OPEN`, `RESET`, a failed load) drops them all under the program barrier, before `OPEN` returns, so whatever is bound after an `OPEN` is the new program's.
+The bindings are part of the program: the app sends `BIND` after the program's `OPEN` (`MODULE_ID_VM`), and the stored program replays them the same way. The VM's reset hook (`vm_exec_add_hooks`: `OPEN`, `RESET`, a failed load) drops them all under the program barrier, before `OPEN` returns, so whatever is bound after an `OPEN` is the new program's.
 
 ## From the program to the screen
 
 | Step | Where | What |
 |---|---|---|
-| Sample | The VM's sample hook, on the VM task, at the end of each pass (and each stop of block mode) | Reads every bound value (`vm_screen_source_read`), copies the ones that changed into the tables and marks their binding; when something is marked and no `CHANGED` waits, publishes `CHANGED` (deferred, lane UI). A full lane leaves the marks: the next pass tries again |
-| Set | The `CHANGED` listener, on the UI lane's task | Takes each marked binding from the tables, one at a time under the mutex, and sets it outside it: a direct one as its bytes, a template rendered (`vm_screen_template_render`, up to `CONFIG_SYS_SCREEN_TEXT_MAX`) |
+| Sample | The VM's sample hook, on the VM task, at the end of each pass (and each stop of block mode), after the VM closed the window of its writes | For each binding: `bind_changed` tests its source against the shared `s_from` window and marks `dirty`; if `dirty` and (`EVERY` or `!s_in_flight[i]`), `bind_encode` packs the value and publishes `SET` (deferred, lane UI). A full lane leaves `dirty` set: the next pass retries with the current value. After the loop `s_from` moves to `vm_screen_source_pass()` |
+| Set | The `SET` listener, on the UI lane's task | Calls `sys_screen_set` with the event's payload, then frees `s_in_flight[i]` (when generation still matches): what changed meanwhile goes in its next SET |
 
-So the VM task only reads and copies, never draws; the UI lane never reads the program, only the copies. A value set many times between two turns of the UI lane is set once, at its last. A refused set is reported once (`ERR_VM_SCREEN_SET_FAILED` around sys_screen's error), again only after a set of that binding passed. A text value is kept up to `CONFIG_VM_SCREEN_TEXT_VALUE_MAX` bytes.
+`SET`'s payload is sys_screen's SET as its router takes it: `sys_screen_set_t` (the widget, the property), then the value's bytes, as many as the event's `len` says. Its key carries the binding (`channel`) and the bindings' generation (`source`), which the reset hook moves on: a SET of the program before a reset is dropped and frees nothing.
 
-Tables: `CONFIG_VM_SCREEN_BINDS_MAX` direct bindings, `CONFIG_VM_SCREEN_TEMPLATES_MAX` templates (each with room for `CONFIG_VM_SCREEN_TEMPLATE_MAX` bytes and `VM_SCREEN_TEMPLATE_VALUES_MAX` places), all static, guarded by `vm_screen_mutex`.
-
-## Templates
-
-A label's template comes compiled by the app: the user writes `temp {:.1} C` there, the board gets UTF-8 text without its NUL with a place for each value, numbered in the order of the text from 0. A place is two bytes, `VM_SCREEN_TEMPLATE_PLACE` (a byte that is never one of UTF-8, so no text is taken for a place) and its format:
-
-| Format byte | The value |
-|---|---|
-| `VM_SCREEN_TEMPLATE_AS_IS` | As it is: a number as the shortest that shows it, a text as it is |
-| 0 .. `VM_SCREEN_DECIMALS_MAX` | A number with that many decimals (a text ignores it) |
-
-`"temp "`, the place mark, a format of 1, `" C"` with 21.46 shows `temp 21.5 C`. Every other byte is text, braces too. The board only checks the places (a mark with no format after it, a format it does not know, none or more than `VM_SCREEN_TEMPLATE_VALUES_MAX`) and the length. A value is `vm_screen_value_t` (its type, a number U8 / U32 / I32 / F / B or a text STR, its bytes); one it cannot read is shown as `?`. A text ends at its NUL or its bytes. `vm_screen_template_render` writes at most the room it is given and cuts only between UTF-8 characters, nothing after the cut. The template is never given to `printf`: only each number is formatted, by a format of the module.
+So the VM task only reads and packs, never draws; the UI lane never reads the program and never takes the adapter's mutex. A refused set is reported once (`ERR_VM_SCREEN_SET_FAILED` around sys_screen's error), again only after a set of that binding passed.
 
 ## Errors
 
@@ -60,10 +48,9 @@ A label's template comes compiled by the app: the user writes `temp {:.1} C` the
 
 ## Tests
 
-`python test_host/run.py vm_screen_adapter`: `host/test_vm_screen_adapter.c` (the VM's hooks and values and `sys_screen_set` are the test's: every property but `TEXT` bound directly, a template and its places, each refusal, the tables' limits; a value set only when it changes, an element of an array, a float rounded, a position from two elements, a value that is not there, a template rendered with a number and a text, a refused set reported once, the reset) and `host/test_vm_screen_template.c` (each wrong template with its byte, the numbers of each type, decimals, a text, a value it cannot read, a cut).
+`python test_host/run.py vm_screen_adapter`: `host/test_vm_screen_adapter.c` (the VM's hooks, values and windows and `sys_screen_set` are the test's; sys_screen's property table and sys_event are the real ones): every single-value property bound and `RANGE`/unknown rejected; mode validation; one binding per property (separate geometry props on one widget allowed); the table's limit; initial value sent even when bound after passes, then only when changed; `LATEST` coalescing while in-flight; `EVERY` queueing each changed pass; full lane retrying without loss; SET from before reset dropped; element, rounded float, scalar `WIDTH`/`Y`; text whole and UTF-8 cut; missing/invalid/NaN/Inf values set nothing; refused set reported once.
 
 ## Open
 
-- The app: the compiler of a label's text with places (`{}`, `{:.N}`) into the template, its test vectors shared with the board's checks; the Screens view binding the program's values to the widgets' properties and to a label's places; the ops sent after the program's `OPEN`.
 - A stopped VM runs no pass: a value written while it is stopped reaches the screen at the next pass.
 - A heap object (`VM_OBJ_ID_DYN_BIT`) is bound by its ID like any other, but the app knows no such ID when it makes the bindings.

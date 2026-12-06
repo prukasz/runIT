@@ -8,6 +8,7 @@ import { bleProviders, gattProblems, gattRemoves } from '../settings/gatt'
 import { settingsRecords } from '../settings/settingsRecords'
 import { powerManagerSection, powerRecordId } from './boardProfile'
 import { screenDisplay, screenProblems, screensOf, screensSection } from '../screens/screens'
+import { screenBindingFrames } from '../screens/screenBindings'
 import { powerSettingsOf } from '../settings/settings'
 import { STEP_MS_BOARD } from '../useVm'
 import { actionRecordOf, DEVICE_CLASS, DEVICE_COMMANDS, deviceList, deviceProblems, deviceSections, PROJECT_CLASS, PROJECT_RECORD_ID, recordClass, SETTINGS_CLASS, stepFrame, USER_CLASS } from './devices'
@@ -72,6 +73,7 @@ export const programBootSections = (
   const rawFrames: Uint8Array[] = [
     vmRouterFrame(defs, engine.reset()),
     ...result.frames.map((f) => vmRouterFrame(defs, f)),
+    ...screenBindingFrames(catalog, project.screens, result, project.program, engine.catalog),
     vmRouterFrame(defs, engine.speed(1, STEP_MS_BOARD)),
     vmRouterFrame(defs, engine.exec('normal')),
   ]

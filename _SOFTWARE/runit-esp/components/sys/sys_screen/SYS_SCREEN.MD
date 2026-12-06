@@ -7,7 +7,8 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 | File | Role |
 |---|---|
 | `sys_screen.h` | The API, the widget types (`sys_screen_type_e`), the properties (`sys_screen_prop_e`), the args of the ops |
-| `sys_screen.c` | The table, each type's properties (`k_type_props`) and the properties' table (`k_props`), the checks of new, add, remove, set and show, the engine's call back; `ERR_MODULE_DEFINE` of the tags |
+| `sys_screen.c` | The table, the checks of new, add, remove, set and show, the engine's call back; `ERR_MODULE_DEFINE` of the tags |
+| `sys_screen_props.c/.h` | Each type's properties (`sys_screen_type_props`) and the properties' table (`sys_screen_props`), and `sys_screen_prop_size`; private to the module, built into vm_screen_adapter's host tests too |
 | `sys_screen_interface.h` | `sys_screen_driver_t`: what the module asks of the engine; `sys_screen_engine_deleted`: what the engine calls back |
 | `lvgl_impl/sys_screen_lvgl.c` | `sys_screen_driver` on LVGL 9.3, the only file that includes `lvgl.h`; not tested on the host |
 | `router/sys_screen_router.h`, `.c` | `SCREEN_OPERATIONS` under `MODULE_ID_SCREEN`, self-registered |
@@ -43,12 +44,14 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 
 ## Properties
 
-`sys_screen_prop_e` (published to the app as `Widget property`), wire format. A value is packed, little-endian; its size is checked exactly (0 bytes resets size, colours or font back to the engine's default or inherited value), a text up to `CONFIG_SYS_SCREEN_TEXT_MAX`; a number with a most (a colour, a font) is checked against it.
+`sys_screen_prop_e` (published to the app as `Widget property`), wire format. A value is packed, little-endian; its size is checked exactly (0 bytes resets width, height, colours or font back to the engine's default or inherited value), a text up to `CONFIG_SYS_SCREEN_TEXT_MAX`; a number with a most (a colour, a font) is checked against it.
 
 | Property | Value | Of |
 |---|---|---|
-| `SYS_SCREEN_PROP_POS` | `i16 x, i16 y` | every widget |
-| `SYS_SCREEN_PROP_SIZE` | `i16 w, i16 h` (or empty to reset) | every widget |
+| `SYS_SCREEN_PROP_X` | `i16 x` | every widget |
+| `SYS_SCREEN_PROP_Y` | `i16 y` | every widget |
+| `SYS_SCREEN_PROP_WIDTH` | `i16 w` (or empty to reset) | every widget |
+| `SYS_SCREEN_PROP_HEIGHT` | `i16 h` (or empty to reset) | every widget |
 | `SYS_SCREEN_PROP_TEXT` | UTF-8 bytes, no NUL | a label |
 | `SYS_SCREEN_PROP_VALUE` | `i32`: in the range (the engine clamps); a LED's brightness 0 .. 255 (clamped, LVGL's dimmest its least); a chart's next point | a bar, an arc, a LED, a chart |
 | `SYS_SCREEN_PROP_TEXT_COLOR` | `u32` 0xRRGGBB (or empty to reset), inherited by what is inside | a screen, a container, a label |
@@ -61,7 +64,7 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 
 `sys_screen_font_e` (published as `Font`): `SYS_SCREEN_FONT_12`, `_14` (the theme's), `_16`, `_24`, the Montserrat sizes `lv_conf.h` builds in (`LV_FONT_MONTSERRAT_<n>`); a new font is a member here, a line of `lv_conf.h` and an entry of the engine's `k_fonts`.
 
-What a type has is its row of `k_type_props` in `sys_screen.c` (a screen's at `SCREEN`), its properties' bits. A property is a row of `k_props` (its size, 0 for a text; `reset` when 0 bytes clears it; the largest number it takes, 0 for any; the pool's bytes per unit of its number), its bit in the rows of the types that have it and a case of the engine's `set`.
+What a type has is its row of `sys_screen_type_props` in `sys_screen_props.c` (a screen's at `SCREEN`), its properties' bits. A property is a row of `sys_screen_props` (its byte size, 0 for a text; `reset` when 0 bytes clears it; the largest number it takes, 0 for any; the pool's bytes per unit of its number), its bit in the rows of the types that have it and a case of the engine's `set`.
 
 ## API
 
@@ -71,12 +74,14 @@ MUST_USE err_h sys_screen_add(uint8_t id, uint8_t type, uint8_t parent);    // a
 MUST_USE err_h sys_screen_remove(uint8_t id);                               // a screen or a widget, with all inside
 MUST_USE err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32_t len); // an object's property
 MUST_USE err_h sys_screen_show(uint8_t id);                                 // a screen on the display
+bool sys_screen_prop_size(uint8_t prop, uint8_t *out);                      // how many bytes a property's value takes (0: text)
 ```
 
 - Every call takes the render lock (`sys_render_lock`) and calls the engine only under it.
 - New and add check the ID's range (and add the type) first, then under the lock: add an existing parent; both a free ID, the reserve of the engine's pool (`sys_render_pool_check(0)`: `ERR_RENDER_NOT_INSTALLED`, `ERR_RENDER_POOL_BELOW_RESERVE`); new the room for a screen; last what the engine made (`ERR_SCREEN_CREATE_FAILED`). A failed call leaves the table and the engine as they were.
 - Set checks the ID's range and the data, then under the lock: an object, a property of its type (`ERR_SCREEN_PROP_UNKNOWN`), the value's size (`ERR_SCREEN_PROP_LEN`), a number's most (`ERR_SCREEN_PROP_VALUE`), the pool's room for the engine's copy of a text (`sys_render_pool_check(len + 1)`); the app calls it through the router, the program through `vm_screen_adapter` (`../../vm/vm_screen_adapter/VM_SCREEN_ADAPTER.MD`), which alone knows both.
 - Show checks an object that is a screen (`ERR_SCREEN_NOT_A_SCREEN`).
+- `sys_screen_prop_size` is the byte size of any property's value (0 for a text, 1/2/4 for a single number, 8 for `RANGE`), false for no `sys_screen_prop_e`: what a module that packs a value asks (vm_screen_adapter); no lock, the table is constant.
 - The render adapter's reset removes every object: the first object made subscribes an inline listener to `RENDER_EV_RESET`, published under the render lock while the engine still has the objects.
 
 ## Router (`MODULE_ID_SCREEN`)
@@ -103,7 +108,7 @@ The app's Screens view (`runit-app/src/app/screens/`) sends these live and write
 | `set(obj, type, prop, data, len)` | Sets a property of `obj` of `type` (`SYS_SCREEN_ENGINE_SCREEN` for a screen), checked already |
 | `show(obj)` | Shows a screen |
 
-On LVGL a screen is `lv_obj_create(NULL)` and a container `lv_obj_create(parent)` (both with `LV_OBJ_FLAG_SCROLLABLE` removed), a label `lv_label_create(parent)`, a bar `lv_bar_create(parent)`, an arc `lv_arc_create(parent)` without its knob and not clickable, a LED `lv_led_create(parent)`, a chart `lv_chart_create(parent)` with one series on its primary Y axis (no series: the chart is deleted, none made); each type's own properties are its row of the engine's table (`create`, `set`); POS is `lv_obj_set_pos`, SIZE `lv_obj_set_size` (0 bytes removes `LV_STYLE_WIDTH` and `LV_STYLE_HEIGHT`), TEXT `lv_label_set_text` (skipped when unchanged; copies the text with its NUL from a static buffer), VALUE `lv_bar_set_value` without animation, `lv_arc_set_value`, `lv_led_set_brightness`, `lv_chart_set_next_value`, RANGE `lv_bar_set_range` / `lv_arc_set_range` / the chart's Y axis range, POINTS `lv_chart_set_point_count`, INDICATOR_COLOR the bar's indicator background, the arc's indicator arc, `lv_led_set_color`, the series' colour (empty: the theme's primary for a LED and a chart), an arc's BG_COLOR its track's arc, a colour or the font a local style of the object (skipped when already set to the same value; 0 bytes removes the local style property, and for background also `LV_STYLE_BG_OPA`); show is `lv_screen_load` (remembering the display's initial blank screen so deleting the active screen loads it back first). Each object gets a callback on `LV_EVENT_DELETE` with its ID as the user data, which calls `sys_screen_engine_deleted`.
+On LVGL a screen is `lv_obj_create(NULL)` and a container `lv_obj_create(parent)` (both with `LV_OBJ_FLAG_SCROLLABLE` removed), a label `lv_label_create(parent)`, a bar `lv_bar_create(parent)`, an arc `lv_arc_create(parent)` without its knob and not clickable, a LED `lv_led_create(parent)`, a chart `lv_chart_create(parent)` with one series on its primary Y axis (no series: the chart is deleted, none made); each type's own properties are its row of the engine's table (`create`, `set`); X is `lv_obj_set_x`, Y `lv_obj_set_y`, WIDTH `lv_obj_set_width` (0 bytes removes `LV_STYLE_WIDTH`), HEIGHT `lv_obj_set_height` (0 bytes removes `LV_STYLE_HEIGHT`), TEXT `lv_label_set_text` (skipped when unchanged; copies the text with its NUL from a static buffer), VALUE `lv_bar_set_value` without animation, `lv_arc_set_value`, `lv_led_set_brightness`, `lv_chart_set_next_value`, RANGE `lv_bar_set_range` / `lv_arc_set_range` / the chart's Y axis range, POINTS `lv_chart_set_point_count`, INDICATOR_COLOR the bar's indicator background, the arc's indicator arc, `lv_led_set_color`, the series' colour (empty: the theme's primary for a LED and a chart), an arc's BG_COLOR its track's arc, a colour or the font a local style of the object (skipped when already set to the same value; 0 bytes removes the local style property, and for background also `LV_STYLE_BG_OPA`); show is `lv_screen_load` (remembering the display's initial blank screen so deleting the active screen loads it back first). Each object gets a callback on `LV_EVENT_DELETE` with its ID as the user data, which calls `sys_screen_engine_deleted`.
 
 ## Errors
 

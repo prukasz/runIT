@@ -1,0 +1,63 @@
+{
+  "$schema": "../../../../../../templates/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "clock",
+  "alias": "Clock",
+  "description": "Gives the date and time (seconds since 1970, shifted to your time zone) and the time since the board started, in the unit you choose.",
+  "category": "time",
+  "order": 30,
+  "tags": ["time", "date", "now", "utc", "uptime", "hour", "minute", "time zone", "rtc"],
+  "integration": "core",
+  "activation": {
+    "kind": "enabled",
+    "text": "Reads the board's clocks on every pass while enabled. Not enabled, the outputs keep their last values."
+  },
+  "eno": {
+    "alias": "Time set",
+    "description": "On while the board knows the date and time (the app sets it when it connects)."
+  },
+  "header": { "subtitle": "UTC {offset_min}, uptime in {unit}" },
+  "body": ["UTC {offset_min}", "{unit}"],
+  "outputs": [
+    {
+      "id": "time",
+      "alias": "Time",
+      "description": "The date and time in seconds since 1970-01-01 00:00 UTC, with the time zone added; 0 while the board's clock was never set. Show it in a label as a time of day (HH:MM:SS).",
+      "value": "int"
+    },
+    {
+      "id": "uptime",
+      "alias": "Uptime",
+      "description": "The time since the board started, in whole units of the chosen unit. Pauses of the program count too.",
+      "value": "int"
+    }
+  ],
+  "fields": [
+    {
+      "id": "offset_min",
+      "alias": "Time zone",
+      "description": "Minutes added to UTC for Time: 60 for UTC+1 (winter in Poland), 120 for UTC+2 (summer). No summer time rules: change it yourself.",
+      "type": "number",
+      "raw_type": "i16",
+      "offset": 0,
+      "size": 2,
+      "min": -720,
+      "max": 840,
+      "step": 15,
+      "unit": "min",
+      "default": 0
+    },
+    {
+      "id": "unit",
+      "alias": "Uptime unit",
+      "description": "The unit of Uptime.",
+      "type": "enum",
+      "enum": "vm_timer_unit_e",
+      "raw_type": "u8",
+      "offset": 2,
+      "size": 1,
+      "default": 1
+    }
+  ]
+}

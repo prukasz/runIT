@@ -97,9 +97,10 @@ describe('a device block', () => {
     expect(r.ir!.blocks[0]!.inputs).toEqual([ID_NONE, 0])
   })
 
-  it('a read has an output object once something reads it (or the user names a variable for it); a setting has none', () => {
+  it('a read has its output object, read by a block or not (or the user names a variable for it); a setting has none', () => {
     const read1 = blk('io1', 'io', { variant: 'get_level', device: 5, values: { pin: 2 } })
-    expect(build(project([], [read1])).ir!.blocks[0]!.outputs).toEqual([]) // nobody wants the result
+    expect(build(project([], [read1])).ir!.blocks[0]!.outputs).toHaveLength(1) // a screen or the live view may read it
+    expect(build(project([], [blk('io2', 'io', { variant: 'set_level', device: 5, values: { pin: 2, level: 1 } })])).ir!.blocks[0]!.outputs).toEqual([])
 
     const used = build(project([num('b')], [read1, blk('s', 'set', { inputs: [out('io1', 0), read('b')] })]))
     expect(used.ir!.blocks[0]!.outputs).toHaveLength(1)
@@ -135,6 +136,19 @@ describe('a device block', () => {
     expect([0, 4].map((at) => state.getFloat32(at, true))).toEqual([1, 6])
     expect(state.getUint8(8)).toBe(1)
     expect(r.ir!.blocks[0]!.state.length).toBe(12)
+  })
+
+  it('a clock block keeps its time zone as signed minutes and the unit of its uptime', () => {
+    const c = build(project([], [blk('c', 'clock', { values: { offset_min: -300, unit: 2 } })]))
+    const state = view(c.ir!.blocks[0]!.state)
+    expect(state.getInt16(0, true)).toBe(-300)
+    expect(state.getUint8(2)).toBe(2)
+    expect(c.ir!.blocks[0]!.state.length).toBe(4)
+    expect(engine.compile(project([], [blk('c', 'clock', { values: { offset_min: 900 } })])).ok).toBe(false)
+  })
+
+  it('every output of a block has its object, wired or not', () => {
+    expect(engine.compile(project([], [blk('c', 'clock')])).ids.outputs.get('c')!.out).toHaveLength(2)
   })
 
   it('a scaled argument is bounded in the shown unit, not in wire steps', () => {

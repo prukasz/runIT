@@ -1,11 +1,11 @@
 {
   "sources": [
     "vm_screen_adapter.c",
-    "vm_screen_template.c"
+    "vm_screen_template.c",
+    "../../sys/sys_screen/sys_screen_props.c"
   ],
   "tests": [
-    "host/test_vm_screen_adapter.c",
-    "host/test_vm_screen_template.c"
+    "host/test_vm_screen_adapter.c"
   ],
   "includes": [
     "errors",

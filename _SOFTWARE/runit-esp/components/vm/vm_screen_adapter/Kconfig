@@ -2,41 +2,36 @@ menu "vm_screen_adapter"
 
     #@limit @alias Screen bindings
     config VM_SCREEN_BINDS_MAX
-        int "Direct bindings (a VM value set as a widget's property)"
+        int "Bindings (a VM value set as a widget's property)"
         default 32
         range 1 255
         help
-          The size of the static table of direct bindings: each ties one
-          value of the program (an object, an element of an array) to one
-          property of a widget, its value, position, size, colour, ...
+          The size of the static table of bindings: each ties one value of
+          the program (an object, an element of an array) to one property
+          of a widget, its value, position, size, colour, text, ...
 
-    #@limit @alias Screen templates
+    #@limit @alias Screen text templates
     config VM_SCREEN_TEMPLATES_MAX
-        int "Templates (a label's text made of VM values)"
+        int "Text templates (formatted labels)"
         default 8
         range 1 255
         help
-          The size of the static table of templates: each is a label's
-          text, with places the program's values fill.
+          Maximum number of template bindings stored at once.
 
-    #@limit @alias Template length @unit B
-    config VM_SCREEN_TEMPLATE_MAX
-        int "Longest text template (bytes)"
-        default 32
-        range 2 255
+    #@limit @alias Template slots
+    config VM_SCREEN_TEMPLATE_SLOTS_MAX
+        int "Slots per text template"
+        default 4
+        range 1 16
         help
-          The most bytes of a label's template as the app compiles it,
-          UTF-8 without its NUL, each place two bytes; each template keeps
-          room for one.
+          Maximum number of VM value slots (0xFF markers) inside one text template.
 
-    #@limit @alias Text value length @unit B
-    config VM_SCREEN_TEXT_VALUE_MAX
-        int "Longest text value a place keeps (bytes)"
-        default 32
-        range 8 255
+    #@limit @alias Template format length @unit B
+    config VM_SCREEN_TEMPLATE_TEXT_MAX
+        int "Template format length (bytes)"
+        default 64
+        range 1 255
         help
-          The most bytes of a text (STR) the adapter keeps for a place of
-          a template, the last it read; a longer one is cut there. Every
-          place and every direct binding keeps room for one.
+          Maximum byte length of a text template format string (literal UTF-8 bytes plus 0xFF slot markers).
 
 endmenu

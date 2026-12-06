@@ -3,11 +3,14 @@
  * when a test runs a pass. The device blocks need a device behind them and are tested on the board. */
 #include <math.h>
 
+#include "board_time.h"
 #include "esp_random.h"
+#include "host_mocks.h"
 #include "sys_event.h"
 #include "vm_blocks.h"
 /* The blocks are one source each (VM_BLOCKS.MD): the test builds them from their state structs, so it holds them. */
 #include "vm_block_action.c"
+#include "vm_block_clock.c"
 #include "vm_block_clone.c"
 #include "vm_block_edge.c"
 #include "vm_block_expr.c"
@@ -583,6 +586,50 @@ static void test_random_with_no_value_in_its_range_rejects_the_program(void) {
   }
 }
 
+/* ---- CLOCK ---- */
+
+static uint16_t clock_block(vmh_prog_t* p, const vm_block_clock_data_t* d, uint16_t time, uint16_t uptime,
+                            uint16_t eno) {
+  const vmh_blk_t b = {.type = VM_BLK_CLOCK, .nout = 2, .out = {time, uptime}, .state = d, .state_len = sizeof(*d),
+                       .has_eno = eno != VM_ID_NONE, .eno = eno};
+  return vmh_block(p, &b);
+}
+
+static void test_clock_gives_the_zoned_time_once_set_and_the_uptime_in_its_unit(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t time = vmh_i32(&p, -1), uptime = vmh_i32(&p, -1), set = vmh_b(&p, true);
+  static const vm_block_clock_data_t d = {.offset_min = 120, .unit = VM_TIMER_UNIT_MIN};
+  clock_block(&p, &d, time, uptime, set);
+  vmh_start_scan(&p);
+
+  host_time_set(150000u);  // 2.5 min since the start: 2 whole minutes
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(0, vmh_get_i32(time, 0));  // never set
+  TEST_ASSERT_EQUAL_INT32(2, vmh_get_i32(uptime, 0));
+  TEST_ASSERT_FALSE(vmh_get_b(set));
+
+  TEST_ASSERT_TRUE(board_time_set(1700000000500ull));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(1700000000 + 7200, vmh_get_i32(time, 0));
+  TEST_ASSERT_TRUE(vmh_get_b(set));
+}
+
+static void test_clock_with_no_time_zone_or_unit_rejects_the_program(void) {
+  static const vm_block_clock_data_t bad[] = {
+      {.offset_min = 841},
+      {.offset_min = -721},
+      {.unit = VM_TIMER_UNIT_CNT},
+  };
+  for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+    vmh_prog_t p;
+    vmh_init(&p);
+    clock_block(&p, &bad[i], vmh_i32(&p, 0), vmh_i32(&p, 0), VM_ID_NONE);
+    TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+    vmh_clean();
+  }
+}
+
 /* ---- ACTION, ON_EVENT ---- */
 
 static void test_action_runs_its_record_once_per_rising_enable(void) {
@@ -687,6 +734,8 @@ int main(void) {
   RUN_TEST(test_map_with_an_empty_input_range_rejects_the_program);
   RUN_TEST(test_random_spreads_the_generator_word_over_its_range);
   RUN_TEST(test_random_with_no_value_in_its_range_rejects_the_program);
+  RUN_TEST(test_clock_gives_the_zoned_time_once_set_and_the_uptime_in_its_unit);
+  RUN_TEST(test_clock_with_no_time_zone_or_unit_rejects_the_program);
   RUN_TEST(test_action_runs_its_record_once_per_rising_enable);
   RUN_TEST(test_action_with_no_enable_runs_once_at_the_start);
   RUN_TEST(test_action_with_no_record_rejects_the_program);

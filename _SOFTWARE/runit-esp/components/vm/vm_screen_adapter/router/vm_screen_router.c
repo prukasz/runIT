@@ -6,21 +6,16 @@
 #include "vm_screen_router.h"
 
 ROUTER_WRITE(VM_SCREEN, OP_BIND) {
-  return vm_screen_adapter_bind(args->ref, args->screen_id, args->prop);
+  return vm_screen_adapter_bind(args->ref, args->screen_id, args->prop, args->mode);
 }
 
-ROUTER_WRITE_TAIL(VM_SCREEN, OP_TEMPLATE) {
-  return vm_screen_adapter_template(args->screen_id, (const char *)tail, tail_len);
-}
-
-ROUTER_WRITE(VM_SCREEN, OP_PLACE) {
-  return vm_screen_adapter_bind_place(args->ref, args->screen_id, args->place);
+ROUTER_WRITE_TAIL(VM_SCREEN, OP_BIND_TEMPLATE) {
+  return vm_screen_adapter_bind_template(args->screen_id, args->mode, args->slot_n, tail, tail_len);
 }
 
 static const router_op_t k_ops[] = {
     ROUTER_ENTRY_W(VM_SCREEN, OP_BIND),
-    ROUTER_ENTRY_W(VM_SCREEN, OP_TEMPLATE),
-    ROUTER_ENTRY_W(VM_SCREEN, OP_PLACE),
+    ROUTER_ENTRY_W(VM_SCREEN, OP_BIND_TEMPLATE),
 };
 
 ROUTER_MODULE(vm_screen_router, k_ops)

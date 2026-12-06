@@ -1,7 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-/* The time units of the blocks that count time (TIMER, PERIODIC): the unit of a preset, and its length in ms. */
+/* The time units of the blocks that count time (TIMER, PERIODIC, CLOCK): the unit of a preset or an uptime, and its
+ * length in ms. */
 
 //#ref-enum @alias Time Unit
 typedef enum {

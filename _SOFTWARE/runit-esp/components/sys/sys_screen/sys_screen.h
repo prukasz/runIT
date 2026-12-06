@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "errors.h"
@@ -29,21 +30,23 @@ typedef enum sys_screen_type_e {
 #define SYS_SCREEN_TYPE_LAST SYS_SCREEN_TYPE_CHART
 
 /** @brief An object's property (SCREEN_OP_SET): its value is the bytes after the head, packed, little-endian. A colour
- * is a u32 0xRRGGBB. Size, colours and font take 0 bytes to reset back to the engine's default (or inherited). Wire
- * format: never renumber. */
+ * is a u32 0xRRGGBB. Width, height, colours and font take 0 bytes to reset back to the engine's default (or
+ * inherited). Wire format: never renumber. */
 //#ref-enum @alias Widget property
 typedef enum sys_screen_prop_e {
-    SYS_SCREEN_PROP_POS             = 1, //@alias Position @description i16 x, i16 y: in its parent, px; every widget
-    SYS_SCREEN_PROP_SIZE            = 2, //@alias Size @description i16 w, i16 h (or empty to reset): px; every widget
-    SYS_SCREEN_PROP_TEXT            = 3, //@alias Text @description UTF-8 bytes, no NUL, up to CONFIG_SYS_SCREEN_TEXT_MAX; a label
-    SYS_SCREEN_PROP_VALUE           = 4, //@alias Value @description i32: a bar's and an arc's in their range (the engine clamps), a LED's brightness 0..255 (the engine clamps to its dimmest), a chart's next point
-    SYS_SCREEN_PROP_TEXT_COLOR      = 5, //@alias Text colour @description u32 0xRRGGBB (or empty to reset), inherited; a screen, a container, a label
-    SYS_SCREEN_PROP_BG_COLOR        = 6, //@alias Background @description u32 0xRRGGBB (or empty to reset), opaque; a screen, a container, a label, a chart, a bar's and an arc's track
-    SYS_SCREEN_PROP_BORDER_COLOR    = 7, //@alias Border colour @description u32 0xRRGGBB (or empty to reset); a container, a chart
-    SYS_SCREEN_PROP_INDICATOR_COLOR = 8, //@alias Indicator colour @description u32 0xRRGGBB (or empty to reset): a bar's and an arc's filled part, a LED's light, a chart's line
-    SYS_SCREEN_PROP_FONT            = 9, //@alias Font @description u8 sys_screen_font_e (or empty to reset), inherited; a screen, a container, a label
-    SYS_SCREEN_PROP_RANGE           = 10, //@alias Range @description i32 min, i32 max: a bar's and an arc's value, a chart's height; 0..100 until set
-    SYS_SCREEN_PROP_POINTS          = 11, //@alias Points @description u16, the points a chart shows (0 is 1); 10 until set; each takes 4 bytes of the pool
+    SYS_SCREEN_PROP_X               = 1,  //@alias X @description i16 x: in its parent, px; every widget
+    SYS_SCREEN_PROP_Y               = 2,  //@alias Y @description i16 y: in its parent, px; every widget
+    SYS_SCREEN_PROP_WIDTH           = 3,  //@alias Width @description i16 w (or empty to reset): px; every widget
+    SYS_SCREEN_PROP_HEIGHT          = 4,  //@alias Height @description i16 h (or empty to reset): px; every widget
+    SYS_SCREEN_PROP_TEXT            = 5,  //@alias Text @description UTF-8 bytes, no NUL, up to CONFIG_SYS_SCREEN_TEXT_MAX; a label
+    SYS_SCREEN_PROP_VALUE           = 6,  //@alias Value @description i32: a bar's and an arc's in their range (the engine clamps), a LED's brightness 0..255 (the engine clamps to its dimmest), a chart's next point
+    SYS_SCREEN_PROP_TEXT_COLOR      = 7,  //@alias Text colour @description u32 0xRRGGBB (or empty to reset), inherited; a screen, a container, a label
+    SYS_SCREEN_PROP_BG_COLOR        = 8,  //@alias Background @description u32 0xRRGGBB (or empty to reset), opaque; a screen, a container, a label, a chart, a bar's and an arc's track
+    SYS_SCREEN_PROP_BORDER_COLOR    = 9,  //@alias Border colour @description u32 0xRRGGBB (or empty to reset); a container, a chart
+    SYS_SCREEN_PROP_INDICATOR_COLOR = 10, //@alias Indicator colour @description u32 0xRRGGBB (or empty to reset): a bar's and an arc's filled part, a LED's light, a chart's line
+    SYS_SCREEN_PROP_FONT            = 11, //@alias Font @description u8 sys_screen_font_e (or empty to reset), inherited; a screen, a container, a label
+    SYS_SCREEN_PROP_RANGE           = 12, //@alias Range @description i32 min, i32 max: a bar's and an arc's value, a chart's height; 0..100 until set
+    SYS_SCREEN_PROP_POINTS          = 13, //@alias Points @description u16, the points a chart shows (0 is 1); 10 until set; each takes 4 bytes of the pool
 } sys_screen_prop_e;
 
 /** @brief The last member of sys_screen_prop_e: the properties are 1 .. this */
@@ -81,6 +84,14 @@ typedef struct {
     uint8_t id;   /**< A screen or a widget that exists */
     uint8_t prop; /**< sys_screen_prop_e, one of the object's type */
 } __attribute__((packed)) sys_screen_set_t;
+
+/**
+ * @brief The byte size of property `prop`'s value as sys_screen_set takes it: 0 for a text, 1/2/4 for a single packed
+ * little-endian number, 8 for RANGE (two i32). Any object's: whether a type has the property is sys_screen_set's to
+ * say.
+ * @return false when `prop` is no sys_screen_prop_e
+ */
+bool sys_screen_prop_size(uint8_t prop, uint8_t *out);
 
 /**
  * @brief Makes screen `id`, empty, and puts it in the table.

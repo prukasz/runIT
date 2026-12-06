@@ -6,6 +6,8 @@ import type { LinkState, RunitLink } from '@backend'
 import { errorText } from '@ui/components'
 import { LiveValues, liveText } from './run/live'
 import type { LiveView, RunMode } from './run/live'
+import { screenBindingCalls, screenBindingsKey } from './screens/screenBindings'
+import type { ProjectScreens } from './screens/screens'
 
 /** How often the board sends how its program runs and its safe state, while connected (two watches, SYS_WATCH.MD). */
 const STATUS_EVERY_MS = 1000
@@ -75,7 +77,7 @@ const safeReasons = () => bundledEnums().sys_safe_reason_e?.members ?? []
  * when. `leaveSafe` is the way out (`SYS SAFE_LEAVE`: the devices resumed, the program started again when one is ready), `ackFault`
  * clears a latched device fault (`EXEC ackFault`) that refuses every start.
  */
-export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void, validate?: () => readonly Diagnostic[]) {
+export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void, validate?: () => readonly Diagnostic[], screens?: ProjectScreens) {
   const engine = useMemo(() => createEngine(), [])
   const services = useMemo(() => new Services(link), [link])
   const names = useMemo(runModeNames, [])
@@ -83,8 +85,9 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const [safe, setSafe] = useState<SafeState | undefined>()
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<string | undefined>()
+  const bindingsKey = useMemo(() => screenBindingsKey(screens), [screens])
   /** What this session loaded into the board and how it was started; the program of the project is `stale` when it has changed since. */
-  const [loaded, setLoaded] = useState<{ program: Project; mode: RunMode; slow: number } | undefined>()
+  const [loaded, setLoaded] = useState<{ program: Project; bindingsKey: string; mode: RunMode; slow: number } | undefined>()
   const [version, setVersion] = useState(0)
   /** The stepping this session last selected on the board (`EXEC normal`, `scan`, `block`). */
   const [selected, setSelected] = useState<Stepping>('continuous')
@@ -241,7 +244,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const run = useCallback((mode: RunMode = 'run', slow = 1, how: Stepping = 'continuous', stepMs = STEP_MS_BOARD) => {
     if (!connected) return
     // Play on a paused program is Resume, whatever way it was started (a paused debug stays a debug); the eye and the bug ask for a way.
-    if (real && board.mode === 'VM_RUN_FROZEN' && loaded?.program === program && (mode === 'run' || (loaded.mode === mode && loaded.slow === slow))) return act(() => exec('resume'))
+    if (real && board.mode === 'VM_RUN_FROZEN' && loaded?.program === program && loaded.bindingsKey === bindingsKey && (mode === 'run' || (loaded.mode === mode && loaded.slow === slow))) return act(() => exec('resume'))
     return act(async () => {
       if (program.blocks.length === 0 && program.variables.length === 0) throw new Error('The program is empty: add a block or a variable first.')
       const base = engine.compile(program, { allEnableOuts: true })
@@ -257,6 +260,11 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
           await send(frame, 'VM load')
           setProgress(`Loading the program ${i + 1}/${result.frames.length}`)
         }
+        const bindingCalls = screenBindingCalls(screens, result, program, engine.catalog)
+        for (const [i, call] of bindingCalls.entries()) {
+          await services.call(call.service, call.command, call.args as never, { side: 'write', label: `VM_SCREEN ${call.command}` })
+          setProgress(`Binding screen ${i + 1}/${bindingCalls.length}`)
+        }
         const plan = mode === 'run' ? undefined : engine.watch(result)
         if (plan) watch.current = { result, reader: engine.telemetry(result), plan, mode }
         if (plan) await send(engine.subscribe(plan.ids), 'VM SUBSCRIBE')
@@ -267,9 +275,9 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
         setProgress(undefined)
       }
       setSelected(mode === 'debug' ? how : 'continuous')
-      setLoaded({ program, mode, slow })
+      setLoaded({ program, bindingsKey, mode, slow })
     })
-  }, [connected, real, board, loaded, program, act, exec, engine, send, services, stopWatching, validate])
+  }, [connected, real, board, loaded, program, screens, bindingsKey, act, exec, engine, send, services, stopWatching, validate])
   /**
    * The eye. On the running program this session loaded, unchanged since: watch it as it runs, by asking for its telemetry
    * (`SUBSCRIBE`), nothing loaded again; pressed again, stop watching (an empty subscription) and let it run. Otherwise (nothing
@@ -281,7 +289,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
       stopWatching()
       return act(() => send(engine.subscribe([]), 'VM SUBSCRIBE'))
     }
-    if (!(running && loaded !== undefined && loaded.program === program && real)) return run('live')
+    if (!(running && loaded !== undefined && loaded.program === program && loaded.bindingsKey === bindingsKey && real)) return run('live')
     return act(async () => {
       const base = engine.compile(program, { allEnableOuts: true })
       const extra = validate?.() ?? []
@@ -313,7 +321,7 @@ export function useVm(link: RunitLink, linkState: LinkState, program: Project, h
   const ackFault = useCallback(() => act(() => exec('ackFault')), [act, exec])
   const safeStop = useCallback(() => act(() => services.call('SYS', 'STOP')), [act, services])
 
-  const stale = running && loaded !== undefined && loaded.program !== program
+  const stale = running && loaded !== undefined && (loaded.program !== program || loaded.bindingsKey !== bindingsKey)
   const watched = connected && real && watch.current !== undefined
   // `version` is what makes this a new object, so a screen that reads it redraws when a value arrived or a pulse ended.
   const live = useMemo<LiveView>(() => {

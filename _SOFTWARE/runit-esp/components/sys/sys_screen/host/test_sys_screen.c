@@ -382,19 +382,22 @@ static void make_widgets(void)
 static void test_set_gives_the_engine_the_value(void)
 {
     make_widgets();
-    const uint8_t pos[] = {0x0A, 0x00, 0xFE, 0xFF}; /* x 10, y -2 */
-    TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_POS, pos, sizeof(pos)));
+    const uint8_t x[] = {0x0A, 0x00}; /* x 10 */
+    const uint8_t y[] = {0xFE, 0xFF}; /* y -2 */
+    TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_X, x, sizeof(x)));
     TEST_ASSERT_EQUAL_INT(1, s_set_obj);
     TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_TYPE_CONTAINER, s_set_type); /* the engine is told the object's type */
-    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_PROP_POS, s_set_prop);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(pos, s_set_data, sizeof(pos));
+    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_PROP_X, s_set_prop);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(x, s_set_data, sizeof(x));
     TEST_ASSERT_EQUAL_UINT32(0, s_pool_need); /* nothing it copies: only the reserve */
+    TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_Y, y, sizeof(y)));
     const uint8_t value[] = {42, 0, 0, 0};
     TEST_ASSERT_NULL(sys_screen_set(4, SYS_SCREEN_PROP_VALUE, value, sizeof(value)));
     TEST_ASSERT_EQUAL_INT(3, s_set_obj);
     TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_TYPE_BAR, s_set_type);
-    TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_SIZE, pos, sizeof(pos))); /* every widget has a size */
-    TEST_ASSERT_EQUAL_INT(3, s_set_n);
+    TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_WIDTH, x, sizeof(x)));  /* every widget has width and height */
+    TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_HEIGHT, x, sizeof(x)));
+    TEST_ASSERT_EQUAL_INT(5, s_set_n);
 }
 
 static void test_a_text_up_to_text_max_and_the_pool_asked_for_its_copy(void)
@@ -442,7 +445,8 @@ static void test_only_a_property_of_the_widgets_type(void)
         {2, SYS_SCREEN_PROP_TEXT},  /* a container has no text */
         {3, SYS_SCREEN_PROP_VALUE}, /* a label has no value */
         {4, SYS_SCREEN_PROP_TEXT},  /* a bar has no text */
-        {1, SYS_SCREEN_PROP_POS},   /* a screen has none */
+        {1, SYS_SCREEN_PROP_X},     /* a screen has no geometry */
+        {1, SYS_SCREEN_PROP_WIDTH},
         {3, 0},
         {3, SYS_SCREEN_PROP_LAST + 1},
     };
@@ -629,7 +633,8 @@ static void test_resettable_properties_accept_zero_bytes(void)
         uint8_t id;
         uint8_t prop;
     } resettable[] = {
-        {2, SYS_SCREEN_PROP_SIZE},
+        {2, SYS_SCREEN_PROP_WIDTH},
+        {2, SYS_SCREEN_PROP_HEIGHT},
         {1, SYS_SCREEN_PROP_TEXT_COLOR},
         {1, SYS_SCREEN_PROP_BG_COLOR},
         {2, SYS_SCREEN_PROP_BORDER_COLOR},
@@ -643,7 +648,10 @@ static void test_resettable_properties_accept_zero_bytes(void)
         TEST_ASSERT_EQUAL_UINT32(0, s_set_len);
         TEST_ASSERT_EQUAL_UINT32(0, s_pool_need);
     }
-    err_h e = sys_screen_set(2, SYS_SCREEN_PROP_POS, NULL, 0);
+    err_h e = sys_screen_set(2, SYS_SCREEN_PROP_X, NULL, 0);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_LEN, e);
+    err_free(e);
+    e = sys_screen_set(2, SYS_SCREEN_PROP_Y, NULL, 0);
     TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_LEN, e);
     err_free(e);
     e = sys_screen_set(4, SYS_SCREEN_PROP_VALUE, NULL, 0);

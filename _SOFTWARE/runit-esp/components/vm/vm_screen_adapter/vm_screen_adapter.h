@@ -1,15 +1,12 @@
 /**
  * @file
- * @brief vm_screen_adapter: which of the program's values set the widgets of the screen. Two kinds of binding:
- *        - direct: one value (an object, an element of an array) sets one property of a widget, any sys_screen_prop_e
- *          but TEXT (a value, a position, a size, a colour, ...);
- *        - a template: a label's TEXT, made of fixed text and places (vm_screen_template.h), each place bound to one
- *          value; a value that changes renders the template again.
- *        The bindings come with the program (the app sends them after its OPEN, router/vm_screen_router.h) and go
- *        with it (the VM's reset hook). The adapter keeps its own list of the values it shows: at the end of each pass
- *        it reads them (vm_screen_source.h), and when one changed it tells its listener on the UI lane
- *        (vm_screen_events.h), which sets the widgets through sys_screen. Neither the VM nor sys_screen knows of it
- *        (VM_SCREEN_ADAPTER.MD).
+ * @brief vm_screen_adapter: which of the program's values set the widgets of the screen. A binding ties one value (an
+ *        object, an element of an array) to one single-value property of a widget (a text: a STR whole). The bindings
+ *        come with the program (the app sends them after its OPEN, router/vm_screen_router.h) and go with it (the VM's
+ *        reset hook). At the end of each pass the adapter asks which bound values changed (vm_screen_source.h) and
+ *        sends each as a SET event to its listener on the UI lane (vm_screen_events.h) in LATEST (at most one waiting
+ *        per binding) or EVERY (every changed pass queued) mode; the listener sets the widget through sys_screen.
+ *        Neither the VM nor sys_screen knows of it (VM_SCREEN_ADAPTER.MD).
  */
 #pragma once
 
@@ -22,6 +19,16 @@
 #include "vm_screen_source.h"
 #include "vm_screen_template.h"
 
+/** @brief How changes of a bound value are sent to the screen. Wire format: never renumber. */
+//#ref-enum @alias Screen binding mode
+typedef enum vm_screen_mode_e {
+  VM_SCREEN_MODE_LATEST = 0, //@alias Latest @description At most one SET waits in the UI lane; intermediate changes are skipped
+  VM_SCREEN_MODE_EVERY  = 1, //@alias Every @description Every VM pass that changed the value sends a SET (e.g. a chart's points)
+} vm_screen_mode_e;
+
+/** @brief The last member of vm_screen_mode_e */
+#define VM_SCREEN_MODE_LAST VM_SCREEN_MODE_EVERY
+
 /**
  * @brief Hooks the adapter to the VM's passes and loads (vm_exec_add_hooks) and subscribes its listener on the UI
  * lane. Once, at the start, after vm_init.
@@ -30,35 +37,27 @@
 MUST_USE err_h vm_screen_adapter_init(void);
 
 /**
- * @brief Binds `ref` directly to property `prop` of widget `screen_id`: each new value of it is set as the property
- * (POS, SIZE, RANGE: the elements idx and idx + 1). Whether the widget exists and has the property is sys_screen's,
- * when the value is set.
- * @param prop sys_screen_prop_e, not SYS_SCREEN_PROP_TEXT (a text is a template's)
- * @return ERR_VM_SCREEN_PROP{screen_id, prop}, ERR_VM_SCREEN_BIND_TAKEN{screen_id, prop},
- *         ERR_VM_SCREEN_BINDS_FULL{screen_id, max}, or NULL
+ * @brief Binds `ref` to single-value property `prop` of widget `screen_id` in update mode `mode` (TEXT: a STR whole;
+ * RANGE is not bindable). Whether the widget exists and has the property is sys_screen's, when the value is set.
+ * @param prop sys_screen_prop_e (single-value: 1..4 bytes or TEXT)
+ * @param mode vm_screen_mode_e (LATEST or EVERY)
+ * @return ERR_VM_SCREEN_PROP{screen_id, prop}, ERR_VM_SCREEN_MODE{screen_id, mode},
+ *         ERR_VM_SCREEN_BIND_TAKEN{screen_id, prop}, ERR_VM_SCREEN_BINDS_FULL{screen_id, max}, or NULL
  */
-MUST_USE err_h vm_screen_adapter_bind(vm_screen_ref_t ref, uint8_t screen_id, uint8_t prop);
+MUST_USE err_h vm_screen_adapter_bind(vm_screen_ref_t ref, uint8_t screen_id, uint8_t prop, uint8_t mode);
 
 /**
- * @brief Gives label `screen_id` a template: its TEXT is rendered from it. Its places get their values with
- * vm_screen_adapter_bind_place; a place with no value shows "?".
- * @param tmpl As the app compiles it (vm_screen_template.h)
- * @param len  Its bytes, up to CONFIG_VM_SCREEN_TEMPLATE_MAX
- * @return ERR_NULL_PTR, ERR_VM_SCREEN_TEMPLATE{screen_id, pos, reason}, ERR_VM_SCREEN_BIND_TAKEN{screen_id, prop}
- *         (the label's text has a template already), ERR_VM_SCREEN_TEMPLATES_FULL{screen_id, max}, or NULL
+ * @brief Binds a text template to SYS_SCREEN_PROP_TEXT of widget `screen_id` in update mode `mode`.
+ * `data` holds `slot_n` packed `vm_screen_slot_t` entries followed immediately by the UTF-8 template bytes containing
+ * `slot_n` markers of VM_SCREEN_TEMPLATE_SLOT_MARK (0xFF).
+ * @return ERR_VM_SCREEN_MODE, ERR_VM_SCREEN_BIND_TAKEN, ERR_VM_SCREEN_BINDS_FULL, ERR_VM_SCREEN_TEMPLATE,
+ *         ERR_VM_SCREEN_TEMPLATES_FULL, or NULL
  */
-MUST_USE err_h vm_screen_adapter_template(uint8_t screen_id, const char *tmpl, uint32_t len);
+MUST_USE err_h vm_screen_adapter_bind_template(uint8_t screen_id, uint8_t mode, uint8_t slot_n, const void *data,
+                                               uint32_t data_len);
 
-/**
- * @brief Binds `ref` to place `place` of label `screen_id`'s template: each new value of it renders the text again.
- * @param place 0 .. the template's places - 1, in the order of the text
- * @return ERR_VM_SCREEN_NO_TEMPLATE{screen_id}, ERR_VM_SCREEN_PLACE{screen_id, place, places},
- *         ERR_VM_SCREEN_PLACE_TAKEN{screen_id, place}, or NULL
- */
-MUST_USE err_h vm_screen_adapter_bind_place(vm_screen_ref_t ref, uint8_t screen_id, uint8_t place);
-
-/** @brief Drops every binding and template: the VM's reset hook (OPEN, RESET). */
+/** @brief Drops every binding, and the SETs still waiting with them: the VM's reset hook (OPEN, RESET). */
 void vm_screen_adapter_clear(void);
 
-/** @brief Reads every value shown and marks what changed, telling the UI lane once: the VM's sample hook. */
+/** @brief Sends a SET for each binding whose value changed (LATEST respects in-flight, EVERY queues each pass): the VM's sample hook. */
 void vm_screen_adapter_sample(void);

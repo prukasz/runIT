@@ -1,6 +1,7 @@
-import { AppWindow, ChartLine, CircleGauge, Gauge, Lightbulb, Plus, SquareDashed, Type } from 'lucide-react'
+import { AppWindow, ChartLine, CircleGauge, Gauge, Lightbulb, Link2, Plus, SquareDashed, Type } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Badge, Button, TreeAction, TreeChildren, TreeSlab } from '@ui/components'
+import { hasBindings } from './screenBindings'
 import { childrenOf, kindLabel, screenLimits, screensOf, startScreen } from './screens'
 import type { ScreenKind, ScreenObject } from './screens'
 import type { ScreensState } from './useScreens'
@@ -16,6 +17,7 @@ function ObjectRow({ object, state }: { object: ScreenObject; state: ScreensStat
   const Icon = KIND_ICONS[object.kind]
   const inside = childrenOf(state.screens, object.id)
   const start = object.kind === 'screen' && startScreen(state.screens)?.id === object.id
+  const bound = hasBindings(object)
   return (
     <>
       <TreeSlab
@@ -23,7 +25,12 @@ function ObjectRow({ object, state }: { object: ScreenObject; state: ScreensStat
         label={object.name}
         title={`${object.name}: ${kindLabel(object.kind)}`}
         selected={state.selectedId === object.id}
-        badges={start ? <Badge size="compact" tone="info">Start</Badge> : undefined}
+        badges={start || bound ? (
+          <>
+            {bound && <Badge size="compact" tone="accent" title="Bound to VM data"><Link2 className="screens-bound-icon" aria-hidden="true" /></Badge>}
+            {start && <Badge size="compact" tone="info">Start</Badge>}
+          </>
+        ) : undefined}
         onClick={() => state.select(object.id)}
         actions={<TreeAction label={`Remove ${object.name}`} onClick={() => state.remove(object.id)} />}
       />

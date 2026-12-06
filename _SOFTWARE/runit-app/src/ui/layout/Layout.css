@@ -54,6 +54,9 @@ html { font-family: var(--font-sans); line-height: 1.5; -webkit-text-size-adjust
 .shell .main-action-bar { column-gap: clamp(2px, 1.6%, 10px); }
 .shell .main-action-bar button { flex: 0 1 var(--bar-button); min-width: 28px; }
 .shell :is(.main-action-bar, .side-panel-header, .side-panel-icons) svg { width: var(--bar-icon); height: var(--bar-icon); stroke-width: var(--bar-stroke); }
+/* The screen's mode switch (canvas / details): an accent tile, set apart from the plain actions beside it. */
+.shell .main-action-bar button.bar-mode-toggle { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel)); color: var(--active); }
+.shell .main-action-bar button.bar-mode-toggle:hover { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
 
 /* The resize handle: a zero-width item of the flex row at the panel's edge, its hit area reaching over the whole gap, three dots in
    the middle of the gap. It sits beside the cards, not inside them, so their rounded clip does not cut it. */

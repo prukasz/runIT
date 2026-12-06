@@ -11,56 +11,9 @@
 #include "sys_render.h"
 #include "sys_screen.h"
 #include "sys_screen_interface.h"
+#include "sys_screen_props.h"
 
 ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
-
-/** @brief The largest colour, 0xRRGGBB */
-#define COLOR_MAX 0xFFFFFFu
-
-/** @brief The bytes the engine takes from its pool for a chart's point (an i32) */
-#define POINT_BYTES 4u
-
-/** @brief A property's bit in a type's set of properties */
-#define P(name) (1u << SYS_SCREEN_PROP_##name)
-
-_Static_assert(SYS_SCREEN_PROP_LAST < 16, "a type's properties are the bits of a u16");
-
-/** @brief The properties of each type (a screen's at SYS_SCREEN_ENGINE_SCREEN): a new widget is a row here and one of
- *  the engine's table */
-static const uint16_t k_type_props[SYS_SCREEN_TYPE_LAST + 1] = {
-    [SYS_SCREEN_ENGINE_SCREEN]  = P(TEXT_COLOR) | P(BG_COLOR) | P(FONT),
-    [SYS_SCREEN_TYPE_CONTAINER] = P(POS) | P(SIZE) | P(TEXT_COLOR) | P(BG_COLOR) | P(BORDER_COLOR) | P(FONT),
-    [SYS_SCREEN_TYPE_LABEL]     = P(POS) | P(SIZE) | P(TEXT) | P(TEXT_COLOR) | P(BG_COLOR) | P(FONT),
-    [SYS_SCREEN_TYPE_BAR]       = P(POS) | P(SIZE) | P(VALUE) | P(RANGE) | P(BG_COLOR) | P(INDICATOR_COLOR),
-    [SYS_SCREEN_TYPE_ARC]       = P(POS) | P(SIZE) | P(VALUE) | P(RANGE) | P(BG_COLOR) | P(INDICATOR_COLOR),
-    [SYS_SCREEN_TYPE_LED]       = P(POS) | P(SIZE) | P(VALUE) | P(INDICATOR_COLOR),
-    [SYS_SCREEN_TYPE_CHART]     = P(POS) | P(SIZE) | P(VALUE) | P(RANGE) | P(POINTS) | P(BG_COLOR) | P(BORDER_COLOR) |
-                                  P(INDICATOR_COLOR),
-};
-
-/** @brief What a property takes: its value's size, its reset, its most, its pool */
-typedef struct {
-    uint8_t len;  /**< The value's bytes; 0: a text, up to CONFIG_SYS_SCREEN_TEXT_MAX */
-    bool reset;   /**< 0 bytes resets it back to the engine's default (or inherited) */
-    uint8_t pool; /**< The pool's bytes the engine takes per unit of the number (a chart's points) */
-    uint32_t max; /**< The largest value of a number (its len bytes, unsigned); 0: any (the engine clamps) */
-} prop_t;
-
-/** @brief The properties, by sys_screen_prop_e: a new one is a row here, its bit in the types that have it and a case
- *  of the engine's set */
-static const prop_t k_props[SYS_SCREEN_PROP_LAST + 1] = {
-    [SYS_SCREEN_PROP_POS]             = {.len = 4u},
-    [SYS_SCREEN_PROP_SIZE]            = {.len = 4u, .reset = true},
-    [SYS_SCREEN_PROP_TEXT]            = {.len = 0u},
-    [SYS_SCREEN_PROP_VALUE]           = {.len = 4u},
-    [SYS_SCREEN_PROP_TEXT_COLOR]      = {.len = 4u, .reset = true, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_BG_COLOR]        = {.len = 4u, .reset = true, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_BORDER_COLOR]    = {.len = 4u, .reset = true, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_INDICATOR_COLOR] = {.len = 4u, .reset = true, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_FONT]            = {.len = 1u, .reset = true, .max = SYS_SCREEN_FONT_LAST},
-    [SYS_SCREEN_PROP_RANGE]           = {.len = 8u},
-    [SYS_SCREEN_PROP_POINTS]          = {.len = 2u, .pool = POINT_BYTES},
-};
 
 /** @brief The table (ID n is index n - 1): the engine's object (NULL: free) and its type (SYS_SCREEN_ENGINE_SCREEN for
  *  a screen) */
@@ -220,12 +173,12 @@ err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32_t len)
     RENDER_GUARD();
     ERR_CHECK(id_used(id), ERR_SCREEN_NO_OBJECT, .id = id);
     const uint8_t type = s_types[id - 1u];
-    ERR_CHECK(prop >= 1u && prop <= SYS_SCREEN_PROP_LAST && (k_type_props[type] & (1u << prop)) != 0u,
+    ERR_CHECK(prop >= 1u && prop <= SYS_SCREEN_PROP_LAST && (sys_screen_type_props[type] & (1u << prop)) != 0u,
               ERR_SCREEN_PROP_UNKNOWN, .id = id, .type = type, .prop = prop);
-    const prop_t *p = &k_props[prop];
-    const bool text = p->len == 0u;
+    const sys_screen_prop_def_t *p = &sys_screen_props[prop];
+    const bool text = p->size == 0u;
     const bool reset = p->reset && len == 0u;
-    const uint32_t need = text ? CONFIG_SYS_SCREEN_TEXT_MAX : p->len;
+    const uint32_t need = text ? CONFIG_SYS_SCREEN_TEXT_MAX : p->size;
     ERR_CHECK(reset || (text ? len <= need : len == need), ERR_SCREEN_PROP_LEN, .id = id, .prop = prop,
               .len = (uint16_t)(len > UINT16_MAX ? UINT16_MAX : len), .need = (uint16_t)need);
     /* a number with a most or a pool is of 1 .. 4 bytes; a text, a range and a reset have neither */

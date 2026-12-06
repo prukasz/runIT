@@ -1,6 +1,8 @@
 import { bundledEnums, bundledEnumValue, bundledLimit, requestFrame, serviceCall } from '@backend'
 import type { FieldValues, ServiceCatalog } from '@backend'
 import type { DeviceInfo, Section } from '../devices/devices'
+import { readBindings, readTextTemplate } from './screenBindings'
+import type { BindProp, PropertyBinding, TextTemplate } from './screenBindings'
 
 /*
  * The Screens view, pure: the project's screens and their widgets as the board's sys_screen holds them (SYS_SCREEN.MD), the
@@ -48,6 +50,10 @@ export interface ScreenObject {
   readonly borderColor?: string
   readonly indicatorColor?: string
   readonly font?: number
+  /** Dynamic VM bindings per single-value property (`VM_SCREEN` `BIND`, sent with the VM program). */
+  readonly bindings?: Readonly<Partial<Record<BindProp, PropertyBinding>>>
+  /** Formatted label text template (`VM_SCREEN` `BIND_TEMPLATE`, sent with the VM program). */
+  readonly textTemplate?: TextTemplate
 }
 
 /** A property of an object's look: a colour or the font. */
@@ -291,15 +297,16 @@ const set = (id: number, prop: Parameters<typeof propValue>[0], value: readonly 
 const lookBytes = (p: LookProp, value: string | number): number[] =>
   p === 'font' ? [bundledEnumValue('sys_screen_font_e', `SYS_SCREEN_FONT_${value}`)] : le(parseInt(String(value).slice(1), 16), 4)
 
-/** The SETs of an object: all on its NEW or ADD (`before` absent), else what changed (0 bytes resets size, colours or font). */
+/** The SETs of an object: all on its NEW or ADD (`before` absent), else what changed (0 bytes resets width, height, colours or font). */
 const propCommands = (o: ScreenObject, before?: ScreenObject): ScreenCommand[] => {
   const out: ScreenCommand[] = []
-  if (isWidget(o) && (!before || before.x !== o.x || before.y !== o.y)) out.push(set(o.id, 'POS', [...le(o.x ?? 0, 2), ...le(o.y ?? 0, 2)]))
   if (isWidget(o)) {
-    const hasSize = o.w !== undefined && o.h !== undefined
-    const hadSize = before !== undefined && before.w !== undefined && before.h !== undefined
-    if (hasSize && (!before || before.w !== o.w || before.h !== o.h)) out.push(set(o.id, 'SIZE', [...le(o.w!, 2), ...le(o.h!, 2)]))
-    else if (!hasSize && hadSize) out.push(set(o.id, 'SIZE', []))
+    if (!before || before.x !== o.x) out.push(set(o.id, 'X', le(o.x ?? 0, 2)))
+    if (!before || before.y !== o.y) out.push(set(o.id, 'Y', le(o.y ?? 0, 2)))
+    if (o.w !== undefined && (!before || before.w !== o.w)) out.push(set(o.id, 'WIDTH', le(o.w, 2)))
+    else if (o.w === undefined && before?.w !== undefined) out.push(set(o.id, 'WIDTH', []))
+    if (o.h !== undefined && (!before || before.h !== o.h)) out.push(set(o.id, 'HEIGHT', le(o.h, 2)))
+    else if (o.h === undefined && before?.h !== undefined) out.push(set(o.id, 'HEIGHT', []))
   }
   if (o.kind === 'label' && (!before || before.text !== o.text)) out.push(set(o.id, 'TEXT', [...new TextEncoder().encode(o.text ?? '')]))
   // The range before the value: the engine clamps the value to it.
@@ -509,9 +516,12 @@ export const readScreens = (data: unknown): ProjectScreens | undefined => {
     const kind = r.kind as ScreenKind
     if (kind !== 'screen' && !objects.some((p) => p.id === r.parent && (p.kind === 'screen' || p.kind === 'container'))) continue
     const look = Object.fromEntries(lookOf(kind).map((p) => [p, p === 'font' ? (screenFonts().some((f) => f.px === r.font) ? r.font : undefined) : isColor(r[p]) ? r[p] : undefined]))
+    const bindings = readBindings(r.bindings)
+    const textTemplate = kind === 'label' ? readTextTemplate(r.textTemplate) : undefined
     const fields = {
       x: num(r.x), y: num(r.y), w: num(r.w), h: num(r.h), text: typeof r.text === 'string' ? r.text : undefined, parent: kind === 'screen' ? undefined : num(r.parent),
       ...(hasValue(kind) ? { value: num(r.value) } : {}), ...(hasRange(kind) ? { min: num(r.min), max: num(r.max) } : {}), ...(hasPoints(kind) ? { points: num(r.points) } : {}), ...look,
+      bindings, textTemplate,
     }
     objects.push({ id: r.id as number, kind, name: r.name, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) })
   }

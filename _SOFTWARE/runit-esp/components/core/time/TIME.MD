@@ -31,3 +31,4 @@ No battery clock: the time is a client's gift (`board_time_set`, the sys router'
 - `sys_system`: the `TIME` op (`board_time_set`, `board_time_unix_ms`).
 - `sys_event`: `t_ms`, the event's time (`board_time_now_ms`, u64), the same as an error record's. Published from an ISR, where the clock can't be read, it stamps `board_time_uptime_ms` and the event task converts it with `board_time_at_uptime_ms`.
 - The VM keeps its own program time (`vm_clock.h`): it stands still while the program is paused or stepped, which this clock never does.
+- The VM's CLOCK block (VM_BLOCKS.MD): the date and time (`board_time_unix_ms`) and the uptime (`board_time_uptime_us`) as the program's values.

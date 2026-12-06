@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { bundledEnums, bundledEnumValue, bundledServiceCatalog } from '../../src/backend'
+import { createEngine } from '../../src/engine'
+import type { Project } from '../../src/engine'
 import { parseProject, serializeProject, emptyProject, asProfile } from '../../src/app/project/projectFile'
+import {
+  SLOT_FORMAT_WIRE, compileTemplatePayload, formatSlotSeconds, listScreenSources, previewTemplate, screenBindingCalls, screenBindingFrames,
+  TEMPLATE_SLOT_MARK, templateFormatBytes,
+} from '../../src/app/screens/screenBindings'
 import {
   addScreen, addWidget, buildCommands, diffCommands, displayOrientation, displaySize, effectiveBackground,
   effectiveRotation, EMPTY_SCREENS, inheritedText, LVGL_DPI, lvglLook, removeObject, renderStartCalls, screenLimits,
@@ -89,7 +95,10 @@ describe('the screens of a project', () => {
 describe('the commands of the screens', () => {
   it('make every object and show the start screen', () => {
     expect(names(buildCommands(sample()))).toEqual([
-      'NEW 1', 'ADD 2', `SET 2:${prop('POS')}`, `SET 2:${prop('TEXT')}`, 'ADD 3', `SET 3:${prop('POS')}`, `SET 3:${prop('SIZE')}`, `SET 3:${prop('VALUE')}`, 'SHOW 1',
+      'NEW 1',
+      'ADD 2', `SET 2:${prop('X')}`, `SET 2:${prop('Y')}`, `SET 2:${prop('TEXT')}`,
+      'ADD 3', `SET 3:${prop('X')}`, `SET 3:${prop('Y')}`, `SET 3:${prop('WIDTH')}`, `SET 3:${prop('HEIGHT')}`, `SET 3:${prop('VALUE')}`,
+      'SHOW 1',
     ])
     expect(startScreen(sample())?.id).toBe(1)
   })
@@ -97,7 +106,7 @@ describe('the commands of the screens', () => {
   it('send only what changed', () => {
     const s = sample()
     const moved = updateObject(s, 3, { x: 30, value: 70 })
-    expect(names(diffCommands(s, moved, 1, 1) as ScreenCommand[])).toEqual([`SET 3:${prop('POS')}`, `SET 3:${prop('VALUE')}`])
+    expect(names(diffCommands(s, moved, 1, 1) as ScreenCommand[])).toEqual([`SET 3:${prop('X')}`, `SET 3:${prop('VALUE')}`])
     expect(names(diffCommands(s, removeObject(s, 2), 1, 1) as ScreenCommand[])).toEqual(['REMOVE 2'])
     const second = addScreen(s)
     expect(names(diffCommands(s, second.screens, 1, second.id) as ScreenCommand[])).toEqual(['NEW 4', 'SHOW 4'])
@@ -106,8 +115,9 @@ describe('the commands of the screens', () => {
   it('resets size, colours and font with 0-byte SET and removes screens without rebuilding', () => {
     const s = sample()
     const resetSize = diffCommands(s, updateObject(s, 3, { w: undefined, h: undefined }), 1, 1) as ScreenCommand[]
-    expect(names(resetSize)).toEqual([`SET 3:${prop('SIZE')}`])
+    expect(names(resetSize)).toEqual([`SET 3:${prop('WIDTH')}`, `SET 3:${prop('HEIGHT')}`])
     expect(resetSize[0]!.args.value).toEqual([])
+    expect(resetSize[1]!.args.value).toEqual([])
     // Removing the only screen removes it directly; removing a shown screen switches to another existing screen first.
     expect(names(diffCommands(s, removeObject(s, 1), 1, undefined) as ScreenCommand[])).toEqual(['REMOVE 1'])
     const two = addScreen(s)
@@ -167,9 +177,11 @@ describe('the commands of the screens', () => {
     expect(section.id).toBe(bundledEnumValue('settings_record', 'SYS_ACTIONS_ID_SCREENS'))
     const key = bundledEnumValue('module_id', 'MODULE_ID_SCREEN')
     const frames = section.frames.map((f) => [...f])
-    const size = frames.find((f) => f[0] === key && f[3] === 3 && f[4] === prop('SIZE'))
-    expect(size?.slice(5)).toEqual([300 & 0xff, 300 >> 8, 16, 0])
-    const text = frames.find((f) => f[0] === key && f[4] === prop('TEXT'))
+    const width = frames.find((f) => f[0] === key && f[2] === 4 && f[3] === 3 && f[4] === prop('WIDTH'))
+    expect(width?.slice(5)).toEqual([300 & 0xff, 300 >> 8])
+    const height = frames.find((f) => f[0] === key && f[2] === 4 && f[3] === 3 && f[4] === prop('HEIGHT'))
+    expect(height?.slice(5)).toEqual([16, 0])
+    const text = frames.find((f) => f[0] === key && f[2] === 4 && f[4] === prop('TEXT'))
     expect(new TextDecoder().decode(Uint8Array.from(text!.slice(5)))).toBe('Label')
     // The render adapter first: RESET, INSTALL on the display, START.
     expect(frames[0]![0]).toBe(bundledEnumValue('module_id', 'MODULE_ID_RENDER'))
@@ -204,9 +216,9 @@ describe('the arc, the LED and the chart', () => {
     const s = updateObject(updateObject(gauges(), 2, { min: -20, max: 300, value: 120 }), 4, { points: 300, max: 50 })
     expect(names(buildCommands(s))).toEqual([
       'NEW 1',
-      'ADD 2', `SET 2:${prop('POS')}`, `SET 2:${prop('SIZE')}`, `SET 2:${prop('RANGE')}`, `SET 2:${prop('VALUE')}`,
-      'ADD 3', `SET 3:${prop('POS')}`, `SET 3:${prop('VALUE')}`,
-      'ADD 4', `SET 4:${prop('POS')}`, `SET 4:${prop('SIZE')}`, `SET 4:${prop('RANGE')}`, `SET 4:${prop('POINTS')}`,
+      'ADD 2', `SET 2:${prop('X')}`, `SET 2:${prop('Y')}`, `SET 2:${prop('WIDTH')}`, `SET 2:${prop('HEIGHT')}`, `SET 2:${prop('RANGE')}`, `SET 2:${prop('VALUE')}`,
+      'ADD 3', `SET 3:${prop('X')}`, `SET 3:${prop('Y')}`, `SET 3:${prop('VALUE')}`,
+      'ADD 4', `SET 4:${prop('X')}`, `SET 4:${prop('Y')}`, `SET 4:${prop('WIDTH')}`, `SET 4:${prop('HEIGHT')}`, `SET 4:${prop('RANGE')}`, `SET 4:${prop('POINTS')}`,
       'SHOW 1',
     ])
     const value = (id: number, p: string) => buildCommands(s).find((c) => c.command === 'SET' && c.args.id === id && c.args.prop === prop(p))?.args.value
@@ -270,5 +282,107 @@ describe("a LED's colour", () => {
     expect(darken('#ff8040', 255)).toBe('#ff8040')
     expect(darken('#ff8040', 0)).toBe('#000000')
     expect(darken('#ff8040', 128)).toBe('#804020')
+  })
+})
+
+describe('VM bindings and text templates', () => {
+  const vmProgram = (): Project => ({
+    variables: [
+      { kind: 'value', id: 'v_temp', name: 'temp', type: 'f32', count: 1 },
+      { kind: 'value', id: 'v_arr', name: 'pts', type: 'i32', count: 3 },
+      { kind: 'value', id: 'v_unit', name: 'unit', type: 'str', count: 16 },
+    ],
+    blocks: [
+      {
+        id: 'periodic1',
+        type: 'periodic',
+        values: { period: 500 },
+        inputs: [],
+        outputs: [],
+        enables: [],
+        enableMode: 'any',
+      },
+    ],
+  })
+
+  it('lists VM variables (including array elements) and block outputs', () => {
+    const engine = createEngine()
+    const sources = listScreenSources(vmProgram(), engine.catalog)
+    expect(sources.map((s) => s.label)).toContain('temp')
+    expect(sources.map((s) => s.label)).toContain('pts[0]')
+    expect(sources.map((s) => s.label)).toContain('pts[2]')
+    expect(sources.map((s) => s.label)).toContain('unit')
+    expect(sources.some((s) => s.source.kind === 'done' && s.source.block === 'periodic1')).toBe(true)
+  })
+
+  it('shows seconds in a time slot as the board does: a time of day or a duration', () => {
+    expect(formatSlotSeconds(1700000000 + 7200, 'time')).toBe('00:13:20')
+    expect(formatSlotSeconds(-1, 'time')).toBe('23:59:59')
+    expect(formatSlotSeconds(93785.9, 'duration')).toBe('26:03:05')
+    expect(formatSlotSeconds(-65, 'duration')).toBe('-0:01:05')
+    expect(formatSlotSeconds(Number.NaN, 'duration')).toBe('--')
+    const engine = createEngine()
+    const tpl = { text: 'Up {0}', slots: [{ source: { kind: 'variable', id: 'v_temp' } as const, format: 'duration' as const }] }
+    expect(previewTemplate(tpl, vmProgram(), engine.catalog, () => '3725')).toBe('Up 1:02:05')
+  })
+
+  it('compiles BIND and BIND_TEMPLATE (0xFF markers, no braces on wire) and round-trips through readScreens', () => {
+    const engine = createEngine()
+    const prog = vmProgram()
+    const compiled = engine.compile(prog, { allEnableOuts: true })
+    expect(compiled.ok).toBe(true)
+
+    const a = addScreen(EMPTY_SCREENS)
+    const b = addWidget(a.screens, 'label', a.id!)
+    const c = addWidget(b.screens, 'chart', a.id!)
+    let s = updateObject(c.screens, b.id!, {
+      textTemplate: {
+        text: 'T: {0} {1}',
+        slots: [
+          { source: { kind: 'variable', id: 'v_temp' }, decimals: 2 },
+          { source: { kind: 'variable', id: 'v_unit' }, format: 'duration' },
+        ],
+      },
+      bindings: {
+        w: { source: { kind: 'variable', id: 'v_arr', idx: 1 } },
+      },
+    })
+    s = updateObject(s, c.id!, {
+      bindings: {
+        value: { source: { kind: 'variable', id: 'v_temp' }, mode: 'every' },
+      },
+    })
+
+    // Project JSON round-trip preserves bindings and textTemplate.
+    expect(readScreens(JSON.parse(JSON.stringify(s)))).toEqual(s)
+
+    // Preview and format byte count.
+    const tpl = s.objects[1]!.textTemplate!
+    expect(previewTemplate(tpl, prog, engine.catalog)).toBe('T: {temp} {unit}')
+    expect(templateFormatBytes(tpl)).toBe(6) // 'T', ':', ' ', 0xFF, ' ', 0xFF
+
+    // Binary template payload: 2 slots * 6 bytes (the last the format) + format text with 0xFF markers (no `{` or `}`).
+    const payload = compileTemplatePayload(tpl, compiled, prog, engine.catalog)!
+    expect(payload.slot_n).toBe(2)
+    const tempObj = compiled.ids.variables.get('v_temp')!
+    const unitObj = compiled.ids.variables.get('v_unit')!
+    expect(payload.data.slice(0, 12)).toEqual([
+      tempObj & 0xff, (tempObj >> 8) & 0xff, 0, 0, 2, SLOT_FORMAT_WIRE.number,
+      unitObj & 0xff, (unitObj >> 8) & 0xff, 0, 0, 0, SLOT_FORMAT_WIRE.duration,
+    ])
+    expect(payload.data.slice(12)).toEqual([0x54, 0x3a, 0x20, TEMPLATE_SLOT_MARK, 0x20, TEMPLATE_SLOT_MARK])
+
+    // Full VM_SCREEN calls & wire frames.
+    const calls = screenBindingCalls(s, compiled, prog, engine.catalog)
+    expect(calls.map((x) => x.command)).toEqual(['BIND_TEMPLATE', 'BIND', 'BIND'])
+    const every = bundledEnumValue('vm_screen_mode_e', 'VM_SCREEN_MODE_EVERY')
+    const latest = bundledEnumValue('vm_screen_mode_e', 'VM_SCREEN_MODE_LATEST')
+    expect(calls[1]!.args).toMatchObject({ screen_id: b.id, prop: prop('WIDTH'), idx: 1, mode: latest })
+    expect(calls[2]!.args).toMatchObject({ screen_id: c.id, prop: prop('VALUE'), mode: every })
+
+    const frames = screenBindingFrames(bundledServiceCatalog(), s, compiled, prog, engine.catalog)
+    expect(frames).toHaveLength(3)
+    const vmScreenKey = bundledEnumValue('module_id', 'MODULE_ID_VM_SCREEN')
+    expect(frames.every((f) => f[0] === vmScreenKey)).toBe(true)
   })
 })

@@ -82,13 +82,15 @@ menu "sys_event"
 
         config SYS_EVENT_UI_QUEUE_BYTES
             int "Queue (bytes)"
-            default 512
+            default 2048
             range 256 16384
             help
               Room of the lane's ring buffer for its events waiting for its
               task. An event takes the buffer's 8 B, its own 4 B, its 20 B
-              header and its payload. A multiple of 4. A full buffer drops
-              the event.
+              header and its payload. A multiple of 4. At most one SET of
+              each screen binding waits (vm_screen_adapter): a number takes
+              44 B, so the default holds every binding's; a SET that does
+              not fit is sent again at the next pass.
 
         config SYS_EVENT_UI_TASK_PRIO
             int "Task priority"

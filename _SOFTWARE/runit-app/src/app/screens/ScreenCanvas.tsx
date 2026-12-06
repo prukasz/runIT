@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { Monitor, Plus } from 'lucide-react'
+import type { Catalog, Project } from '@engine'
 import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
+import { useLive } from '../run/live'
+import { previewTemplate } from './screenBindings'
 import { childrenOf, darken, defaultSize, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange } from './screens'
 import type { ScreenObject } from './screens'
 import type { ScreensState } from './useScreens'
@@ -53,7 +56,7 @@ const caretToEnd = (el: HTMLElement) => {
  * A label's text: drawn, or typed in place while `typing` (each change an edit of the label's text, at most the board's
  * bytes; Enter, Escape or a click elsewhere ends it).
  */
-function LabelText({ object, typing, onText, onDone }: { object: ScreenObject; typing: Typing | undefined; onText: (text: string) => void; onDone: () => void }) {
+function LabelText({ object, typing, preview, onText, onDone }: { object: ScreenObject; typing: Typing | undefined; preview?: string; onText: (text: string) => void; onDone: () => void }) {
   const ref = useRef<HTMLSpanElement>(null)
   const last = useRef('')
   useLayoutEffect(() => {
@@ -64,7 +67,7 @@ function LabelText({ object, typing, onText, onDone }: { object: ScreenObject; t
     el.focus()
     caretToEnd(el)
   }, [typing])
-  if (!typing) return <span className="lv-text">{object.text ?? ''}</span>
+  if (!typing) return <span className="lv-text">{preview ?? object.text ?? ''}</span>
   return (
     <span
       ref={ref}
@@ -145,17 +148,23 @@ function ChartGrid({ look }: { look: Look }) {
 }
 
 /** One widget drawn as LVGL's default theme draws it, at its place in its parent's content box; a container holds its own. */
-function Widget({ object, state, look, typing, onGrab, onToggleDetails, onType, onText, onTypingDone }: {
+function Widget({ object, state, look, typing, program, catalog, onGrab, onToggleDetails, onType, onText, onTypingDone }: {
   object: ScreenObject
   state: ScreensState
   look: Look
   typing: Typing | undefined
+  program?: Project
+  catalog?: Catalog
   onGrab: (event: PointerEvent<HTMLElement>, object: ScreenObject, mode: Drag['mode']) => void
   onToggleDetails: () => void
   onType: (object: ScreenObject, start: string) => void
   onText: (object: ScreenObject, text: string) => void
   onTypingDone: () => void
 }) {
+  const live = useLive()
+  const labelPreview = object.kind === 'label' && object.textTemplate && program && catalog
+    ? previewTemplate(object.textTemplate, program, catalog, live.text)
+    : undefined
   const own = defaultSize(object.kind)
   const x = object.x ?? 0
   const y = object.y ?? 0
@@ -178,7 +187,7 @@ function Widget({ object, state, look, typing, onGrab, onToggleDetails, onType, 
           ? ledStyle(object, look)
           : object.kind !== 'arc' && object.bgColor ? { background: object.bgColor } : {}
   const textStyle: CSSProperties = { ...(object.kind !== 'container' && object.textColor ? { color: object.textColor } : {}), ...fontStyle(object.font) }
-  const props = { state, look, typing, onGrab, onToggleDetails, onType, onText, onTypingDone }
+  const props = { state, look, typing, program, catalog, onGrab, onToggleDetails, onType, onText, onTypingDone }
   const { min, max } = valueRange(object)
   const pct = fraction(object.value ?? min, min, max) * 100
   const barIndicStyle: CSSProperties = barHor
@@ -190,9 +199,9 @@ function Widget({ object, state, look, typing, onGrab, onToggleDetails, onType, 
       style={{ ...style, ...kindStyle, ...textStyle }}
       title={object.name}
       onPointerDown={(event) => onGrab(event, object, 'move')}
-      onDoubleClick={(event) => { event.stopPropagation(); if (object.kind === 'label') onType(object, object.text ?? ''); else onToggleDetails() }}
+      onDoubleClick={(event) => { event.stopPropagation(); if (object.kind === 'label' && !object.textTemplate) onType(object, object.text ?? ''); else onToggleDetails() }}
     >
-      {object.kind === 'label' && <LabelText object={object} typing={typing?.id === object.id ? typing : undefined} onText={(text) => onText(object, text)} onDone={onTypingDone} />}
+      {object.kind === 'label' && <LabelText object={object} typing={typing?.id === object.id ? typing : undefined} preview={labelPreview} onText={(text) => onText(object, text)} onDone={onTypingDone} />}
       {object.kind === 'bar' && <div className="lv-bar-indicator" style={barIndicStyle} />}
       {object.kind === 'arc' && <ArcDrawing object={object} w={w ?? 0} h={h ?? 0} look={look} />}
       {object.kind === 'chart' && <ChartGrid look={look} />}
@@ -213,7 +222,7 @@ function Widget({ object, state, look, typing, onGrab, onToggleDetails, onType, 
  * it (every step drawn and, while live, sent to the board; one undo step, made when the pointer is let go), the arrows move the selected widget by a px (Shift: 10), Delete removes it; a double-click opens or
  * hides its details. A selected label takes what is typed (a key, Enter, F2 or a double-click starts it), on the canvas.
  */
-export function ScreenCanvas({ state, onOpenDisplay, onToggleDetails }: { state: ScreensState; onOpenDisplay: () => void; onToggleDetails: () => void }) {
+export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onToggleDetails }: { state: ScreensState; program?: Project; catalog?: Catalog; onOpenDisplay: () => void; onToggleDetails: () => void }) {
   const stage = useRef<HTMLDivElement>(null)
   const [room, setRoom] = useState({ w: 0, h: 0 })
   const [drag, setDrag] = useState<Drag | undefined>()
@@ -296,8 +305,8 @@ export function ScreenCanvas({ state, onOpenDisplay, onToggleDetails }: { state:
     if (!o) return
     if (event.key === 'Delete') { event.preventDefault(); state.remove(o.id); return }
     if (o.kind === 'screen') return
-    // A selected label takes what is typed: a key adds itself, Enter and F2 go on from the text.
-    if (o.kind === 'label' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    // A selected label takes what is typed: a key adds itself, Enter and F2 go on from the text (unless templated).
+    if (o.kind === 'label' && !o.textTemplate && !event.ctrlKey && !event.metaKey && !event.altKey) {
       if (event.key === 'Enter' || event.key === 'F2') { event.preventDefault(); type(o, o.text ?? ''); return }
       if (event.key.length === 1 && textBytes((o.text ?? '') + event.key) <= screenLimits().text) { event.preventDefault(); type(o, (o.text ?? '') + event.key); return }
     }
@@ -317,7 +326,7 @@ export function ScreenCanvas({ state, onOpenDisplay, onToggleDetails }: { state:
           style={{ width: size.w, height: size.h, transform: `scale(${zoom})`, background: surface.bgColor ?? look.screen.background, color: surface.textColor ?? look.screen.color, fontSize: look.font.size, lineHeight: `${look.font.lineHeight}px`, ...fontStyle(surface.font), ['--zoom' as string]: zoom }}
           onDoubleClick={onToggleDetails}
         >
-          {childrenOf(state.drawn, shown.id).map((o) => <Widget key={o.id} object={o} state={state} look={look} typing={typing} onGrab={grab} onToggleDetails={onToggleDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
+          {childrenOf(state.drawn, shown.id).map((o) => <Widget key={o.id} object={o} state={state} look={look} typing={typing} program={program} catalog={catalog} onGrab={grab} onToggleDetails={onToggleDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
         </div>
       </div>
       <div className="screens-caption">{shown.name} · {state.display.name} · {size.w} × {size.h} px · {rotationLabel(state.rotation)} · {Math.round(zoom * 100)}%</div>

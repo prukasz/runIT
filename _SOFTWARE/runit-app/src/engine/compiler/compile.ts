@@ -130,15 +130,10 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     resolved.set(instance.id, { instance, type, variant, pins })
   }
 
-  /* what is read: which outputs and enable-outs other blocks use */
-  const usedOutputs = new Map<string, Set<number>>()
+  /* what is read: which enable-outs other blocks use */
   const usedEno = new Set<string>()
   const noteUse = (source: Source) => {
-    if (source.kind === 'output') {
-      const set = usedOutputs.get(source.block)
-      if (set) set.add(source.pin)
-      else usedOutputs.set(source.block, new Set([source.pin]))
-    } else if (source.kind === 'eno') usedEno.add(source.block)
+    if (source.kind === 'eno') usedEno.add(source.block)
   }
   for (const instance of project.blocks) {
     for (const s of instance.inputs) if (s) noteUse(s)
@@ -180,11 +175,8 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     const r = resolved.get(id)
     if (!r) continue
     const { instance, pins } = r
-    const used = usedOutputs.get(id)
-    let lastUsed = -1
-    for (let i = 0; i < pins.outputs.length; i++) if (instance.outputs[i] || used?.has(i)) lastUsed = i
-    const minQ = r.pins.shape.minQ
-    const count = Math.min(pins.outputs.length, Math.max(minQ, lastUsed + 1))
+    // Every output has its object, wired or not: a screen, the live view or the debugger may read any of them.
+    const count = pins.outputs.length
     outputCount.set(id, count)
     const written: { out: (number | undefined)[]; eno?: number } = { out: [] }
     outputs.set(id, written)

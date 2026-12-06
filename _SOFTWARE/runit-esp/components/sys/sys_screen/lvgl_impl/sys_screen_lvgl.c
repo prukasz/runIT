@@ -45,15 +45,13 @@ static const lv_font_t *const k_fonts[SYS_SCREEN_FONT_LAST + 1] = {
 /* ---- values ---------------------------------------------------------------------------------------------------- */
 
 /**
- * @brief Two little-endian i16 of a value (POS, SIZE).
- * @param data The value, 4 bytes
- * @param[out] a The first
- * @param[out] b The second
+ * @brief A little-endian i16 of a value (X, Y, WIDTH, HEIGHT).
+ * @param data The value, 2 bytes
+ * @return The number
  */
-static void two_i16(const uint8_t *data, int16_t *a, int16_t *b)
+static int16_t i16_of(const uint8_t *data)
 {
-    *a = (int16_t)(data[0] | (data[1] << 8));
-    *b = (int16_t)(data[2] | (data[3] << 8));
+    return (int16_t)(data[0] | (data[1] << 8));
 }
 
 /**
@@ -112,20 +110,25 @@ static void set_color(lv_obj_t *obj, lv_style_prop_t prop, lv_style_selector_t s
  */
 static void shared_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
 {
-    int16_t a;
-    int16_t b;
     switch (prop) {
-    case SYS_SCREEN_PROP_POS:
-        two_i16(data, &a, &b);
-        lv_obj_set_pos(obj, a, b);
+    case SYS_SCREEN_PROP_X:
+        lv_obj_set_x(obj, i16_of(data));
         break;
-    case SYS_SCREEN_PROP_SIZE:
+    case SYS_SCREEN_PROP_Y:
+        lv_obj_set_y(obj, i16_of(data));
+        break;
+    case SYS_SCREEN_PROP_WIDTH:
         if (len == 0u) {
             lv_obj_remove_local_style_prop(obj, LV_STYLE_WIDTH, LV_PART_MAIN);
+        } else {
+            lv_obj_set_width(obj, i16_of(data));
+        }
+        break;
+    case SYS_SCREEN_PROP_HEIGHT:
+        if (len == 0u) {
             lv_obj_remove_local_style_prop(obj, LV_STYLE_HEIGHT, LV_PART_MAIN);
         } else {
-            two_i16(data, &a, &b);
-            lv_obj_set_size(obj, a, b);
+            lv_obj_set_height(obj, i16_of(data));
         }
         break;
     case SYS_SCREEN_PROP_TEXT_COLOR:
