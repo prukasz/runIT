@@ -22,6 +22,7 @@
 #include "sys_system.h"
 #include "sys_watch.h"
 #include "vm_router.h"
+#include "vm_screen_adapter.h"
 
 #define TAG __FILE_NAME__
 
@@ -47,6 +48,7 @@ void runit_start(void) {
   // The modules' ports before the links to them.
   err_report(sys_log_init());
   err_report(vm_init());
+  err_report(vm_screen_adapter_init());
   err_report(runit_data_matrix_setup());
   err_set_sink(error_sink);
   err_report(sys_device_create_system(RUNIT_DEV_GPIO, RUNIT_DEV_TYPE_GPIO, NULL, 0u));

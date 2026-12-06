@@ -62,6 +62,7 @@ err_h vm_loader_reset(void) {
   vm_retain_save_stopped();  // last values of the program going away
   vm_exec_reset();
   vm_sub_reset();
+  vm_exec_hooks_reset();
   vm_store_reset();
   vm_retain_on_reset();
   s_state = VM_LOAD_EMPTY;
@@ -104,6 +105,7 @@ err_h vm_loader_open(uint16_t obj_cnt, uint16_t acc_cnt, uint16_t blk_cnt, uint3
      vm_store_open releases its pool before allocating the new one. */
   vm_exec_reset();
   vm_sub_reset();
+  vm_exec_hooks_reset();
   const uint16_t counts[VM_REG_CNT] = {
       [VM_REG_OBJ] = obj_cnt,
       [VM_REG_ACC] = acc_cnt,

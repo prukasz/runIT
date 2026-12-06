@@ -157,6 +157,7 @@ The deferred events and the queued listeners go through **lanes**: each lane is 
 |---|---|---|---|
 | `SYS` | The system's: `SYS`, `SESSION`, `PROVIDER`, `PWRM`, `RENDER`, `VM` | `CONFIG_SYS_EVENT_SYS_TASK_PRIO` | – |
 | `DEVICE` | The devices': the contracts' (`IO`, `HBRIDGE`, `PMON`, `VREG`, `PD`, `UART`), the registry's (`SYS_DEVICE`), every type's own | `CONFIG_SYS_EVENT_DEVICE_TASK_PRIO` | the power manager, `sys_device_remote` |
+| `UI` | The screen's: `VM_SCREEN` (the program's values changed) | `CONFIG_SYS_EVENT_UI_TASK_PRIO`, below the router's work task | `vm_screen_adapter` (sets the widgets, under the render lock) |
 
 - **The lane is the table's** (`SYS_EVENTS_DECLARE(P, MODULE_ID_<NAME>, LANE)`), so all the events of one module go one way and keep their order. Between lanes there is no order: whichever task gets there first delivers first; `t_ms` says when each happened.
 - **It travels in the event**: bits 4..7 of `flags` (`SYS_EVENT_FLAG_LANE`, `SYS_EVENT_LANE_OF`). An event passed on (another board's: `sys_device_remote`, `sys_event_stream`) keeps the lane its board gave it.

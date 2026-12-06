@@ -47,7 +47,7 @@ MUST_USE err_h vm_sub_subscribe(const uint16_t* ids, uint16_t count);
 
 /**
  * @brief Take over a new subscription list, then send what changed since the
- *        last sample (ADD_OBJECTS / SET_DATA frames). Called by vm_exec's sample hook at
+ *        last sample (ADD_OBJECTS / SET_DATA frames). Called by vm_exec's sample hook (vm_exec_add_hooks) at
  *        the end of every completed pass; must not run concurrently with a pass.
  */
 void vm_sub_scan(void);

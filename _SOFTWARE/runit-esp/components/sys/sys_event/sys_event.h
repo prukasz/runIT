@@ -59,7 +59,8 @@ extern "C" {
  * A lane is a row here and its three options in the Kconfig. */
 #define SYS_EVENT_LANES(X) \
   X(SYS)                   \
-  X(DEVICE)
+  X(DEVICE)                \
+  X(UI)
 
 #define SYS_EVENT__LANE_ENUM(L) SYS_EVENT_LANE_##L,
 typedef enum { SYS_EVENT_LANES(SYS_EVENT__LANE_ENUM) SYS_EVENT_LANE_COUNT } sys_event_lane_e;

@@ -404,7 +404,7 @@ static void sample(void) {
 
 err_h vm_sub_init(void) {
   ERR_TRY(data_matrix_register(&s_port));
-  vm_exec_set_sample_hook(vm_sub_scan);
+  ERR_TRY(vm_exec_add_hooks((vm_exec_hooks_t){.sample = vm_sub_scan}));
   return NULL;
 }
 

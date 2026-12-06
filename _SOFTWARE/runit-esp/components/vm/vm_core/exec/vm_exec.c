@@ -37,7 +37,6 @@ static struct {
   volatile bool save_req;     // the retained values to be saved once no pass runs (vm_exec_request_retain_save)
   volatile uint8_t cause;     // vm_event_cause_e of the last mode change asked for (STATE's cause)
   vm_run_mode_e published;    // the mode the last STATE told (VM task only)
-  void (*sample_hook)(void);  // telemetry sampling, called at the end of every completed pass
 } s_exec;
 
 /* Starts non-zero, so it stays out of s_exec (which stays in .bss). */
@@ -190,8 +189,25 @@ static void rearm(void) {
   }
 }
 
-void vm_exec_set_sample_hook(void (*hook)(void)) {
-  s_exec.sample_hook = hook;
+static vm_exec_hooks_t s_hooks[VM_EXEC_HOOKS_MAX];  // added at the start, read by the VM task and the loader
+static uint32_t s_hooks_n;
+
+err_h vm_exec_add_hooks(vm_exec_hooks_t hooks) {
+  ERR_CHECK(s_hooks_n < VM_EXEC_HOOKS_MAX, ERR_FULL, .max = VM_EXEC_HOOKS_MAX);
+  s_hooks[s_hooks_n++] = hooks;
+  return NULL;
+}
+
+void vm_exec_hooks_reset(void) {
+  for (uint32_t i = 0u; i < s_hooks_n; i++) {
+    if (s_hooks[i].reset != NULL) s_hooks[i].reset();
+  }
+}
+
+static void sample(void) {
+  for (uint32_t i = 0u; i < s_hooks_n; i++) {
+    if (s_hooks[i].sample != NULL) s_hooks[i].sample();
+  }
 }
 
 // Records are queued on the router, never run on this task (vm_exec.h).
@@ -231,9 +247,9 @@ static bool block_gate(uint16_t id) {
     portEXIT_CRITICAL(&s_program_mux);
     /* Block mode: the operator is stepping, so what the block before this one did is sent now, once per stop, rather than at the end
        of the pass (the pass sample sends only what changed since). This task is the pass: sampling here does not run beside it. */
-    if (!sampled && s_exec_preset.selected == VM_RUN_BLOCK && s_exec.sample_hook) {
+    if (!sampled && s_exec_preset.selected == VM_RUN_BLOCK) {
       sampled = true;
-      s_exec.sample_hook();
+      sample();
     }
     vTaskDelay(1);
     portENTER_CRITICAL(&s_program_mux);
@@ -372,7 +388,7 @@ void vm_exec_pass(void) {
 
   // Order within pass: execute blocks -> sample subscriptions -> retained values
   bool completed = !vm_exec_cancelled();
-  if (completed && s_exec.sample_hook) s_exec.sample_hook();
+  if (completed) sample();
   vm_stats_phase_end(VM_PH_SAMPLE);
   if (completed) vm_retain_on_pass(t0 / 1000u);  // retention runs on the real clock, not program time
   vm_stats_phase_end(VM_PH_RETAIN);

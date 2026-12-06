@@ -1,0 +1,28 @@
+{
+  "sources": [
+    "vm_screen_adapter.c",
+    "vm_screen_template.c"
+  ],
+  "tests": [
+    "host/test_vm_screen_adapter.c",
+    "host/test_vm_screen_template.c"
+  ],
+  "includes": [
+    "errors",
+    "router",
+    "../errors",
+    "../events",
+    "../vm_core",
+    "../vm_core/obj",
+    "../vm_core/exec",
+    "../vm_core/block",
+    "../vm_core/store",
+    "../vm_core/host",
+    "../../sys/sys_screen",
+    "../../sys/sys_screen/errors"
+  ],
+  "config": "host/vm_screen_adapter_host_config.h",
+  "deps": [
+    "sys_event"
+  ]
+}

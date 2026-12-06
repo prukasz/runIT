@@ -75,7 +75,7 @@ MUST_USE err_h sys_screen_show(uint8_t id);                                 // a
 
 - Every call takes the render lock (`sys_render_lock`) and calls the engine only under it.
 - New and add check the ID's range (and add the type) first, then under the lock: add an existing parent; both a free ID, the reserve of the engine's pool (`sys_render_pool_check(0)`: `ERR_RENDER_NOT_INSTALLED`, `ERR_RENDER_POOL_BELOW_RESERVE`); new the room for a screen; last what the engine made (`ERR_SCREEN_CREATE_FAILED`). A failed call leaves the table and the engine as they were.
-- Set checks the ID's range and the data, then under the lock: an object, a property of its type (`ERR_SCREEN_PROP_UNKNOWN`), the value's size (`ERR_SCREEN_PROP_LEN`), a number's most (`ERR_SCREEN_PROP_VALUE`), the pool's room for the engine's copy of a text (`sys_render_pool_check(len + 1)`); the app and the VM both call it.
+- Set checks the ID's range and the data, then under the lock: an object, a property of its type (`ERR_SCREEN_PROP_UNKNOWN`), the value's size (`ERR_SCREEN_PROP_LEN`), a number's most (`ERR_SCREEN_PROP_VALUE`), the pool's room for the engine's copy of a text (`sys_render_pool_check(len + 1)`); the app calls it through the router, the program through `vm_screen_adapter` (`../../vm/vm_screen_adapter/VM_SCREEN_ADAPTER.MD`), which alone knows both.
 - Show checks an object that is a screen (`ERR_SCREEN_NOT_A_SCREEN`).
 - The render adapter's reset removes every object: the first object made subscribes an inline listener to `RENDER_EV_RESET`, published under the render lock while the engine still has the objects.
 

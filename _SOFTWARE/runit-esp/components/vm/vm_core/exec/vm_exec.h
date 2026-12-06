@@ -138,8 +138,27 @@ void vm_exec_pass(void);
 /** @brief Execute a contiguous range of blocks [start, end). Used for spans/loops. */
 void vm_exec_run_range(uint16_t start, uint16_t end);
 
-/** @brief Set telemetry hook called at the end of each completed pass. */
-void vm_exec_set_sample_hook(void (*hook)(void));
+/** @brief The most modules hooked to the program's moments (vm_exec_add_hooks): its telemetry and the screen. */
+#define VM_EXEC_HOOKS_MAX 2u
+
+/** @brief What a module that keeps something of the program does at its moments. Either may be NULL. */
+typedef struct {
+  /** At the end of each completed pass and at each stop of block mode, on the VM task: no block runs, the values are
+   * the pass's. Short: the next pass waits for it. */
+  void (*sample)(void);
+  /** The program is being replaced or reset (OPEN, RESET, a failed load), under the program barrier: drop what names
+   * it. Before OPEN returns, so whatever comes after the OPEN is the new program's. */
+  void (*reset)(void);
+} vm_exec_hooks_t;
+
+/**
+ * @brief Adds a module's hooks. At the start, before the VM runs.
+ * @return ERR_FULL{max} past VM_EXEC_HOOKS_MAX, or NULL
+ */
+MUST_USE err_h vm_exec_add_hooks(vm_exec_hooks_t hooks);
+
+/** @brief Calls every reset hook: the loader's, under the program barrier. */
+void vm_exec_hooks_reset(void);
 
 /**
  * @brief err_report() of @p chain from inside a pass, with the block watchdog paused.

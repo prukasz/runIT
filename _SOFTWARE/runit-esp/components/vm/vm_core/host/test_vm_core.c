@@ -431,6 +431,29 @@ static void test_a_protected_object_refuses_a_runtime_write(void) {
   TEST_ASSERT_EQUAL_FLOAT(0.0f, vmh_get_f(prot, 0));
 }
 
+/* ---- A module's hooks ---- */
+
+static uint32_t s_samples, s_resets;
+static void hook_sample(void) { s_samples++; }
+static void hook_reset(void) { s_resets++; }
+
+static void test_a_modules_hooks_sample_each_pass_and_reset_with_the_program(void) {
+  TEST_ASSERT_NULL(vm_exec_add_hooks((vm_exec_hooks_t){.sample = hook_sample, .reset = hook_reset}));
+  TEST_ASSERT_EQUAL_UINT32(ERR_FULL, vmh_tag(vm_exec_add_hooks((vm_exec_hooks_t){.sample = hook_sample})));
+  vmh_prog_t p;
+  uint16_t a, b;
+  prog_copy(&p, &a, &b);
+  vmh_start_scan(&p);
+  const uint32_t resets = s_resets;  // the OPEN reset them
+  TEST_ASSERT_GREATER_THAN_UINT32(0u, resets);
+  s_samples = 0u;
+  vmh_pass();
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(2u, s_samples);
+  TEST_ASSERT_NULL(vmh_op(VM_OP_RESET, NULL, 0));
+  TEST_ASSERT_EQUAL_UINT32(resets + 1u, s_resets);
+}
+
 /* ---- Telemetry ---- */
 
 static void test_telemetry_sends_a_subscribed_object_once_then_only_its_changes(void) {
@@ -618,6 +641,7 @@ int main(void) {
   RUN_TEST(test_a_literal_step_reads_an_element_and_one_past_the_end_is_refused);
   RUN_TEST(test_a_name_step_finds_a_child_through_a_ptr_cell);
   RUN_TEST(test_a_protected_object_refuses_a_runtime_write);
+  RUN_TEST(test_a_modules_hooks_sample_each_pass_and_reset_with_the_program);
   RUN_TEST(test_telemetry_sends_a_subscribed_object_once_then_only_its_changes);
   RUN_TEST(test_telemetry_with_no_link_samples_nothing_and_a_link_gets_the_change_since);
   RUN_TEST(test_a_retained_value_survives_a_reload_until_cleared);

@@ -13,7 +13,7 @@ Component `runit-esp/components/app/runit/`. The last layer: it knows every modu
 
 ## Boot order
 
-`nvs_store_init`, `board_id_init`, `sys_actions_init`, `sys_board_init`, `router_init`, `sys_log_init`, `vm_init` (the modules' ports before the links to them; the VM's `VM_STREAM`), `runit_data_matrix_setup` (the providers, the sessions and their links, BLE), the error sink, the ESP32-S3's GPIO (`0x00`, system), `sys_board_boot`. A step that fails is reported (`err_report`) and the next one runs.
+`nvs_store_init`, `board_id_init`, `sys_actions_init`, `sys_board_init`, `router_init`, `sys_log_init`, `vm_init` (the modules' ports before the links to them; the VM's `VM_STREAM`), `vm_screen_adapter_init` (its VM hooks and its listener on the UI lane), `runit_data_matrix_setup` (the providers, the sessions and their links, BLE), the error sink, the ESP32-S3's GPIO (`0x00`, system), `sys_board_boot`. A step that fails is reported (`err_report`) and the next one runs.
 
 - The console is a provider before the GPIO device, so ESP-IDF reserves its pins first (`PROVIDER_CONSOLE.MD`).
 - The board's profile comes last, after every device of the board's own: its frames name the GPIO's pins.

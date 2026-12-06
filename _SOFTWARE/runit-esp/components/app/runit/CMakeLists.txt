@@ -10,5 +10,5 @@ idf_component_register(
                   sys_device_policy sys_io_contract sys_power_contract sys_hbridge_contract sys_power_manager sys_i2c_contract sys_spi_contract sys_display_contract sys_render sys_screen
                   device_esp_gpio device_esp_i2c device_esp_uart device_esp_spi device_dc_motor device_testdev
                   device_pca9685 device_tca6424a device_tps55289
-                  vm_core vm_blocks log
+                  vm_core vm_blocks vm_screen_adapter log
 )

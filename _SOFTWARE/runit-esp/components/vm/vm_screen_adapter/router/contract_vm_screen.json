@@ -1,0 +1,163 @@
+{
+  "$schema": "../../../../../templates/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "service-definition",
+  "scope": "system",
+  "id": "VM_SCREEN",
+  "router_key": 55,
+  "alias": "Screen bindings",
+  "description": "Which of the program's values set the widgets of the screen: a value bound to a widget's property, a label's text made of fixed text and the values of its places. Sent after the program's OPEN, as part of the program; the next OPEN or RESET drops them. At the end of each pass the board reads the values and sets the widgets whose values changed.",
+  "category": "display",
+  "commands": [
+    {
+      "id": "BIND",
+      "op": 1,
+      "symbol": "VM_SCREEN_OP_BIND",
+      "label": "Bind a value",
+      "description": "Bind a value of the program to a property of a widget, any but its text: its value, position, size, colours, font, range or points. Position, size and range take two elements of an array, from the one given.",
+      "write": {
+        "args": {
+          "struct": "vm_screen_wire_bind_t",
+          "fields": [
+            {
+              "id": "obj_id",
+              "label": "Object",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 0,
+              "description": "The program's object (its ID in the program)"
+            },
+            {
+              "id": "idx",
+              "label": "Element",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 2,
+              "description": "Its element, 0 for a single value; a text is whole, this ignored"
+            },
+            {
+              "id": "screen_id",
+              "label": "Widget ID",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 4,
+              "min": 1,
+              "max": 255,
+              "description": "A sys_screen object"
+            },
+            {
+              "id": "prop",
+              "label": "Property",
+              "type": "enum",
+              "enum": "sys_screen_prop_e",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "TEMPLATE",
+      "op": 2,
+      "symbol": "VM_SCREEN_OP_TEMPLATE",
+      "label": "Text template",
+      "description": "Give a label a text made of fixed text and places for values, as the app compiles it: each place a mark byte and its format (as it is, or a number of decimals). Its places are bound with PLACE.",
+      "write": {
+        "args": {
+          "struct": "vm_screen_wire_template_t",
+          "fields": [
+            {
+              "id": "screen_id",
+              "label": "Label ID",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "min": 1,
+              "max": 255,
+              "description": "A sys_screen object"
+            },
+            {
+              "id": "template",
+              "label": "Template",
+              "type": "string",
+              "raw_type": "bytes",
+              "offset": 1,
+              "description": "UTF-8 text without the NUL; a place is the byte 0xFF, then 0xFF (the value as it is) or the decimals, 0 to 6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "PLACE",
+      "op": 3,
+      "symbol": "VM_SCREEN_OP_PLACE",
+      "label": "Bind a place",
+      "description": "Bind a value of the program to a place of a label's template, by its number in the order of the text.",
+      "write": {
+        "args": {
+          "struct": "vm_screen_wire_place_t",
+          "fields": [
+            {
+              "id": "obj_id",
+              "label": "Object",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 0,
+              "description": "The program's object (its ID in the program)"
+            },
+            {
+              "id": "idx",
+              "label": "Element",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 2,
+              "description": "Its element, 0 for a single value; a text is whole, this ignored"
+            },
+            {
+              "id": "screen_id",
+              "label": "Label ID",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 4,
+              "min": 1,
+              "max": 255,
+              "description": "A label with a template"
+            },
+            {
+              "id": "place",
+              "label": "Place",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 5,
+              "min": 0,
+              "max": 4,
+              "description": "Its number in the text, from 0"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "CHANGED",
+      "event": 1,
+      "code": 3604481,
+      "symbol": "VM_SCREEN_EV_CHANGED",
+      "label": "Screen values changed",
+      "description": "A value the screen shows changed: the board sets the widgets on its UI lane. Internal to the board.",
+      "notify": false
+    }
+  ]
+}

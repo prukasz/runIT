@@ -78,4 +78,35 @@ menu "sys_event"
 
     endmenu
 
+    menu "Lane UI"
+
+        config SYS_EVENT_UI_QUEUE_BYTES
+            int "Queue (bytes)"
+            default 512
+            range 256 16384
+            help
+              Room of the lane's ring buffer for its events waiting for its
+              task. An event takes the buffer's 8 B, its own 4 B, its 20 B
+              header and its payload. A multiple of 4. A full buffer drops
+              the event.
+
+        config SYS_EVENT_UI_TASK_PRIO
+            int "Task priority"
+            default 4
+            range 1 24
+            help
+              Below the router work task (5): drawing waits for commands and
+              for the devices, never the other way.
+
+        config SYS_EVENT_UI_TASK_STACK
+            int "Task stack (bytes)"
+            default 4096
+            range 3072 32768
+            help
+              Runs the queued listeners of the screen's events: the program's
+              values set on the widgets (vm_screen_adapter), under the render
+              lock.
+
+    endmenu
+
 endmenu
