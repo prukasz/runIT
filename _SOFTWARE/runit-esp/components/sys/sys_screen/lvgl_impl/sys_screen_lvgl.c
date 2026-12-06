@@ -2,8 +2,8 @@
  * @file
  * @brief The objects' engine on LVGL 9.3: sys_screen_driver. A widget type is a row of k_widgets (how it is made, the
  *        properties of its own); the properties every object shares are set here once. Every object gets a callback
- *        on LV_EVENT_DELETE with its ID as the event's user data, which frees its slot, and its type as the object's
- *        user data. Called only under the render lock. Not tested on the host.
+ *        on LV_EVENT_DELETE with its ID as the event's user data, which frees its slot. Called only under the render
+ *        lock. Not tested on the host.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -14,9 +14,6 @@
 
 #include "sys_screen.h"
 #include "sys_screen_interface.h"
-
-/** @brief A screen's type, the object's user data: 0, below every sys_screen_type_e */
-#define TYPE_SCREEN 0u
 
 /**
  * @brief A widget type on LVGL: how it is made and how it sets the properties of its own.
@@ -34,7 +31,7 @@ typedef struct {
 /** @brief A text with its NUL for lv_label_set_text, which copies it; used under the render lock only */
 static char s_text[CONFIG_SYS_SCREEN_TEXT_MAX + 1];
 
-/** @brief The display's own blank screen, remembered before the first show so removing the active screen clears cleanly */
+/** @brief The display's own blank screen, remembered before the first show: removing the active screen loads it */
 static lv_obj_t *s_blank;
 
 /** @brief The fonts by sys_screen_font_e: each one LV_FONT_MONTSERRAT_<n> of lv_conf.h */
@@ -320,7 +317,7 @@ static bool chart_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t
     }
 }
 
-/** @brief The widget types by sys_screen_type_e (a screen, TYPE_SCREEN, has only the shared properties) */
+/** @brief The widget types by sys_screen_type_e (a screen, SYS_SCREEN_ENGINE_SCREEN, has only the shared properties) */
 static const widget_t k_widgets[SYS_SCREEN_TYPE_LAST + 1] = {
     [SYS_SCREEN_TYPE_CONTAINER] = {.create = plain_create},
     [SYS_SCREEN_TYPE_LABEL]     = {.create = lv_label_create, .set = label_set},
@@ -352,16 +349,14 @@ static void on_blank_delete(lv_event_t *e)
 }
 
 /**
- * @brief Ties an object to its ID (the callback of its deletion) and its type (its user data).
+ * @brief Ties an object to its ID: the callback of its deletion.
  * @param obj The object, or NULL when none was made
- * @param type TYPE_SCREEN or sys_screen_type_e
  * @param id The object's ID
  * @return obj
  */
-static void *tie(lv_obj_t *obj, uint8_t type, uint8_t id)
+static void *tie(lv_obj_t *obj, uint8_t id)
 {
     if (obj != NULL) {
-        lv_obj_set_user_data(obj, (void *)(uintptr_t)type);
         lv_obj_add_event_cb(obj, on_delete, LV_EVENT_DELETE, (void *)(uintptr_t)id);
     }
     return obj;
@@ -374,7 +369,7 @@ static void *tie(lv_obj_t *obj, uint8_t type, uint8_t id)
  */
 static void *drv_screen_create(uint8_t id)
 {
-    return tie(plain_create(NULL), TYPE_SCREEN, id);
+    return tie(plain_create(NULL), id);
 }
 
 /**
@@ -386,7 +381,7 @@ static void *drv_screen_create(uint8_t id)
  */
 static void *drv_widget_create(uint8_t type, void *parent, uint8_t id)
 {
-    return tie(k_widgets[type].create((lv_obj_t *)parent), type, id);
+    return tie(k_widgets[type].create((lv_obj_t *)parent), id);
 }
 
 /**
@@ -407,14 +402,15 @@ static void drv_destroy(void *obj)
  * is a local style of the object (len 0 removes it to restore the engine's default or inherited value); the value is
  * checked already.
  * @param obj The screen or the widget
+ * @param type SYS_SCREEN_ENGINE_SCREEN or sys_screen_type_e
  * @param prop sys_screen_prop_e
  * @param data The value, little-endian
  * @param len Its bytes (0 resets size, colours or font)
  */
-static void drv_set(void *obj, uint8_t prop, const void *data, uint32_t len)
+static void drv_set(void *obj, uint8_t type, uint8_t prop, const void *data, uint32_t len)
 {
     lv_obj_t *o = (lv_obj_t *)obj;
-    const widget_t *w = &k_widgets[(uintptr_t)lv_obj_get_user_data(o)];
+    const widget_t *w = &k_widgets[type];
     if (w->set == NULL || !w->set(o, prop, data, len)) {
         shared_set(o, prop, data, len);
     }

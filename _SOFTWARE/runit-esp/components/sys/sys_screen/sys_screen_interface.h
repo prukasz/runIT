@@ -8,6 +8,9 @@
 
 #include <stdint.h>
 
+/** @brief A screen's type in sys_screen's table and in set: 0, below every sys_screen_type_e */
+#define SYS_SCREEN_ENGINE_SCREEN 0u
+
 /** @brief The engine's side of the objects: one table of what sys_screen asks of it */
 typedef struct sys_screen_driver_s {
     /**
@@ -24,11 +27,11 @@ typedef struct sys_screen_driver_s {
     /** @brief Deletes `obj` and every object inside it, each with its sys_screen_engine_deleted */
     void (*destroy)(void *obj);
     /**
-     * @brief Sets property `prop` (sys_screen_prop_e) of widget `obj` to `data`, checked already: one of the widget's
-     * type, `len` its size (0 resets size, colours or font; a text: up to CONFIG_SYS_SCREEN_TEXT_MAX), the pool's room
-     * for what it copies.
+     * @brief Sets property `prop` (sys_screen_prop_e) of `obj`, of `type` (SYS_SCREEN_ENGINE_SCREEN or
+     * sys_screen_type_e), to `data`, checked already: one of the type's, `len` its size (0 resets size, colours or
+     * font; a text: up to CONFIG_SYS_SCREEN_TEXT_MAX), the pool's room for what it copies.
      */
-    void (*set)(void *obj, uint8_t prop, const void *data, uint32_t len);
+    void (*set)(void *obj, uint8_t type, uint8_t prop, const void *data, uint32_t len);
     /** @brief Shows screen `obj` on the display */
     void (*show)(void *obj);
 } sys_screen_driver_t;

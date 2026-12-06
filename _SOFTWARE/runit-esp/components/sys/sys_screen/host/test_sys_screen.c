@@ -102,18 +102,20 @@ static void fake_destroy(void *obj)
 /* What the engine was last told to set and to show */
 static int s_set_n;
 static int s_set_obj; /* index of the object */
+static uint8_t s_set_type;
 static uint8_t s_set_prop;
 static uint32_t s_set_len;
 static uint8_t s_set_data[CONFIG_SYS_SCREEN_TEXT_MAX + 1];
 static int s_shown = -1; /* index of the screen shown */
 
-static void fake_set(void *obj, uint8_t prop, const void *data, uint32_t len)
+static void fake_set(void *obj, uint8_t type, uint8_t prop, const void *data, uint32_t len)
 {
     if (s_lock_depth == 0) {
         s_unlocked_calls++;
     }
     s_set_n++;
     s_set_obj = (int)((fake_obj_t *)obj - s_objs);
+    s_set_type = type;
     s_set_prop = prop;
     s_set_len = len;
     if (len > 0) {
@@ -383,12 +385,14 @@ static void test_set_gives_the_engine_the_value(void)
     const uint8_t pos[] = {0x0A, 0x00, 0xFE, 0xFF}; /* x 10, y -2 */
     TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_POS, pos, sizeof(pos)));
     TEST_ASSERT_EQUAL_INT(1, s_set_obj);
+    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_TYPE_CONTAINER, s_set_type); /* the engine is told the object's type */
     TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_PROP_POS, s_set_prop);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(pos, s_set_data, sizeof(pos));
     TEST_ASSERT_EQUAL_UINT32(0, s_pool_need); /* nothing it copies: only the reserve */
     const uint8_t value[] = {42, 0, 0, 0};
     TEST_ASSERT_NULL(sys_screen_set(4, SYS_SCREEN_PROP_VALUE, value, sizeof(value)));
     TEST_ASSERT_EQUAL_INT(3, s_set_obj);
+    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_TYPE_BAR, s_set_type);
     TEST_ASSERT_NULL(sys_screen_set(3, SYS_SCREEN_PROP_SIZE, pos, sizeof(pos))); /* every widget has a size */
     TEST_ASSERT_EQUAL_INT(3, s_set_n);
 }

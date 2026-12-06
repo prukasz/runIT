@@ -7,7 +7,7 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 | File | Role |
 |---|---|
 | `sys_screen.h` | The API, the widget types (`sys_screen_type_e`), the properties (`sys_screen_prop_e`), the args of the ops |
-| `sys_screen.c` | The table, the properties' table (`k_props`), the checks of new, add, remove, set and show, the engine's call back; `ERR_MODULE_DEFINE` of the tags |
+| `sys_screen.c` | The table, each type's properties (`k_type_props`) and the properties' table (`k_props`), the checks of new, add, remove, set and show, the engine's call back; `ERR_MODULE_DEFINE` of the tags |
 | `sys_screen_interface.h` | `sys_screen_driver_t`: what the module asks of the engine; `sys_screen_engine_deleted`: what the engine calls back |
 | `lvgl_impl/sys_screen_lvgl.c` | `sys_screen_driver` on LVGL 9.3, the only file that includes `lvgl.h`; not tested on the host |
 | `router/sys_screen_router.h`, `.c` | `SCREEN_OPERATIONS` under `MODULE_ID_SCREEN`, self-registered |
@@ -61,7 +61,7 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 
 `sys_screen_font_e` (published as `Font`): `SYS_SCREEN_FONT_12`, `_14` (the theme's), `_16`, `_24`, the Montserrat sizes `lv_conf.h` builds in (`LV_FONT_MONTSERRAT_<n>`); a new font is a member here, a line of `lv_conf.h` and an entry of the engine's `k_fonts`.
 
-A property is a row of `k_props` in `sys_screen.c` (its size, 0 for a text; the types that have it, a screen's bit `SCREEN_BIT`; `reset` when 0 bytes clears it; the largest number it takes, 0 for any) and a case of the engine's `set`.
+What a type has is its row of `k_type_props` in `sys_screen.c` (a screen's at `SCREEN`), its properties' bits. A property is a row of `k_props` (its size, 0 for a text; `reset` when 0 bytes clears it; the largest number it takes, 0 for any; the pool's bytes per unit of its number), its bit in the rows of the types that have it and a case of the engine's `set`.
 
 ## API
 
@@ -100,7 +100,7 @@ The app's Screens view (`runit-app/src/app/screens/`) sends these live and write
 | `screen_create(id)` | Makes an empty screen and ties `id` to it; NULL when none was made |
 | `widget_create(type, parent, id)` | Makes a widget of `type` in `parent` and ties `id` to it; NULL when none was made |
 | `destroy(obj)` | Deletes `obj` and every object inside it, each with its `sys_screen_engine_deleted` |
-| `set(obj, prop, data, len)` | Sets a property, checked already |
+| `set(obj, type, prop, data, len)` | Sets a property of `obj` of `type` (`SYS_SCREEN_ENGINE_SCREEN` for a screen), checked already |
 | `show(obj)` | Shows a screen |
 
 On LVGL a screen is `lv_obj_create(NULL)` and a container `lv_obj_create(parent)` (both with `LV_OBJ_FLAG_SCROLLABLE` removed), a label `lv_label_create(parent)`, a bar `lv_bar_create(parent)`, an arc `lv_arc_create(parent)` without its knob and not clickable, a LED `lv_led_create(parent)`, a chart `lv_chart_create(parent)` with one series on its primary Y axis (no series: the chart is deleted, none made); each type's own properties are its row of the engine's table (`create`, `set`); POS is `lv_obj_set_pos`, SIZE `lv_obj_set_size` (0 bytes removes `LV_STYLE_WIDTH` and `LV_STYLE_HEIGHT`), TEXT `lv_label_set_text` (skipped when unchanged; copies the text with its NUL from a static buffer), VALUE `lv_bar_set_value` without animation, `lv_arc_set_value`, `lv_led_set_brightness`, `lv_chart_set_next_value`, RANGE `lv_bar_set_range` / `lv_arc_set_range` / the chart's Y axis range, POINTS `lv_chart_set_point_count`, INDICATOR_COLOR the bar's indicator background, the arc's indicator arc, `lv_led_set_color`, the series' colour (empty: the theme's primary for a LED and a chart), an arc's BG_COLOR its track's arc, a colour or the font a local style of the object (skipped when already set to the same value; 0 bytes removes the local style property, and for background also `LV_STYLE_BG_OPA`); show is `lv_screen_load` (remembering the display's initial blank screen so deleting the active screen loads it back first). Each object gets a callback on `LV_EVENT_DELETE` with its ID as the user data, which calls `sys_screen_engine_deleted`.
