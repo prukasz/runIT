@@ -1,11 +1,11 @@
-import { bundledEnums, createDeviceCall, crc32, deviceCall, frameImage, PIN_REF_SIZE, recordInfo, removeRecord, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
+import { bundledEnums, createDeviceCall, crc32, deviceCall, frameImage, recordInfo, removeRecord, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
 import { withBoard } from './boardEditor'
 import { profileDiff } from './profileDiff'
 import type { LinkDefinitions, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
 import { asProfile, parseProject, serializeProject } from '../project/projectFile'
 import type { ProjectFile, ProjectSettings, Step } from '../project/projectFile'
 import { powerPdValues } from '../settings/settings'
-import { boardType, isBuiltinType, stepFrame } from './devices'
+import { boardType, createConfig, isBuiltinType, stepFrame } from './devices'
 import type { BoardDescriptor } from './boardDescriptor'
 
 /*
@@ -30,25 +30,6 @@ const JSON_CHUNK = 400
 const BOARD_SERVICE = 'BOARD'
 
 const frameOf = (call: { readonly request: Parameters<typeof requestFrame>[0] }): Uint8Array => requestFrame(call.request)
-
-/** A device's create struct from board.json: its config, its place on an I2C bus (the bus device's id and the address), its pins (those with a slot in the list of pins). */
-export const createConfig = (catalog: ServiceCatalog, device: BoardDescriptor['devices'][number]): Record<string, unknown> => {
-  const config: Record<string, unknown> = { ...device.config }
-  if (device.i2c) Object.assign(config, { i2c_bus: device.i2c.bus, i2c_addr: device.i2c.address })
-  const fields = boardType(catalog, device.descriptor)?.config?.fields ?? []
-  for (const pin of device.pins) {
-    const at = { device: pin.device, pin: pin.pin }
-    if (pin.slot === undefined) {
-      config[pin.use] = at
-      continue
-    }
-    const list = fields.find((f) => f.pinRef && (f.size ?? 0) > PIN_REF_SIZE)
-    if (!list) throw new Error(`${device.name}: the pin ${pin.use} has a slot, its type no list of pins.`)
-    const pins = (config[list.id] ??= Array.from({ length: (list.size ?? 0) / PIN_REF_SIZE }, () => null)) as unknown[]
-    pins[pin.slot] = at
-  }
-  return config
-}
 
 /** The service calls that start the power manager on `board`: `LAYOUT` followed by one `RAIL` per budgeted rail. */
 export const powerManagerStartCalls = (catalog: ServiceCatalog, board: BoardDescriptor): ServiceCall[] => {

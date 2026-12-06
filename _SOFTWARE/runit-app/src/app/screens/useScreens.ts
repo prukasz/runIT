@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectFile } from '../project/projectFile'
 import type { ProjectState } from '../project/useProject'
 import type { DevicesState } from '../devices/useDevices'
-import { createConfig } from '../devices/boardProfile'
-import type { FieldValues } from '@backend'
 import {
   addScreen, addWidget, buildCommands, diffCommands, displayChain, displayOrientation, displaySize, effectiveRotation,
   EMPTY_SCREENS, objectOf, removeObject, renderStartCalls, screenCalls, screenDisplay, screenOf, setScreenRotation,
@@ -95,7 +93,7 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
   const wanted = useRef<LiveState>({ screens: drawn, shown: shown?.id, rotation })
   wanted.current = { screens: drawn, shown: shown?.id, rotation }
   const running = useRef(false)
-  const { services, connected, isPresent, install, probe, explain, board, catalog } = devices
+  const { services, connected, isPresent, install, probe, explain } = devices
 
   const send = useCallback(async (calls: readonly ScreenCall[]) => {
     for (const c of calls) await services.call(c.service, c.command, c.args as never, { side: 'write' })
@@ -109,10 +107,7 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
     if (diff === 'rebuild') {
       // The display and the bus it is on are made on the board when they are not there yet (in its RAM, as a live install).
       const missing = displayChain(devices.devices, display).filter((d) => !isPresent(d.id))
-      for (const d of missing) {
-        const own = board.devices.find((b) => b.id === d.id)
-        await install({ id: d.id, type: d.type!.id, config: (d.system && own ? createConfig(catalog, own) : d.config) as FieldValues })
-      }
+      for (const d of missing) await install({ id: d.id, type: d.type!.id, config: d.config })
       if (missing.length > 0) void probe()
       await send([...renderStartCalls(services.catalog, display.id, target.rotation), ...screenCalls(buildCommands(target.screens, target.shown))])
     } else {
@@ -122,7 +117,7 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
       await send([...rotCalls, ...screenCalls(diff)])
     }
     sent.current = target
-  }, [display, devices.devices, isPresent, board.devices, catalog, install, probe, send, services.catalog])
+  }, [display, devices.devices, isPresent, install, probe, send, services.catalog])
 
   /** Sends until the board shows the latest design: one batch at a time, each the newest, so a drag is followed as fast as the link goes. */
   const pump = useCallback(async () => {

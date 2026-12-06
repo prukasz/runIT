@@ -1,6 +1,6 @@
 import { RAW } from '@engine/compiler'
 import { hexBytes, hexNumber } from '@ui/hex'
-import { bundledEnums, createDeviceCall, createRemoteDeviceCall, deviceCall, deviceOp, isMirror, onboardActionIds, rangesForConfig, requestFrame, serviceCall, sidesOf } from '@backend'
+import { bundledEnums, createDeviceCall, createRemoteDeviceCall, deviceCall, deviceOp, isMirror, onboardActionIds, PIN_REF_SIZE, rangesForConfig, requestFrame, serviceCall, sidesOf } from '@backend'
 import type { CatalogEntry, CommandDef, DevicePins, FieldRanges, FieldValues, LinkDefinitions, PinRef, ServiceCall, ServiceCatalog, Side, WireField } from '@backend'
 import type { ProjectDevice, ProjectFile, Step } from '../project/projectFile'
 import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
@@ -183,6 +183,25 @@ export const creationOrder = (devices: readonly DeviceInfo[]): DeviceInfo[] => {
   return out
 }
 
+/** A device's create struct from board.json: its config, its place on an I2C bus (the bus device's id and the address), its pins (those with a slot in the list of pins). */
+export const createConfig = (catalog: ServiceCatalog, device: BoardDescriptor['devices'][number]): Record<string, unknown> => {
+  const config: Record<string, unknown> = { ...device.config }
+  if (device.i2c) Object.assign(config, { i2c_bus: device.i2c.bus, i2c_addr: device.i2c.address })
+  const fields = boardType(catalog, device.descriptor)?.config?.fields ?? []
+  for (const pin of device.pins) {
+    const at = { device: pin.device, pin: pin.pin }
+    if (pin.slot === undefined) {
+      config[pin.use] = at
+      continue
+    }
+    const list = fields.find((f) => f.pinRef && (f.size ?? 0) > PIN_REF_SIZE)
+    if (!list) throw new Error(`${device.name}: the pin ${pin.use} has a slot, its type no list of pins.`)
+    const pins = (config[list.id] ??= Array.from({ length: (list.size ?? 0) / PIN_REF_SIZE }, () => null)) as unknown[]
+    pins[pin.slot] = at
+  }
+  return config
+}
+
 const listDevices = (project: ProjectFile, catalog: ServiceCatalog, board: BoardDescriptor): DeviceInfo[] => [
   ...board.devices.map((d): DeviceInfo => {
     const type = boardType(catalog, d.descriptor)
@@ -196,7 +215,7 @@ const listDevices = (project: ProjectFile, catalog: ServiceCatalog, board: Board
       system: true,
       type,
       ...(d.description ? { description: d.description } : {}),
-      config: { ...(d.config as FieldValues), ...(liveStep?.kind === 'device' ? liveStep.args : {}) },
+      config: { ...(createConfig(catalog, d) as FieldValues), ...(liveStep?.kind === 'device' ? liveStep.args : {}) },
       ...(d.i2c ? { i2c: d.i2c } : {}),
       uses: d.pins.map((p) => ({ field: /^\w+/.exec(p.use)?.[0] ?? p.use, use: useLabel(type, p.use), pin: { device: p.device, pin: p.pin }, ...(p.description ? { description: p.description } : {}) })),
       pinAliases: aliasesOf(project, d.id),

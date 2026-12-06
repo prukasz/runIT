@@ -1,7 +1,7 @@
 /**
  * @file
- * @brief The memory contract (sys_render_buff_interface.h) on ESP-IDF's heap_caps. Not used yet,
- *        not tested in TDD.
+ * @brief The memory contract (sys_render_buff_interface.h) on ESP-IDF's heap_caps. Not tested in
+ *        TDD.
  *
  * BOARD_MEM_SPIRAM | BOARD_MEM_DMA: heap_caps marks no PSRAM region DMA-capable, but the ESP32-S3's
  * GDMA reads PSRAM through the cache, so such a block is taken from SPIRAM aligned (also its size)
@@ -14,12 +14,8 @@
 
 #include "sys_render/sys_render_buff_interface.h"
 
-/** @brief Alignment of a block for DMA: PSRAM cache line when PSRAM is enabled, else 4 bytes for internal RAM */
-#ifdef CONFIG_SPIRAM
+/** @brief Alignment of a block for DMA (also its size): the PSRAM cache line, enough for internal RAM too */
 #define DMA_ALIGN 64u
-#else
-#define DMA_ALIGN 4u
-#endif
 /** @brief Alignment of any other block */
 #define ANY_ALIGN 8u
 

@@ -3,7 +3,7 @@ import { bundledEnums, bundledServiceCatalog } from '../../src/backend'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import { withScreen } from '../../src/app/display/display'
 import { emptyProject } from '../../src/app/project/projectFile'
-import { showAnswer } from '../../src/app/devices/devices'
+import { deviceList, showAnswer } from '../../src/app/devices/devices'
 import type { DeviceInfo } from '../../src/app/devices/devices'
 
 describe('turning the screen on', () => {
@@ -20,6 +20,18 @@ describe('turning the screen on', () => {
   it('makes no bus: without one nothing changes', () => {
     const project = emptyProject()
     expect(withScreen(project, [], board, catalog)).toBe(project)
+  })
+})
+
+describe("a board profile's screen", () => {
+  const catalog = bundledServiceCatalog()
+  const devices = deviceList(emptyProject(), catalog, bundledBoard('wrover_kit'))
+  const named = (name: string) => devices.find((d) => d.name === name)!
+
+  it("keeps the pins of the board's bus and display in their config", () => {
+    expect(named('LCD SPI').config.sclk).toEqual({ device: 0, pin: 19 })
+    expect(named('LCD').config.cs).toEqual({ device: 0, pin: 22 })
+    expect(named('LCD').config.dc).toEqual({ device: 0, pin: 21 })
   })
 })
 

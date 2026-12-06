@@ -21,22 +21,13 @@
 #include "sdkconfig.h"
 #endif
 
-/* Targets with PSRAM (e.g. ESP32-S3 N16R8) put the LVGL heap in PSRAM; draw buffers prefer fast
- * internal DMA SRAM (falling back to PSRAM DMA if internal SRAM is tight) so software rendering
- * runs at SRAM speed. Targets without PSRAM (ESP32) allocate everything from internal RAM. */
-#if defined(ESP_PLATFORM) && !defined(CONFIG_SPIRAM)
-#define RENDER_POOL_CAPS     BOARD_MEM_INTERNAL
-#define RENDER_BUF_CAPS      (BOARD_MEM_INTERNAL | BOARD_MEM_DMA)
-#define RENDER_BUF_FALLBACK  0u
-#elif defined(ESP_PLATFORM)
+/* The LVGL pool prefers PSRAM, the draw buffers fast internal DMA RAM (software rendering at SRAM
+ * speed); each falls back to the other memory: a board without PSRAM, internal RAM tight. A board
+ * whose DMA cannot read PSRAM (classic ESP32) gives no fallback buffer (board_mem_alloc: NULL). */
 #define RENDER_POOL_CAPS     BOARD_MEM_SPIRAM
+#define RENDER_POOL_FALLBACK BOARD_MEM_INTERNAL
 #define RENDER_BUF_CAPS      (BOARD_MEM_INTERNAL | BOARD_MEM_DMA)
 #define RENDER_BUF_FALLBACK  (BOARD_MEM_SPIRAM | BOARD_MEM_DMA)
-#else
-#define RENDER_POOL_CAPS     BOARD_MEM_SPIRAM
-#define RENDER_BUF_CAPS      (BOARD_MEM_SPIRAM | BOARD_MEM_DMA)
-#define RENDER_BUF_FALLBACK  0u
-#endif
 
 ERR_MODULE_DEFINE(MODULE_ID_RENDER, ERR_SYS_RENDER_MAP)
 
@@ -199,6 +190,13 @@ static err_h alloc_failed(uint32_t bytes, uint32_t caps)
     return ERR_NEW(ERR_RENDER_ALLOC_FAILED, .bytes = bytes, .free = board_mem_largest_free(caps));
 }
 
+/** @brief A block of `caps`, else of `fallback`; NULL when neither is left */
+static void *take(uint32_t bytes, uint32_t caps, uint32_t fallback)
+{
+    void *block = board_mem_alloc(bytes, caps);
+    return block != NULL ? block : board_mem_alloc(bytes, fallback);
+}
+
 /* ---- flush (not in TDD: DESIGN §5 "Flush") ---- */
 
 /** @brief The display's done, from the transfer-done ISR: only gives the semaphore */
@@ -261,21 +259,18 @@ static void on_flush_wait(void *ctx)
 /** @brief Takes the pool and the draw buffers, starts the engine and makes its display */
 static err_h acquire(const sys_render_install_t *in, const panel_t *panel)
 {
-    s.pool = board_mem_alloc(in->heap_bytes, RENDER_POOL_CAPS);
+    s.pool = take(in->heap_bytes, RENDER_POOL_CAPS, RENDER_POOL_FALLBACK);
     if (s.pool == NULL) {
-        return alloc_failed(in->heap_bytes, RENDER_POOL_CAPS);
+        return alloc_failed(in->heap_bytes, RENDER_POOL_FALLBACK);
     }
     sys_render_driver.set_pool(s.pool, in->heap_bytes);
     if (!sys_render_driver.init(tick_ms)) {
-        return alloc_failed(in->heap_bytes, RENDER_POOL_CAPS);
+        return alloc_failed(in->heap_bytes, RENDER_POOL_FALLBACK);
     }
     s.engine_up = true;
 
     for (uint32_t i = 0; i < SYS_RENDER_BUF_COUNT; i++) {
-        s.buf[i] = board_mem_alloc(panel->buf_bytes, RENDER_BUF_CAPS);
-        if (s.buf[i] == NULL && RENDER_BUF_FALLBACK != 0u) {
-            s.buf[i] = board_mem_alloc(panel->buf_bytes, RENDER_BUF_FALLBACK);
-        }
+        s.buf[i] = take(panel->buf_bytes, RENDER_BUF_CAPS, RENDER_BUF_FALLBACK);
         if (s.buf[i] == NULL) {
             return alloc_failed(panel->buf_bytes, RENDER_BUF_CAPS);
         }

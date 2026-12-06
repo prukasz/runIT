@@ -13,6 +13,7 @@ Index of knowledge that is not obvious from the code. Detail lives in the linked
 ## Gotchas
 
 - **ESP-IDF build on the author's machine:** the generic `export.ps1; idf.py build` from the docs fails. IDF is split across `C:\esp\v6.1\esp-idf` and `C:\Espressif\tools`; the build activates the EIM profile script first (`runit-esp/build.ps1`, `.claude/skills/runit-esp/build.md`).
+- **A Kconfig default changed does not reach an existing `sdkconfig`** (`runit-esp/sdkconfig`, not in git; both the ESP-IDF extension's `_SOFTWARE/build` and `build.ps1` read it): the old value stays until it is edited or the line removed and the build reconfigured. A device asking more than the stale limit is refused on the board at start (the LCD's SPI queue against `ESP_SPI_QUEUE_MAX`: its create fails, the display is not installed).
 - **CMake warnings:** only IDF's own (`esp_wifi` / `wpa_supplicant` private include dirs). Any project warning is new and must be fixed.
 - **Layering:** `core` → `sys` → `devices` → `vm`; `runit-esp/components/app/runit` composes them. Components are found via `EXTRA_COMPONENT_DIRS` in `runit-esp/runit.cmake`.
 - **Stored actions:** IDs 3 to 6 are the firmware's (resume, suspend, reset, hard reset); nothing replays by itself (SYS_ACTIONS.MD).

@@ -1,8 +1,7 @@
 import type { CatalogEntry, FieldValues, PinRef, ServiceCatalog } from '@backend'
 import { emptyProject } from '../project/projectFile'
 import type { ProfileReservedPin, ProjectDevice, ProjectFile, Step } from '../project/projectFile'
-import { createConfig } from './boardProfile'
-import { boardType } from './devices'
+import { boardType, createConfig } from './devices'
 import type { BoardDescriptor, BoardDevice } from './boardDescriptor'
 
 /*
