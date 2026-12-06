@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, Type, Gauge, SquareDashed } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
@@ -84,8 +84,8 @@ import { changeProfileLibrary, profileLibrary } from './devices/profileStore'
 import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
 import { useScreens } from './screens/useScreens'
-import { rotationLabel } from './screens/screens'
-import { ScreensExplorer } from './screens/ScreensExplorer'
+import { rotationLabel, widgetName, WIDGET_KINDS, WIDGETS } from './screens/screens'
+import { KIND_ICONS, ScreensExplorer } from './screens/ScreensExplorer'
 import { ScreenCanvas } from './screens/ScreenCanvas'
 import { ScreenDetails } from './screens/ScreenDetails'
 
@@ -845,9 +845,16 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
               )}
               {view === 'Screens' && (
                 <>
-                  <button aria-label="Add a label" data-help="Adds a label to the selected screen or container (else to the selected widget's)." title="Add a label" disabled={!screens.display} onClick={() => screens.newWidget('label')}><Type aria-hidden="true" /></button>
-                  <button aria-label="Add a bar" data-help="Adds a bar, a value 0 to 100, to the selected screen or container." title="Add a bar" disabled={!screens.display} onClick={() => screens.newWidget('bar')}><Gauge aria-hidden="true" /></button>
-                  <button aria-label="Add a container" data-help="Adds a container, a box that holds other widgets, to the selected screen or container." title="Add a container" disabled={!screens.display} onClick={() => screens.newWidget('container')}><SquareDashed aria-hidden="true" /></button>
+                  {WIDGET_KINDS.map((kind) => {
+                    const Icon = KIND_ICONS[kind]
+                    const name = widgetName(kind)
+                    return (
+                      <button key={kind} aria-label={`Add ${name}`} data-help={`Adds ${name}, ${WIDGETS[kind].help}, to the selected screen or container (else to the selected widget's).`} title={`Add ${name}`}
+                        disabled={!screens.display} onClick={() => screens.newWidget(kind)}>
+                        <Icon aria-hidden="true" />
+                      </button>
+                    )
+                  })}
                   <button aria-label="Rotate display" data-help="Rotates the display by 90° clockwise for this project (0°, 90°, 180°, 270°). Saved with the project and applied on Write and Live."
                     title={!screens.display ? 'Turn the screen on in Project, Display first' : `Rotate display 90° (now ${rotationLabel(screens.rotation)})`} disabled={!screens.display} onClick={screens.rotate}>
                     <RotateCw aria-hidden="true" />

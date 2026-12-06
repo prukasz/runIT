@@ -36,7 +36,10 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 |---|---|
 | `SYS_SCREEN_TYPE_CONTAINER` | A plain object that holds others |
 | `SYS_SCREEN_TYPE_LABEL` | A text |
-| `SYS_SCREEN_TYPE_BAR` | A value shown as a filled bar, 0 .. 100 |
+| `SYS_SCREEN_TYPE_BAR` | A value in its range shown as a filled bar |
+| `SYS_SCREEN_TYPE_ARC` | A value in its range shown as a filled arc, a gauge (no knob, not clickable) |
+| `SYS_SCREEN_TYPE_LED` | A light of a colour and a brightness |
+| `SYS_SCREEN_TYPE_CHART` | The last values as a line, each value the next point (one series) |
 
 ## Properties
 
@@ -47,12 +50,14 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 | `SYS_SCREEN_PROP_POS` | `i16 x, i16 y` | every widget |
 | `SYS_SCREEN_PROP_SIZE` | `i16 w, i16 h` (or empty to reset) | every widget |
 | `SYS_SCREEN_PROP_TEXT` | UTF-8 bytes, no NUL | a label |
-| `SYS_SCREEN_PROP_VALUE` | `i32`, the engine clamps it to 0 .. 100 | a bar |
+| `SYS_SCREEN_PROP_VALUE` | `i32`: in the range (the engine clamps); a LED's brightness 0 .. 255 (clamped, LVGL's dimmest its least); a chart's next point | a bar, an arc, a LED, a chart |
 | `SYS_SCREEN_PROP_TEXT_COLOR` | `u32` 0xRRGGBB (or empty to reset), inherited by what is inside | a screen, a container, a label |
-| `SYS_SCREEN_PROP_BG_COLOR` | `u32` 0xRRGGBB (or empty to reset), opaque | a screen, every widget (a bar's track) |
-| `SYS_SCREEN_PROP_BORDER_COLOR` | `u32` 0xRRGGBB (or empty to reset) | a container |
-| `SYS_SCREEN_PROP_INDICATOR_COLOR` | `u32` 0xRRGGBB (or empty to reset), the filled part | a bar |
+| `SYS_SCREEN_PROP_BG_COLOR` | `u32` 0xRRGGBB (or empty to reset), opaque | a screen, a container, a label, a chart, a bar's and an arc's track |
+| `SYS_SCREEN_PROP_BORDER_COLOR` | `u32` 0xRRGGBB (or empty to reset) | a container, a chart |
+| `SYS_SCREEN_PROP_INDICATOR_COLOR` | `u32` 0xRRGGBB (or empty to reset): a bar's and an arc's filled part, a LED's light, a chart's line | a bar, an arc, a LED, a chart |
 | `SYS_SCREEN_PROP_FONT` | `u8` `sys_screen_font_e` (or empty to reset), inherited by what is inside | a screen, a container, a label |
+| `SYS_SCREEN_PROP_RANGE` | `i32 min, i32 max`; 0 .. 100 until set | a bar's and an arc's value, a chart's height |
+| `SYS_SCREEN_PROP_POINTS` | `u16`, the points a chart shows (0 is 1); 10 until set; each takes 4 bytes of the pool (`sys_render_pool_check`) | a chart |
 
 `sys_screen_font_e` (published as `Font`): `SYS_SCREEN_FONT_12`, `_14` (the theme's), `_16`, `_24`, the Montserrat sizes `lv_conf.h` builds in (`LV_FONT_MONTSERRAT_<n>`); a new font is a member here, a line of `lv_conf.h` and an entry of the engine's `k_fonts`.
 
@@ -98,7 +103,7 @@ The app's Screens view (`runit-app/src/app/screens/`) sends these live and write
 | `set(obj, prop, data, len)` | Sets a property, checked already |
 | `show(obj)` | Shows a screen |
 
-On LVGL a screen is `lv_obj_create(NULL)` and a container `lv_obj_create(parent)` (both with `LV_OBJ_FLAG_SCROLLABLE` removed), a label `lv_label_create(parent)`, a bar `lv_bar_create(parent)`; POS is `lv_obj_set_pos`, SIZE `lv_obj_set_size` (0 bytes removes `LV_STYLE_WIDTH` and `LV_STYLE_HEIGHT`), TEXT `lv_label_set_text` (skipped when unchanged; copies the text with its NUL from a static buffer), VALUE `lv_bar_set_value` without animation, a colour or the font a local style of the object (skipped when already set to the same value; 0 bytes removes the local style property, and for background also `LV_STYLE_BG_OPA`); show is `lv_screen_load` (remembering the display's initial blank screen so deleting the active screen loads it back first). Each object gets a callback on `LV_EVENT_DELETE` with its ID as the user data, which calls `sys_screen_engine_deleted`.
+On LVGL a screen is `lv_obj_create(NULL)` and a container `lv_obj_create(parent)` (both with `LV_OBJ_FLAG_SCROLLABLE` removed), a label `lv_label_create(parent)`, a bar `lv_bar_create(parent)`, an arc `lv_arc_create(parent)` without its knob and not clickable, a LED `lv_led_create(parent)`, a chart `lv_chart_create(parent)` with one series on its primary Y axis (no series: the chart is deleted, none made); each type's own properties are its row of the engine's table (`create`, `set`); POS is `lv_obj_set_pos`, SIZE `lv_obj_set_size` (0 bytes removes `LV_STYLE_WIDTH` and `LV_STYLE_HEIGHT`), TEXT `lv_label_set_text` (skipped when unchanged; copies the text with its NUL from a static buffer), VALUE `lv_bar_set_value` without animation, `lv_arc_set_value`, `lv_led_set_brightness`, `lv_chart_set_next_value`, RANGE `lv_bar_set_range` / `lv_arc_set_range` / the chart's Y axis range, POINTS `lv_chart_set_point_count`, INDICATOR_COLOR the bar's indicator background, the arc's indicator arc, `lv_led_set_color`, the series' colour (empty: the theme's primary for a LED and a chart), an arc's BG_COLOR its track's arc, a colour or the font a local style of the object (skipped when already set to the same value; 0 bytes removes the local style property, and for background also `LV_STYLE_BG_OPA`); show is `lv_screen_load` (remembering the display's initial blank screen so deleting the active screen loads it back first). Each object gets a callback on `LV_EVENT_DELETE` with its ID as the user data, which calls `sys_screen_engine_deleted`.
 
 ## Errors
 
@@ -118,6 +123,6 @@ On LVGL a screen is `lv_obj_create(NULL)` and a container `lv_obj_create(parent)
 
 ## Tests
 
-Host tests in `host/` (`python test_host/run.py sys_screen` from `runit-esp/`, `HOST_TESTS.MD`): the real `sys_screen.c`, `sys_event` and `errors`; the render adapter's lock and pool check and the engine are the test's (a fake engine keeps a tree and deletes a subtree as LVGL does). `test_sys_screen.c`: new and add make a tree in the engine with the IDs; the IDs' range; only a widget type; a taken ID; a missing parent (itself, 0, out of range); at most `CONFIG_SYS_SCREEN_SCREENS_MAX` screens, room again after a remove; a pool below its reserve and an engine that makes nothing leave the table as it was; every ID 1 .. max; remove of a widget and of a screen with all inside, the ID taken again; an object the engine deletes by itself; the render adapter's reset; set gives the engine the value, a text up to its most with the pool asked for its copy, a fixed value exactly its size, only a property of the widget's type, the colours and the font on the types that have them (a screen's too), a number past its most, no object, no data; show of a screen only; every engine call under the render lock.
+Host tests in `host/` (`python test_host/run.py sys_screen` from `runit-esp/`, `HOST_TESTS.MD`): the real `sys_screen.c`, `sys_event` and `errors`; the render adapter's lock and pool check and the engine are the test's (a fake engine keeps a tree and deletes a subtree as LVGL does). `test_sys_screen.c`: new and add make a tree in the engine with the IDs; the IDs' range; only a widget type; a taken ID; a missing parent (itself, 0, out of range); at most `CONFIG_SYS_SCREEN_SCREENS_MAX` screens, room again after a remove; a pool below its reserve and an engine that makes nothing leave the table as it was; every ID 1 .. max; remove of a widget and of a screen with all inside, the ID taken again; an object the engine deletes by itself; the render adapter's reset; set gives the engine the value, a text up to its most with the pool asked for its copy, a fixed value exactly its size, only a property of the widget's type, the colours and the font on the types that have them (a screen's too), a number past its most, no object, no data; an arc, a LED and a chart with their value in their colour and the properties each has not refused; a range of two `i32` on a bar, an arc and a chart only; a chart's points asking the pool for theirs, only on a chart; show of a screen only; every engine call under the render lock.
 
 Not covered on the host: `lvgl_impl` (the LVGL objects and their callback) and the router (no logic of its own).

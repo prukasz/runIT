@@ -23,6 +23,11 @@
 .lv-label.is-fixed { overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .lv-bar { overflow: hidden; }
 .lv-bar-indicator { height: 100%; }
+.lv-arc-drawing { position: absolute; top: 0; left: 0; overflow: visible; }
+/* A chart's grid over its content box; its lines reach across the padding and the border, to the chart's edges. */
+.lv-chart-grid { position: absolute; }
+.lv-chart-row { position: absolute; height: 1px; }
+.lv-chart-column { position: absolute; width: 1px; }
 /* A container's content box: what it holds is clipped (by its clip-path) to the container's box, not its own resize corner. */
 .lv-content { position: absolute; }
 /* The resize corner, the same size on the window whatever the zoom. */

@@ -29,8 +29,8 @@ ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
 /** @brief The bit of a type in a property's set of types (a slot's type: SCREEN for a screen) */
 #define TYPE_BIT(type) (1u << (type))
 
-/** @brief Every widget type */
-#define WIDGETS (TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER) | TYPE_BIT(SYS_SCREEN_TYPE_LABEL) | TYPE_BIT(SYS_SCREEN_TYPE_BAR))
+/** @brief Every widget type: the bits 1 .. SYS_SCREEN_TYPE_LAST */
+#define WIDGETS (TYPE_BIT(SYS_SCREEN_TYPE_LAST + 1u) - TYPE_BIT(1u))
 
 /** @brief A screen */
 #define SCREEN_BIT TYPE_BIT(SCREEN)
@@ -38,15 +38,31 @@ ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
 /** @brief What holds a text, or passes its colour and font on to what is inside it */
 #define TEXTS (SCREEN_BIT | TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER) | TYPE_BIT(SYS_SCREEN_TYPE_LABEL))
 
+/** @brief What shows a value: a bar, an arc, a LED, a chart */
+#define VALUES                                                                                         (TYPE_BIT(SYS_SCREEN_TYPE_BAR) | TYPE_BIT(SYS_SCREEN_TYPE_ARC) | TYPE_BIT(SYS_SCREEN_TYPE_LED) |      TYPE_BIT(SYS_SCREEN_TYPE_CHART))
+
+/** @brief What has a range of its values: a bar, an arc, a chart */
+#define RANGES (TYPE_BIT(SYS_SCREEN_TYPE_BAR) | TYPE_BIT(SYS_SCREEN_TYPE_ARC) | TYPE_BIT(SYS_SCREEN_TYPE_CHART))
+
+/** @brief What has a background: everything but a LED, whose light is its own */
+#define BACKGROUNDS ((SCREEN_BIT | WIDGETS) & ~TYPE_BIT(SYS_SCREEN_TYPE_LED))
+
+/** @brief What has a border colour: a container, a chart */
+#define BORDERS (TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER) | TYPE_BIT(SYS_SCREEN_TYPE_CHART))
+
 /** @brief The largest colour, 0xRRGGBB */
 #define COLOR_MAX 0xFFFFFFu
 
-/** @brief What a property takes: its value's size, the types that have it, its reset, the largest number it takes */
+/** @brief The bytes the engine takes from its pool for a chart's point (an i32) */
+#define POINT_BYTES 4u
+
+/** @brief What a property takes: its value's size, the types that have it, its reset, its most, its pool */
 typedef struct {
-    uint8_t len;   /**< The value's bytes; 0: a text, up to TEXT_MAX */
-    uint8_t types; /**< TYPE_BIT of every type that has it */
-    bool reset;    /**< 0 bytes resets it back to the engine's default (or inherited) */
-    uint32_t max;  /**< The largest value of a number (its len bytes, unsigned); 0: any (the engine clamps) */
+    uint8_t len;    /**< The value's bytes; 0: a text, up to TEXT_MAX */
+    uint16_t types; /**< TYPE_BIT of every type that has it */
+    bool reset;     /**< 0 bytes resets it back to the engine's default (or inherited) */
+    uint8_t pool;   /**< The pool's bytes the engine takes per unit of the number (a chart's points) */
+    uint32_t max;   /**< The largest value of a number (its len bytes, unsigned); 0: any (the engine clamps) */
 } prop_t;
 
 /** @brief The properties, by sys_screen_prop_e: a new one is a row here and a case of the engine's set */
@@ -54,12 +70,14 @@ static const prop_t k_props[SYS_SCREEN_PROP_LAST + 1] = {
     [SYS_SCREEN_PROP_POS]             = {.len = 4u, .types = WIDGETS},
     [SYS_SCREEN_PROP_SIZE]            = {.len = 4u, .types = WIDGETS, .reset = true},
     [SYS_SCREEN_PROP_TEXT]            = {.len = 0u, .types = TYPE_BIT(SYS_SCREEN_TYPE_LABEL)},
-    [SYS_SCREEN_PROP_VALUE]           = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_BAR)},
+    [SYS_SCREEN_PROP_VALUE]           = {.len = 4u, .types = VALUES},
     [SYS_SCREEN_PROP_TEXT_COLOR]      = {.len = 4u, .types = TEXTS, .reset = true, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_BG_COLOR]        = {.len = 4u, .types = SCREEN_BIT | WIDGETS, .reset = true, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_BORDER_COLOR]    = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER), .reset = true, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_INDICATOR_COLOR] = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_BAR), .reset = true, .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_BG_COLOR]        = {.len = 4u, .types = BACKGROUNDS, .reset = true, .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_BORDER_COLOR]    = {.len = 4u, .types = BORDERS, .reset = true, .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_INDICATOR_COLOR] = {.len = 4u, .types = VALUES, .reset = true, .max = COLOR_MAX},
     [SYS_SCREEN_PROP_FONT]            = {.len = 1u, .types = TEXTS, .reset = true, .max = SYS_SCREEN_FONT_LAST},
+    [SYS_SCREEN_PROP_RANGE]           = {.len = 8u, .types = RANGES},
+    [SYS_SCREEN_PROP_POINTS]          = {.len = 2u, .types = TYPE_BIT(SYS_SCREEN_TYPE_CHART), .pool = POINT_BYTES},
 };
 
 /** @brief The table (ID n is index n - 1): the engine's object (NULL: free) and its type (SCREEN for a screen) */
@@ -226,11 +244,11 @@ err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32_t len)
     const uint32_t need = text ? TEXT_MAX : p->len;
     ERR_CHECK(reset || (text ? len <= need : len == need), ERR_SCREEN_PROP_LEN, .id = id, .prop = prop,
               .len = (uint16_t)(len > UINT16_MAX ? UINT16_MAX : len), .need = (uint16_t)need);
-    if (!reset && p->max != 0u) {
-        const uint32_t value = le_uint(data, len);
-        ERR_CHECK(value <= p->max, ERR_SCREEN_PROP_VALUE, .id = id, .prop = prop, .value = value, .max = p->max);
-    }
-    ERR_TRY(sys_render_pool_check(text ? len + 1u : 0u));
+    /* a number with a most or a pool is of 1 .. 4 bytes; a text, a range and a reset have neither */
+    const uint32_t value = (p->max != 0u || p->pool != 0u) && !reset ? le_uint(data, len) : 0u;
+    ERR_CHECK(p->max == 0u || value <= p->max, ERR_SCREEN_PROP_VALUE, .id = id, .prop = prop, .value = value,
+              .max = p->max);
+    ERR_TRY(sys_render_pool_check(text ? len + 1u : value * p->pool));
     sys_screen_driver.set(s_objs[id - 1u], prop, data, len);
     return NULL;
 }

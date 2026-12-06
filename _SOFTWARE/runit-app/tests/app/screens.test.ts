@@ -6,7 +6,7 @@ import {
   addScreen, addWidget, buildCommands, diffCommands, displayOrientation, displaySize, effectiveBackground,
   effectiveRotation, EMPTY_SCREENS, inheritedText, LVGL_DPI, lvglLook, removeObject, renderStartCalls, screenLimits,
   screenOf, displayChain, LOOK, lookOf, readScreens, screenDisplay, screenFonts, screenProblems, screensSection,
-  setScreenRotation, startScreen, updateObject,
+  setScreenRotation, startScreen, updateObject, defaultSize, WIDGET_KINDS, WIDGETS, widgetName, kindLabel, darken,
 } from '../../src/app/screens/screens'
 import type { ProjectScreens, ScreenCommand } from '../../src/app/screens/screens'
 import { deviceList } from '../../src/app/devices/devices'
@@ -176,6 +176,64 @@ describe('the commands of the screens', () => {
   })
 })
 
+describe('the arc, the LED and the chart', () => {
+  /** A screen with an arc (2), a LED (3) and a chart (4). */
+  const gauges = (): ProjectScreens => {
+    const a = addScreen(EMPTY_SCREENS)
+    return addWidget(addWidget(addWidget(a.screens, 'arc', a.id!).screens, 'led', a.id!).screens, 'chart', a.id!).screens
+  }
+
+  it('has a row for every widget type of the board, and names each with its article', () => {
+    const board = bundledEnums().sys_screen_type_e!.members.map((m) => m.name.replace('SYS_SCREEN_TYPE_', '').toLowerCase())
+    expect([...WIDGET_KINDS].sort()).toEqual(board.sort())
+    expect(['arc', 'led', 'chart'].map((k) => widgetName(k as 'arc'))).toEqual(['an arc', `a ${kindLabel('led')}`, 'a chart'])
+  })
+
+  it("takes each widget's own size from its LVGL class (width_def, height_def; LV_PCT(100) is its parent's width)", () => {
+    const L = (path: string) => readFileSync(new URL(`../../../runit-esp/managed_components/lvgl__lvgl/src/${path}`, import.meta.url), 'utf8')
+    const classOf = { bar: 'widgets/bar/lv_bar.c', led: 'widgets/led/lv_led.c', chart: 'widgets/chart/lv_chart.c', arc: 'core/lv_obj.c', container: 'core/lv_obj.c' } as const
+    const px = (expr: string | undefined) => (expr === undefined || expr.includes('LV_PCT') ? undefined : Function(`return Math.floor(${expr.replace('LV_DPI_DEF', String(LVGL_DPI))})`)() as number)
+    for (const [kind, file] of Object.entries(classOf)) {
+      const src = L(file)
+      const size = { w: px(/\.width_def = ([^,]+),/.exec(src)?.[1]), h: px(/\.height_def = ([^,]+),/.exec(src)?.[1]) }
+      expect(defaultSize(kind as 'bar'), kind).toEqual(size.w === undefined ? { h: size.h } : size)
+    }
+  })
+
+  it('sends the range before the value, a LED its brightness, a chart its points and never a value', () => {
+    const s = updateObject(updateObject(gauges(), 2, { min: -20, max: 300, value: 120 }), 4, { points: 300, max: 50 })
+    expect(names(buildCommands(s))).toEqual([
+      'NEW 1',
+      'ADD 2', `SET 2:${prop('POS')}`, `SET 2:${prop('SIZE')}`, `SET 2:${prop('RANGE')}`, `SET 2:${prop('VALUE')}`,
+      'ADD 3', `SET 3:${prop('POS')}`, `SET 3:${prop('VALUE')}`,
+      'ADD 4', `SET 4:${prop('POS')}`, `SET 4:${prop('SIZE')}`, `SET 4:${prop('RANGE')}`, `SET 4:${prop('POINTS')}`,
+      'SHOW 1',
+    ])
+    const value = (id: number, p: string) => buildCommands(s).find((c) => c.command === 'SET' && c.args.id === id && c.args.prop === prop(p))?.args.value
+    expect(value(2, 'RANGE')).toEqual([0xec, 0xff, 0xff, 0xff, 0x2c, 0x01, 0, 0])
+    expect(value(3, 'VALUE')).toEqual([255, 0, 0, 0])
+    expect(value(4, 'RANGE')).toEqual([0, 0, 0, 0, 50, 0, 0, 0])
+    expect(value(4, 'POINTS')).toEqual([0x2c, 0x01])
+    // A range back to its default is sent as 0 .. 100: RANGE has no reset.
+    const back = diffCommands(s, updateObject(s, 2, { min: undefined, max: undefined }), 1, 1) as ScreenCommand[]
+    expect(names(back)).toEqual([`SET 2:${prop('RANGE')}`])
+    expect(back[0]!.args.value).toEqual([0, 0, 0, 0, 100, 0, 0, 0])
+  })
+
+  it('has the colours of their kinds, keeps their numbers in the file and says a range that is not one', () => {
+    expect(lookOf('arc')).toEqual(['bgColor', 'indicatorColor'])
+    expect(lookOf('led')).toEqual(['indicatorColor'])
+    expect(lookOf('chart')).toEqual(['bgColor', 'borderColor', 'indicatorColor'])
+    const s = updateObject(updateObject(gauges(), 2, { min: 10, max: 10 }), 4, { points: 20 })
+    const read = readScreens(JSON.parse(JSON.stringify(s)))
+    expect(read).toEqual(s)
+    expect(screenProblems(s)).toHaveLength(1)
+    // A value, a range or points a kind does not have is not read.
+    expect(readScreens({ objects: [{ id: 1, kind: 'screen', name: 'S' }, { id: 2, kind: 'led', name: 'L', parent: 1, min: 3, points: 4, value: 9 }] })?.objects[1]).toEqual({ id: 2, kind: 'led', name: 'L', parent: 1, value: 9 })
+    expect(WIDGETS.chart.value).toBeUndefined()
+  })
+})
+
 describe('the canvas', () => {
   it('takes the display as LVGL lays it out: turned by its orientation', () => {
     const display = (orientation: number) => ({ config: { width: 240, height: 320, orientation } }) as unknown as DeviceInfo
@@ -204,5 +262,13 @@ describe('the canvas', () => {
 
   it("draws with the board's LVGL DPI", () => {
     expect(C('sys/sys_render/lvgl_impl/lv_conf.h')).toMatch(new RegExp(`#define LV_DPI_DEF ${LVGL_DPI}\\b`))
+  })
+})
+
+describe("a LED's colour", () => {
+  it('is its colour mixed with black by its brightness, as LVGL draws it', () => {
+    expect(darken('#ff8040', 255)).toBe('#ff8040')
+    expect(darken('#ff8040', 0)).toBe('#000000')
+    expect(darken('#ff8040', 128)).toBe('#804020')
   })
 })

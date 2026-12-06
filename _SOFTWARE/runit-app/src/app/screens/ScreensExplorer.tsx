@@ -1,4 +1,4 @@
-import { AppWindow, Gauge, Plus, SquareDashed, Type } from 'lucide-react'
+import { AppWindow, ChartLine, CircleGauge, Gauge, Lightbulb, Plus, SquareDashed, Type } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Badge, Button, TreeAction, TreeChildren, TreeSlab } from '@ui/components'
 import { childrenOf, kindLabel, screenLimits, screensOf, startScreen } from './screens'
@@ -7,7 +7,9 @@ import type { ScreensState } from './useScreens'
 import './Screens.css'
 
 /** The icon of an object's kind. */
-export const KIND_ICONS: Readonly<Record<ScreenKind, LucideIcon>> = { screen: AppWindow, label: Type, bar: Gauge, container: SquareDashed }
+export const KIND_ICONS: Readonly<Record<ScreenKind, LucideIcon>> = {
+  screen: AppWindow, label: Type, bar: Gauge, arc: CircleGauge, led: Lightbulb, chart: ChartLine, container: SquareDashed,
+}
 
 /** One object and, under it, what it holds. */
 function ObjectRow({ object, state }: { object: ScreenObject; state: ScreensState }) {
@@ -49,7 +51,7 @@ export function ScreensExplorer({ state }: { state: ScreensState }) {
       </div>
       <div className="screens-tree">
         {screens.map((s) => <ObjectRow key={s.id} object={s} state={state} />)}
-        {screens.length === 0 && <p className="screens-hint">No screens yet: add one, then put labels and bars on it.</p>}
+        {screens.length === 0 && <p className="screens-hint">No screens yet: add one, then put widgets on it.</p>}
       </div>
     </div>
   )

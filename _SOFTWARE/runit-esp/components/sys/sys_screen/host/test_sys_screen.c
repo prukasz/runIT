@@ -492,6 +492,92 @@ static void test_colours_and_the_font_on_the_types_that_have_them(void)
     TEST_ASSERT_EQUAL_INT(ARRAY_LEN(good) + 1, s_set_n);
 }
 
+/* Screen 1 with arc 2, LED 3 and chart 4 in it */
+static void make_gauges(void)
+{
+    TEST_ASSERT_NULL(sys_screen_new(1));
+    TEST_ASSERT_NULL(sys_screen_add(2, SYS_SCREEN_TYPE_ARC, 1));
+    TEST_ASSERT_NULL(sys_screen_add(3, SYS_SCREEN_TYPE_LED, 1));
+    TEST_ASSERT_NULL(sys_screen_add(4, SYS_SCREEN_TYPE_CHART, 1));
+}
+
+static void test_the_arc_the_led_and_the_chart_show_a_value_in_their_colour(void)
+{
+    make_gauges();
+    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_TYPE_CHART, s_objs[3].type);
+    const uint8_t value[] = {0xF6, 0xFF, 0xFF, 0xFF}; /* -10: the engine clamps */
+    const uint8_t red[] = {0x00, 0x00, 0xFF, 0x00};
+    for (uint8_t id = 2; id <= 4; id++) {
+        TEST_ASSERT_NULL(sys_screen_set(id, SYS_SCREEN_PROP_VALUE, value, sizeof(value)));
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(value, s_set_data, sizeof(value));
+        TEST_ASSERT_NULL(sys_screen_set(id, SYS_SCREEN_PROP_INDICATOR_COLOR, red, sizeof(red)));
+        TEST_ASSERT_NULL(sys_screen_set(id, SYS_SCREEN_PROP_INDICATOR_COLOR, NULL, 0)); /* back to the theme's */
+    }
+    TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_BG_COLOR, red, sizeof(red))); /* an arc's track */
+    TEST_ASSERT_NULL(sys_screen_set(4, SYS_SCREEN_PROP_BG_COLOR, red, sizeof(red))); /* a chart's background */
+    TEST_ASSERT_NULL(sys_screen_set(4, SYS_SCREEN_PROP_BORDER_COLOR, red, sizeof(red)));
+    TEST_ASSERT_EQUAL_INT(12, s_set_n);
+    const struct {
+        uint8_t id;
+        uint8_t prop;
+    } bad[] = {
+        {3, SYS_SCREEN_PROP_BG_COLOR},     /* a LED's light is its own */
+        {2, SYS_SCREEN_PROP_BORDER_COLOR}, /* an arc has no border */
+        {4, SYS_SCREEN_PROP_TEXT_COLOR},   /* a chart has no text */
+    };
+    for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
+        err_h e = sys_screen_set(bad[i].id, bad[i].prop, red, sizeof(red));
+        TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_UNKNOWN, e);
+        err_free(e);
+    }
+    TEST_ASSERT_EQUAL_INT(12, s_set_n);
+}
+
+static void test_a_range_is_two_i32_of_a_bar_an_arc_and_a_chart(void)
+{
+    make_widgets();
+    TEST_ASSERT_NULL(sys_screen_add(5, SYS_SCREEN_TYPE_ARC, 1));
+    TEST_ASSERT_NULL(sys_screen_add(6, SYS_SCREEN_TYPE_CHART, 1));
+    TEST_ASSERT_NULL(sys_screen_add(7, SYS_SCREEN_TYPE_LED, 1));
+    const uint8_t range[] = {0xEC, 0xFF, 0xFF, 0xFF, 0x2C, 0x01, 0x00, 0x00}; /* -20 .. 300 */
+    const uint8_t ids[] = {4, 5, 6};
+    for (unsigned i = 0; i < ARRAY_LEN(ids); i++) {
+        TEST_ASSERT_NULL(sys_screen_set(ids[i], SYS_SCREEN_PROP_RANGE, range, sizeof(range)));
+        TEST_ASSERT_EQUAL_UINT32(sizeof(range), s_set_len);
+        TEST_ASSERT_EQUAL_HEX8_ARRAY(range, s_set_data, sizeof(range));
+        TEST_ASSERT_EQUAL_UINT32(0, s_pool_need);
+    }
+    err_h e = sys_screen_set(7, SYS_SCREEN_PROP_RANGE, range, sizeof(range)); /* a LED has no range */
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_UNKNOWN, e);
+    err_free(e);
+    e = sys_screen_set(4, SYS_SCREEN_PROP_RANGE, range, 4); /* both ends */
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_LEN, e);
+    TEST_ASSERT_EQUAL_UINT16(8, ERR_DATA(e, ERR_SCREEN_PROP_LEN)->need);
+    err_free(e);
+    e = sys_screen_set(4, SYS_SCREEN_PROP_RANGE, NULL, 0); /* no reset */
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_LEN, e);
+    err_free(e);
+    TEST_ASSERT_EQUAL_INT(3, s_set_n);
+}
+
+static void test_a_charts_points_ask_the_pool_for_theirs(void)
+{
+    make_gauges();
+    const uint8_t points[] = {0x2C, 0x01}; /* 300 */
+    TEST_ASSERT_NULL(sys_screen_set(4, SYS_SCREEN_PROP_POINTS, points, sizeof(points)));
+    TEST_ASSERT_EQUAL_UINT32(300u * 4u, s_pool_need);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(points, s_set_data, sizeof(points));
+    s_pool_full = true;
+    err_h e = sys_screen_set(4, SYS_SCREEN_PROP_POINTS, points, sizeof(points));
+    TEST_ASSERT_ERR_TAG(ERR_RENDER_POOL_BELOW_RESERVE, e);
+    err_free(e);
+    s_pool_full = false;
+    e = sys_screen_set(2, SYS_SCREEN_PROP_POINTS, points, sizeof(points)); /* only a chart has points */
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_UNKNOWN, e);
+    err_free(e);
+    TEST_ASSERT_EQUAL_INT(1, s_set_n);
+}
+
 static void test_a_number_past_its_max_is_refused(void)
 {
     make_widgets();
@@ -602,6 +688,9 @@ int main(void)
     RUN_TEST(test_a_fixed_value_takes_its_size_exactly);
     RUN_TEST(test_only_a_property_of_the_widgets_type);
     RUN_TEST(test_colours_and_the_font_on_the_types_that_have_them);
+    RUN_TEST(test_the_arc_the_led_and_the_chart_show_a_value_in_their_colour);
+    RUN_TEST(test_a_range_is_two_i32_of_a_bar_an_arc_and_a_chart);
+    RUN_TEST(test_a_charts_points_ask_the_pool_for_theirs);
     RUN_TEST(test_a_number_past_its_max_is_refused);
     RUN_TEST(test_set_of_no_widget_or_without_data);
     RUN_TEST(test_resettable_properties_accept_zero_bytes);

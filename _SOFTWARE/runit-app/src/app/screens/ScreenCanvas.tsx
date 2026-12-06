@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
 import { Monitor, Plus } from 'lucide-react'
 import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
-import { BAR_MAX, BAR_MIN, childrenOf, defaultSize, lvglLook, rotationLabel, screenFonts, screenLimits, textBytes } from './screens'
+import { childrenOf, darken, defaultSize, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange } from './screens'
 import type { ScreenObject } from './screens'
 import type { ScreensState } from './useScreens'
 import './Screens.css'
@@ -91,6 +91,59 @@ function LabelText({ object, typing, onText, onDone }: { object: ScreenObject; t
   )
 }
 
+/** Where `value` is between `min` and `max`, 0 .. 1 (clamped; a reversed range counts down). */
+const fraction = (value: number, min: number, max: number): number =>
+  max === min ? 0 : Math.min(1, Math.max(0, (value - min) / (max - min)))
+
+/** A point at `deg` (LVGL's: 0° to the right, clockwise) on a circle of `r` round (`cx`, `cy`). */
+const polar = (cx: number, cy: number, r: number, deg: number) => [cx + r * Math.cos((deg * Math.PI) / 180), cy + r * Math.sin((deg * Math.PI) / 180)] as const
+
+/** An SVG path of the arc from `from`° over `sweep`° clockwise. */
+const arcPath = (cx: number, cy: number, r: number, from: number, sweep: number): string => {
+  const [x1, y1] = polar(cx, cy, r, from)
+  const [x2, y2] = polar(cx, cy, r, from + sweep)
+  return `M ${x1} ${y1} A ${r} ${r} 0 ${sweep > 180 ? 1 : 0} 1 ${x2} ${y2}`
+}
+
+/**
+ * An arc as `lv_arc` draws it: a circle of half its smaller side from its top left corner, the track from 135° to 45°
+ * clockwise and the value's part of it, both `arc_width` wide with rounded ends; nothing of the value at its min.
+ */
+function ArcDrawing({ object, w, h, look }: { object: ScreenObject; w: number; h: number; look: Look }) {
+  const outer = Math.floor(Math.min(w, h) / 2)
+  const width = Math.min(look.arc.width, outer)
+  const r = outer - width / 2
+  const { min, max } = rangeOf(object)
+  const sweep = look.arc.sweep * fraction(object.value ?? min, min, max)
+  return (
+    <svg className="lv-arc-drawing" width={w} height={h} aria-hidden="true">
+      <path d={arcPath(outer, outer, r, look.arc.start, look.arc.sweep)} stroke={object.bgColor ?? look.arc.track} strokeWidth={width} strokeLinecap="round" fill="none" />
+      {sweep > 0 && <path d={arcPath(outer, outer, r, look.arc.start, sweep)} stroke={object.indicatorColor ?? look.arc.color} strokeWidth={width} strokeLinecap="round" fill="none" />}
+    </svg>
+  )
+}
+
+/** A LED as `lv_led` draws it: a circle of its colour darkened by its brightness (LVGL's dimmest at least), a glow that grows with it. */
+const ledStyle = (object: ScreenObject, look: Look): CSSProperties => {
+  const bright = Math.min(LED_BRIGHT.max, Math.max(LED_BRIGHT.dimmest, object.value ?? LED_BRIGHT.max))
+  const color = darken(object.indicatorColor ?? look.led.color, bright)
+  const grow = (bright - LED_BRIGHT.dimmest) / (LED_BRIGHT.max - LED_BRIGHT.dimmest)
+  return { background: color, borderRadius: '50%', boxShadow: `0 0 ${look.led.glow * grow}px ${look.led.spread * grow}px ${color}` }
+}
+
+/** A chart's grid as `lv_chart` draws it: lines across at its content's top, middle and bottom, 5 down; the points are the program's. */
+function ChartGrid({ look }: { look: Look }) {
+  const { rows, columns, line, pad } = look.chart
+  const across = Array.from({ length: rows }, (_, i) => (i * 100) / (rows - 1))
+  const down = Array.from({ length: columns }, (_, i) => (i * 100) / (columns - 1))
+  return (
+    <div className="lv-chart-grid" style={{ inset: pad }} aria-hidden="true">
+      {across.map((top) => <div key={`r${top}`} className="lv-chart-row" style={{ top: `${top}%`, background: line, left: -pad - look.container.border, right: -pad - look.container.border }} />)}
+      {down.map((left) => <div key={`c${left}`} className="lv-chart-column" style={{ left: `${left}%`, background: line, top: -pad - look.container.border, bottom: -pad - look.container.border }} />)}
+    </div>
+  )
+}
+
 /** One widget drawn as LVGL's default theme draws it, at its place in its parent's content box; a container holds its own. */
 function Widget({ object, state, look, typing, onGrab, onToggleDetails, onType, onText, onTypingDone }: {
   object: ScreenObject
@@ -109,19 +162,25 @@ function Widget({ object, state, look, typing, onGrab, onToggleDetails, onType, 
   const w = object.w ?? own?.w
   const h = object.h ?? own?.h
   const selected = state.selectedId === object.id
-  const style: CSSProperties = { left: x, top: y, ...(w !== undefined ? { width: w } : {}), ...(h !== undefined ? { height: h } : {}) }
+  // No width of its own (a chart's): its parent's, LV_PCT(100).
+  const style: CSSProperties = { left: x, top: y, width: w ?? (own ? '100%' : undefined), ...(h !== undefined ? { height: h } : {}) }
   const box = look.container
   const barHor = (w ?? 0) >= (h ?? 0)
   const barRadius = Math.min(w ?? 0, h ?? 0) / 2
+  const card: CSSProperties = { background: object.bgColor ?? box.background, border: `${box.border}px solid ${object.borderColor ?? box.borderColor}`, borderRadius: box.radius }
   const kindStyle: CSSProperties = object.kind === 'container'
-    ? { background: object.bgColor ?? box.background, color: object.textColor ?? box.color, border: `${box.border}px solid ${object.borderColor ?? box.borderColor}`, borderRadius: box.radius }
-    : object.kind === 'bar'
-      ? { background: object.bgColor ?? look.bar.track, borderRadius: barRadius }
-      : object.bgColor ? { background: object.bgColor } : {}
+    ? { ...card, color: object.textColor ?? box.color }
+    : object.kind === 'chart'
+      ? card
+      : object.kind === 'bar'
+        ? { background: object.bgColor ?? look.bar.track, borderRadius: barRadius }
+        : object.kind === 'led'
+          ? ledStyle(object, look)
+          : object.kind !== 'arc' && object.bgColor ? { background: object.bgColor } : {}
   const textStyle: CSSProperties = { ...(object.kind !== 'container' && object.textColor ? { color: object.textColor } : {}), ...fontStyle(object.font) }
   const props = { state, look, typing, onGrab, onToggleDetails, onType, onText, onTypingDone }
-  const value = Math.min(BAR_MAX, Math.max(BAR_MIN, object.value ?? 0))
-  const pct = ((value - BAR_MIN) / (BAR_MAX - BAR_MIN)) * 100
+  const { min, max } = valueRange(object)
+  const pct = fraction(object.value ?? min, min, max) * 100
   const barIndicStyle: CSSProperties = barHor
     ? { width: `${pct}%`, height: '100%', background: object.indicatorColor ?? look.bar.color, borderRadius: barRadius }
     : { position: 'absolute', left: 0, right: 0, bottom: 0, height: `${pct}%`, background: object.indicatorColor ?? look.bar.color, borderRadius: barRadius }
@@ -135,6 +194,8 @@ function Widget({ object, state, look, typing, onGrab, onToggleDetails, onType, 
     >
       {object.kind === 'label' && <LabelText object={object} typing={typing?.id === object.id ? typing : undefined} onText={(text) => onText(object, text)} onDone={onTypingDone} />}
       {object.kind === 'bar' && <div className="lv-bar-indicator" style={barIndicStyle} />}
+      {object.kind === 'arc' && <ArcDrawing object={object} w={w ?? 0} h={h ?? 0} look={look} />}
+      {object.kind === 'chart' && <ChartGrid look={look} />}
       {object.kind === 'container' && (
         // LVGL clips what a container holds to the container's inner box (inside its border), with its rounded corners.
         <div className="lv-content" style={{ inset: box.pad, clipPath: `inset(-${box.pad}px round ${Math.max(0, box.radius - box.border)}px)` }}>
