@@ -23,14 +23,17 @@ ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
 /** @brief The longest text, bytes without the NUL */
 #define TEXT_MAX ((uint32_t)CONFIG_SYS_SCREEN_TEXT_MAX)
 
-/** @brief The bit of a type in a property's set of types (a slot's type: 0 for a screen) */
+/** @brief A screen's type in the table: 0, below every sys_screen_type_e */
+#define SCREEN 0u
+
+/** @brief The bit of a type in a property's set of types (a slot's type: SCREEN for a screen) */
 #define TYPE_BIT(type) (1u << (type))
 
 /** @brief Every widget type */
 #define WIDGETS (TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER) | TYPE_BIT(SYS_SCREEN_TYPE_LABEL) | TYPE_BIT(SYS_SCREEN_TYPE_BAR))
 
-/** @brief A screen (its slot's type is 0) */
-#define SCREEN_BIT TYPE_BIT(0u)
+/** @brief A screen */
+#define SCREEN_BIT TYPE_BIT(SCREEN)
 
 /** @brief What holds a text, or passes its colour and font on to what is inside it */
 #define TEXTS (SCREEN_BIT | TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER) | TYPE_BIT(SYS_SCREEN_TYPE_LABEL))
@@ -38,36 +41,30 @@ ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
 /** @brief The largest colour, 0xRRGGBB */
 #define COLOR_MAX 0xFFFFFFu
 
-/** @brief Property flag: 0 bytes resets the property back to the engine's default (or inherited) */
-#define PROP_RESET (1u << 0)
-
-/** @brief What a property takes: its value's size, the types that have it, flags, the largest number it takes */
+/** @brief What a property takes: its value's size, the types that have it, its reset, the largest number it takes */
 typedef struct {
     uint8_t len;   /**< The value's bytes; 0: a text, up to TEXT_MAX */
     uint8_t types; /**< TYPE_BIT of every type that has it */
-    uint8_t flags; /**< PROP_RESET when len 0 clears the property */
+    bool reset;    /**< 0 bytes resets it back to the engine's default (or inherited) */
     uint32_t max;  /**< The largest value of a number (its len bytes, unsigned); 0: any (the engine clamps) */
 } prop_t;
 
 /** @brief The properties, by sys_screen_prop_e: a new one is a row here and a case of the engine's set */
 static const prop_t k_props[SYS_SCREEN_PROP_LAST + 1] = {
     [SYS_SCREEN_PROP_POS]             = {.len = 4u, .types = WIDGETS},
-    [SYS_SCREEN_PROP_SIZE]            = {.len = 4u, .types = WIDGETS, .flags = PROP_RESET},
+    [SYS_SCREEN_PROP_SIZE]            = {.len = 4u, .types = WIDGETS, .reset = true},
     [SYS_SCREEN_PROP_TEXT]            = {.len = 0u, .types = TYPE_BIT(SYS_SCREEN_TYPE_LABEL)},
     [SYS_SCREEN_PROP_VALUE]           = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_BAR)},
-    [SYS_SCREEN_PROP_TEXT_COLOR]      = {.len = 4u, .types = TEXTS, .flags = PROP_RESET, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_BG_COLOR]        = {.len = 4u, .types = SCREEN_BIT | WIDGETS, .flags = PROP_RESET, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_BORDER_COLOR]    = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER), .flags = PROP_RESET, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_INDICATOR_COLOR] = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_BAR), .flags = PROP_RESET, .max = COLOR_MAX},
-    [SYS_SCREEN_PROP_FONT]            = {.len = 1u, .types = TEXTS, .flags = PROP_RESET, .max = SYS_SCREEN_FONT_LAST},
+    [SYS_SCREEN_PROP_TEXT_COLOR]      = {.len = 4u, .types = TEXTS, .reset = true, .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_BG_COLOR]        = {.len = 4u, .types = SCREEN_BIT | WIDGETS, .reset = true, .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_BORDER_COLOR]    = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_CONTAINER), .reset = true, .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_INDICATOR_COLOR] = {.len = 4u, .types = TYPE_BIT(SYS_SCREEN_TYPE_BAR), .reset = true, .max = COLOR_MAX},
+    [SYS_SCREEN_PROP_FONT]            = {.len = 1u, .types = TEXTS, .reset = true, .max = SYS_SCREEN_FONT_LAST},
 };
 
-/** @brief The table (ID n is index n - 1): the engine's object (NULL: free) and its type (0 for a screen) */
+/** @brief The table (ID n is index n - 1): the engine's object (NULL: free) and its type (SCREEN for a screen) */
 static void *s_objs[CONFIG_SYS_SCREEN_OBJECTS_MAX];
 static uint8_t s_types[CONFIG_SYS_SCREEN_OBJECTS_MAX];
-
-/** @brief Screens in the table */
-static uint8_t s_screens;
 
 /** @brief The listener of RENDER_EV_RESET, subscribed by the first object made; 0 until then */
 static uint16_t s_reset_sub;
@@ -120,19 +117,31 @@ static bool id_used(uint8_t id)
 }
 
 /**
- * @brief Removes every screen, so every object, while the engine still has them.
+ * @brief Whether an ID holds a screen.
+ * @param id In range
+ * @return true when its slot holds an object of type SCREEN
  */
-static void remove_all(void)
+static bool is_screen(uint8_t id)
 {
-    for (uint32_t i = 0u; i < OBJECTS_MAX; i++) {
-        if (s_objs[i] != NULL && s_types[i] == 0u) {
-            sys_screen_driver.destroy(s_objs[i]);
-        }
-    }
+    return s_objs[id - 1u] != NULL && s_types[id - 1u] == SCREEN;
 }
 
 /**
- * @brief RENDER_EV_RESET, inline under the render lock before the engine goes: removes every object.
+ * @brief The screens in the table.
+ * @return Their count
+ */
+static uint8_t screens(void)
+{
+    uint8_t n = 0u;
+    for (uint8_t id = 1u; id <= OBJECTS_MAX; id++) {
+        n += is_screen(id) ? 1u : 0u;
+    }
+    return n;
+}
+
+/**
+ * @brief RENDER_EV_RESET, inline under the render lock before the engine goes: removes every screen, so every
+ * object, while the engine still has them.
  * @param event Unused
  * @param ctx Unused
  * @return NULL
@@ -141,7 +150,11 @@ static err_h on_render_reset(const sys_event_t *event, void *ctx)
 {
     (void)event;
     (void)ctx;
-    remove_all();
+    for (uint8_t id = 1u; id <= OBJECTS_MAX; id++) {
+        if (is_screen(id)) {
+            sys_screen_driver.destroy(s_objs[id - 1u]);
+        }
+    }
     return NULL;
 }
 
@@ -167,12 +180,11 @@ err_h sys_screen_new(uint8_t id)
     ERR_CHECK(id_in_range(id), ERR_SCREEN_ID_OUT_OF_RANGE, .id = id, .max = OBJECTS_MAX);
     RENDER_GUARD();
     ERR_TRY(before_create(id));
-    ERR_CHECK(s_screens < SCREENS_MAX, ERR_SCREEN_SCREENS_FULL, .id = id, .max = SCREENS_MAX);
+    ERR_CHECK(screens() < SCREENS_MAX, ERR_SCREEN_SCREENS_FULL, .id = id, .max = SCREENS_MAX);
     void *obj = sys_screen_driver.screen_create(id);
     ERR_CHECK(obj != NULL, ERR_SCREEN_CREATE_FAILED, .id = id);
     s_objs[id - 1u] = obj;
-    s_types[id - 1u] = 0u;
-    s_screens++;
+    s_types[id - 1u] = SCREEN;
     return NULL;
 }
 
@@ -210,7 +222,7 @@ err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32_t len)
               ERR_SCREEN_PROP_UNKNOWN, .id = id, .type = type, .prop = prop);
     const prop_t *p = &k_props[prop];
     const bool text = p->len == 0u;
-    const bool reset = (p->flags & PROP_RESET) != 0u && len == 0u;
+    const bool reset = p->reset && len == 0u;
     const uint32_t need = text ? TEXT_MAX : p->len;
     ERR_CHECK(reset || (text ? len <= need : len == need), ERR_SCREEN_PROP_LEN, .id = id, .prop = prop,
               .len = (uint16_t)(len > UINT16_MAX ? UINT16_MAX : len), .need = (uint16_t)need);
@@ -228,18 +240,14 @@ err_h sys_screen_show(uint8_t id)
     ERR_CHECK(id_in_range(id), ERR_SCREEN_ID_OUT_OF_RANGE, .id = id, .max = OBJECTS_MAX);
     RENDER_GUARD();
     ERR_CHECK(id_used(id), ERR_SCREEN_NO_OBJECT, .id = id);
-    ERR_CHECK(s_types[id - 1u] == 0u, ERR_SCREEN_NOT_A_SCREEN, .id = id);
+    ERR_CHECK(is_screen(id), ERR_SCREEN_NOT_A_SCREEN, .id = id);
     sys_screen_driver.show(s_objs[id - 1u]);
     return NULL;
 }
 
 void sys_screen_engine_deleted(uint8_t id)
 {
-    if (id_used(id)) {
-        if (s_types[id - 1u] == 0u) {
-            s_screens--;
-        }
+    if (id_in_range(id)) {
         s_objs[id - 1u] = NULL;
-        s_types[id - 1u] = 0u;
     }
 }

@@ -23,7 +23,7 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 ## Objects, IDs and parents
 
 - An object's ID is a `u8`: 1 up to `CONFIG_SYS_SCREEN_OBJECTS_MAX`, screens and widgets together. `SYS_SCREEN_ID_NONE` (0) is no object.
-- Parallel static tables (`s_objs`, `s_types`) hold the engine's object and its type (0 for a screen). ID n is index n - 1: no search and no struct padding.
+- Parallel static tables (`s_objs`, `s_types`) hold the engine's object and its type (0 for a screen). ID n is index n - 1: no search and no struct padding. The screens are counted in the table, not kept beside it.
 - At most `CONFIG_SYS_SCREEN_SCREENS_MAX` screens exist at once.
 - Every object has exactly one parent: LVGL's objects form a tree. A screen has no parent; a widget's parent is the ID of a screen or a widget that exists, so a parent is always made before its children and the tree has no cycles. The children are the engine's; the table keeps none.
 - A slot is freed only by the engine's call back (`sys_screen_engine_deleted`): LVGL sends `LV_EVENT_DELETE` to an object deleted for any reason (its own removal, its parent's, the engine's reset), so the table never holds an object the engine has deleted.
@@ -56,7 +56,7 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 
 `sys_screen_font_e` (published as `Font`): `SYS_SCREEN_FONT_12`, `_14` (the theme's), `_16`, `_24`, the Montserrat sizes `lv_conf.h` builds in (`LV_FONT_MONTSERRAT_<n>`); a new font is a member here, a line of `lv_conf.h` and an entry of the engine's `k_fonts`.
 
-A property is a row of `k_props` in `sys_screen.c` (its size, 0 for a text; the types that have it, a screen's bit `TYPE_BIT(0)`; `PROP_RESET` when 0 bytes clears it; the largest number it takes, 0 for any) and a case of the engine's `set`.
+A property is a row of `k_props` in `sys_screen.c` (its size, 0 for a text; the types that have it, a screen's bit `SCREEN_BIT`; `reset` when 0 bytes clears it; the largest number it takes, 0 for any) and a case of the engine's `set`.
 
 ## API
 

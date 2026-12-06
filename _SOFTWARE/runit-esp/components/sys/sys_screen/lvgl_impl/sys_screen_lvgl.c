@@ -60,17 +60,27 @@ static void *tie(lv_obj_t *obj, uint8_t id)
 }
 
 /**
+ * @brief A plain LVGL object, non-scrollable: a screen (no parent) or a container.
+ * @param parent The parent's object, NULL for a screen
+ * @return The object, NULL when none was made
+ */
+static lv_obj_t *plain_create(lv_obj_t *parent)
+{
+    lv_obj_t *obj = lv_obj_create(parent);
+    if (obj != NULL) {
+        lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+    }
+    return obj;
+}
+
+/**
  * @brief sys_screen_driver_t.screen_create: an LVGL screen (an object with no parent), non-scrollable.
  * @param id The screen's ID
  * @return The screen, NULL when none was made
  */
 static void *drv_screen_create(uint8_t id)
 {
-    lv_obj_t *scr = lv_obj_create(NULL);
-    if (scr != NULL) {
-        lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    }
-    return tie(scr, id);
+    return tie(plain_create(NULL), id);
 }
 
 /**
@@ -85,10 +95,7 @@ static void *drv_widget_create(uint8_t type, void *parent, uint8_t id)
     lv_obj_t *obj = NULL;
     switch (type) {
     case SYS_SCREEN_TYPE_CONTAINER:
-        obj = lv_obj_create((lv_obj_t *)parent);
-        if (obj != NULL) {
-            lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
-        }
+        obj = plain_create((lv_obj_t *)parent);
         break;
     case SYS_SCREEN_TYPE_LABEL:
         obj = lv_label_create((lv_obj_t *)parent);
@@ -138,20 +145,25 @@ static uint32_t u32_of(const uint8_t *data)
 }
 
 /**
- * @brief Sets a local colour style property only when it differs, avoiding redundant LVGL style refreshes.
+ * @brief A colour as a local style property: 0 bytes removes it; else it is set only when it differs, so LVGL
+ * refreshes nothing for the same colour.
  * @param obj The LVGL object
  * @param prop LV_STYLE_* colour property
  * @param sel Style selector (part)
- * @param color The colour
+ * @param data The colour, u32 0xRRGGBB little-endian
+ * @param len 4, or 0 to reset
  */
-static void set_color_prop(lv_obj_t *obj, lv_style_prop_t prop, lv_style_selector_t sel, lv_color_t color)
+static void set_color(lv_obj_t *obj, lv_style_prop_t prop, lv_style_selector_t sel, const uint8_t *data, uint32_t len)
 {
-    lv_style_value_t cur;
-    if (lv_obj_get_local_style_prop(obj, prop, &cur, sel) == LV_STYLE_RES_FOUND && lv_color_eq(cur.color, color)) {
+    if (len == 0u) {
+        lv_obj_remove_local_style_prop(obj, prop, sel);
         return;
     }
-    lv_style_value_t val = {.color = color};
-    lv_obj_set_local_style_prop(obj, prop, val, sel);
+    const lv_color_t color = lv_color_hex(u32_of(data));
+    lv_style_value_t cur;
+    if (lv_obj_get_local_style_prop(obj, prop, &cur, sel) != LV_STYLE_RES_FOUND || !lv_color_eq(cur.color, color)) {
+        lv_obj_set_local_style_prop(obj, prop, (lv_style_value_t){.color = color}, sel);
+    }
 }
 
 /**
@@ -198,38 +210,24 @@ static void drv_set(void *obj, uint8_t prop, const void *data, uint32_t len)
         lv_bar_set_value(o, (int32_t)u32_of(d), LV_ANIM_OFF);
         break;
     case SYS_SCREEN_PROP_TEXT_COLOR:
-        if (len == 0u) {
-            lv_obj_remove_local_style_prop(o, LV_STYLE_TEXT_COLOR, LV_PART_MAIN);
-        } else {
-            set_color_prop(o, LV_STYLE_TEXT_COLOR, LV_PART_MAIN, lv_color_hex(u32_of(d)));
-        }
+        set_color(o, LV_STYLE_TEXT_COLOR, LV_PART_MAIN, d, len);
         break;
-    case SYS_SCREEN_PROP_BG_COLOR:
+    case SYS_SCREEN_PROP_BG_COLOR: {
+        set_color(o, LV_STYLE_BG_COLOR, LV_PART_MAIN, d, len);
+        /* opaque with a colour; this is the only setter of the local opacity, so found means LV_OPA_COVER */
+        lv_style_value_t opa;
         if (len == 0u) {
-            lv_obj_remove_local_style_prop(o, LV_STYLE_BG_COLOR, LV_PART_MAIN);
             lv_obj_remove_local_style_prop(o, LV_STYLE_BG_OPA, LV_PART_MAIN);
-        } else {
-            set_color_prop(o, LV_STYLE_BG_COLOR, LV_PART_MAIN, lv_color_hex(u32_of(d)));
-            lv_style_value_t opa;
-            if (lv_obj_get_local_style_prop(o, LV_STYLE_BG_OPA, &opa, LV_PART_MAIN) != LV_STYLE_RES_FOUND ||
-                opa.num != LV_OPA_COVER) {
-                lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
-            }
+        } else if (lv_obj_get_local_style_prop(o, LV_STYLE_BG_OPA, &opa, LV_PART_MAIN) != LV_STYLE_RES_FOUND) {
+            lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
         }
         break;
+    }
     case SYS_SCREEN_PROP_BORDER_COLOR:
-        if (len == 0u) {
-            lv_obj_remove_local_style_prop(o, LV_STYLE_BORDER_COLOR, LV_PART_MAIN);
-        } else {
-            set_color_prop(o, LV_STYLE_BORDER_COLOR, LV_PART_MAIN, lv_color_hex(u32_of(d)));
-        }
+        set_color(o, LV_STYLE_BORDER_COLOR, LV_PART_MAIN, d, len);
         break;
     case SYS_SCREEN_PROP_INDICATOR_COLOR:
-        if (len == 0u) {
-            lv_obj_remove_local_style_prop(o, LV_STYLE_BG_COLOR, LV_PART_INDICATOR);
-        } else {
-            set_color_prop(o, LV_STYLE_BG_COLOR, LV_PART_INDICATOR, lv_color_hex(u32_of(d)));
-        }
+        set_color(o, LV_STYLE_BG_COLOR, LV_PART_INDICATOR, d, len);
         break;
     case SYS_SCREEN_PROP_FONT:
         if (len == 0u) {
