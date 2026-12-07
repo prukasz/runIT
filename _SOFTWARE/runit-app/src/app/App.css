@@ -7,6 +7,14 @@
 .connection-device { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-md); text-overflow: ellipsis; white-space: nowrap; }
 .connection-panel .connection-error { color: var(--color-red-soft); }
 .connection-actions { display: flex; flex-direction: column; gap: 8px; }
+.connection-mqtt-fields { display: flex; flex-direction: column; gap: 8px; }
+.connection-mqtt-fields .form-row { margin-bottom: 0; }
+.connection-broker-actions { display: flex; flex-direction: column; gap: 6px; }
+.connection-topic { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--muted); word-break: break-all; }
+.wifi-status-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wifi-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
+.wifi-topics-preview { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 12px; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 8px; font-size: var(--text-sm); color: var(--muted); }
+.wifi-topic-item code { font-family: var(--font-mono); color: var(--active); }
 .shell .connection-actions .ui-button { width: 100%; height: 46px; padding: 0 18px; border-radius: 7px; border: 1px solid var(--divider); color: var(--active); font-size: var(--text-lg); }
 .shell .connection-actions .ui-button:disabled { opacity: .45; cursor: default; }
 .shell .connection-actions .ui-button:disabled:hover { background: transparent; }

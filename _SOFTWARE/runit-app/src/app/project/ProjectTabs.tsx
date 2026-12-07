@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cable, CircuitBoard, Monitor, Network, Radar, ScrollText, SlidersHorizontal, Waypoints, Zap } from 'lucide-react'
+import { Cable, CircuitBoard, Monitor, Network, Radar, ScrollText, SlidersHorizontal, Waypoints, Wifi, Zap } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Badge, DeviceTile, PaletteSectionHeader, TreeSlab } from '@ui/components'
 import type { SettingSection } from '../settings/settings'
@@ -24,6 +24,9 @@ export const BOARDS_TAB = 'boards'
 
 /** The tab of the board's connections: its providers, what they carry, their sessions (routing/ConnectionsScreen.tsx) and the Bluetooth ways. */
 export const CONNECTIONS_TAB = 'connections'
+
+/** The tab of the board's Wi-Fi station and MQTT broker/session setup (wifi/WifiMqttScreen.tsx). */
+export const WIFI_MQTT_TAB = 'wifi-mqtt'
 
 /** The tabs of the chip's interface controllers, one per kind (interfaces/InterfacesScreen.tsx), in the Interfaces group. */
 export const UART_TAB = 'interfaces:uart'
@@ -112,11 +115,12 @@ export function ProjectTabs({ tab, onTab, sections, state, free, profile = false
   }
   return (
     <div className="settings-tabs">
-      <PaletteSectionHeader label="Board" count={profile ? 1 : 4 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
+      <PaletteSectionHeader label="Board" count={profile ? 1 : 5 + own.length} open={boardOpen} onToggle={() => setBoardOpen(!boardOpen)} />
       {boardOpen && (
         <>
           {!profile && slab(BOARDS_TAB, Network, 'Boards', "This board's id and the board wired to it: its UART, its id and devices")}
           {!profile && slab(CONNECTIONS_TAB, Waypoints, 'Connections', 'Providers (Bluetooth, UART, the console), what each carries, their sessions and the Bluetooth ways')}
+          {!profile && slab(WIFI_MQTT_TAB, Wifi, 'Wi-Fi & MQTT', 'Connect the board to Wi-Fi, configure the MQTT broker and open a session over MQTT')}
           {!profile && slab(POWER_TAB, Zap, 'Power', "The power manager's settings and what the right panel shows of the board's power")}
           {slab(DISPLAY_TAB, Monitor, 'Display', 'SPI/colour displays, backlight, health and LVGL render engine')}
           {!profile && own.map((s) => slab(sectionTab(s), s.service.id === 'LOG' ? ScrollText : SlidersHorizontal, s.title, s.service.description))}

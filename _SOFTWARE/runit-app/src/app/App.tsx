@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Wifi, WifiOff, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, ToggleChip, useErrorToast } from '@ui/components'
@@ -36,7 +36,8 @@ import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
 import { useAppPrefs } from './appSettings/AppPrefs'
 import { SettingsScreen, SettingsSection } from './settings/SettingsScreen'
-import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, POWER_TAB, SPI_TAB, UART_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
+import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
+import { WifiMqttScreen } from './wifi/WifiMqttScreen'
 import { DisplayScreen } from './display/DisplayScreen'
 import { useRemotes } from './remote/useRemotes'
 import type { RemoteBoard, RemotesState } from './remote/useRemotes'
@@ -164,6 +165,14 @@ const LINK_VIEW: Record<LinkState, { tone: string; Icon: typeof Bluetooth; title
   connecting: { tone: 'status-warn', Icon: Bluetooth, title: 'Bluetooth: connecting…' },
   idle: { tone: 'status-warn', Icon: Bluetooth, title: 'Bluetooth: not connected' },
   closed: { tone: 'status-warn', Icon: BluetoothOff, title: 'Bluetooth: closed' },
+}
+
+const MQTT_LINK_VIEW: Record<LinkState, { tone: string; Icon: typeof Wifi; title: string }> = {
+  connected: { tone: 'status-ok', Icon: Wifi, title: 'MQTT: session connected' },
+  reconnecting: { tone: 'status-lost', Icon: WifiOff, title: 'MQTT: connection lost, reconnecting…' },
+  connecting: { tone: 'status-warn', Icon: Wifi, title: 'MQTT: connecting…' },
+  idle: { tone: 'status-warn', Icon: WifiOff, title: 'MQTT: not connected' },
+  closed: { tone: 'status-warn', Icon: WifiOff, title: 'MQTT: closed' },
 }
 
 /**
@@ -486,9 +495,12 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const tabSettings = sectionsOn(settingTabs, projectTab)
   // The top bar's Read of the shown page alone (Connections: the live routing; a settings tab: its values).
   const [routingReads, setRoutingReads] = useState(0)
+  const [wifiReads, setWifiReads] = useState(0)
   const pageSection = view === 'Project' && projectTab.startsWith('settings:') ? tabSettings[0] : undefined
   const pageRead = view === 'Project' && projectTab === CONNECTIONS_TAB
     ? { disabled: !routing.connected || !!routing.busy, run: () => { void routing.refresh(); setRoutingReads((n) => n + 1) } }
+    : view === 'Project' && projectTab === WIFI_MQTT_TAB
+    ? { disabled: state !== 'connected', run: () => setWifiReads((n) => n + 1) }
     : pageSection
     ? { disabled: !boardSettings.connected || boardSettings.busy !== undefined, run: () => boardSettings.read(pageSection) }
     : undefined
@@ -605,8 +617,10 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
     panels.setRightOpen(true)
   }
 
-  // The connection button is the main board's, whichever board is shown: the Bluetooth is its.
-  const { tone, Icon: LinkIcon, title: linkTitle } = !available ? { tone: 'status-warn', Icon: BluetoothOff, title: 'This browser has no Web Bluetooth' }
+  // The connection button is the main board's, whichever board is shown: Bluetooth or MQTT.
+  const { tone, Icon: LinkIcon, title: linkTitle } = main.transport === 'mqtt'
+    ? MQTT_LINK_VIEW[main.state]
+    : !available ? { tone: 'status-warn', Icon: BluetoothOff, title: 'This browser has no Web Bluetooth' }
     : bluetoothOff ? { tone: 'status-lost', Icon: BluetoothOff, title: "Bluetooth is off on this computer: turn it on (the board is looked for until then)" }
     : LINK_VIEW[main.state]
   // The details panel is open only while it has something to show (so far the connection panel); closing that collapses it.
@@ -948,6 +962,9 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
             : projectTab === CONNECTIONS_TAB
                 ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)} settings={settingsCards}
                     wired={wired} refresh={routingReads} />
+                : projectTab === WIFI_MQTT_TAB
+                ? <WifiMqttScreen link={link} catalog={devices.services.catalog} connected={state === 'connected'} main={main}
+                    defaultBoardName={project.project.bleName ?? main.board?.name ?? projectName} refresh={wifiReads} />
                 : projectTab === BOARDS_TAB
                 ? <BoardsScreen
                     project={project}

@@ -22,4 +22,24 @@ contextBridge.exposeInMainWorld('runitDesktop', {
     ipcRenderer.on('ble:devices', listener)
     return () => ipcRenderer.removeListener('ble:devices', listener)
   },
+  mqtt: {
+    connect: (host, port) => ipcRenderer.invoke('mqtt:connect', host, port),
+    write: (id, data) => ipcRenderer.invoke('mqtt:write', id, data),
+    close: (id) => ipcRenderer.send('mqtt:close', id),
+    onData: (handler) => {
+      const listener = (_event, id, data) => handler(id, data)
+      ipcRenderer.on('mqtt:data', listener)
+      return () => ipcRenderer.removeListener('mqtt:data', listener)
+    },
+    onClosed: (handler) => {
+      const listener = (_event, id) => handler(id)
+      ipcRenderer.on('mqtt:closed', listener)
+      return () => ipcRenderer.removeListener('mqtt:closed', listener)
+    },
+    onError: (handler) => {
+      const listener = (_event, id, message) => handler(id, message)
+      ipcRenderer.on('mqtt:error', listener)
+      return () => ipcRenderer.removeListener('mqtt:error', listener)
+    },
+  },
 })
