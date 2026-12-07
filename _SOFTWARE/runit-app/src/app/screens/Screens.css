@@ -19,6 +19,8 @@
 .widget-tile-name { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 /* A palette widget picked: the screen takes it where it is clicked. */
 .screens-stage.is-placing .screens-surface, .screens-stage.is-placing .lv-widget { cursor: crosshair; }
+/* The twin: what the board shows, read only. */
+.screens-stage.is-twin .screens-surface, .screens-stage.is-twin .lv-widget { cursor: default; }
 /* The screens on the action bar, after its fixed buttons: a chip a screen, the shown one selected. */
 .screens-tabs { display: flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 /* A chip, not a square bar button: as wide as its name. */
@@ -48,6 +50,8 @@
 .lv-chart-grid { position: absolute; }
 .lv-chart-row { position: absolute; height: 1px; }
 .lv-chart-column { position: absolute; width: 1px; }
+/* The twin's chart: its points as a line over the grid, in its content box. */
+.lv-chart-line { position: absolute; overflow: visible; }
 /* A container's content box: what it holds is clipped (by its clip-path) to the container's box, not its own resize corner. */
 .lv-content { position: absolute; }
 /* The resize corner, the same size on the window whatever the zoom. */

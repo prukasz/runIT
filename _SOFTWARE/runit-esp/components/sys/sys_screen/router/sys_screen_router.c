@@ -25,11 +25,14 @@ ROUTER_WRITE(SCREEN, OP_SHOW)
     return sys_screen_show(args->id);
 }
 
+ROUTER_GETTER(SCREEN, OP_SHOWN, sys_screen_shown)
+
 static const router_op_t k_ops[] = {
     ROUTER_ENTRY_W(SCREEN, OP_ADD),
     ROUTER_ENTRY_W(SCREEN, OP_REMOVE),
     ROUTER_ENTRY_W(SCREEN, OP_SET),
     ROUTER_ENTRY_W(SCREEN, OP_SHOW),
+    ROUTER_ENTRY_R(SCREEN, OP_SHOWN),
 };
 
 ROUTER_MODULE(sys_screen_router, k_ops)

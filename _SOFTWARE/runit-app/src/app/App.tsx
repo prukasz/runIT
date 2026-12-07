@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, MonitorPlay } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, ToggleChip, useErrorToast } from '@ui/components'
@@ -382,7 +382,8 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
     () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live),
     [code.engine.catalog, project.project.program, devices.devices, devices.live],
   )
-  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, project.project.screens)
+  const screens = useScreens(project, devices, showError, view === 'Screens', link, devices.writtenProgram)
+  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, project.project.screens, screens.twinRequest)
   // The other boards' devices are in the project by themselves, as aliases on this board (a section each in Devices): those of each
   // board's profile and part of the project, made with the board away or not, and those last read from it.
   const boardsKnown = !behind ? JSON.stringify((boardsOf ?? []).map((b) => [b.id, b.name, boardDevicesOf(b, remoteContext?.find((r) => r.boardId === b.id)?.devices)])) : undefined
@@ -410,7 +411,6 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   // The board profile mode's Devices: the same Devices state over the board's profile alone.
   const boardEditor = useDevices({ link, linkState: state, project: boardProfile, profile: boardProfile, scope: 'board', onError: showError })
   const blocks = useBlocks(project, code.engine, devices)
-  const screens = useScreens(project, devices, showError)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
   const [screenPalette, setScreenPalette] = usePersistedChoice<ScreenPalette>('runit.screens.palette', SCREEN_PALETTES.map(([key]) => key), 'widgets')
   const [pickedScreenSource, setPickedScreenSource] = useState<ScreenSource | undefined>()
@@ -874,6 +874,10 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                     title={!screens.canLive ? (state !== 'connected' ? 'Connect the board first' : 'Turn the screen on in Project, Display first') : screens.live ? 'Live on the board (press to stop sending)' : 'Show the design on the board live'} disabled={!screens.canLive && !screens.live} onClick={screens.toggleLive}>
                     <Cast aria-hidden="true" />
                   </button>
+                  <button className={screens.twin ? 'selected' : undefined} aria-label="Mirror the board's display" aria-pressed={screens.twin} data-help="Shows what the board's display shows, read only: the screen the board has on it and the program's values in its widgets (asked for only while this view is open). Live, which sends the design to the board, turns it off."
+                    title={!screens.canLive && !screens.twin ? (state !== 'connected' ? 'Connect the board first' : 'Turn the screen on in Project, Display first') : screens.twin ? "Mirroring the board's display (press to edit the design again)" : "Mirror the board's display: its screen and the program's values"} disabled={!screens.canLive && !screens.twin} onClick={screens.toggleTwin}>
+                    <MonitorPlay aria-hidden="true" />
+                  </button>
                   <button aria-label="Edit the selected object" data-help="Opens the details of the selected screen or widget in the right panel, or hides them; a double-click on it does the same." title="Edit: show or hide the details of the selection (double-click it)"
                     className={panels.rightOpen && !covered && detailsKey !== undefined ? 'selected' : undefined} aria-pressed={panels.rightOpen && !covered && detailsKey !== undefined} disabled={detailsKey === undefined} onClick={() => toggleDetails()}>
                     <Pencil aria-hidden="true" />
@@ -884,7 +888,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                   </button>
                   <span className="screens-tabs" role="tablist" aria-label="Screens" data-help="The project's screens: a click shows one on the canvas.">
                     {screensOf(screens.screens).map((s) => (
-                      <ToggleChip key={s.id} role="tab" aria-selected={screens.shown?.id === s.id} selected={screens.shown?.id === s.id} title={`Show ${s.name}`} onClick={() => screens.select(s.id)}>{s.name}</ToggleChip>
+                      <ToggleChip key={s.id} role="tab" aria-selected={screens.shown?.id === s.id} selected={screens.shown?.id === s.id} disabled={screens.twinOn} title={screens.twinOn ? 'The board picks the screen while its display is mirrored' : `Show ${s.name}`} onClick={() => screens.select(s.id)}>{s.name}</ToggleChip>
                     ))}
                   </span>
                 </>

@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { TelemetryUpdate, TelemetryValue, WatchPlan } from '@engine'
+import type { TwinValues } from '../screens/twin'
 
 /*
  * What the board says of the running program, kept for the screens. The board sends a value when it changes (VM_CORE.MD
@@ -59,6 +60,9 @@ const sameValue = (a: LiveValue, b: LiveValue): boolean => {
 
 export class LiveValues {
   private cells = new Map<string, Cell>()
+  /** The keys whose every value is kept (`keepTrails`), each the most it keeps, and what they keep. */
+  private trailMax: ReadonlyMap<string, number> = new Map()
+  private trails = new Map<string, LiveValue[]>()
 
   constructor(public holdMs: number) {}
 
@@ -70,6 +74,15 @@ export class LiveValues {
       for (const key of plan.targets.get(incoming.id) ?? []) {
         const cell = this.cells.get(key)
         const value = merged(cell?.value, incoming)
+        // A trail takes every value the board sends, a repeat too: the board sends one only on a pass that wrote it.
+        const most = this.trailMax.get(key)
+        if (most !== undefined) {
+          const trail = this.trails.get(key) ?? []
+          trail.push(value)
+          if (trail.length > most) trail.splice(0, trail.length - most)
+          this.trails.set(key, trail)
+          changed = true
+        }
         const touched = cell === undefined || !sameValue(cell.value, value)
         // The board sends a value again only when it changed, but a repeat of a true flag is still a pulse.
         const pulse = value === true
@@ -83,6 +96,17 @@ export class LiveValues {
 
   value(key: string): LiveValue | undefined {
     return this.cells.get(key)?.value
+  }
+
+  /** Keeps every value of each key of `lengths`, at most its number, newest last (a chart's points); the others' trails go. */
+  keepTrails(lengths: ReadonlyMap<string, number>): void {
+    this.trailMax = new Map(lengths)
+    for (const key of [...this.trails.keys()]) if (!lengths.has(key)) this.trails.delete(key)
+  }
+
+  /** The values `key` took since its trail was kept, newest last. */
+  trail(key: string): readonly LiveValue[] {
+    return this.trails.get(key) ?? []
   }
 
   /** A flag that is true now, or was within the hold time: a block that acted. */
@@ -122,6 +146,7 @@ export class LiveValues {
 
   clear(): void {
     this.cells.clear()
+    this.trails.clear()
   }
 }
 
@@ -139,9 +164,14 @@ export interface LiveView {
   readonly flag: (key: string) => boolean | undefined
   /** The value as text, undefined while the board has sent none. */
   readonly text: (key: string) => string | undefined
+  /**
+   * The display's twin while the Screens view follows it and the app knows the program on the board (`useVm`'s `twin`): the
+   * values bound on the screen the board shows and a chart's points; undefined otherwise.
+   */
+  readonly screen: TwinValues | undefined
 }
 
-const NO_LIVE: LiveView = { mode: undefined, dropped: 0, next: undefined, active: () => false, changed: () => false, flag: () => undefined, text: () => undefined }
+const NO_LIVE: LiveView = { mode: undefined, dropped: 0, next: undefined, active: () => false, changed: () => false, flag: () => undefined, text: () => undefined, screen: undefined }
 
 export const LiveContext = createContext<LiveView>(NO_LIVE)
 

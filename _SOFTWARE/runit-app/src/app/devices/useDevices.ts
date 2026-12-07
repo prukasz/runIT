@@ -103,12 +103,15 @@ export function useDevices({ link, linkState, project, profile, scope = 'app', r
   const pending = synced !== undefined && synced !== snapshot
   // The program on the board is the one of that project, compiled: its ids lead an error's objects, accessors and blocks back to
   // the user's variables and blocks (`programRefs`). A program that does not compile was never written.
-  const boardRefs = useMemo(() => {
+  const writtenProgram = useMemo(() => {
     const parsed = synced === undefined ? undefined : parseProject(synced)
-    if (!parsed?.ok) return undefined
-    const result = engine.compile(parsed.project.program)
-    return result.ok ? programRefs(parsed.project.program, result) : undefined
-  }, [synced, engine])
+    return parsed?.ok ? parsed.project.program : undefined
+  }, [synced])
+  const boardRefs = useMemo(() => {
+    if (!writtenProgram) return undefined
+    const result = engine.compile(writtenProgram)
+    return result.ok ? programRefs(writtenProgram, result) : undefined
+  }, [writtenProgram, engine])
   // The board's errors name pins as the user does: an alias first, then the devices' names, the project's boards and actions,
   // then the program's variables and blocks. Remote-board refs (`board:<id>/device:<id>`) resolve against that board's own devices.
   const { boards, actions } = project.project
@@ -487,7 +490,7 @@ export function useDevices({ link, linkState, project, profile, scope = 'app', r
     scope, project: project.project, locked: scope === 'board' && Boolean(profile?.current.locked), catalog, board, services, lifecycle, connected, devices, selection, select, selectPin, clearPin, pinSelection, selectedDevice,
     live, ops, probe, isPresent, install, uninstall, nameOf, pinName, explain, interpreter, setPinAlias, pinKinds, setPinKind, resetPinKinds,
     updateDevice, addDevice, removeDevice, setDefaults, addAction, updateAction, removeAction,
-    write: () => void write(), read: () => void read(), pending, busy, note, mismatch, takeBoardProfile,
+    write: () => void write(), read: () => void read(), pending, writtenProgram, busy, note, mismatch, takeBoardProfile,
   }
 }
 

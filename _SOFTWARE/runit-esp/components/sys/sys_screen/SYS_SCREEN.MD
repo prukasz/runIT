@@ -7,7 +7,7 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 | File | Role |
 |---|---|
 | `sys_screen.h` | The API, the widget types (`sys_screen_type_e`), the properties (`sys_screen_prop_e`), the args of the ops |
-| `sys_screen.c` | The table, the checks of new, add, remove, set and show, the engine's call back; `ERR_MODULE_DEFINE` of the tags |
+| `sys_screen.c` | The table, the screen shown, the checks of new, add, remove, set and show, the engine's call back; `ERR_MODULE_DEFINE` of the tags |
 | `sys_screen_props.c/.h` | Each type's properties (`sys_screen_type_props`) and the properties' table (`sys_screen_props`), and `sys_screen_prop_size`; private to the module, built into vm_screen_adapter's host tests too |
 | `sys_screen_interface.h` | `sys_screen_driver_t`: what the module asks of the engine; `sys_screen_engine_deleted`: what the engine calls back |
 | `lvgl_impl/sys_screen_lvgl.c` | `sys_screen_driver` on LVGL 9.3, the only file that includes `lvgl.h`; not tested on the host |
@@ -25,6 +25,7 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 
 - An object's ID is a `u8`: 1 up to `CONFIG_SYS_SCREEN_OBJECTS_MAX`, screens and widgets together. `SYS_SCREEN_ID_NONE` (0) is no object.
 - Parallel static tables (`s_objs`, `s_types`) hold the engine's object and its type (`SYS_SCREEN_TYPE_SCREEN` for a screen). ID n is index n - 1: no search and no struct padding.
+- `s_shown` is the screen on the display: the last one SHOW loaded, `SYS_SCREEN_ID_NONE` before the first and after the engine deletes it (removed, or the render adapter's reset: LVGL loads the display's own blank screen back first).
 - Screens and widgets share the table: there is no count of screens of its own; what an object takes is the pool's to say (`sys_render_pool_check`).
 - Every object has exactly one parent: LVGL's objects form a tree. A screen has no parent; a widget's parent is the ID of a screen or a widget that exists, so a parent is always made before its children and the tree has no cycles. The children are the engine's; the table keeps none.
 - A slot is freed only by the engine's call back (`sys_screen_engine_deleted`): LVGL sends `LV_EVENT_DELETE` to an object deleted for any reason (its own removal, its parent's, the engine's reset), so the table never holds an object the engine has deleted.
@@ -76,19 +77,21 @@ MUST_USE err_h sys_screen_add(uint8_t id, uint8_t type, uint8_t parent);    // a
 MUST_USE err_h sys_screen_remove(uint8_t id);                               // a screen or a widget, with all inside
 MUST_USE err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32_t len); // an object's property
 MUST_USE err_h sys_screen_show(uint8_t id);                                 // a screen on the display
+MUST_USE err_h sys_screen_shown(sys_screen_id_t *out);                      // the screen on the display, SYS_SCREEN_ID_NONE for none
 bool sys_screen_prop_size(uint8_t prop, uint8_t *out);                      // how many bytes a property's value takes (0: text)
 ```
 
 - Every call takes the render lock (`sys_render_lock`) and calls the engine only under it.
 - Add makes a screen (`SYS_SCREEN_TYPE_SCREEN`, its parent `SYS_SCREEN_ID_NONE`) or a widget (its parent an object that exists): one call and one engine `create` for both. It checks the ID's range and the type first, then under the lock: the parent (`ERR_SCREEN_PARENT`: a widget's holds no object, a screen's is not none), a free ID, the reserve of the engine's pool (`sys_render_pool_check(0)`: `ERR_RENDER_NOT_INSTALLED`, `ERR_RENDER_POOL_BELOW_RESERVE`); last what the engine made (`ERR_SCREEN_CREATE_FAILED`). A failed call leaves the table and the engine as they were.
 - Set checks the ID's range and the data, then under the lock: an object, a property of its type (`ERR_SCREEN_PROP_UNKNOWN`), the value's size (`ERR_SCREEN_PROP_LEN`), a number's most (`ERR_SCREEN_PROP_VALUE`), the pool's room for the engine's copy of a text (`sys_render_pool_check(len + 1)`); both the app and the program call it through the router: the program's values come as SET commands from `vm_screen_adapter` (`../../vm/vm_screen_adapter/VM_SCREEN_ADAPTER.MD`), which alone knows both, of this board or of another board's program.
-- Show checks an object that is a screen (`ERR_SCREEN_NOT_A_SCREEN`).
+- Show checks an object that is a screen (`ERR_SCREEN_NOT_A_SCREEN`) and remembers it as the one shown.
+- Shown answers the screen on the display under the render lock (`ERR_NULL_PTR` without `out`): what the app watches on change to draw the display's twin (the Screens view's mirror).
 - `sys_screen_prop_size` is the byte size of any property's value (0 for a text, 1/2/4 for a single number, 8 for `RANGE`), false for no `sys_screen_prop_e`: what a module that packs a value asks (vm_screen_adapter); no lock, the table is constant.
 - The render adapter's reset removes every object: a constructor (before `app_main`) subscribes an inline listener to `RENDER_EV_RESET`, published under the render lock while the engine still has the objects.
 
 ## Router (`MODULE_ID_SCREEN`)
 
-`SCREEN_OPERATIONS` (`router/sys_screen_router.h`), `[key][dir][op][args]`, write only; the op codes are wire format. SET's value is the rest of the frame (`ROUTER_WRITE_TAIL`): no length field.
+`SCREEN_OPERATIONS` (`router/sys_screen_router.h`), `[key][dir][op][args]`, writes and one read; the op codes are wire format. SET's value is the rest of the frame (`ROUTER_WRITE_TAIL`): no length field.
 
 | Op | Code | Args | Calls |
 |---|---|---|---|
@@ -96,8 +99,9 @@ bool sys_screen_prop_size(uint8_t prop, uint8_t *out);                      // h
 | `SCREEN_OP_REMOVE` | 0x03 | `sys_screen_id_t {u8 id}` | `sys_screen_remove` |
 | `SCREEN_OP_SET` | 0x04 | `sys_screen_set_t {u8 id, u8 prop}`, then the value | `sys_screen_set` |
 | `SCREEN_OP_SHOW` | 0x05 | `sys_screen_id_t {u8 id}` | `sys_screen_show` |
+| `SCREEN_OP_SHOWN` | 0x06 | read; answers `sys_screen_id_t {u8 id}`, 0 for none | `sys_screen_shown` |
 
-The app's Screens view (`runit-app/src/app/screens/`) sends these live and writes them as the stored record `SYS_ACTIONS_ID_SCREENS` (SYS_ACTIONS.MD), run at start after the render adapter's RESET, INSTALL and START.
+The app's Screens view (`runit-app/src/app/screens/`) watches SHOWN (a watch `ON_CHANGE`, SYS_WATCH.MD) while it mirrors the display, sends the writes live and writes them as the stored record `SYS_ACTIONS_ID_SCREENS` (SYS_ACTIONS.MD), run at start after the render adapter's RESET, INSTALL and START.
 
 ## The engine (`sys_screen_interface.h`)
 
@@ -127,6 +131,6 @@ On LVGL a screen is `lv_obj_create(NULL)` and a container `lv_obj_create(parent)
 
 ## Tests
 
-Host tests in `host/` (`python test_host/run.py sys_screen` from `runit-esp/`, `HOST_TESTS.MD`): the real `sys_screen.c`, `sys_event` and `errors`; the render adapter's lock and pool check and the engine are the test's (a fake engine keeps a tree and deletes a subtree as LVGL does). `test_sys_screen.c`: add makes a tree in the engine with the IDs, a screen with no parent; the IDs' range; only a type; a taken ID; a widget's missing parent (itself, 0, out of range), a screen's parent refused; a pool below its reserve and an engine that makes nothing leave the table as it was; every ID 1 .. max; remove of a widget and of a screen with all inside, the ID taken again; an object the engine deletes by itself; the render adapter's reset; set gives the engine the value, a text up to its most with the pool asked for its copy, a fixed value exactly its size, only a property of the widget's type, the colours and the font on the types that have them (a screen's too), a number past its most, no object, no data; an arc, a LED and a chart with their value in their colour and the properties each has not refused; a range of two `i32` on a bar, an arc and a chart only; a chart's points asking the pool for theirs, only on a chart; show of a screen only; every engine call under the render lock.
+Host tests in `host/` (`python test_host/run.py sys_screen` from `runit-esp/`, `HOST_TESTS.MD`): the real `sys_screen.c`, `sys_event` and `errors`; the render adapter's lock and pool check and the engine are the test's (a fake engine keeps a tree and deletes a subtree as LVGL does). `test_sys_screen.c`: add makes a tree in the engine with the IDs, a screen with no parent; the IDs' range; only a type; a taken ID; a widget's missing parent (itself, 0, out of range), a screen's parent refused; a pool below its reserve and an engine that makes nothing leave the table as it was; every ID 1 .. max; remove of a widget and of a screen with all inside, the ID taken again; an object the engine deletes by itself; the render adapter's reset; set gives the engine the value, a text up to its most with the pool asked for its copy, a fixed value exactly its size, only a property of the widget's type, the colours and the font on the types that have them (a screen's too), a number past its most, no object, no data; an arc, a LED and a chart with their value in their colour and the properties each has not refused; a range of two `i32` on a bar, an arc and a chart only; a chart's points asking the pool for theirs, only on a chart; show of a screen only; shown: none at first, the last screen shown, kept when a widget is refused or another screen is removed, none after its removal and after the render adapter's reset; every engine call under the render lock.
 
 Not covered on the host: `lvgl_impl` (the LVGL objects and their callback) and the router (no logic of its own).

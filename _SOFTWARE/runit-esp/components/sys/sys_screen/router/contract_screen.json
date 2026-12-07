@@ -6,7 +6,7 @@
   "id": "SCREEN",
   "router_key": 54,
   "alias": "Screens and widgets",
-  "description": "LVGL screens and widgets made at run time on the render adapter, each under an ID given by the app: a screen made, a widget added to a screen or a widget, its properties set, a screen shown, an object removed with everything inside it.",
+  "description": "LVGL screens and widgets made at run time on the render adapter, each under an ID given by the app: a screen made, a widget added to a screen or a widget, its properties set, a screen shown, an object removed with everything inside it, the screen shown read.",
   "category": "display",
   "commands": [
     {
@@ -140,6 +140,30 @@
               "min": 1,
               "max": 255,
               "description": "A screen that exists"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "SHOWN",
+      "op": 6,
+      "symbol": "SCREEN_OP_SHOWN",
+      "label": "Screen shown",
+      "description": "The screen on the display: the last one shown while it exists, else 0 (none shown yet, or the one shown removed). The app watches it on change to draw what the display shows.",
+      "read": {
+        "returns": {
+          "struct": "sys_screen_id_t",
+          "fields": [
+            {
+              "id": "id",
+              "label": "Screen ID",
+              "type": "integer",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "max": 255,
+              "description": "The screen shown, 0 for none"
             }
           ]
         }

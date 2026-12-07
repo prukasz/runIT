@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Watches, serviceCall } from '@backend'
+import type { RunitLink } from '@backend'
+import type { Project } from '@engine'
 import type { ProjectFile } from '../project/projectFile'
 import type { ProjectState } from '../project/useProject'
 import type { DevicesState } from '../devices/useDevices'
@@ -8,6 +11,11 @@ import {
   startScreen, updateObject,
 } from './screens'
 import type { ProjectScreens, ScreenCall, ScreenObject, ScreenRotation, WidgetKind } from './screens'
+import { twinSources, twinTrails } from './twin'
+import type { TwinRequest } from '../useVm'
+
+/** How often the board looks whether its display shows another screen (a watch ON_CHANGE: it sends only a change). */
+const SHOWN_EVERY_MS = 100
 
 /** What changes of an object: all but what it is and where it sits in the tree. */
 type ObjectChange = Partial<Omit<ScreenObject, 'id' | 'kind' | 'parent'>>
@@ -32,15 +40,51 @@ const withScreens = (project: ProjectFile, screens: ProjectScreens): ProjectFile
  * it), the display they are drawn on, and the live view: while it is on, the board shows the design as it is edited, a drag's
  * every step too (the render adapter started and every object made once, then only what changed, `diffCommands`), in its
  * RAM only, never its flash.
+ *
+ * The twin (`twin`, while the view is `visible`): the canvas shows what the board's display shows, read only. The board says
+ * which screen it shows (`SCREEN SHOWN`, watched on change), and `twinRequest` asks `useVm` for the program's values bound on
+ * that screen alone; leaving the view stops both. The twin and the live view exclude each other.
  */
-export function useScreens(project: ProjectState, devices: DevicesState, onError: (message: string) => void) {
+export function useScreens(project: ProjectState, devices: DevicesState, onError: (message: string) => void, visible: boolean, link: RunitLink, written?: Project) {
   const screens = project.project.screens ?? EMPTY_SCREENS
   const [selectedId, setSelectedId] = useState<number | undefined>()
   // The widget picked in the palette: the next click on the canvas puts it there.
   const [armed, setArmed] = useState<WidgetKind | undefined>()
   const selected = objectOf(screens, selectedId)
-  const shown = screenOf(screens, selectedId) ?? startScreen(screens)
   const display = screenDisplay(devices.devices)
+  const { services, connected, isPresent, install, probe, explain } = devices
+
+  /* ---- the twin ---- */
+  const [twin, setTwin] = useState(false)
+  const twinOn = twin && visible && connected && display !== undefined
+  /** The screen the board's display shows (`SCREEN SHOWN`: 0 none); undefined until it says. */
+  const [boardShown, setBoardShown] = useState<number | undefined>()
+  useEffect(() => {
+    setBoardShown(undefined)
+    if (!twinOn) return
+    const watches = new Watches(link)
+    let stopped = false
+    watches
+      .follow({ ...serviceCall(services.catalog, 'SCREEN', 'SHOWN', undefined, 'read'), label: 'SCREEN SHOWN (watch)' }, { trigger: 'change', periodMs: SHOWN_EVERY_MS }, (value) => {
+        if (!stopped) setBoardShown(value !== undefined && value !== null && typeof value === 'object' ? Number((value as { readonly id?: unknown }).id) : undefined)
+      })
+      .catch((failure) => {
+        if (stopped) return
+        onError(explain(failure))
+        setTwin(false)
+      })
+    return () => {
+      stopped = true
+      watches.close()
+    }
+  }, [twinOn, link, services.catalog, onError, explain])
+  const twinScreen = twinOn && boardShown !== undefined && objectOf(screens, boardShown)?.kind === 'screen' ? boardShown : undefined
+  const twinKey = JSON.stringify([twinSources(screens, twinScreen), [...twinTrails(screens, twinScreen)]])
+  const twinRequest = useMemo<TwinRequest | undefined>(() => (twinOn ? { sources: twinSources(screens, twinScreen), trails: twinTrails(screens, twinScreen), ...(written ? { written } : {}) } : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [twinOn, twinKey, written])
+
+  const shown = twinScreen !== undefined ? objectOf(screens, twinScreen) : screenOf(screens, selectedId) ?? startScreen(screens)
   const rotation: ScreenRotation = display ? effectiveRotation(screens, display) : (screens.rotation ?? 0)
   const size = display ? displaySize(display, rotation) : undefined
 
@@ -100,7 +144,6 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
   const wanted = useRef<LiveState>({ screens: drawn, shown: shown?.id, rotation })
   wanted.current = { screens: drawn, shown: shown?.id, rotation }
   const running = useRef(false)
-  const { services, connected, isPresent, install, probe, explain } = devices
 
   const send = useCallback(async (calls: readonly ScreenCall[]) => {
     for (const c of calls) await services.call(c.service, c.command, c.args as never, { side: 'write' })
@@ -154,13 +197,21 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
   const toggleLive = () => {
     if (live) { setLive(false); return }
     sent.current = undefined
+    setTwin(false)
     setLive(true)
+  }
+  const toggleTwin = () => {
+    if (twin) { setTwin(false); return }
+    setLive(false)
+    setTwin(true)
   }
 
   return {
     screens, drawn, selected, selectedId, select: setSelectedId, shown, display, size, rotation,
     newScreen, newWidget, armed, arm: setArmed, remove, update, preview, setStart, setRotation, rotate,
     live, liveBusy, toggleLive, canLive: connected && display !== undefined,
+    /** The twin: on (the button), following the board now (`twinOn`: connected, a display, the view open), the screen the board shows (0: none; undefined: not said yet), the request for `useVm`. */
+    twin, twinOn, boardShown, toggleTwin, twinRequest,
   }
 }
 
