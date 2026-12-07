@@ -19,10 +19,17 @@
     "../vm_core/store",
     "../vm_core/host",
     "../../sys/sys_screen",
-    "../../sys/sys_screen/errors"
+    "../../sys/sys_screen/errors",
+    "../../sys/sys_screen/router",
+    "../../core/router_queue",
+    "../../core/router_queue/errors",
+    "../../sys/sys_session",
+    "../../sys/sys_session/errors"
   ],
   "config": "host/vm_screen_adapter_host_config.h",
   "deps": [
-    "sys_event"
+    "sys_event",
+    "router",
+    "data_matrix"
   ]
 }

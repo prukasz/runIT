@@ -3,7 +3,7 @@
 idf_component_register(
     SRCS "vm_screen_adapter.c" "vm_screen_template.c" "router/vm_screen_router.c"
     INCLUDE_DIRS "." "errors" "router"
-    REQUIRES errors utils cmd router sys_event sys_screen
+    REQUIRES errors utils cmd router router_queue sys_screen sys_session
     PRIV_REQUIRES freertos vm_core
     WHOLE_ARCHIVE
 )

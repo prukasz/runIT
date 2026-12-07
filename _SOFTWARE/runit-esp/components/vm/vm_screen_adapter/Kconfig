@@ -10,6 +10,17 @@ menu "vm_screen_adapter"
           the program (an object, an element of an array) to one property
           of a widget, its value, position, size, colour, text, ...
 
+    config VM_SCREEN_CALLS_MAX
+        int "SETs on their way at once"
+        default 4
+        range 1 16
+        help
+          The SETs of every binding sent and not answered yet: commands of
+          this board's router and calls to another board's screen, both of
+          which take room the other commands share. A binding whose value
+          finds them all taken stays changed: a later pass sends its newest
+          value.
+
     #@limit @alias Screen text templates
     config VM_SCREEN_TEMPLATES_MAX
         int "Text templates (formatted labels)"

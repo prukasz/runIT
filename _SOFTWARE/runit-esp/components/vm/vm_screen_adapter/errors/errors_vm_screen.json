@@ -14,10 +14,6 @@
       "message": "Screen object {widget_id}: {prop} cannot be bound to a variable",
       "hint": "Bind a property the screen has."
     },
-    "ERR_VM_SCREEN_SET_FAILED": {
-      "message": "Screen object {widget_id}: the program's value for {prop} was not taken",
-      "hint": "Check that the widget exists and has the property; the cause says why."
-    },
     "ERR_VM_SCREEN_MODE": {
       "message": "Screen object {widget_id}: unknown update mode {mode}",
       "hint": "Use latest or every."

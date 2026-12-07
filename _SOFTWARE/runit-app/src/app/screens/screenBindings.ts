@@ -300,6 +300,9 @@ export const hasBindings = (o: ScreenObject): boolean =>
 
 /* ---- compilation to VM_SCREEN wire frames ---- */
 
+/** The screens are this board's own (`CMD_SRC_SELF`): the firmware takes another board's too. */
+const selfBoard = (): number => bundledEnumValue('cmd_src', 'CMD_SRC_SELF')
+
 const modeValue = (mode: BindMode): number =>
   bundledEnumValue('vm_screen_mode_e', mode === 'every' ? 'VM_SCREEN_MODE_EVERY' : 'VM_SCREEN_MODE_LATEST')
 
@@ -373,6 +376,7 @@ export const screenBindingCalls = (
           service: VM_SCREEN,
           command: 'BIND_TEMPLATE',
           args: {
+            board: selfBoard(),
             widget_id: o.id,
             mode: modeValue(o.textTemplate.mode ?? 'latest'),
             slot_n: compiled.slot_n,
@@ -394,6 +398,7 @@ export const screenBindingCalls = (
         args: {
           obj_id: ref.obj_id,
           idx: ref.idx,
+          board: selfBoard(),
           widget_id: o.id,
           prop: propValue(prop),
           mode: modeValue(binding.mode ?? defaultBindMode(o.kind, prop)),
