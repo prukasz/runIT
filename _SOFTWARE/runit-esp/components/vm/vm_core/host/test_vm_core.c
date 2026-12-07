@@ -207,7 +207,7 @@ static void test_a_side_the_op_lacks_and_an_unknown_op_are_refused(void) {
 
 /* ---- Run modes ---- */
 
-static void test_normal_mode_runs_a_pass_a_tick_pause_holds_resume_goes_on(void) {
+static void test_normal_mode_runs_a_pass_a_period_pause_holds_resume_goes_on(void) {
   vmh_prog_t p;
   uint16_t a, b;
   prog_copy(&p, &a, &b);
@@ -216,13 +216,13 @@ static void test_normal_mode_runs_a_pass_a_tick_pause_holds_resume_goes_on(void)
   host_ms(VMH_NOTICE_MS);
   uint32_t c = vm_exec_pass_count();
   TEST_ASSERT_TRUE(c > 0);
-  host_ms(5);
+  host_ms(5u * VM_CLOCK_PASS_MS);
   TEST_ASSERT_EQUAL_UINT32(c + 5u, vm_exec_pass_count());
 
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_PAUSE));
   host_ms(VMH_NOTICE_MS);
   c = vm_exec_pass_count();
-  host_ms(50);
+  host_ms(5u * VM_CLOCK_PASS_MS);
   TEST_ASSERT_EQUAL_UINT32(c, vm_exec_pass_count());
 
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RESUME));
@@ -240,8 +240,8 @@ static void test_slow_motion_stretches_the_passes(void) {
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_NORMAL_MODE));
   host_ms(VMH_NOTICE_MS);
   const uint32_t c = vm_exec_pass_count();
-  host_ms(40);
-  TEST_ASSERT_EQUAL_UINT32(c + 10u, vm_exec_pass_count());  // one pass every 4 ticks
+  host_ms(40u * VM_CLOCK_PASS_MS);
+  TEST_ASSERT_EQUAL_UINT32(c + 10u, vm_exec_pass_count());  // one pass every 4 periods
 }
 
 static void test_block_mode_runs_one_block_per_next(void) {
@@ -676,7 +676,7 @@ int main(void) {
   RUN_TEST(test_a_load_op_while_running_is_refused_and_the_program_stays);
   RUN_TEST(test_a_step_over_the_limit_changes_no_speed);
   RUN_TEST(test_a_side_the_op_lacks_and_an_unknown_op_are_refused);
-  RUN_TEST(test_normal_mode_runs_a_pass_a_tick_pause_holds_resume_goes_on);
+  RUN_TEST(test_normal_mode_runs_a_pass_a_period_pause_holds_resume_goes_on);
   RUN_TEST(test_slow_motion_stretches_the_passes);
   RUN_TEST(test_block_mode_runs_one_block_per_next);
   RUN_TEST(test_enables_any_and_all);

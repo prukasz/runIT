@@ -14,6 +14,17 @@ menu "VM Configuration"
             help
                 Core affinity for VM supervisor task (default 1 to keep core 0 free for BLE).
 
+        #@limit @alias Pass rate @unit Hz
+        config VM_EXEC_PASS_HZ
+            int "Passes per second"
+            default 50
+            range 1 1000
+            help
+                How often the program runs a pass in the normal mode: a pass starts every 1000 / this ms (a
+                FreeRTOS tick at least). A pass that takes longer than that is followed by the next one after
+                a tick. Slow motion (SPEED) makes the period its factor times longer. A stepped pass adds this
+                period of program time until SPEED sets another step.
+
         #@limit @alias Nested span depth @unit levels
         config VM_EXEC_MAX_SPAN_DEPTH
             int "Maximum nested execution span depth"

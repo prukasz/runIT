@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createEngine } from '@engine'
 import type { CompileResult, Diagnostic, ExecCommand, LoadFrame, Project, TelemetryReader, WatchPlan } from '@engine'
-import { Services, Watches, bundledEnums, serviceCall } from '@backend'
+import { Services, Watches, bundledEnums, bundledLimit, serviceCall } from '@backend'
 import type { LinkState, RunitLink } from '@backend'
 import { errorText } from '@ui/components'
 import { LiveValues, liveText } from './run/live'
@@ -15,8 +15,8 @@ const STATUS_EVERY_MS = 1000
 /** How slow the board's passes are in a debug run (`VM SPEED`, 1 is normal): what a person can follow with the eye. */
 export const SLOW_FACTORS = [1, 2, 5, 10, 20] as const
 
-/** The board's own program time per stepped pass, ms (`vm_clock.c`): what a run that is not a debug leaves it at. */
-export const STEP_MS_BOARD = 10
+/** The board's own program time per stepped pass, ms: its pass period (`VM_CLOCK_PASS_MS`, 1000 / `CONFIG_VM_EXEC_PASS_HZ`), what a run that is not a debug leaves it at. */
+export const STEP_MS_BOARD = Math.floor(1000 / bundledLimit('VM_EXEC_PASS_HZ'))
 
 /** How the VM goes through its passes: all the time, one pass per request (`VM_RUN_SCAN`), one block per request (`VM_RUN_BLOCK`). */
 export type Stepping = 'continuous' | 'loop' | 'step'

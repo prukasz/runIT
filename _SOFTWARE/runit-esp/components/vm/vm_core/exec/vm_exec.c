@@ -123,6 +123,11 @@ err_h vm_exec_program_lock(vm_run_mode_e* out_previous) {
   return NULL;
 }
 
+/* Wakes the supervisor from its wait for the next pass: a new mode is seen at once, not at the end of the period. */
+static void wake_supervisor(void) {
+  if (vm_exec_task_h != NULL) xTaskNotifyGive(vm_exec_task_h);
+}
+
 void vm_exec_program_unlock(vm_run_mode_e mode) {
   portENTER_CRITICAL(&s_program_mux);
   if (s_exec.stop_requested || s_exec.fault.latched) {
@@ -133,6 +138,7 @@ void vm_exec_program_unlock(vm_run_mode_e mode) {
   }
   s_exec.program_locked = false;
   portEXIT_CRITICAL(&s_program_mux);
+  wake_supervisor();
 }
 
 /* Block watchdog: published (seq << 16) | block_id sampled periodically by a board timer (the timers' task). A block reported
@@ -445,6 +451,10 @@ static void publish_state(vm_run_mode_e mode) {
   err_report(SYS_EVENT_PUBLISH_DEFER(VM_EV_STATE, 0, (uint16_t)mode, .cause = cause));
 }
 
+/* In the normal mode a pass starts every VM_CLOCK_PASS_MS (x the slow-motion factor), counted from the start of the one
+   before; one that overran its period is followed by the next after a tick, so the idle task and the drivers on this
+   core still run, and the passes it missed are not run to catch up. A stepped pass is followed by a tick only. Every
+   wait ends early when the mode changes (wake_supervisor): a command is seen at once, not at the end of the period. */
 static void vm_exec_task(void* arg) {
   (void)arg;
   for (;;) {
@@ -453,15 +463,22 @@ static void vm_exec_task(void* arg) {
     if (mode == VM_RUN_STOPPED || mode_waits(mode)) {
       if (s_exec.save_req) save_retained();
       vm_clock_hold_begin();  // not running passes: this time doesn't count for the program
-      vTaskDelay(MSEC(10));
+      (void)ulTaskNotifyTake(pdTRUE, MSEC(10));
       continue;
     }
     vm_clock_hold_end();
 
+    const TickType_t start = xTaskGetTickCount();
     vm_exec_pass();
 
-    // Yield 1 tick per pass to ensure core-1 idle task and drivers run (x the slow-motion factor)
-    vTaskDelay(vm_clock_slowdown());
+    const TickType_t period = mode == VM_RUN_RUNNING ? MSEC((uint32_t)VM_CLOCK_PASS_MS * vm_clock_slowdown()) : 1u;
+    TickType_t next = start + period;
+    TickType_t now = xTaskGetTickCount();
+    if ((TickType_t)(next - now) - 1u >= period) next = now + 1u;  // overran: one tick, then start over from here
+    while (vm_exec_mode() == mode && (TickType_t)(next - now) - 1u < period) {
+      (void)ulTaskNotifyTake(pdTRUE, next - now);
+      now = xTaskGetTickCount();
+    }
   }
 }
 
@@ -481,6 +498,7 @@ void vm_exec_request_stop(void) {
   portENTER_CRITICAL(&s_program_mux);
   request_stop_locked();
   portEXIT_CRITICAL(&s_program_mux);
+  wake_supervisor();
 }
 
 void vm_exec_request_retain_save(void) {
@@ -594,6 +612,7 @@ err_h vm_exec_control(vm_exec_command_e command) {
   uint8_t mode = (uint8_t)s_exec.mode;
   portEXIT_CRITICAL(&s_program_mux);
   if (!valid) return ERR_NEW(ERR_VM_EXEC_CONTROL, .command = (uint8_t)command, .mode = mode);
+  wake_supervisor();
   return NULL;
 }
 

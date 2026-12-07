@@ -16,7 +16,7 @@ static struct {
 static struct {
   volatile uint16_t slowdown;  // slow-motion factor, 1 = normal
   volatile uint16_t step_ms;   // program time a stepped pass adds
-} s_clock_preset = {.slowdown = 1, .step_ms = 10};
+} s_clock_preset = {.slowdown = 1, .step_ms = VM_CLOCK_PASS_MS};
 
 void vm_clock_reset(void) {
   g_vm_pass_ms = 0;
