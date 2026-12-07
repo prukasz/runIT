@@ -3,7 +3,7 @@ import type { ProjectFile } from '../project/projectFile'
 import type { ProjectState } from '../project/useProject'
 import type { DevicesState } from '../devices/useDevices'
 import {
-  addScreen, addWidget, buildCommands, diffCommands, displayChain, displayOrientation, displaySize, effectiveRotation,
+  addScreen, addWidget, buildCommands, contentSize, diffCommands, displayChain, displayOrientation, displaySize, effectiveRotation,
   EMPTY_SCREENS, objectOf, removeObject, renderStartCalls, screenCalls, screenDisplay, screenOf, setScreenRotation,
   startScreen, updateObject,
 } from './screens'
@@ -69,7 +69,7 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
       base = made.screens
       parent = made.id
     }
-    const made = addWidget(base, kind, parent, at?.x, at?.y)
+    const made = addWidget(base, kind, parent, at?.x, at?.y, size && contentSize(base, parent, size))
     if (made.id === undefined) return
     edit(() => made.screens)
     setSelectedId(made.id)

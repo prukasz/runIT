@@ -227,18 +227,49 @@ export const addScreen = (s: ProjectScreens): { readonly screens: ProjectScreens
 const NEW_GAP = 8
 
 /** Where a new widget goes in `parent`: under the lowest of the others there (a label's height is its line's). */
+/** A width and a height, px. */
+export interface Size {
+  readonly w: number
+  readonly h: number
+}
+
 const nextPlace = (s: ProjectScreens, parent: number): { readonly x: number; readonly y: number } => {
   const bottoms = childrenOf(s, parent).map((o) => (o.y ?? 0) + (o.h ?? defaultSize(o.kind)?.h ?? lvglLook(0).font.lineHeight))
   return { x: NEW_GAP, y: bottoms.length > 0 ? Math.max(...bottoms) + NEW_GAP : NEW_GAP }
 }
 
-/** The screens with a new widget in `parent` (a screen or a container), at (x, y) (absent: under the others there); unchanged when the table is full. */
-export const addWidget = (s: ProjectScreens, kind: WidgetKind, parent: number, x?: number, y?: number): { readonly screens: ProjectScreens; readonly id?: number } => {
+/**
+ * The room a child of `parent` has, px: the display's (`screen`) in a screen, else LVGL's content box, the container's
+ * size less its border and padding on each side.
+ */
+export const contentSize = (s: ProjectScreens, parent: number, screen: Size): Size => {
+  const o = objectOf(s, parent)
+  if (!o || o.kind === 'screen') return screen
+  const look = lvglLook(screen.w)
+  const own = defaultSize(o.kind)
+  const inset = 2 * ((o.borderWidth ?? look.container.border) + look.container.pad)
+  return { w: Math.max(0, (o.w ?? own?.w ?? screen.w) - inset), h: Math.max(0, (o.h ?? own?.h ?? 0) - inset) }
+}
+
+/**
+ * The screens with a new widget in `parent` (a screen or a container), at (x, y) (absent: under the others there); unchanged
+ * when the table is full. With the parent's `room` (`contentSize`) a widget larger than it shrinks to fit, its proportions
+ * kept, and its place is moved inside it.
+ */
+export const addWidget = (s: ProjectScreens, kind: WidgetKind, parent: number, x?: number, y?: number, room?: Size): { readonly screens: ProjectScreens; readonly id?: number } => {
   const id = freeId(s)
   const holder = objectOf(s, parent)
   if (id === undefined || !holder || (holder.kind !== 'screen' && holder.kind !== 'container')) return { screens: s }
-  const place = x !== undefined && y !== undefined ? { x, y } : nextPlace(s, parent)
-  const widget: ScreenObject = { id, kind, name: freeName(s, kind), parent, ...place, ...WIDGETS[kind].start }
+  const start = WIDGETS[kind].start
+  const own = defaultSize(kind)
+  const w = start.w ?? own?.w
+  const h = start.h ?? own?.h
+  const k = room && w !== undefined && h !== undefined ? Math.min(1, room.w / w, room.h / h) : 1
+  const size = k < 1 ? { w: Math.max(1, Math.floor(w! * k)), h: Math.max(1, Math.floor(h! * k)) } : {}
+  const at = x !== undefined && y !== undefined ? { x, y } : nextPlace(s, parent)
+  const inside = (v: number, length: number | undefined, span: number | undefined) => (span === undefined ? v : Math.max(0, Math.min(v, span - (length ?? 0))))
+  const place = { x: inside(at.x, size.w ?? w, room?.w), y: inside(at.y, size.h ?? h, room?.h) }
+  const widget: ScreenObject = { id, kind, name: freeName(s, kind), parent, ...place, ...start, ...size }
   // After its parent's last descendant: a parent stays before its children.
   const last = Math.max(s.objects.findIndex((o) => o.id === parent), ...s.objects.map((o, i) => (descends(s, o.id, parent) ? i : -1)))
   return { screens: { ...s, objects: [...s.objects.slice(0, last + 1), widget, ...s.objects.slice(last + 1)] }, id }
@@ -417,7 +448,7 @@ export const displayOrientation = (display: DeviceInfo): ScreenRotation => {
 export const effectiveRotation = (s: ProjectScreens, display: DeviceInfo): ScreenRotation => s.rotation ?? displayOrientation(display)
 
 /** The display's size in px as LVGL lays it out: its glass's width and height (set, else the descriptor's), turned by `rotation` (absent: the display's own orientation; 90 and 270 swap them). */
-export const displaySize = (display: DeviceInfo, rotation?: ScreenRotation): { readonly w: number; readonly h: number } => {
+export const displaySize = (display: DeviceInfo, rotation?: ScreenRotation): Size => {
   // A field left at its default is not in the config: the descriptor's default is what the board gets.
   const num = (id: string) => {
     const value = display.config[id] ?? display.type?.config?.fields.find((f) => f.id === id)?.default

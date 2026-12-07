@@ -13,7 +13,7 @@ import {
   effectiveRotation, EMPTY_SCREENS, inheritedText, LVGL_DPI, lvglLook, removeObject, renderStartCalls, screenLimits,
   screenOf, displayChain, LOOK, lookOf, readScreens, screenDisplay, screenFonts, screenProblems, screensSection,
   setScreenRotation, startScreen, updateObject, defaultSize, WIDGET_KINDS, WIDGETS, widgetName, kindLabel, darken,
-  RADIUS_ROUND, SHAPE, isWidgetKind,
+  RADIUS_ROUND, SHAPE, isWidgetKind, contentSize,
 } from '../../src/app/screens/screens'
 import type { ProjectScreens, ScreenCommand } from '../../src/app/screens/screens'
 import { LVGL_SYMBOLS } from '../../src/app/screens/lvglSymbols'
@@ -50,6 +50,23 @@ describe('the screens of a project', () => {
 
   it('puts a widget only in a screen or a container', () => {
     expect(addWidget(sample(), 'label', 2).id).toBeUndefined()
+  })
+
+  it('shrinks a widget to the room in its container, its proportions kept, and keeps it inside', () => {
+    const boxed = addWidget(sample(), 'container', 1).screens
+    const room = contentSize(boxed, 4, { w: 320, h: 240 })
+    const box = boxed.objects.find((o) => o.id === 4)!
+    expect(room.w).toBeLessThan(box.w!)
+    const chart = addWidget(boxed, 'chart', 4, room.w - 5, room.h - 5, room)
+    const c = chart.screens.objects.find((o) => o.id === chart.id)!
+    expect(c.w! <= room.w && c.h! <= room.h).toBe(true)
+    expect(c.w! / c.h!).toBeCloseTo(WIDGETS.chart.start.w! / WIDGETS.chart.start.h!, 1)
+    expect(c.x! + c.w!).toBeLessThanOrEqual(room.w)
+    expect(c.y! + c.h!).toBeLessThanOrEqual(room.h)
+    const led = addWidget(boxed, 'led', 4, 2, 3, room)
+    expect(led.screens.objects.find((o) => o.id === led.id)).toMatchObject({ x: 2, y: 3 })
+    expect(led.screens.objects.find((o) => o.id === led.id)!.w).toBeUndefined()
+    expect(contentSize(boxed, 1, { w: 320, h: 240 })).toEqual({ w: 320, h: 240 })
   })
 
   it('puts a widget of the palette where it is let go, in the container under it', () => {
