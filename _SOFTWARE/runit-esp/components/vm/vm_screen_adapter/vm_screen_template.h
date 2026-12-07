@@ -54,14 +54,31 @@ void vm_screen_template_clear(void);
 MUST_USE err_h vm_screen_template_add(uint8_t widget_id, const vm_screen_slot_t *slots, uint8_t slot_n,
                                       const uint8_t *text, uint32_t text_len, uint8_t *out_idx);
 
-/** @brief Whether any slot's VM object in template `idx` changed since window `from`. */
+/** @brief Whether a slot's object of template `idx` (one vm_screen_template_add gave) changed since `from`. */
 bool vm_screen_template_changed(uint8_t idx, uint32_t from);
 
 /**
- * @brief Renders template `idx` into `out` (up to `room` bytes, cut only between UTF-8 characters).
+ * @brief Renders template `idx` (one vm_screen_template_add gave) into `out`: up to `room` bytes, cut only between
+ * UTF-8 characters.
  * @return Number of bytes written to `out`
  */
 uint32_t vm_screen_template_render(uint8_t idx, uint8_t *out, uint32_t room);
+
+/**
+ * @brief Whether object `obj_id` (vm_id.h) changed since the VM's window `from` (vm_obj.h). Side-effect free: a
+ * template tests all its slots against the same `from`. An object that is not there never changed.
+ */
+bool vm_screen_value_changed(uint16_t obj_id, uint32_t from);
+
+/**
+ * @brief One value of object `obj_id`: its element `idx` (0 for a single value), or a text (STR) whole, `idx` ignored.
+ * Only from the VM's sample hook: the bytes are the program's, valid until the hook returns.
+ * @param[out] type vm_obj_t_e: a number (U8, U32, I32, F, B) or STR
+ * @param[out] len  The bytes: one element, or a text's up to UINT8_MAX
+ * @return The bytes (packed, little-endian), or NULL when there is no such value: no object of that ID, an element
+ *         past the end, a type that holds none
+ */
+const uint8_t *vm_screen_value(uint16_t obj_id, uint16_t idx, uint8_t *type, uint8_t *len);
 
 /**
  * @brief The number at `p` of VM type `type` (U8, B, U32, I32, F) as a double, for the adapter and the slots.

@@ -3,7 +3,7 @@
  * @brief vm_screen_adapter: which of the program's values set the widgets of the screen. A binding ties one value (an
  *        object, an element of an array) to one single-value property of a widget (a text: a STR whole). The bindings
  *        come with the program (the app sends them after its OPEN, router/vm_screen_router.h) and go with it (the VM's
- *        reset hook). At the end of each pass the adapter asks which bound values changed (vm_screen_source.h) and
+ *        reset hook). At the end of each pass the adapter asks which bound values changed (vm_screen_template.h) and
  *        sends each as a SET event to its listener on the UI lane (vm_screen_events.h) in LATEST (at most one waiting
  *        per binding) or EVERY (every changed pass queued) mode; the listener sets the widget through sys_screen.
  *        Neither the VM nor sys_screen knows of it (VM_SCREEN_ADAPTER.MD).

@@ -1,8 +1,8 @@
 /* Host tests of vm_screen_adapter: the real vm_screen_adapter.c, sys_event and errors. The VM is the test's: its hooks
- * (vm_exec_add_hooks) are kept and called by the test, its values and their windows (vm_screen_source.h) are a table of
- * the test; sys_screen_set is a spy. A binding is checked when it is added; a sample sends a SET for each value that
- * changed (LATEST respects in-flight, EVERY queues each changed pass), the UI lane sets it; the VM's reset drops the
- * bindings and the SETs still waiting.
+ * (vm_exec_add_hooks) are kept and called by the test, its objects are real vm_obj_t in the test's registry and its
+ * window the test's g_vm_pass; sys_screen_set is a spy. A binding is checked when it is added; a sample sends a SET
+ * for each value that changed (LATEST respects in-flight, EVERY queues each changed pass), the UI lane sets it; the
+ * VM's reset drops the bindings and the SETs still waiting.
  * Run: python test_host/run.py vm_screen_adapter   (test_host/HOST_TESTS.MD) */
 #include <math.h>
 #include <string.h>
@@ -17,7 +17,8 @@
 #include "vm_obj.h"
 #include "vm_screen_adapter.h"
 #include "vm_screen_events.h"
-#include "vm_screen_source.h"
+#include "vm_obj_dyn.h"
+#include "vm_store.h"
 
 /* ---- the VM: its hooks, its values and their windows ----------------------------------------------------------- */
 
@@ -30,56 +31,32 @@ err_h vm_exec_add_hooks(vm_exec_hooks_t hooks) {
   return NULL;
 }
 
-typedef struct {
-  uint16_t obj_id;
-  uint8_t type;
-  uint16_t items;
-  uint32_t changed;  // the window it was last written in
-  uint8_t data[80];
-} fake_obj_t;
+/* The VM's objects where the adapter looks them up: the store's registry, the heap register and the open window are
+   the test's (vm_store.h, vm_obj_dyn.h, vm_obj.h), each object a real vm_obj_t in one of the test's slots. */
+vm_store_t g_vm_store;
+vm_obj_h g_vm_dyn[CONFIG_VM_DYN_MAX];
+vm_pass_t g_vm_pass = 1u;
 
-static fake_obj_t s_objs[40];
-static uint32_t s_window = 1u;  // the window open now (g_vm_pass)
+#define OBJ_IDS 256u  // IDs up to 100 + CONFIG_VM_SCREEN_BINDS_MAX
+static void *s_registry[OBJ_IDS];
+static uint32_t s_mem[40][(VM_OBJ_MEM_HEAD_SIZE + 80u) / 4u];  // a slot: an object, at a 4 B boundary
+static uint16_t s_slot_id[40];                               // the ID a slot's object is registered under
 
-static fake_obj_t *obj_of(uint16_t id) {
-  for (uint32_t i = 0u; i < ARRAY_LEN(s_objs); i++) {
-    if (s_objs[i].obj_id == id && s_objs[i].type != VM_OBJ_NONE) {
-      return &s_objs[i];
-    }
+// A write of the program: object `id` in slot `slot`, of `type`, its `size` bytes, marked in the open window.
+static void obj_put(uint32_t slot, uint16_t id, uint8_t type, const void *data, uint16_t size) {
+  if (s_slot_id[slot] != 0u) {
+    s_registry[s_slot_id[slot]] = NULL;  // the slot's object before: gone
   }
-  return NULL;
+  vm_obj_h o = (vm_obj_h)s_mem[slot];
+  *o = (vm_obj_t){.head = {.payload_size = size, .d = {.obj_t = type}}, .changed = g_vm_pass};
+  memcpy(o->payload, data, size);
+  s_registry[id] = o;
+  s_slot_id[slot] = id;
+  g_vm_store.reg[VM_REG_OBJ] = (vm_registry_t){.items = s_registry, .count = OBJ_IDS};
 }
 
-uint32_t vm_screen_source_pass(void) {
-  return s_window;
-}
-
-bool vm_screen_source_changed(uint16_t obj_id, uint32_t from) {
-  const fake_obj_t *o = obj_of(obj_id);
-  return o != NULL && o->changed >= from;
-}
-
-const uint8_t *vm_screen_source_read(uint16_t obj_id, uint16_t idx, uint8_t *type, uint8_t *len) {
-  fake_obj_t *o = obj_of(obj_id);
-  if (o == NULL) {
-    return NULL;
-  }
-  *type = o->type;
-  if (o->type == VM_OBJ_STR) {
-    *len = (uint8_t)o->items;
-    return o->data;
-  }
-  if (idx >= o->items) {
-    return NULL;
-  }
-  *len = vm_type_width(o->type);
-  return &o->data[idx * *len];
-}
-
-// A write of the program: the object's value, marked in the open window.
 static void obj_i32s(uint32_t slot, uint16_t id, const int32_t *values, uint16_t n) {
-  s_objs[slot] = (fake_obj_t){.obj_id = id, .type = VM_OBJ_I32, .items = n, .changed = s_window};
-  memcpy(s_objs[slot].data, values, n * 4u);
+  obj_put(slot, id, VM_OBJ_I32, values, (uint16_t)(n * 4u));
 }
 
 static void obj_i32(uint32_t slot, uint16_t id, int32_t v) {
@@ -87,18 +64,16 @@ static void obj_i32(uint32_t slot, uint16_t id, int32_t v) {
 }
 
 static void obj_f(uint32_t slot, uint16_t id, float v) {
-  s_objs[slot] = (fake_obj_t){.obj_id = id, .type = VM_OBJ_F, .items = 1u, .changed = s_window};
-  memcpy(s_objs[slot].data, &v, 4u);
+  obj_put(slot, id, VM_OBJ_F, &v, 4u);
 }
 
 static void obj_str(uint32_t slot, uint16_t id, const char *text) {
-  s_objs[slot] = (fake_obj_t){.obj_id = id, .type = VM_OBJ_STR, .items = (uint16_t)strlen(text), .changed = s_window};
-  memcpy(s_objs[slot].data, text, strlen(text));
+  obj_put(slot, id, VM_OBJ_STR, text, (uint16_t)strlen(text));
 }
 
 /* The end of a pass as the VM does it: the window closes, then the sample hook. The UI lane has not run yet. */
 static void sample(void) {
-  s_window++;
+  vm_obj_pass_close();
   s_hooks.sample();
 }
 
@@ -169,7 +144,8 @@ void setUp(void) {
   s_set_failed_reports = 0;
   s_hooks.reset();
   host_idle();  // a SET of a test before is dropped with its generation
-  memset(s_objs, 0, sizeof(s_objs));
+  memset(s_registry, 0, sizeof(s_registry));
+  memset(s_slot_id, 0, sizeof(s_slot_id));
   s_set_n = 0;
   s_set_fails = false;
 }
@@ -369,7 +345,7 @@ static void test_invalid_or_missing_values_set_nothing(void) {
   obj_f(1u, 11u, NAN);
   obj_f(2u, 12u, INFINITY);
   TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 1u, 3u, SYS_SCREEN_PROP_X, VM_SCREEN_MODE_LATEST));      // past end
-  TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, 4u, SYS_SCREEN_PROP_TEXT, VM_SCREEN_MODE_LATEST));   // number for text
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, 4u, SYS_SCREEN_PROP_TEXT, VM_SCREEN_MODE_LATEST));  // a number
   TEST_ASSERT_NULL(vm_screen_adapter_bind(99u, 0u, 5u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));  // missing obj
   TEST_ASSERT_NULL(vm_screen_adapter_bind(11u, 0u, 6u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));  // NaN
   TEST_ASSERT_NULL(vm_screen_adapter_bind(12u, 0u, 7u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));  // Inf

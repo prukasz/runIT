@@ -9,7 +9,6 @@
 #include "vm_exec.h"
 #include "vm_obj.h"
 #include "vm_screen_events.h"
-#include "vm_screen_source.h"
 
 ERR_MODULE_DEFINE(MODULE_ID_VM_SCREEN, ERR_VM_SCREEN_MAP)
 
@@ -39,17 +38,24 @@ static uint32_t s_program_gen;  // moves on at each reset; a SET carries it, one
 
 /* ---- bindings -------------------------------------------------------------------------------------------------- */
 
-err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t widget_id, uint8_t prop, uint8_t mode) {
-  uint8_t size;
-  ERR_CHECK(sys_screen_prop_size(prop, &size) && size <= 4u, ERR_VM_SCREEN_PROP, .widget_id = widget_id, .prop = prop);
-  ERR_CHECK(mode <= VM_SCREEN_MODE_LAST, ERR_VM_SCREEN_MODE, .widget_id = widget_id, .mode = mode);
-  U_MUTEX_GUARD(vm_screen_mutex);
+// Room for one more binding, of `prop` of widget `widget_id`: no binding sets it yet, the table is not full. Under the
+// mutex.
+static err_h bind_room(uint8_t widget_id, uint8_t prop) {
   for (uint32_t i = 0u; i < s_binds_n; i++) {
     ERR_CHECK(s_binds[i].widget_id != widget_id || s_binds[i].prop != prop, ERR_VM_SCREEN_BIND_TAKEN,
               .widget_id = widget_id, .prop = prop);
   }
   ERR_CHECK(s_binds_n < CONFIG_VM_SCREEN_BINDS_MAX, ERR_VM_SCREEN_BINDS_FULL, .widget_id = widget_id,
             .max = CONFIG_VM_SCREEN_BINDS_MAX);
+  return NULL;
+}
+
+err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t widget_id, uint8_t prop, uint8_t mode) {
+  uint8_t size;
+  ERR_CHECK(sys_screen_prop_size(prop, &size) && size <= 4u, ERR_VM_SCREEN_PROP, .widget_id = widget_id, .prop = prop);
+  ERR_CHECK(mode <= VM_SCREEN_MODE_LAST, ERR_VM_SCREEN_MODE, .widget_id = widget_id, .mode = mode);
+  U_MUTEX_GUARD(vm_screen_mutex);
+  ERR_TRY(bind_room(widget_id, prop));
   s_binds[s_binds_n++] = (bind_t){.src = obj_id, .idx = idx, .widget_id = widget_id, .prop = prop,
                                   .every = mode == VM_SCREEN_MODE_EVERY, .dirty = 1u};
   return NULL;
@@ -61,12 +67,7 @@ err_h vm_screen_adapter_bind_template(uint8_t widget_id, uint8_t mode, uint8_t s
   const uint32_t slots_bytes = (uint32_t)slot_n * sizeof(vm_screen_slot_t);
   ERR_CHECK(data != NULL && data_len >= slots_bytes, ERR_VM_SCREEN_TEMPLATE, .widget_id = widget_id);
   U_MUTEX_GUARD(vm_screen_mutex);
-  for (uint32_t i = 0u; i < s_binds_n; i++) {
-    ERR_CHECK(s_binds[i].widget_id != widget_id || s_binds[i].prop != SYS_SCREEN_PROP_TEXT, ERR_VM_SCREEN_BIND_TAKEN,
-              .widget_id = widget_id, .prop = SYS_SCREEN_PROP_TEXT);
-  }
-  ERR_CHECK(s_binds_n < CONFIG_VM_SCREEN_BINDS_MAX, ERR_VM_SCREEN_BINDS_FULL, .widget_id = widget_id,
-            .max = CONFIG_VM_SCREEN_BINDS_MAX);
+  ERR_TRY(bind_room(widget_id, SYS_SCREEN_PROP_TEXT));
   uint8_t tpl_idx;
   const uint8_t *raw = (const uint8_t *)data;
   ERR_TRY(vm_screen_template_add(widget_id, (const vm_screen_slot_t *)raw, slot_n, &raw[slots_bytes],
@@ -91,7 +92,7 @@ void vm_screen_adapter_clear(void) {
 
 // Whether `b`'s source changed since `from`.
 static bool bind_changed(const bind_t *b, uint32_t from) {
-  return b->is_template ? vm_screen_template_changed((uint8_t)b->src, from) : vm_screen_source_changed(b->src, from);
+  return b->is_template ? vm_screen_template_changed((uint8_t)b->src, from) : vm_screen_value_changed(b->src, from);
 }
 
 // The property's bytes of `b`'s value, packed as sys_screen takes them (sys_screen_prop_size). False when it has none:
@@ -105,7 +106,7 @@ static bool bind_encode(const bind_t *b, uint8_t *out, uint32_t *len) {
   }
   uint8_t type;
   uint8_t vlen;
-  const uint8_t *data = vm_screen_source_read(b->src, b->idx, &type, &vlen);
+  const uint8_t *data = vm_screen_value(b->src, b->idx, &type, &vlen);
   if (data == NULL) {
     return false;
   }
@@ -169,7 +170,7 @@ void vm_screen_adapter_sample(void) {
       b->dirty = 0u;
     }
   }
-  s_unseen_pass = vm_screen_source_pass();
+  s_unseen_pass = g_vm_pass;
 }
 
 /* ---- the UI lane: the widgets set -------------------------------------------------------------------------------- */
@@ -178,7 +179,7 @@ static err_h on_set(const sys_event_t *event, void *ctx) {
   (void)ctx;
   const uint32_t gen = __atomic_load_n(&s_program_gen, __ATOMIC_ACQUIRE);
   const uint16_t i = event->key.channel;
-  if (event->key.source != (uint16_t)gen || i >= CONFIG_VM_SCREEN_BINDS_MAX || event->len < sizeof(sys_screen_set_t)) {
+  if (event->key.source != (uint16_t)gen) {
     return NULL;  // the program's before a reset
   }
   const evt_data_VM_SCREEN_EV_SET_t *set = SYS_EVENT_DATA(event, VM_SCREEN_EV_SET);

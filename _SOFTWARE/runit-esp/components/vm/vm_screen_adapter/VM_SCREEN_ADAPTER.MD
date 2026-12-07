@@ -7,8 +7,7 @@ Which of the program's values set the widgets of the screen. Neither side knows 
 | File | Role |
 |---|---|
 | `vm_screen_adapter.c/.h` | The bindings: added, checked, sent as SET events at each pass (`LATEST` or `EVERY`), set on the UI lane, dropped with the program |
-| `vm_screen_template.c/.h` | Text templates (`0xFF` slot markers + `vm_screen_slot_t` descriptors): validated, checked for changes across all slots, rendered to UTF-8 for `SYS_SCREEN_PROP_TEXT`; the one reading of a VM number (`vm_screen_number`) and the one UTF-8 cut (`vm_screen_utf8_fit`), which the adapter uses too |
-| `vm_screen_source.h`, `vm_impl/vm_screen_source_vm.c` | The program's values by object ID and element, the current change window (`vm_screen_source_pass`) and side-effect-free change check (`vm_screen_source_changed`), read from the VM's objects (the only file that reads them; the host tests have their own) |
+| `vm_screen_template.c/.h` | The program's values and their text: a value by object ID and element (`vm_screen_value`) and whether it changed since a window (`vm_screen_value_changed`, side-effect free), read from the VM's objects (the only file that reads them); the one reading of a number (`vm_screen_number`) and the one UTF-8 cut (`vm_screen_utf8_fit`); text templates (`0xFF` slot markers + `vm_screen_slot_t` descriptors): validated, checked for changes across all slots, rendered to UTF-8 for `SYS_SCREEN_PROP_TEXT` |
 | `vm_screen_events.h` | The adapter's event, `SET` (lane UI) |
 | `router/` | Its op (`MODULE_ID_VM_SCREEN`) and its descriptor `contract_vm_screen.json` |
 | `errors/` | The errors (`MODULE_ID_VM_SCREEN`) and their messages |
@@ -27,7 +26,7 @@ Two update modes (`vm_screen_mode_e`):
 
 `BIND` is checked whole before it is stored, fail closed: a property that is no single-value `sys_screen_prop_e` (`ERR_VM_SCREEN_PROP`), an unknown mode (`ERR_VM_SCREEN_MODE`), a property that is bound already (`ERR_VM_SCREEN_BIND_TAKEN`), a full table (`ERR_VM_SCREEN_BINDS_FULL`, `CONFIG_VM_SCREEN_BINDS_MAX`), a malformed template (`ERR_VM_SCREEN_TEMPLATE`), or a full template table (`ERR_VM_SCREEN_TEMPLATES_FULL`, `CONFIG_VM_SCREEN_TEMPLATES_MAX`). A new binding starts `dirty` so its initial value is sent on the next pass.
 
-A binding (`bind_t`, 7 B) is its source `src` (a VM object, or a template's index), the object's element `idx`, the widget, the property and three bits: `every` (the mode), `is_template` (how `src` reads), `dirty`. The table `s_binds` is under the adapter's mutex; what the UI lane shares is one byte per binding, `s_ui_state` (`UI_WAITING`, `UI_REPORTED`, atomic), and the program's number `s_program_gen` (moved on by each reset).
+A binding (`bind_t`, 8 B: 7 and a pad to its `u16` alignment) is its source `src` (a VM object, or a template's index), the object's element `idx`, the widget, the property and three bits: `every` (the mode), `is_template` (how `src` reads), `dirty`. The table `s_binds` is under the adapter's mutex; what the UI lane shares is one byte per binding, `s_ui_state` (`UI_WAITING`, `UI_REPORTED`, atomic), and the program's number `s_program_gen` (moved on by each reset).
 
 ## With the program
 
@@ -37,7 +36,7 @@ The bindings are part of the program: the app sends `BIND` after the program's `
 
 | Step | Where | What |
 |---|---|---|
-| Sample | The VM's sample hook, on the VM task, at the end of each pass (and each stop of block mode), after the VM closed the window of its writes | For each binding: `bind_changed` tests its source against the shared `s_unseen_pass` (the first pass the sample has not seen) and marks `dirty`; if dirty and (`EVERY` or not `UI_WAITING`), `bind_encode` packs the value and publishes `SET` (deferred, lane UI). A full lane leaves it dirty: the next pass retries with the current value. After the loop `s_unseen_pass` moves to `vm_screen_source_pass()` |
+| Sample | The VM's sample hook, on the VM task, at the end of each pass (and each stop of block mode), after the VM closed the window of its writes | For each binding: `bind_changed` tests its source against the shared `s_unseen_pass` (the first pass the sample has not seen) and marks `dirty`; if dirty and (`EVERY` or not `UI_WAITING`), `bind_encode` packs the value and publishes `SET` (deferred, lane UI). A full lane leaves it dirty: the next pass retries with the current value. After the loop `s_unseen_pass` moves to the VM's open window (`g_vm_pass`) |
 | Set | The `SET` listener, on the UI lane's task | Calls `sys_screen_set` with the event's payload, then, while the generation still matches, clears its `UI_WAITING` (what changed meanwhile goes in its next SET) and sets or clears `UI_REPORTED` by the result; after a reset it touches no bit |
 
 `SET`'s payload is sys_screen's SET as its router takes it: `sys_screen_set_t` (the widget, the property), then the value's bytes, as many as the event's `len` says. Its key carries the binding (`channel`) and the bindings' generation (`source`), which the reset hook moves on: a SET of the program before a reset is dropped and frees nothing. The reset zeroes every `s_ui_state` byte.
@@ -50,7 +49,7 @@ So the VM task only reads and packs, never draws; the UI lane never reads the pr
 
 ## Tests
 
-`python test_host/run.py vm_screen_adapter`: `host/test_vm_screen_adapter.c` (the VM's hooks, values and windows and `sys_screen_set` are the test's; sys_screen's property table and sys_event are the real ones): every single-value property bound and `RANGE`/unknown rejected; mode validation; one binding per property (separate geometry props on one widget allowed); the table's limit; initial value sent even when bound after passes, then only when changed; `LATEST` coalescing while in-flight; `EVERY` queueing each changed pass; full lane retrying without loss; SET from before reset dropped; element, rounded float, scalar `WIDTH`/`Y`; text whole and UTF-8 cut; missing/invalid/NaN/Inf values set nothing; refused set reported once.
+`python test_host/run.py vm_screen_adapter`: `host/test_vm_screen_adapter.c` (the VM's hooks and `sys_screen_set` are the test's, its objects real `vm_obj_t` in the test's registry with its own `g_vm_pass`; sys_screen's property table and sys_event are the real ones): every single-value property bound and `RANGE`/unknown rejected; mode validation; one binding per property (separate geometry props on one widget allowed); the table's limit; initial value sent even when bound after passes, then only when changed; `LATEST` coalescing while in-flight; `EVERY` queueing each changed pass; full lane retrying without loss; SET from before reset dropped; element, rounded float, scalar `WIDTH`/`Y`; text whole and UTF-8 cut; missing/invalid/NaN/Inf values set nothing; refused set reported once.
 
 ## Open
 

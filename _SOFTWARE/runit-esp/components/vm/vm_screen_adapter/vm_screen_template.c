@@ -6,12 +6,11 @@
 
 #include "sdkconfig.h"
 #include "vm_obj.h"
+#include "vm_obj_access_core.h"
 #include "vm_screen_errors.h"
-#include "vm_screen_source.h"
 
 _Static_assert(CONFIG_VM_SCREEN_TEMPLATES_MAX <= UINT8_MAX, "template index fits in u8");
 _Static_assert(CONFIG_VM_SCREEN_TEMPLATE_TEXT_MAX <= UINT8_MAX, "template text length fits in u8");
-_Static_assert(CONFIG_VM_SCREEN_TEMPLATE_SLOTS_MAX <= 16, "template slot count is small");
 
 typedef struct {
   uint8_t slot_n;
@@ -31,8 +30,7 @@ err_h vm_screen_template_add(uint8_t widget_id, const vm_screen_slot_t *slots, u
                              const uint8_t *text, uint32_t text_len, uint8_t *out_idx) {
   ERR_CHECK(slot_n >= 1u && slot_n <= CONFIG_VM_SCREEN_TEMPLATE_SLOTS_MAX, ERR_VM_SCREEN_TEMPLATE,
             .widget_id = widget_id);
-  ERR_CHECK(slots != NULL && text != NULL && text_len <= CONFIG_VM_SCREEN_TEMPLATE_TEXT_MAX, ERR_VM_SCREEN_TEMPLATE,
-            .widget_id = widget_id);
+  ERR_CHECK(text_len <= CONFIG_VM_SCREEN_TEMPLATE_TEXT_MAX, ERR_VM_SCREEN_TEMPLATE, .widget_id = widget_id);
   uint32_t marks = 0u;
   for (uint32_t i = 0u; i < text_len; i++) {
     if (text[i] == VM_SCREEN_TEMPLATE_SLOT_MARK) {
@@ -56,16 +54,36 @@ err_h vm_screen_template_add(uint8_t widget_id, const vm_screen_slot_t *slots, u
 }
 
 bool vm_screen_template_changed(uint8_t idx, uint32_t from) {
-  if (idx >= s_templates_n) {
-    return false;
-  }
   const template_entry_t *t = &s_templates[idx];
   for (uint32_t k = 0u; k < t->slot_n; k++) {
-    if (vm_screen_source_changed(t->slots[k].obj_id, from)) {
+    if (vm_screen_value_changed(t->slots[k].obj_id, from)) {
       return true;
     }
   }
   return false;
+}
+
+bool vm_screen_value_changed(uint16_t obj_id, uint32_t from) {
+  vm_obj_h obj = vm_obj_lookup_by_id(obj_id);
+  return obj != NULL && vm_obj_changed_since(obj, from);
+}
+
+const uint8_t *vm_screen_value(uint16_t obj_id, uint16_t idx, uint8_t *type, uint8_t *len) {
+  vm_obj_h obj = vm_obj_lookup_by_id(obj_id);
+  if (obj == NULL) {
+    return NULL;
+  }
+  *type = obj->head.d.obj_t;
+  if (*type == VM_OBJ_STR) {
+    const uint16_t size = vm_obj_get_payload_size(obj);
+    *len = (uint8_t)(size > UINT8_MAX ? UINT8_MAX : size);
+    return vm_obj_get_payload_ptr(obj);
+  }
+  if (!vm_type_is_scalar(*type) || idx >= vm_obj_get_items_cnt(obj)) {
+    return NULL;
+  }
+  *len = vm_obj_get_type_size(obj);
+  return vm_obj_get_elem_ptr(obj, idx);
 }
 
 uint32_t vm_screen_utf8_fit(const uint8_t *p, uint32_t len, uint32_t room) {
@@ -112,11 +130,11 @@ static int format_time(char *buf, size_t cap, double s, uint8_t format) {
 static bool append_slot(uint8_t *out, uint32_t *pos, uint32_t room, const vm_screen_slot_t *slot) {
   uint8_t type;
   uint8_t len;
-  const uint8_t *data = vm_screen_source_read(slot->obj_id, slot->idx, &type, &len);
+  const uint8_t *data = vm_screen_value(slot->obj_id, slot->idx, &type, &len);
   if (data != NULL && type == VM_OBJ_STR) {
     return append(out, pos, room, data, len);
   }
-  char buf[32];
+  char buf[48];  // the longest: a float's 39 digits, a sign, a point and 6 decimals
   int n = 0;
   double x;
   if (data != NULL && vm_screen_number(type, data, &x)) {
@@ -129,13 +147,10 @@ static bool append_slot(uint8_t *out, uint32_t *pos, uint32_t room, const vm_scr
   if (n <= 0) {
     return append(out, pos, room, "--", 2u);
   }
-  return append(out, pos, room, buf, (uint32_t)n < sizeof(buf) ? (uint32_t)n : (uint32_t)sizeof(buf) - 1u);
+  return append(out, pos, room, buf, (uint32_t)n);
 }
 
 uint32_t vm_screen_template_render(uint8_t idx, uint8_t *out, uint32_t room) {
-  if (idx >= s_templates_n) {
-    return 0u;
-  }
   const template_entry_t *t = &s_templates[idx];
   uint32_t pos = 0u;
   uint32_t start = 0u;  // the literal span since the last mark
