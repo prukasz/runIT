@@ -460,6 +460,22 @@ static void test_a_value_is_changed_in_the_window_it_differs_in_and_not_by_the_s
   TEST_ASSERT_FALSE(vm_obj_changed_since(ob, from));
 }
 
+static void test_an_every_write_object_is_changed_by_the_same_value_again(void) {
+  vmh_prog_t p;
+  uint16_t a, b;
+  prog_copy(&p, &a, &b);
+  vmh_start_scan(&p);
+  const vm_obj_h oa = vm_obj_get_by_id(a), ob = vm_obj_get_by_id(b);
+  vmh_pass();
+  ob->head.f.every_write = 1u;
+
+  const vm_pass_t from = g_vm_pass;
+  vmh_pass();
+  TEST_ASSERT_TRUE(vm_obj_changed_since(ob, from));   // 3 again, copied: a write
+  TEST_ASSERT_FALSE(vm_obj_changed_since(oa, from));  // not written
+  TEST_ASSERT_EQUAL_FLOAT(vmh_get_f(a, 0), vmh_get_f(b, 0));
+}
+
 static void test_eno_is_changed_only_when_it_turns(void) {
   vmh_prog_t p;
   vmh_init(&p);
@@ -688,6 +704,7 @@ int main(void) {
   RUN_TEST(test_a_name_step_finds_a_child_through_a_ptr_cell);
   RUN_TEST(test_a_protected_object_refuses_a_runtime_write);
   RUN_TEST(test_a_value_is_changed_in_the_window_it_differs_in_and_not_by_the_same_value_again);
+  RUN_TEST(test_an_every_write_object_is_changed_by_the_same_value_again);
   RUN_TEST(test_eno_is_changed_only_when_it_turns);
   RUN_TEST(test_a_modules_hooks_sample_each_pass_and_reset_with_the_program);
   RUN_TEST(test_telemetry_sends_a_subscribed_object_once_then_only_its_changes);

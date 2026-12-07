@@ -71,6 +71,13 @@ uint32_t vm_screen_template_render(uint8_t idx, uint8_t *out, uint32_t room);
 bool vm_screen_value_changed(uint16_t obj_id, uint32_t from);
 
 /**
+ * @brief Every write of object `obj_id` is a change from now on, the same value again too (`every_write`, vm_obj.h): an
+ * `EVERY` binding's source, a chart's point at every write. For the program's life: its objects are made anew. An
+ * object that is not there is left.
+ */
+void vm_screen_value_every_write(uint16_t obj_id);
+
+/**
  * @brief One value of object `obj_id`: its element `idx` (0 for a single value), or a text (STR) whole, `idx` ignored.
  * Only from the VM's sample hook: the bytes are the program's, valid until the hook returns.
  * @param[out] type vm_obj_t_e: a number (U8, U32, I32, F, B) or STR

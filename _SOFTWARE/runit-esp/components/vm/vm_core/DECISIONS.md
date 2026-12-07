@@ -6,6 +6,7 @@
 - The window closes before each sample, not at a pass's start — a write between passes (a load, a subscribe while stopped) is then seen by the next sample.
 - A scalar store and a copy write and mark only different bytes — blocks write their outputs every pass; marking each write marks nearly everything.
 - `SET_DATA`, overrides and restores mark without comparing — rare paths, a compare buys nothing.
+- A write of the same value counts as a change only in an object marked `every_write` (one bit of the head, set by a reader that wants every write: a chart's `EVERY` binding) — the object gets no second window (+4 B on every object) and no per-pass bit that one reader would clear for another; the readers keep their windows as they are.
 - Blocks never read the window — a value is a level, read as it is now; there is no hidden "new data" state.
 - The window is memory only (`VM_OBJ_MEM_HEAD_SIZE`), not on the wire — the wire head is its own struct; only the app's arena size counts it.
 - Modules follow the program through hooks (`vm_exec_add_hooks`), not one sample pointer — the telemetry and the screen both need the pass's end and the program's reset, and neither knows the other.

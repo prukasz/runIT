@@ -22,7 +22,7 @@
 //#ref-enum @alias Screen binding mode
 typedef enum vm_screen_mode_e {
   VM_SCREEN_MODE_LATEST = 0, //@alias Latest @description One SET on its way at most; the changes meanwhile go as one
-  VM_SCREEN_MODE_EVERY  = 1, //@alias Every @description Every VM pass that changed the value sends a SET (e.g. a chart's points)
+  VM_SCREEN_MODE_EVERY  = 1, //@alias Every @description Every VM pass that wrote the value sends a SET (e.g. a chart's points)
 } vm_screen_mode_e;
 
 /** @brief The last member of vm_screen_mode_e */

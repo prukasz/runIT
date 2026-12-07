@@ -616,6 +616,22 @@ static void test_show_queues_sys_screens_show_to_this_boards_router_unanswered(v
   TEST_ASSERT_EQUAL_INT(0, on_way());
 }
 
+static void test_every_makes_its_source_count_every_write_latest_not(void) {
+  obj_i32(0u, 10u, 1);
+  obj_i32(1u, 11u, 2);
+  obj_i32(2u, 12u, 3);
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_EVERY));
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(11u, 0u, SELF, 4u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
+  const vm_screen_slot_t slot = {.obj_id = 12u};
+  const uint8_t mark = VM_SCREEN_TEMPLATE_SLOT_MARK;
+  TEST_ASSERT_NULL(bind_tpl(5u, VM_SCREEN_MODE_EVERY, &slot, 1u, &mark, 1u));
+  // An object that is not there: bound, nothing marked.
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(13u, 0u, SELF, 6u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_EVERY));
+  TEST_ASSERT_EQUAL_UINT8(1u, ((vm_obj_h)s_registry[10])->head.f.every_write);
+  TEST_ASSERT_EQUAL_UINT8(0u, ((vm_obj_h)s_registry[11])->head.f.every_write);
+  TEST_ASSERT_EQUAL_UINT8(1u, ((vm_obj_h)s_registry[12])->head.f.every_write);  // a template's slot
+}
+
 static void test_template_validation_and_limits(void) {
   const vm_screen_slot_t one[] = {{.obj_id = 10u, .idx = 0u, .decimals = 1u}};
   const uint8_t no_mark[] = {'a', 'b'};
@@ -668,6 +684,7 @@ int main(void) {
   RUN_TEST(test_binding_added_after_passes_still_sends_initial_value);
   RUN_TEST(test_latest_waits_for_its_set_and_sends_the_last_value);
   RUN_TEST(test_every_sends_each_changed_pass_without_waiting);
+  RUN_TEST(test_every_makes_its_source_count_every_write_latest_not);
   RUN_TEST(test_at_most_calls_max_on_their_way_the_next_passes_send_the_rest);
   RUN_TEST(test_a_refused_call_loses_nothing_the_next_pass_sends_it);
   RUN_TEST(test_a_reset_keeps_the_count_of_the_sets_still_on_their_way);

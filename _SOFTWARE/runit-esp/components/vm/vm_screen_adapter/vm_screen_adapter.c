@@ -66,6 +66,9 @@ err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t board, uint8
   ERR_TRY(bind_room(board, widget_id, prop));
   s_binds[s_binds_n++] = (bind_t){.src = obj_id, .idx = idx, .board = board, .widget_id = widget_id, .prop = prop,
                                   .every = mode == VM_SCREEN_MODE_EVERY, .dirty = 1u};
+  if (mode == VM_SCREEN_MODE_EVERY) {
+    vm_screen_value_every_write(obj_id);
+  }
   return NULL;
 }
 
@@ -83,6 +86,9 @@ err_h vm_screen_adapter_bind_template(uint8_t board, uint8_t widget_id, uint8_t 
   s_binds[s_binds_n++] = (bind_t){.src = tpl_idx, .board = board, .widget_id = widget_id,
                                   .prop = SYS_SCREEN_PROP_TEXT, .every = mode == VM_SCREEN_MODE_EVERY,
                                   .is_template = 1u, .dirty = 1u};
+  for (uint8_t k = 0u; mode == VM_SCREEN_MODE_EVERY && k < slot_n; k++) {
+    vm_screen_value_every_write(((const vm_screen_slot_t *)raw)[k].obj_id);
+  }
   return NULL;
 }
 

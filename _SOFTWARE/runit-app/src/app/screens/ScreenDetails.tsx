@@ -126,7 +126,7 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
             )}
             <ToggleChip
               selected={mode === 'every'}
-              title={mode === 'every' ? 'Every: sends every changed VM pass (click for Latest)' : 'Latest: coalesces while UI draws (click for Every)'}
+              title={mode === 'every' ? 'Every: sends each VM pass that writes the value, the same value too: a point per write (click for Latest)' : 'Latest: coalesces while UI draws (click for Every)'}
               onClick={toggleMode}
             >
               {mode === 'every' ? 'Every' : 'Latest'}
@@ -276,7 +276,7 @@ function ValueRows({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ct
         </FormGrid>
       )}
       {canBindValue && (
-        <BindableRow o={o} prop="value" label={valueLabel} hint={o.kind === 'chart' ? 'Each VM pass appends a point (Every)' : undefined} state={state} ctx={ctx}>
+        <BindableRow o={o} prop="value" label={valueLabel} hint={o.kind === 'chart' ? 'Every: each write appends a point, the same value too' : undefined} state={state} ctx={ctx}>
           {hasValue(o.kind) && !reversed ? (
             <Slider
               label={valueLabel}

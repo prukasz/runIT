@@ -1,7 +1,8 @@
 """The board's LVGL symbols for the app: the list of LV_SYMBOL_* of LVGL's lv_symbol_def.h as
 runit-app/src/app/screens/lvglSymbols.ts, and the FontAwesome glyphs LVGL's built-in fonts carry for them, cut out of
 LVGL's FontAwesome5 font, as runit-app/src/app/screens/lvgl-symbols.woff (the Screens view draws a label's symbols
-with it). Run again after the LVGL component changes; needs fontTools (pip install fonttools).
+with it), and the text font of LVGL's built-in fonts, the characters they carry of LVGL's Montserrat-Medium, as
+lvgl-text.woff (the Screens view draws text in it, as wide as the board draws it). Run again after the LVGL component changes; needs fontTools (pip install fonttools).
 
     python tools/gen_lvgl_symbols.py
 """
@@ -14,6 +15,9 @@ from fontTools import subset
 ROOT = Path(__file__).resolve().parent.parent
 LVGL = ROOT / 'runit-esp' / 'managed_components' / 'lvgl__lvgl'
 OUT = ROOT / 'runit-app' / 'src' / 'app' / 'screens'
+# The characters of Montserrat-Medium in LVGL's built-in fonts (built_in_font_gen.py's range): ASCII, the degree sign, the
+# bullet.
+TEXT_CODES = [*range(0x20, 0x80), 0xB0, 0x2022]
 
 
 def symbols() -> list[tuple[str, int]]:
@@ -26,22 +30,27 @@ def symbols() -> list[tuple[str, int]]:
     return out
 
 
+def cut(font: str, codes: list[int], features: list[str], out: str) -> None:
+    """The glyphs of `codes` of LVGL's font `font` (scripts/built_in_font) as the woff `out`."""
+    options = subset.Options()
+    options.flavor = 'woff'
+    options.layout_features = features
+    options.name_IDs = ['*']
+    options.notdef_outline = False
+    face = subset.load_font(str(LVGL / 'scripts' / 'built_in_font' / font), options)
+    sub = subset.Subsetter(options)
+    sub.populate(unicodes=codes)
+    sub.subset(face)
+    subset.save_font(face, str(OUT / out), options)
+
+
 def main() -> int:
     syms = symbols()
     if not syms:
         print('no LV_SYMBOL_ found', file=sys.stderr)
         return 1
-    font = LVGL / 'scripts' / 'built_in_font' / 'FontAwesome5-Solid+Brands+Regular.woff'
-    options = subset.Options()
-    options.flavor = 'woff'
-    options.layout_features = []
-    options.name_IDs = ['*']
-    options.notdef_outline = False
-    face = subset.load_font(str(font), options)
-    sub = subset.Subsetter(options)
-    sub.populate(unicodes=[code for _, code in syms])
-    sub.subset(face)
-    subset.save_font(face, str(OUT / 'lvgl-symbols.woff'), options)
+    cut('FontAwesome5-Solid+Brands+Regular.woff', [code for _, code in syms], [], 'lvgl-symbols.woff')
+    cut('Montserrat-Medium.ttf', TEXT_CODES, ['kern'], 'lvgl-text.woff')  # LVGL's fonts keep the kerning
 
     words = lambda name: name.replace('_', ' ').lower().capitalize()
     rows = '\n'.join(f"  {{ name: '{words(n)}', char: '\\u{{{c:04X}}}' }}," for n, c in syms)

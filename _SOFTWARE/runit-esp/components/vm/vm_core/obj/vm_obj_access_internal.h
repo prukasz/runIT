@@ -100,13 +100,21 @@ static __always_inline err_h vm_acc_scalar(const vm_accessor_t* acc, vm_obj_payl
 
 // --- Scalar store ---
 
-/* Converts `v` into a T and, when its bytes differ from the scalar at `ptr` (a float's too: -0 and NaN count), stores
- * it and marks `owner` changed. */
-#define VM_INTERNAL_STORE_AS(T, owner, ptr, src_type, v)   do {                                                       T __st_n;                                                VM_INTERNAL_LOAD_SCALAR(&__st_n, (src_type), &(v));      if (memcmp((ptr), &__st_n, sizeof(T)) != 0) {              memcpy((ptr), &__st_n, sizeof(T));                       vm_obj_touch(owner);                                   }                                                      } while (0)
+/* Converts `v` into a T and, when its bytes differ from the scalar at `ptr` (a float's too: -0 and NaN count) or every
+ * write of `owner` counts (vm_obj_write_counts), stores it and marks `owner` changed. */
+#define VM_INTERNAL_STORE_AS(T, owner, ptr, src_type, v)                        \
+  do {                                                                          \
+    T __st_n;                                                                   \
+    VM_INTERNAL_LOAD_SCALAR(&__st_n, (src_type), &(v));                         \
+    if (vm_obj_write_counts((owner), memcmp((ptr), &__st_n, sizeof(T)) != 0)) { \
+      memcpy((ptr), &__st_n, sizeof(T));                                        \
+      vm_obj_touch(owner);                                                      \
+    }                                                                           \
+  } while (0)
 
 /* Stores `v` (of type `src_type`, every member of vm_val_t starts at its address) into the scalar of type `type` at
- * `ptr` in `owner`, converted; the same value again changes nothing. `src_type` is a constant at every call
- * (VM_TYPE_OF), so the same type folds to a plain compare and store. */
+ * `ptr` in `owner`, converted; the same value again changes nothing (but in an every_write object). `src_type` is a
+ * constant at every call (VM_TYPE_OF), so the same type folds to a plain compare and store. */
 static __always_inline err_h vm_internal_store(vm_obj_h owner, void* ptr, uint8_t type, vm_val_t v, vm_obj_t_e src_type) {
   switch (type) {
     case VM_OBJ_F:   VM_INTERNAL_STORE_AS(float, owner, ptr, src_type, v);    break;
