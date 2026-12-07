@@ -1,5 +1,7 @@
 # vm_screen_adapter — decisions
 
+- The Show screen block's SHOW goes through here (`vm_screen_adapter_show`) — the one module that names both the VM and sys_screen; a block that queued sys_screen's command itself was refused: vm_blocks would know sys_screen's router.
+- A SHOW is this board's only and takes none of the calls' most — a block's pulse, not a pass's value; another board's screen waits for the app to name a board in the block.
 - The pairs of a value and a widget live only here, in the `vm` layer — the VM and sys_screen stay unaware of each other; only this module names both.
 - It depends on `sys_screen` for a property's byte size (`sys_screen_prop_size`), the head of a SET and its op — one table of what a property takes, not a copy here.
 - Only single-value properties (0 or 1..4 bytes) are bindable — `X`, `Y`, `WIDTH`, `HEIGHT` are separate scalar properties, so editing one dimension leaves the other as created with no sentinel values or multi-element packing.

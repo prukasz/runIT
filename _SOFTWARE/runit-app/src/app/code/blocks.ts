@@ -24,7 +24,7 @@ export interface Wire {
   readonly to: PinTarget
 }
 
-/** What the names and words of a block are made of: the project, the catalog, and how the app names devices, pins, events and actions. */
+/** What the names and words of a block are made of: the project, the catalog, and how the app names devices, pins, events, actions and screens. */
 export interface BlockContext {
   readonly catalog: Catalog
   readonly project: Project
@@ -33,6 +33,8 @@ export interface BlockContext {
   /** An event of a device (`code`, `contract_*.json` events) by its label; device undefined: of any device. */
   readonly eventName: (device: number | undefined, code: number) => string | undefined
   readonly actionName: (id: number) => string | undefined
+  /** The project's screens (Screens view), by their names. */
+  readonly screens: readonly { readonly id: number; readonly name: string }[]
   readonly language: (type: string) => ExpressionLanguage | undefined
   /** The board has the device suspended now (safe state, a fault, a SUSPEND): its blocks say so. Unknown (no board): false. */
   readonly deviceSuspended?: (id: number) => boolean
@@ -221,6 +223,7 @@ export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field)
   }
   if (field.type === 'event') return ctx.eventName(deviceOf(), raw) ?? String(raw)
   if (field.type === 'action') return ctx.actionName(raw) ?? `action ${raw}`
+  if (field.type === 'screen') return ctx.screens.find((s) => s.id === raw)?.name ?? 'a removed screen'
   return numberText(raw, field.unit)
 }
 

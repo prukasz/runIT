@@ -6,6 +6,7 @@ import { boardDeviceId, changesPin, devicePins, pinList, isReserved, pinIoEvents
 import type { DeviceInfo } from '../devices/devices'
 import type { DevicesState, LiveDevice } from '../devices/useDevices'
 import type { ProjectFile } from '../project/projectFile'
+import { EMPTY_SCREENS, screensOf } from '../screens/screens'
 import type { useProject } from '../project/useProject'
 import { blockName, copyBlocks, newBlockId, removeBlocks } from './blocks'
 import type { BlockContext } from './blocks'
@@ -216,9 +217,10 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
         return undefined
       },
       actionName: (id) => actions.get(id),
+      screens: screensOf(project.project.screens ?? EMPTY_SCREENS),
       language: (type) => engine.expression(type),
     }
-  }, [catalog, program, devices.devices, devices.pinName, devices.catalog, devices.live, project.project.actions, engine])
+  }, [catalog, program, devices.devices, devices.pinName, devices.catalog, devices.live, project.project.actions, project.project.screens, engine])
 
   const selected = selectedIds.length === 1 ? program.blocks.find((b) => b.id === selectedIds[0]) : undefined
 

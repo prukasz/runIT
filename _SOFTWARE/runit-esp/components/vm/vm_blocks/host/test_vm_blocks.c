@@ -23,6 +23,7 @@
 #include "vm_block_periodic.c"
 #include "vm_block_random.c"
 #include "vm_block_set.c"
+#include "vm_block_show_screen.c"
 #include "vm_block_switch.c"
 #include "vm_block_timer.c"
 #include "vm_expr_core.h"
@@ -37,10 +38,21 @@ err_h sys_actions_request(uint32_t id, bool urgent) {
   return NULL;
 }
 
+/* The SHOW of the Show screen block (vm_screen_adapter is the test's): which screen, how often. */
+static uint8_t s_screen;
+static uint32_t s_shows;
+err_h vm_screen_adapter_show(uint8_t screen_id) {
+  s_screen = screen_id;
+  s_shows++;
+  return NULL;
+}
+
 void setUp(void) {
   vmh_clean();
   s_action = 0;
   s_actions = 0;
+  s_screen = 0;
+  s_shows = 0;
 }
 
 void tearDown(void) {
@@ -675,6 +687,39 @@ static void test_action_with_no_record_rejects_the_program(void) {
   TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
 }
 
+/* ---- SHOW_SCREEN ---- */
+
+static void test_show_screen_shows_its_screen_once_per_rising_enable(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t en = vmh_b(&p, false);
+  static const vm_block_show_screen_data_t d = {.screen = 3};
+  const vmh_blk_t b = {.type = VM_BLK_SHOW_SCREEN, .nen = 1, .en = {vmh_pin(&p, en)}, .state = &d, .state_len = sizeof(d)};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(0, s_shows);
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  vmh_passes(3);
+  TEST_ASSERT_EQUAL_UINT32(1, s_shows);
+  TEST_ASSERT_EQUAL_UINT8(3, s_screen);
+  TEST_ASSERT_NULL(vmh_write_b(en, false));
+  vmh_pass();
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(2, s_shows);
+}
+
+static void test_show_screen_with_no_screen_rejects_the_program(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  static const vm_block_show_screen_data_t d = {.screen = 0};
+  const vmh_blk_t b = {.type = VM_BLK_SHOW_SCREEN, .state = &d, .state_len = sizeof(d)};
+  vmh_block(&p, &b);
+  TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+}
+
 #define T_EV_MODULE 0x7Eu  // a module no other code publishes under
 
 static void publish(uint8_t code, uint16_t source, int32_t value) {
@@ -739,6 +784,8 @@ int main(void) {
   RUN_TEST(test_action_runs_its_record_once_per_rising_enable);
   RUN_TEST(test_action_with_no_enable_runs_once_at_the_start);
   RUN_TEST(test_action_with_no_record_rejects_the_program);
+  RUN_TEST(test_show_screen_shows_its_screen_once_per_rising_enable);
+  RUN_TEST(test_show_screen_with_no_screen_rejects_the_program);
   RUN_TEST(test_on_event_pulses_on_the_pass_of_a_matching_event_with_its_value);
   return UNITY_END();
 }

@@ -6,7 +6,9 @@
     "host/test_vm_blocks.c"
   ],
   "includes": [
-    "core/*"
+    "core/*",
+    "../vm_screen_adapter",
+    "../vm_screen_adapter/errors"
   ],
   "deps": [
     "vm_core"

@@ -15,6 +15,12 @@ describe('a block of the core palette', () => {
     expect(block.state).toHaveLength(8) // vm_block_set_data_t
   })
 
+  it('show screen: the screen ID in its state; none refused', () => {
+    const r = build(project([], [blk('s', 'show_screen', { values: { screen: 3 } })]))
+    expect(r.ir!.blocks[0]!.state).toEqual(new Uint8Array([3, 0, 0, 0])) // vm_block_show_screen_data_t
+    expect(engine.compile(project([], [blk('s', 'show_screen')])).ok).toBe(false)
+  })
+
   it('set: an unwired source leaves the constant in the state, at its offset', () => {
     const r = build(project([num('b')], [blk('s', 'set', { inputs: [null, read('b')], values: { value: 2.5 } })]))
     const block = r.ir!.blocks[0]!

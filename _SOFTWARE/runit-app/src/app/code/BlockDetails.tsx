@@ -35,9 +35,9 @@ const selectedPath = (code: CodeState): ObjectPath | undefined => {
 function FieldInput({ field, block, blocks, onChange }: { field: Field; block: BlockInstance; blocks: BlocksState; onChange: (value: FieldValue | undefined) => void }) {
   const value = block.values?.[field.id]
   const any = field.any !== undefined ? ANY : undefined
-  const choose = (choices: Choice<string>[], empty?: string) => (
+  const choose = (choices: Choice<string>[], empty?: string, unavailable: (v: string) => string = (v) => `${v} (not on the board)`) => (
     <ChoiceField<string> aria-label={field.alias} value={keyOf(value) ?? (field.default !== undefined ? keyOf(field.default === field.any ? ANY : field.default) : undefined)} choices={choices}
-      emptyLabel={empty} placeholder={`Choose ${field.alias.toLowerCase()}`} unavailableLabel={(v) => `${v} (not on the board)`}
+      emptyLabel={empty} placeholder={`Choose ${field.alias.toLowerCase()}`} unavailableLabel={unavailable}
       onChange={(next) => onChange(next === undefined ? undefined : next === ANY ? ANY : Number.isNaN(Number(next)) ? next : Number(next))} />
   )
   const anyChoice: Choice<string>[] = any ? [{ value: ANY, label: 'Any' }] : []
@@ -82,6 +82,9 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
         ...blocks.devices.project.actions.map((a) => ({ value: String(a.id), label: a.name, group: 'The project\'s' })),
         ...onboardActions().map((a) => ({ value: String(a.id), label: a.alias, group: 'The board\'s' })),
       ])
+    case 'screen':
+      // A screen by its name; one removed from the project is said so, never by its ID.
+      return choose(blocks.ctx.screens.map((s) => ({ value: String(s.id), label: s.name })), undefined, () => 'A removed screen')
     case 'string':
       return <TextField aria-label={field.alias} value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value || undefined)} />
     default:

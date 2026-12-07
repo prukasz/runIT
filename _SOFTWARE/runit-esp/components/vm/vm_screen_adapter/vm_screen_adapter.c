@@ -84,6 +84,11 @@ err_h vm_screen_adapter_bind_template(uint8_t board, uint8_t widget_id, uint8_t 
   return NULL;
 }
 
+err_h vm_screen_adapter_show(uint8_t screen_id) {
+  const uint8_t req[3u + sizeof(sys_screen_id_t)] = {MODULE_ID_SCREEN, CMD_DIR_WRITE, SCREEN_OP_SHOW, screen_id};
+  return router_inject((cmd_in_t){req, sizeof(req)}, 0u, NULL, NULL);
+}
+
 void vm_screen_adapter_clear(void) {
   U_MUTEX_GUARD(vm_screen_mutex);
   s_binds_n = 0u;

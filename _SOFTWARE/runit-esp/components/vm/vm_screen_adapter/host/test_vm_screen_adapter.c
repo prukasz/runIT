@@ -575,6 +575,26 @@ static void test_template_shows_seconds_as_a_time_of_day_or_a_duration(void) {
   TEST_ASSERT_EQUAL_STRING_LEN(expected, (const char *)last_set()->data, strlen(expected));
 }
 
+/* ---- show ----------------------------------------------------------------------------------------------------- */
+
+static void test_show_queues_sys_screens_show_to_this_boards_router_unanswered(void) {
+  TEST_ASSERT_NULL(vm_screen_adapter_show(7u));
+  TEST_ASSERT_EQUAL_INT(1, on_way());
+  const call_t *c = &s_calls[s_call_first];
+  TEST_ASSERT_EQUAL_UINT8(SELF, c->board);
+  const uint8_t want[] = {MODULE_ID_SCREEN, CMD_DIR_WRITE, SCREEN_OP_SHOW, 7u};
+  TEST_ASSERT_EQUAL_UINT32(sizeof(want), c->len);
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(want, c->req, sizeof(want));
+  TEST_ASSERT_NULL(c->done);
+  s_call_first = s_call_n = 0;  // nobody waits for its answer
+
+  s_refuse = true;
+  err_h e = vm_screen_adapter_show(7u);
+  TEST_ASSERT_NOT_NULL(e);
+  err_free(e);
+  TEST_ASSERT_EQUAL_INT(0, on_way());
+}
+
 static void test_template_validation_and_limits(void) {
   const vm_screen_slot_t one[] = {{.obj_id = 10u, .idx = 0u, .decimals = 1u}};
   const uint8_t no_mark[] = {'a', 'b'};
@@ -640,5 +660,6 @@ int main(void) {
   RUN_TEST(test_template_missing_nan_and_utf8_truncation);
   RUN_TEST(test_template_shows_seconds_as_a_time_of_day_or_a_duration);
   RUN_TEST(test_template_validation_and_limits);
+  RUN_TEST(test_show_queues_sys_screens_show_to_this_boards_router_unanswered);
   return UNITY_END();
 }

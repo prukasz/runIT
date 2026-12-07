@@ -25,6 +25,7 @@ const context = (blocks: BlockInstance[]): BlockContext => ({
   pinName: (device, pin) => `#${pin}${device === 1 && pin === 22 ? ' LED blue' : ''}`,
   eventName: (_device, code) => (code === 256 ? 'Rising edge' : undefined),
   actionName: (id) => (id === 10 ? 'Wave' : undefined),
+  screens: [{ id: 4, name: 'Alarm' }],
   language: (type) => engine.expression(type),
 })
 /** Every pin width measured by its characters: the same numbers in a test as anywhere without a canvas. */
@@ -151,6 +152,13 @@ describe('blocks: the header', () => {
     expect(headlineText(headline(ctx, periodic))).toMatch(/^Every 250 /)
     expect(headlineText(headline(ctx, io))).toMatch(/^#22 LED blue = /)
     expect(headline(ctx, periodic).filter((p) => p.value).map((p) => p.text)[0]).toBe('250')
+  })
+
+  it('a screen reads as its name, a removed one as removed, never its ID', () => {
+    const show = newBlock('s1', 'show_screen', { values: { screen: 4 } })
+    const gone = newBlock('s2', 'show_screen', { values: { screen: 9 } })
+    expect(headlineText(headline(context([show]), show))).toMatch(/^Show Alarm/)
+    expect(headlineText(headline(context([gone]), gone))).toMatch(/^Show a removed screen/)
   })
 
   it('a wired field reads as what it reads', () => {

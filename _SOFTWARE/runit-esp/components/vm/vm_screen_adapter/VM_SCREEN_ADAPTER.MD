@@ -45,13 +45,17 @@ The request is `[MODULE_ID_SCREEN][write][SCREEN_OP_SET][sys_screen_set_t][the v
 - An answer that is no OK (refused, lost: `ERR_ROUTER_CALL_TIMEOUT`, `_CALL_DOWN`) frees the binding like an OK one: the next change goes. The adapter reports nothing: a refusal is reported by the board that ran it, every time.
 - So the VM task only reads, packs and queues, never draws or waits for an answer; nothing on the router tasks reads the program.
 
+## Showing a screen
+
+`vm_screen_adapter_show(screen_id)` (the Show screen block, VM_BLOCKS.MD) queues `[MODULE_ID_SCREEN][write][SCREEN_OP_SHOW][sys_screen_id_t]` to this board's router (`router_inject`, no answer wanted): a screen the board has not is refused and reported there, by the router; a full queue is the call's error, which the block reports. It takes none of the calls' most: it goes once per pulse of the block's enable, not every pass.
+
 ## Errors
 
 `errors/vm_screen_errors.h` (`MODULE_ID_VM_SCREEN`), messages in `errors/errors_vm_screen.json`.
 
 ## Tests
 
-`python test_host/run.py vm_screen_adapter`: `host/test_vm_screen_adapter.c` (the VM's hooks, `router_inject`, `sys_session_request` and `sys_screen_set` are the test's: a SET is kept until the test runs it and answers, OK, refused or lost; its objects real `vm_obj_t` in the test's registry with its own `g_vm_pass`; sys_screen's property table is the real one): every single-value property bound and `RANGE`/unknown rejected; mode validation; one binding per property of a board's widget (separate geometry props on one widget allowed); the table's limit; initial value sent even when bound after passes, then only when changed; `LATEST` coalescing while one is on its way; `EVERY` sending each changed pass; at most `CONFIG_VM_SCREEN_CALLS_MAX` on their way, the rest at the next passes; a refused call (full queue) sent at the next pass; the count of the SETs still on their way kept across a reset; a refused or lost SET freeing its binding; another board's widget set by a call to that board, the newest value once it is reached; element, rounded float, scalar `WIDTH`/`Y`; text whole and UTF-8 cut; missing/invalid/NaN/Inf values set nothing.
+`python test_host/run.py vm_screen_adapter`: `host/test_vm_screen_adapter.c` (the VM's hooks, `router_inject`, `sys_session_request` and `sys_screen_set` are the test's: a SET is kept until the test runs it and answers, OK, refused or lost; its objects real `vm_obj_t` in the test's registry with its own `g_vm_pass`; sys_screen's property table is the real one): every single-value property bound and `RANGE`/unknown rejected; mode validation; one binding per property of a board's widget (separate geometry props on one widget allowed); the table's limit; initial value sent even when bound after passes, then only when changed; `LATEST` coalescing while one is on its way; `EVERY` sending each changed pass; at most `CONFIG_VM_SCREEN_CALLS_MAX` on their way, the rest at the next passes; a refused call (full queue) sent at the next pass; the count of the SETs still on their way kept across a reset; a refused or lost SET freeing its binding; another board's widget set by a call to that board, the newest value once it is reached; element, rounded float, scalar `WIDTH`/`Y`; text whole and UTF-8 cut; missing/invalid/NaN/Inf values set nothing; a SHOW queued to this board's router with no answer wanted, a full queue its error.
 
 ## Open
 

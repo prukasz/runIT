@@ -91,7 +91,7 @@ const rawType = (v: unknown): RawType | undefined => {
   return (RAW_TYPES.includes(text) ? text : 'bytes') as RawType
 }
 
-const FIELD_TYPES: readonly string[] = ['enum', 'number', 'boolean', 'string', 'pin', 'device', 'accessor', 'action', 'event']
+const FIELD_TYPES: readonly string[] = ['enum', 'number', 'boolean', 'string', 'pin', 'device', 'accessor', 'action', 'event', 'screen']
 
 /** A field type from a block descriptor's vocabulary or a contract argument's (`choice`, `integer`, `bitmask`). */
 const fieldType = (v: unknown): FieldType => {

@@ -57,6 +57,13 @@ MUST_USE err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t boa
 MUST_USE err_h vm_screen_adapter_bind_template(uint8_t board, uint8_t widget_id, uint8_t mode, uint8_t slot_n,
                                                const void *data, uint32_t data_len);
 
+/**
+ * @brief Queues sys_screen's SHOW of screen `screen_id` to this board's router (the Show screen block), never waited
+ * for: a screen the board has not is refused and reported where it runs, by the router.
+ * @return router_inject's error (ERR_ROUTER_QUEUE_FULL), or NULL
+ */
+MUST_USE err_h vm_screen_adapter_show(uint8_t screen_id);
+
 /** @brief Drops every binding (the answers of their SETs still on the way free nothing): the VM's reset hook. */
 void vm_screen_adapter_clear(void);
 

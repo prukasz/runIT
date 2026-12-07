@@ -11,7 +11,7 @@ export type ActivationKind = 'enabled' | 'enable-rising'
 /** What a wire carries. `flow` is an execution wire (enable / gate); `object` a whole object of the program; `cell` an element of a pointer object. */
 export type ValueKind = 'bool' | 'int' | 'float' | 'any' | 'object' | 'cell' | 'flow'
 /** What a field holds. */
-export type FieldType = 'enum' | 'number' | 'boolean' | 'string' | 'pin' | 'device' | 'accessor' | 'action' | 'event'
+export type FieldType = 'enum' | 'number' | 'boolean' | 'string' | 'pin' | 'device' | 'accessor' | 'action' | 'event' | 'screen'
 /** The type of a field in the block's state bytes (or in a command's argument struct). */
 export type RawType = 'u8' | 'i8' | 'u16' | 'i16' | 'u32' | 'i32' | 'float' | 'bytes'
 export type InputMode = 'none' | 'optional' | 'required'
