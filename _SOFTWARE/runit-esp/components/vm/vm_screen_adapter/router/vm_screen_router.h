@@ -12,15 +12,16 @@
 
 /** @brief OP_BIND args: a value bound directly to a widget's property */
 typedef struct {
-  vm_screen_ref_t ref; /**< The value: an object and its element */
-  uint8_t screen_id;   /**< The widget: a sys_screen ID */
-  uint8_t prop;        /**< sys_screen_prop_e (single-value) */
-  uint8_t mode;        /**< vm_screen_mode_e (LATEST or EVERY) */
+  uint16_t obj_id;   /**< The program's object (vm_id.h) */
+  uint16_t idx;      /**< Its element, 0 for a single value; a text is whole, this ignored */
+  uint8_t widget_id; /**< The widget: a sys_screen ID */
+  uint8_t prop;      /**< sys_screen_prop_e (single-value) */
+  uint8_t mode;      /**< vm_screen_mode_e (LATEST or EVERY) */
 } __attribute__((packed)) vm_screen_wire_bind_t;
 
 /** @brief OP_BIND_TEMPLATE head; followed by `slot_n` vm_screen_slot_t entries and UTF-8 text with 0xFF markers */
 typedef struct {
-  uint8_t screen_id; /**< The widget: a sys_screen label ID */
+  uint8_t widget_id; /**< The widget: a sys_screen label ID */
   uint8_t mode;      /**< vm_screen_mode_e (LATEST or EVERY) */
   uint8_t slot_n;    /**< Slot count (1 .. CONFIG_VM_SCREEN_TEMPLATE_SLOTS_MAX) */
 } __attribute__((packed)) vm_screen_wire_template_t;

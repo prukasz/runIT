@@ -38,7 +38,7 @@
               "description": "Its element, 0 for a single value; a text is whole, this ignored"
             },
             {
-              "id": "screen_id",
+              "id": "widget_id",
               "label": "Widget ID",
               "type": "integer",
               "raw_type": "u8",
@@ -75,13 +75,13 @@
       "op": 2,
       "symbol": "VM_SCREEN_OP_BIND_TEMPLATE",
       "label": "Bind a text template",
-      "description": "Bind a formatted text template to a label's TEXT property: head (screen_id, mode, slot_n), followed by slot_n packed slots (obj_id u16, idx u16, decimals u8, format u8) and UTF-8 literal bytes with 0xFF slot markers.",
+      "description": "Bind a formatted text template to a label's TEXT property: head (widget_id, mode, slot_n), followed by slot_n packed slots (obj_id u16, idx u16, decimals u8, format u8) and UTF-8 literal bytes with 0xFF slot markers.",
       "write": {
         "args": {
           "struct": "vm_screen_wire_template_t",
           "fields": [
             {
-              "id": "screen_id",
+              "id": "widget_id",
               "label": "Widget ID",
               "type": "integer",
               "raw_type": "u8",

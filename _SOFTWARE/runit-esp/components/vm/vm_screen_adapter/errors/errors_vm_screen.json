@@ -3,31 +3,31 @@
   "module": "MODULE_ID_VM_SCREEN",
   "errors": {
     "ERR_VM_SCREEN_BINDS_FULL": {
-      "message": "No room to bind screen object {screen_id}: {max} values are bound already",
+      "message": "No room to bind screen object {widget_id}: {max} values are bound already",
       "hint": "Bind fewer variables straight to widgets."
     },
     "ERR_VM_SCREEN_BIND_TAKEN": {
-      "message": "Screen object {screen_id}: {prop} is set by another binding",
+      "message": "Screen object {widget_id}: {prop} is set by another binding",
       "hint": "Set each widget property from one variable."
     },
     "ERR_VM_SCREEN_PROP": {
-      "message": "Screen object {screen_id}: {prop} cannot be bound to a variable",
+      "message": "Screen object {widget_id}: {prop} cannot be bound to a variable",
       "hint": "Bind a property the screen has."
     },
     "ERR_VM_SCREEN_SET_FAILED": {
-      "message": "Screen object {screen_id}: the program's value for {prop} was not taken",
+      "message": "Screen object {widget_id}: the program's value for {prop} was not taken",
       "hint": "Check that the widget exists and has the property; the cause says why."
     },
     "ERR_VM_SCREEN_MODE": {
-      "message": "Screen object {screen_id}: unknown update mode {mode}",
+      "message": "Screen object {widget_id}: unknown update mode {mode}",
       "hint": "Use latest or every."
     },
     "ERR_VM_SCREEN_TEMPLATE": {
-      "message": "Screen object {screen_id}: invalid text template",
+      "message": "Screen object {widget_id}: invalid text template",
       "hint": "Check slot count, slot markers (0xFF), decimals (0..6) and template length."
     },
     "ERR_VM_SCREEN_TEMPLATES_FULL": {
-      "message": "No room for a text template on screen object {screen_id}: {max} templates are used already",
+      "message": "No room for a text template on screen object {widget_id}: {max} templates are used already",
       "hint": "Use fewer formatted text labels."
     }
   }

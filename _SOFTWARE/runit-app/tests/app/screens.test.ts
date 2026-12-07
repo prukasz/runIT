@@ -377,8 +377,8 @@ describe('VM bindings and text templates', () => {
     expect(calls.map((x) => x.command)).toEqual(['BIND_TEMPLATE', 'BIND', 'BIND'])
     const every = bundledEnumValue('vm_screen_mode_e', 'VM_SCREEN_MODE_EVERY')
     const latest = bundledEnumValue('vm_screen_mode_e', 'VM_SCREEN_MODE_LATEST')
-    expect(calls[1]!.args).toMatchObject({ screen_id: b.id, prop: prop('WIDTH'), idx: 1, mode: latest })
-    expect(calls[2]!.args).toMatchObject({ screen_id: c.id, prop: prop('VALUE'), mode: every })
+    expect(calls[1]!.args).toMatchObject({ widget_id: b.id, prop: prop('WIDTH'), idx: 1, mode: latest })
+    expect(calls[2]!.args).toMatchObject({ widget_id: c.id, prop: prop('VALUE'), mode: every })
 
     const frames = screenBindingFrames(bundledServiceCatalog(), s, compiled, prog, engine.catalog)
     expect(frames).toHaveLength(3)

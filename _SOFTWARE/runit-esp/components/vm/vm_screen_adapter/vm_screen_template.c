@@ -7,6 +7,7 @@
 #include "sdkconfig.h"
 #include "vm_obj.h"
 #include "vm_screen_errors.h"
+#include "vm_screen_source.h"
 
 _Static_assert(CONFIG_VM_SCREEN_TEMPLATES_MAX <= UINT8_MAX, "template index fits in u8");
 _Static_assert(CONFIG_VM_SCREEN_TEMPLATE_TEXT_MAX <= UINT8_MAX, "template text length fits in u8");
@@ -26,24 +27,24 @@ void vm_screen_template_clear(void) {
   s_templates_n = 0u;
 }
 
-err_h vm_screen_template_add(uint8_t screen_id, const vm_screen_slot_t *slots, uint8_t slot_n,
+err_h vm_screen_template_add(uint8_t widget_id, const vm_screen_slot_t *slots, uint8_t slot_n,
                              const uint8_t *text, uint32_t text_len, uint8_t *out_idx) {
   ERR_CHECK(slot_n >= 1u && slot_n <= CONFIG_VM_SCREEN_TEMPLATE_SLOTS_MAX, ERR_VM_SCREEN_TEMPLATE,
-            .screen_id = screen_id);
+            .widget_id = widget_id);
   ERR_CHECK(slots != NULL && text != NULL && text_len <= CONFIG_VM_SCREEN_TEMPLATE_TEXT_MAX, ERR_VM_SCREEN_TEMPLATE,
-            .screen_id = screen_id);
+            .widget_id = widget_id);
   uint32_t marks = 0u;
   for (uint32_t i = 0u; i < text_len; i++) {
     if (text[i] == VM_SCREEN_TEMPLATE_SLOT_MARK) {
       marks++;
     }
   }
-  ERR_CHECK(marks == slot_n, ERR_VM_SCREEN_TEMPLATE, .screen_id = screen_id);
+  ERR_CHECK(marks == slot_n, ERR_VM_SCREEN_TEMPLATE, .widget_id = widget_id);
   for (uint32_t k = 0u; k < slot_n; k++) {
     ERR_CHECK(slots[k].decimals <= VM_SCREEN_TEMPLATE_DECIMALS_MAX && slots[k].format < VM_SCREEN_SLOT_FORMAT_CNT,
-              ERR_VM_SCREEN_TEMPLATE, .screen_id = screen_id);
+              ERR_VM_SCREEN_TEMPLATE, .widget_id = widget_id);
   }
-  ERR_CHECK(s_templates_n < CONFIG_VM_SCREEN_TEMPLATES_MAX, ERR_VM_SCREEN_TEMPLATES_FULL, .screen_id = screen_id,
+  ERR_CHECK(s_templates_n < CONFIG_VM_SCREEN_TEMPLATES_MAX, ERR_VM_SCREEN_TEMPLATES_FULL, .widget_id = widget_id,
             .max = CONFIG_VM_SCREEN_TEMPLATES_MAX);
   template_entry_t *t = &s_templates[s_templates_n];
   t->slot_n = slot_n;
@@ -60,58 +61,40 @@ bool vm_screen_template_changed(uint8_t idx, uint32_t from) {
   }
   const template_entry_t *t = &s_templates[idx];
   for (uint32_t k = 0u; k < t->slot_n; k++) {
-    if (vm_screen_source_changed(t->slots[k].ref, from)) {
+    if (vm_screen_source_changed(t->slots[k].obj_id, from)) {
       return true;
     }
   }
   return false;
 }
 
-// Appends UTF-8 bytes from `src` into `out[pos..room)`, cutting only between UTF-8 characters.
-static bool append_utf8(uint8_t *out, uint32_t *pos, uint32_t room, const uint8_t *src, uint32_t len) {
-  const uint32_t avail = room - *pos;
-  uint32_t take = len < avail ? len : avail;
-  if (take < len) {
-    while (take > 0u && (src[take] & 0xC0u) == 0x80u) {
-      take--;
+uint32_t vm_screen_utf8_fit(const uint8_t *p, uint32_t len, uint32_t room) {
+  uint32_t n = len < room ? len : room;
+  if (n < len) {
+    while (n > 0u && (p[n] & 0xC0u) == 0x80u) {
+      n--;  // p[n] continues a character: cut before it
     }
   }
-  if (take > 0u) {
-    memcpy(&out[*pos], src, take);
-    *pos += take;
-  }
-  return take == len;
+  return n;
 }
 
-// The number of the slot's value as a double: false for a type that is no number, or a float that is not finite.
-static bool slot_number(const vm_screen_value_t *v, double *out) {
-  const uint8_t *p = v->data;
-  switch (v->type) {
+bool vm_screen_number(uint8_t type, const uint8_t *p, double *out) {
+  switch (type) {
     case VM_OBJ_U8:
-    case VM_OBJ_B:
-      *out = p[0];
-      return true;
-    case VM_OBJ_U32: {
-      uint32_t u;
-      memcpy(&u, p, 4u);
-      *out = u;
-      return true;
-    }
-    case VM_OBJ_I32: {
-      int32_t s;
-      memcpy(&s, p, 4u);
-      *out = s;
-      return true;
-    }
-    case VM_OBJ_F: {
-      float f;
-      memcpy(&f, p, 4u);
-      *out = f;
-      return isfinite(f);
-    }
-    default:
-      return false;
+    case VM_OBJ_B:   *out = p[0]; return true;
+    case VM_OBJ_U32: { uint32_t v; memcpy(&v, p, 4u); *out = v; return true; }
+    case VM_OBJ_I32: { int32_t v; memcpy(&v, p, 4u); *out = v; return true; }
+    case VM_OBJ_F:   { float v; memcpy(&v, p, 4u); *out = v; return isfinite(v); }
+    default:         return false;
   }
+}
+
+// Appends what fits of `len` bytes at `src` to `out[*pos..room)`: false when not all did (the text ends there).
+static bool append(uint8_t *out, uint32_t *pos, uint32_t room, const void *src, uint32_t len) {
+  const uint32_t n = vm_screen_utf8_fit(src, len, room - *pos);
+  memcpy(&out[*pos], src, n);
+  *pos += n;
+  return n == len;
 }
 
 // Formats seconds `s` as a time of day (HH:MM:SS, the day dropped) or a duration (H:MM:SS, the hours unbounded).
@@ -125,58 +108,48 @@ static int format_time(char *buf, size_t cap, double s, uint8_t format) {
                   (int)(t % 60));
 }
 
+// Appends slot `slot`'s value: a text whole, a number by its format, `--` when there is none to show.
 static bool append_slot(uint8_t *out, uint32_t *pos, uint32_t room, const vm_screen_slot_t *slot) {
-  static const uint8_t missing[] = "--";
-  vm_screen_value_t v;
-  if (!vm_screen_source_read(slot->ref, &v) || v.data == NULL) {
-    return append_utf8(out, pos, room, missing, 2u);
-  }
-  if (v.type == VM_OBJ_STR) {
-    return append_utf8(out, pos, room, v.data, v.len);
-  }
-  double x;
-  if (!slot_number(&v, &x) || (slot->format != VM_SCREEN_SLOT_NUMBER && fabs(x) > 1e15)) {
-    return append_utf8(out, pos, room, missing, 2u);
+  uint8_t type;
+  uint8_t len;
+  const uint8_t *data = vm_screen_source_read(slot->obj_id, slot->idx, &type, &len);
+  if (data != NULL && type == VM_OBJ_STR) {
+    return append(out, pos, room, data, len);
   }
   char buf[32];
-  int n;
-  if (slot->format != VM_SCREEN_SLOT_NUMBER) {
-    n = format_time(buf, sizeof(buf), x, slot->format);
-  } else if (v.type == VM_OBJ_F) {
-    n = snprintf(buf, sizeof(buf), "%.*f", (int)slot->decimals, x);
-  } else {
-    n = snprintf(buf, sizeof(buf), "%.0f", x);
+  int n = 0;
+  double x;
+  if (data != NULL && vm_screen_number(type, data, &x)) {
+    if (slot->format == VM_SCREEN_SLOT_NUMBER) {
+      n = snprintf(buf, sizeof(buf), "%.*f", type == VM_OBJ_F ? (int)slot->decimals : 0, x);
+    } else if (fabs(x) <= 1e15) {
+      n = format_time(buf, sizeof(buf), x, slot->format);
+    }
   }
   if (n <= 0) {
-    return true;
+    return append(out, pos, room, "--", 2u);
   }
-  const uint32_t len = (uint32_t)n < sizeof(buf) ? (uint32_t)n : (uint32_t)(sizeof(buf) - 1u);
-  return append_utf8(out, pos, room, (const uint8_t *)buf, len);
+  return append(out, pos, room, buf, (uint32_t)n < sizeof(buf) ? (uint32_t)n : (uint32_t)sizeof(buf) - 1u);
 }
 
 uint32_t vm_screen_template_render(uint8_t idx, uint8_t *out, uint32_t room) {
-  if (idx >= s_templates_n || room == 0u) {
+  if (idx >= s_templates_n) {
     return 0u;
   }
   const template_entry_t *t = &s_templates[idx];
   uint32_t pos = 0u;
-  uint32_t slot_i = 0u;
-  uint32_t i = 0u;
-  while (i < t->text_len && pos < room) {
-    if (t->text[i] == VM_SCREEN_TEMPLATE_SLOT_MARK) {
-      i++;
-      if (slot_i < t->slot_n && !append_slot(out, &pos, room, &t->slots[slot_i++])) {
-        break;
-      }
+  uint32_t start = 0u;  // the literal span since the last mark
+  uint32_t slot = 0u;
+  for (uint32_t i = 0u; i <= t->text_len; i++) {
+    const bool end = i == t->text_len;
+    if (!end && t->text[i] != VM_SCREEN_TEMPLATE_SLOT_MARK) {
       continue;
     }
-    const uint32_t start = i;
-    while (i < t->text_len && t->text[i] != VM_SCREEN_TEMPLATE_SLOT_MARK) {
-      i++;
-    }
-    if (!append_utf8(out, &pos, room, &t->text[start], i - start)) {
+    if (!append(out, &pos, room, &t->text[start], i - start) ||
+        (!end && !append_slot(out, &pos, room, &t->slots[slot++]))) {
       break;
     }
+    start = i + 1u;
   }
   return pos;
 }

@@ -16,7 +16,6 @@
 #include "utils.h"
 #include "vm_screen_adapter_id.h"
 #include "vm_screen_errors.h"
-#include "vm_screen_source.h"
 #include "vm_screen_template.h"
 
 /** @brief How changes of a bound value are sent to the screen. Wire format: never renumber. */
@@ -37,23 +36,24 @@ typedef enum vm_screen_mode_e {
 MUST_USE err_h vm_screen_adapter_init(void);
 
 /**
- * @brief Binds `ref` to single-value property `prop` of widget `screen_id` in update mode `mode` (TEXT: a STR whole;
- * RANGE is not bindable). Whether the widget exists and has the property is sys_screen's, when the value is set.
+ * @brief Binds element `idx` of the program's object `obj_id` (vm_id.h; 0 for a single value) to single-value property
+ * `prop` of widget `widget_id` in update mode `mode` (TEXT: a STR whole, `idx` ignored; RANGE is not bindable).
+ * Whether the widget exists and has the property is sys_screen's, when the value is set.
  * @param prop sys_screen_prop_e (single-value: 1..4 bytes or TEXT)
  * @param mode vm_screen_mode_e (LATEST or EVERY)
- * @return ERR_VM_SCREEN_PROP{screen_id, prop}, ERR_VM_SCREEN_MODE{screen_id, mode},
- *         ERR_VM_SCREEN_BIND_TAKEN{screen_id, prop}, ERR_VM_SCREEN_BINDS_FULL{screen_id, max}, or NULL
+ * @return ERR_VM_SCREEN_PROP{widget_id, prop}, ERR_VM_SCREEN_MODE{widget_id, mode},
+ *         ERR_VM_SCREEN_BIND_TAKEN{widget_id, prop}, ERR_VM_SCREEN_BINDS_FULL{widget_id, max}, or NULL
  */
-MUST_USE err_h vm_screen_adapter_bind(vm_screen_ref_t ref, uint8_t screen_id, uint8_t prop, uint8_t mode);
+MUST_USE err_h vm_screen_adapter_bind(uint16_t obj_id, uint16_t idx, uint8_t widget_id, uint8_t prop, uint8_t mode);
 
 /**
- * @brief Binds a text template to SYS_SCREEN_PROP_TEXT of widget `screen_id` in update mode `mode`.
+ * @brief Binds a text template to SYS_SCREEN_PROP_TEXT of widget `widget_id` in update mode `mode`.
  * `data` holds `slot_n` packed `vm_screen_slot_t` entries followed immediately by the UTF-8 template bytes containing
  * `slot_n` markers of VM_SCREEN_TEMPLATE_SLOT_MARK (0xFF).
  * @return ERR_VM_SCREEN_MODE, ERR_VM_SCREEN_BIND_TAKEN, ERR_VM_SCREEN_BINDS_FULL, ERR_VM_SCREEN_TEMPLATE,
  *         ERR_VM_SCREEN_TEMPLATES_FULL, or NULL
  */
-MUST_USE err_h vm_screen_adapter_bind_template(uint8_t screen_id, uint8_t mode, uint8_t slot_n, const void *data,
+MUST_USE err_h vm_screen_adapter_bind_template(uint8_t widget_id, uint8_t mode, uint8_t slot_n, const void *data,
                                                uint32_t data_len);
 
 /** @brief Drops every binding, and the SETs still waiting with them: the VM's reset hook (OPEN, RESET). */

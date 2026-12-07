@@ -373,7 +373,7 @@ export const screenBindingCalls = (
           service: VM_SCREEN,
           command: 'BIND_TEMPLATE',
           args: {
-            screen_id: o.id,
+            widget_id: o.id,
             mode: modeValue(o.textTemplate.mode ?? 'latest'),
             slot_n: compiled.slot_n,
             data: compiled.data,
@@ -394,7 +394,7 @@ export const screenBindingCalls = (
         args: {
           obj_id: ref.obj_id,
           idx: ref.idx,
-          screen_id: o.id,
+          widget_id: o.id,
           prop: propValue(prop),
           mode: modeValue(binding.mode ?? defaultBindMode(o.kind, prop)),
         },

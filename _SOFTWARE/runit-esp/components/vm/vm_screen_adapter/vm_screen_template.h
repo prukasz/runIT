@@ -12,7 +12,6 @@
 
 #include "errors.h"
 #include "utils.h"
-#include "vm_screen_source.h"
 
 enum {
   /** @brief Byte inside template text marking where the next slot is inserted (invalid UTF-8, never collides). */
@@ -31,9 +30,10 @@ typedef enum {
 
 /** @brief One value slot of a text template (packed wire format, 6 bytes). */
 typedef struct {
-  vm_screen_ref_t ref; /**< The VM object and its element (idx ignored for STR) */
-  uint8_t decimals;    /**< Float decimal places (0..6) of a NUMBER; ignored for integers, bools, STR and times */
-  uint8_t format;      /**< vm_screen_slot_format_e; ignored for STR */
+  uint16_t obj_id;  /**< The VM object (vm_id.h) */
+  uint16_t idx;     /**< Its element, 0 for a single value; ignored for STR */
+  uint8_t decimals; /**< Float decimal places (0..6) of a NUMBER; ignored for integers, bools, STR and times */
+  uint8_t format;   /**< vm_screen_slot_format_e; ignored for STR */
 } __attribute__((packed)) vm_screen_slot_t;
 
 _Static_assert(sizeof(vm_screen_slot_t) == 6, "vm_screen_slot_t is 6 bytes on the wire");
@@ -43,7 +43,7 @@ void vm_screen_template_clear(void);
 
 /**
  * @brief Validates and stores a text template, returning its index in `*out_idx`.
- * @param screen_id Widget ID (for error context)
+ * @param widget_id Widget ID (for error context)
  * @param slots     Array of `slot_n` slot descriptors
  * @param slot_n    Slot count (1 .. CONFIG_VM_SCREEN_TEMPLATE_SLOTS_MAX); must equal the count of 0xFF bytes in `text`
  * @param text      UTF-8 literal bytes with `slot_n` markers of VM_SCREEN_TEMPLATE_SLOT_MARK (0xFF)
@@ -51,7 +51,7 @@ void vm_screen_template_clear(void);
  * @param[out] out_idx Stored template index
  * @return ERR_VM_SCREEN_TEMPLATE, ERR_VM_SCREEN_TEMPLATES_FULL, or NULL
  */
-MUST_USE err_h vm_screen_template_add(uint8_t screen_id, const vm_screen_slot_t *slots, uint8_t slot_n,
+MUST_USE err_h vm_screen_template_add(uint8_t widget_id, const vm_screen_slot_t *slots, uint8_t slot_n,
                                       const uint8_t *text, uint32_t text_len, uint8_t *out_idx);
 
 /** @brief Whether any slot's VM object in template `idx` changed since window `from`. */
@@ -62,3 +62,12 @@ bool vm_screen_template_changed(uint8_t idx, uint32_t from);
  * @return Number of bytes written to `out`
  */
 uint32_t vm_screen_template_render(uint8_t idx, uint8_t *out, uint32_t room);
+
+/**
+ * @brief The number at `p` of VM type `type` (U8, B, U32, I32, F) as a double, for the adapter and the slots.
+ * @return false for any other type (STR) or a float that is not finite
+ */
+bool vm_screen_number(uint8_t type, const uint8_t *p, double *out);
+
+/** @brief How many of `len` UTF-8 bytes at `p` fit in `room`, cut only between characters. */
+uint32_t vm_screen_utf8_fit(const uint8_t *p, uint32_t len, uint32_t room);
