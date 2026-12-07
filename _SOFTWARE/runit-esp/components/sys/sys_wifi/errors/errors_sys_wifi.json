@@ -1,0 +1,39 @@
+{
+  "$schema": "../../../../../templates/error-texts.schema.json",
+  "module": "MODULE_ID_WIFI",
+  "errors": {
+    "ERR_WIFI_BAD_ARG": {
+      "message": "Invalid Wi-Fi argument or parameter",
+      "hint": "Check pointers, SSID/password lengths, host, and port."
+    },
+    "ERR_WIFI_BAD_STATE": {
+      "message": "Wi-Fi operation not allowed in state {state}",
+      "hint": "Ensure sys_wifi is initialized, configured, and connected with IP."
+    },
+    "ERR_WIFI_NO_MEM": {
+      "message": "Failed to allocate FreeRTOS mutex or event group for Wi-Fi",
+      "hint": "Check FreeRTOS heap availability."
+    },
+    "ERR_WIFI_HW": {
+      "message": "Wi-Fi hardware driver error ({esp_err})",
+      "hint": "Check ESP-IDF Wi-Fi driver initialization and radio state.",
+      "fields": {
+        "esp_err": {
+          "id_kind": "esp_err"
+        }
+      }
+    },
+    "ERR_WIFI_SOCKET": {
+      "message": "Wi-Fi TCP socket operation failed (errno={err_no})",
+      "hint": "Verify broker reachability, port, and network connectivity."
+    },
+    "ERR_WIFI_TIMEOUT": {
+      "message": "Wi-Fi operation timed out after {timeout_ms} ms",
+      "hint": "Check access point signal strength, DHCP server, or mutex contention."
+    },
+    "ERR_WIFI_BUF_TOO_SMALL": {
+      "message": "Wi-Fi output buffer too small: needed {needed_len} bytes, available {buffer_len}",
+      "hint": "Pass a larger buffer for the IP address or SSID string."
+    }
+  }
+}

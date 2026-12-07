@@ -39,6 +39,8 @@ err_h sys_board_boot(void) {
 }
 
 err_h sys_board_boot_project(void) {
+  ERR_TRY(boot_record(SYS_ACTIONS_ID_WIFI));
+  ERR_TRY(boot_record(SYS_ACTIONS_ID_MQTT));
   ERR_TRY(boot_record(SYS_ACTIONS_ID_LINKS));
   return boot_record(SYS_ACTIONS_ID_PROJECT);
 }

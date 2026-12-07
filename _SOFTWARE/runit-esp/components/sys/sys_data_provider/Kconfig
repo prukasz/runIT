@@ -2,7 +2,7 @@ menu "Providers (sys_data_provider)"
 
     config SYS_DATA_PROVIDER_MAX
         int "Maximum providers registered on the board"
-        default 8
+        default 16
         range 1 32
         help
             Fixed table of provider slots; static and CREATEd providers share it.

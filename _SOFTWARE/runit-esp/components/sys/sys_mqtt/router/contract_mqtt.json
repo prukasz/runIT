@@ -1,0 +1,200 @@
+{
+  "$schema": "../../../../../templates/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "service-definition",
+  "scope": "system",
+  "id": "MQTT",
+  "router_key": 57,
+  "alias": "MQTT (broker configuration and session status)",
+  "description": "Configures the MQTT broker endpoint and client parameters, starts or stops the broker connection, and reads online status.",
+  "category": "system",
+  "record": "SYS_ACTIONS_ID_MQTT",
+  "commands": [
+    {
+      "id": "STATUS",
+      "op": 1,
+      "symbol": "MQTT_OP_STATUS",
+      "label": "Read MQTT status",
+      "description": "Returns mediator online state, MQTT client state, broker host/port, and client ID.",
+      "read": {
+        "returns": {
+          "struct": "sys_mqtt_status_t",
+          "fields": [
+            {
+              "id": "online",
+              "label": "Online",
+              "type": "boolean",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "description": "1 = Wi-Fi, TCP, and MQTT session are active"
+            },
+            {
+              "id": "client_state",
+              "label": "Client state",
+              "type": "enum",
+              "enum": "sys_mqtt_client_state_t",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 1,
+              "description": "Current MQTT 3.1.1 protocol client state"
+            },
+            {
+              "id": "broker_port",
+              "label": "Broker port",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 2,
+              "description": "Configured broker TCP port"
+            },
+            {
+              "id": "broker_host",
+              "label": "Broker host",
+              "type": "string",
+              "raw_type": "string",
+              "size": 64,
+              "offset": 4,
+              "description": "Configured broker hostname or IPv4, NUL-padded"
+            },
+            {
+              "id": "client_id",
+              "label": "Client ID",
+              "type": "string",
+              "raw_type": "string",
+              "size": 32,
+              "offset": 68,
+              "description": "Configured MQTT client ID, NUL-padded"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "CONFIG",
+      "op": 2,
+      "symbol": "MQTT_OP_CONFIG",
+      "label": "MQTT broker configuration",
+      "description": "Sets or reads the MQTT broker host, TCP port, client ID, and keep-alive interval.",
+      "tags": ["app"],
+      "read": {
+        "returns": {
+          "struct": "sys_mqtt_config_t",
+          "fields": [
+            {
+              "id": "broker_host",
+              "label": "Broker host",
+              "type": "string",
+              "raw_type": "string",
+              "size": 64,
+              "offset": 0,
+              "description": "Broker hostname or IPv4 (1..63 chars, NUL-terminated)"
+            },
+            {
+              "id": "broker_port",
+              "label": "Broker port",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 64,
+              "min": 1,
+              "max": 65535,
+              "default": 1883,
+              "description": "Broker TCP port"
+            },
+            {
+              "id": "client_id",
+              "label": "Client ID",
+              "type": "string",
+              "raw_type": "string",
+              "size": 32,
+              "offset": 66,
+              "description": "MQTT client identifier (empty on write keeps current)"
+            },
+            {
+              "id": "keepalive_sec",
+              "label": "Keep-Alive",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 98,
+              "unit": "s",
+              "min": 0,
+              "max": 65535,
+              "default": 60,
+              "description": "Keep-Alive interval in seconds (0 disables PINGREQ)"
+            }
+          ]
+        }
+      },
+      "write": {
+        "args": {
+          "struct": "sys_mqtt_config_t",
+          "fields": [
+            {
+              "id": "broker_host",
+              "label": "Broker host",
+              "type": "string",
+              "raw_type": "string",
+              "size": 64,
+              "offset": 0,
+              "description": "Broker hostname or IPv4 (1..63 chars, NUL-terminated)"
+            },
+            {
+              "id": "broker_port",
+              "label": "Broker port",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 64,
+              "min": 1,
+              "max": 65535,
+              "default": 1883,
+              "description": "Broker TCP port"
+            },
+            {
+              "id": "client_id",
+              "label": "Client ID",
+              "type": "string",
+              "raw_type": "string",
+              "size": 32,
+              "offset": 66,
+              "description": "MQTT client identifier (empty keeps current)"
+            },
+            {
+              "id": "keepalive_sec",
+              "label": "Keep-Alive",
+              "type": "integer",
+              "raw_type": "u16",
+              "size": 2,
+              "offset": 98,
+              "unit": "s",
+              "min": 0,
+              "max": 65535,
+              "default": 60,
+              "description": "Keep-Alive interval in seconds (0 disables PINGREQ)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "CONNECT",
+      "op": 3,
+      "symbol": "MQTT_OP_CONNECT",
+      "label": "Connect MQTT",
+      "description": "Enables and immediately triggers the Wi-Fi -> TCP -> MQTT connection cycle.",
+      "tags": ["app"],
+      "write": {}
+    },
+    {
+      "id": "DISCONNECT",
+      "op": 4,
+      "symbol": "MQTT_OP_DISCONNECT",
+      "label": "Disconnect MQTT",
+      "description": "Disconnects the active MQTT session, closes the TCP socket, and pauses auto-reconnect.",
+      "tags": ["app"],
+      "write": {}
+    }
+  ]
+}

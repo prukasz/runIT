@@ -1,0 +1,29 @@
+menu "Wi-Fi (sys_wifi)"
+
+    config SYS_WIFI_DEFAULT_SSID
+        string "Default Wi-Fi SSID at boot (empty = configure at runtime)"
+        default ""
+        help
+            Optional Wi-Fi AP SSID configured at boot. Leave empty to configure via the WIFI router command.
+
+    config SYS_WIFI_DEFAULT_PASSWORD
+        string "Default Wi-Fi password at boot"
+        default ""
+        help
+            Optional Wi-Fi AP password paired with SYS_WIFI_DEFAULT_SSID (empty for open networks).
+
+    config SYS_WIFI_CONNECT_TIMEOUT_MS
+        int "Wi-Fi connect and DHCP timeout (ms)"
+        default 15000
+        range 1000 60000
+        help
+            Maximum time sys_wifi_connect() waits for AP association and DHCP IP acquisition.
+
+    config SYS_WIFI_SOCKET_CONNECT_TIMEOUT_MS
+        int "TCP socket connect timeout (ms)"
+        default 5000
+        range 500 30000
+        help
+            Maximum time sys_wifi_socket_open() waits for TCP handshake completion.
+
+endmenu

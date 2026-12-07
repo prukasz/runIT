@@ -55,6 +55,8 @@ extern "C" {
 #define SYS_ACTIONS_ID_LINKS           SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 9)  //@alias Links to boards @description The BLE links to other boards: BLE CONNECT, the session's ATTACH and the data matrix's CONNECTs per board
 #define SYS_ACTIONS_ID_POWER_LAYOUT    SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 10) //@alias Power manager @description The project's power manager: its LAYOUT and a RAIL per rail, which start it
 #define SYS_ACTIONS_ID_SCREENS         SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 11) //@alias Screens @description The project's screens: RENDER RESET, INSTALL and START, then the screens' NEW, ADD, SET and SHOW
+#define SYS_ACTIONS_ID_WIFI            SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 12) //@alias Wi-Fi @description Wi-Fi STA credentials and link settings: WIFI CONFIG and CONNECT
+#define SYS_ACTIONS_ID_MQTT            SYS_ACTIONS_ID(SYS_ACTIONS_CLASS_SYSTEM, 13) //@alias MQTT @description MQTT broker configuration and extra MQTT providers
 
 /**
  * @brief The firmware's own actions: user-class records sys_actions_init() writes at every boot (SYS_ACTIONS.MD "Onboard

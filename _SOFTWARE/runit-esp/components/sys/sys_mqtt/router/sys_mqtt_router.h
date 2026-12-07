@@ -1,0 +1,53 @@
+#pragma once
+
+#include <stdint.h>
+
+#include "router_table.h"
+#include "sys_mqtt_provider.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Ops under the root key MODULE_ID_MQTT = 0x39, packed, little-endian; contract_mqtt.json names them.
+ * Never renumber. The router registers itself (ROUTER_MODULE_REGISTER). */
+
+/** @brief STATUS answer (100 B): current MQTT mediator and client session state. */
+typedef struct __attribute__((packed)) {
+  uint8_t online;                                  /**< 1 = Wi-Fi + TCP + MQTT session active */
+  uint8_t client_state;                            /**< sys_mqtt_client_state_t */
+  uint16_t broker_port;                            /**< Configured TCP broker port */
+  char broker_host[SYS_MQTT_PROVIDER_HOST_MAX];    /**< Configured broker host/IP, NUL-padded */
+  char client_id[SYS_MQTT_CLIENT_ID_MAX];          /**< Configured MQTT client ID, NUL-padded */
+} sys_mqtt_status_t;
+
+_Static_assert(sizeof(sys_mqtt_status_t) == 100u, "sys_mqtt_status_t wire size");
+
+/** @brief CONFIG mirror (100 B): broker endpoint, client ID, and keep-alive interval. */
+typedef struct __attribute__((packed)) {
+  char broker_host[SYS_MQTT_PROVIDER_HOST_MAX];    /**< Broker hostname or IPv4 (1..63 chars, NUL-terminated) */
+  uint16_t broker_port;                            /**< Broker TCP port (1..65535) */
+  char client_id[SYS_MQTT_CLIENT_ID_MAX];          /**< MQTT client ID (0..31 chars; empty keeps current) */
+  uint16_t keepalive_sec;                          /**< Keep-Alive interval in seconds (0 = disabled) */
+} sys_mqtt_config_t;
+
+_Static_assert(sizeof(sys_mqtt_config_t) == 100u, "sys_mqtt_config_t wire size");
+
+/**
+ * @brief MQTT router command table: X(P, OP_NAME, op code, key_t, value_t, flags) (cmd_table.h).
+ * Sides: STATUS R, CONFIG R/W (mirror), CONNECT W, DISCONNECT W.
+ */
+#define MQTT_OPERATIONS(X, P)                                          \
+  X(P, OP_STATUS,     0x01, cmd_none_t, sys_mqtt_status_t, 0)          \
+  X(P, OP_CONFIG,     0x02, cmd_none_t, sys_mqtt_config_t, 0)          \
+  X(P, OP_CONNECT,    0x03, cmd_none_t, cmd_none_t,        0)          \
+  X(P, OP_DISCONNECT, 0x04, cmd_none_t, cmd_none_t,        0)
+
+CMD_TABLE_DECLARE(MQTT)
+
+/** @brief MQTT broker configuration and session control router under MODULE_ID_MQTT. */
+ROUTER_MODULE_DECLARE(sys_mqtt_router);
+
+#ifdef __cplusplus
+}
+#endif
