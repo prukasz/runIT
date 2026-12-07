@@ -10,7 +10,7 @@ import { useLive } from '../run/live'
 import {
   defaultBindMode, hasDragSource, listScreenSources, readDragSource, screenSourceLabel, sourceLiveKey,
 } from './screenBindings'
-import type { BindMode, BindProp, PropertyBinding, ScreenSource } from './screenBindings'
+import type { BindMode, BindProp, MainProgram, PropertyBinding, ScreenSource } from './screenBindings'
 import {
   CHART_POINTS, CHART_POINTS_MAX, RADIUS_ROUND, defaultSize, effectiveBackground, hasPoints, hasRange, hasShape, hasValue,
   inheritedText, kindLabel, lookOf, lvglLook, rangeOf, screenFonts, startScreen, valueRange,
@@ -38,6 +38,8 @@ const colorLabel = (kind: ScreenKind, p: Exclude<LookProp, 'font'>): string =>
 
 interface BindContext {
   readonly program: Project
+  /** Another board's screens: the main board's program, whose values they may show. */
+  readonly main?: MainProgram
   readonly catalog: Catalog
   readonly picked: ScreenSource | undefined
 }
@@ -69,7 +71,7 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
   const live = useLive()
   const binding = o.bindings?.[prop]
   const mode: BindMode = binding?.mode ?? defaultBindMode(o.kind, prop)
-  const sources = useMemo(() => (open ? listScreenSources(ctx.program, ctx.catalog) : []), [open, ctx.program, ctx.catalog])
+  const sources = useMemo(() => (open ? listScreenSources(ctx.program, ctx.catalog, ctx.main) : []), [open, ctx.program, ctx.catalog, ctx.main])
   const filtered = useMemo(
     () => (query.trim() ? sources.filter((s) => matchesSearch(s.label, query) || matchesSearch(s.name, query)) : sources),
     [sources, query],
@@ -88,7 +90,7 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
     setBinding(state, o, prop, { source: binding.source, mode: next })
   }
 
-  const pickedLabel = ctx.picked ? screenSourceLabel(ctx.program, ctx.catalog, ctx.picked) : undefined
+  const pickedLabel = ctx.picked ? screenSourceLabel(ctx.program, ctx.catalog, ctx.picked, ctx.main) : undefined
 
   const dropHandlers = {
     onDragOver: (event: React.DragEvent) => {
@@ -114,8 +116,8 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
         {binding ? (
           <div className="bind-chip">
             <Link2 className="bind-chip-icon" aria-hidden="true" />
-            <span className="bind-chip-name" title={screenSourceLabel(ctx.program, ctx.catalog, binding.source)}>
-              {screenSourceLabel(ctx.program, ctx.catalog, binding.source)}
+            <span className="bind-chip-name" title={screenSourceLabel(ctx.program, ctx.catalog, binding.source, ctx.main)}>
+              {screenSourceLabel(ctx.program, ctx.catalog, binding.source, ctx.main)}
             </span>
             {live.text(sourceLiveKey(binding.source)) !== undefined && (
               <Badge size="compact" tone="success" className="live-value">
@@ -299,9 +301,10 @@ function ValueRows({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ct
  * label text/template, value, range and points), one for Look (colour dials + font), and one for Position & size on widgets.
  * Every single-value property can be bound to a VM variable or block output.
  */
-export function ScreenDetails({ state, program, catalog, picked }: {
+export function ScreenDetails({ state, program, main, catalog, picked }: {
   state: ScreensState
   program: Project
+  main?: MainProgram
   catalog: Catalog
   picked?: ScreenSource
 }) {
@@ -310,7 +313,7 @@ export function ScreenDetails({ state, program, catalog, picked }: {
   const Icon = KIND_ICONS[o.kind]
   const own = defaultSize(o.kind)
   const isStart = o.kind === 'screen' && startScreen(state.screens)?.id === o.id
-  const ctx: BindContext = { program, catalog, picked }
+  const ctx: BindContext = { program, ...(main ? { main } : {}), catalog, picked }
   const bindCount = Object.keys(o.bindings ?? {}).length + (o.textTemplate?.slots.length ? 1 : 0)
   return (
     <div className="screens-details">
@@ -339,6 +342,7 @@ export function ScreenDetails({ state, program, catalog, picked }: {
                 text={o.text ?? ''}
                 template={o.textTemplate}
                 program={program}
+                {...(main ? { main } : {})}
                 catalog={catalog}
                 picked={picked}
                 onCommit={(nextText, nextTemplate) => state.update(o.id, { text: nextText, textTemplate: nextTemplate }, `text:${o.id}`)}

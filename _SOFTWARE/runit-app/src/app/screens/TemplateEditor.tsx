@@ -6,7 +6,7 @@ import {
   bindingLimits, defaultSlotDecimals, hasDragSource, listScreenSources, readDragSource,
   screenSourceLabel, screenSourceType, templateFormatBytes,
 } from './screenBindings'
-import type { BindMode, ScreenSource, ScreenSourceInfo, TemplateSlot, TextTemplate } from './screenBindings'
+import type { BindMode, MainProgram, ScreenSource, ScreenSourceInfo, TemplateSlot, TextTemplate } from './screenBindings'
 import { LVGL_SYMBOLS } from './lvglSymbols'
 import { screenLimits, textBytes } from './screens'
 import './Screens.css'
@@ -78,17 +78,19 @@ const compactTemplate = (rawText: string, rawSlots: readonly TemplateSlot[], mod
   return { text: out, slots: nextSlots, ...(mode && mode !== 'latest' ? { mode } : {}) }
 }
 
-export function TemplateEditor({ text, template, program, catalog, picked, onCommit }: {
+export function TemplateEditor({ text, template, program, main, catalog, picked, onCommit }: {
   readonly text: string
   readonly template: TextTemplate | undefined
   readonly program: Project
+  /** Another board's label: the main board's program, whose values it may show. */
+  readonly main?: MainProgram
   readonly catalog: Catalog
   readonly picked: ScreenSource | undefined
   readonly onCommit: (nextText: string, nextTemplate: TextTemplate | undefined) => void
 }) {
   const limits = bindingLimits()
   const textLimit = screenLimits().text
-  const sources = useMemo(() => listScreenSources(program, catalog), [program, catalog])
+  const sources = useMemo(() => listScreenSources(program, catalog, main), [program, catalog, main])
 
   const storedText = template ? template.text : text
   const storedSlots = template ? template.slots : []
@@ -110,8 +112,8 @@ export function TemplateEditor({ text, template, program, catalog, picked, onCom
     }
   }, [storedText, storedSlots, editing])
 
-  const labelOf = (slot: TemplateSlot): string => screenSourceLabel(program, catalog, slot.source)
-  const typeOf = (slot: TemplateSlot) => screenSourceType(program, catalog, slot.source)
+  const labelOf = (slot: TemplateSlot): string => screenSourceLabel(program, catalog, slot.source, main)
+  const typeOf = (slot: TemplateSlot) => screenSourceType(program, catalog, slot.source, main)
   const tokenText = (slotIndex: number): string => {
     const s = slots[slotIndex]
     if (!s) return '{?}'
@@ -124,7 +126,7 @@ export function TemplateEditor({ text, template, program, catalog, picked, onCom
   const shown = useMemo(
     () => segments.map((s) => (s.kind === 'slot' ? tokenText(s.slotIndex!) : s.text)).join(''),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [segments, slots, program, catalog],
+    [segments, slots, program, catalog, main],
   )
 
   /** Converts user-edited display text back to internal `{k}` form using current slot tokens. */
@@ -169,7 +171,7 @@ export function TemplateEditor({ text, template, program, catalog, picked, onCom
       setNote(`At most ${limits.slots} variables per label.`)
       return
     }
-    const type = screenSourceType(program, catalog, source)
+    const type = screenSourceType(program, catalog, source, main)
     const newSlot: TemplateSlot = type === 'f32' ? { source, decimals: 1 } : { source }
     const nextSlots = [...slots, newSlot]
     const slotIdx = slots.length
@@ -190,7 +192,7 @@ export function TemplateEditor({ text, template, program, catalog, picked, onCom
     setSlots(finalSlots)
     onCommit(text, compacted)
 
-    const insertedLabel = `{${screenSourceLabel(program, catalog, source)}${type === 'f32' ? ':.1' : ''}}`
+    const insertedLabel = `{${screenSourceLabel(program, catalog, source, main)}${type === 'f32' ? ':.1' : ''}}`
     const nextCaret = before.length + insertedLabel.length
     setCaret(nextCaret)
     if (editing) {
@@ -252,7 +254,7 @@ export function TemplateEditor({ text, template, program, catalog, picked, onCom
       .slice(0, MAX_SUGGESTIONS)
   }, [fragment, sources])
 
-  const pickedLabel = picked ? screenSourceLabel(program, catalog, picked) : undefined
+  const pickedLabel = picked ? screenSourceLabel(program, catalog, picked, main) : undefined
   const activeTemplate = compactTemplate(draft, slots, storedMode)
   const usedBytes = activeTemplate ? templateFormatBytes(activeTemplate) : textBytes(draft)
   const maxBytes = activeTemplate ? limits.templateText : textLimit

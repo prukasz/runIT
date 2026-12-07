@@ -7,3 +7,8 @@
 - A chart's points are the trail of its bound value, every value the telemetry sends — the board sends a value on each pass that wrote it, as the adapter's EVERY mode adds a point; a value between two samples is lost to both alike.
 - The twin is read only and excludes Live — one shows the board, the other sends the design to it; edits while mirroring would draw what the board does not show.
 - Without a program this session loaded, the twin reads the program written to the board (`writtenProgram`) — its object IDs are the ones the board runs; a project changed since is not what the board runs.
+- Another board's screens show the main board's values by a mark on the value (`ScreenSource.main`), set in that board's Screens view — the screens stay its part, edited in one place; the main board's Screens view editing other boards' screens was refused: two places for one screen.
+- The main board's program binds them, with the other board's id (`programScreens`), and the other board's program leaves them out — the program that has the value sends it (vm_screen_adapter's SET over the session); one binding table per program.
+- A label's template takes values of one program only (`screenProblems`) — one adapter renders it; a template split over two boards was refused.
+- The other board's twin gets the main board's values from the main board's view (`MainTwin`, one store per app): the slave's view asks, the main board's `useVm` subscribes them with its own twin's and shows what comes — that board's telemetry has none of them, and the main board's link is open already; a second reader of the main board's stream or a forward through the slave was refused (two subscription lists for one board).
+

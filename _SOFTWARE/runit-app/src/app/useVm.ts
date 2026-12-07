@@ -7,8 +7,7 @@ import { errorText } from '@ui/components'
 import { LiveValues, liveText } from './run/live'
 import type { LiveView, RunMode } from './run/live'
 import { screenBindingCalls, screenBindingsKey } from './screens/screenBindings'
-import type { ScreenSource } from './screens/screenBindings'
-import type { ProjectScreens } from './screens/screens'
+import type { BoundScreens, ScreenSource } from './screens/screenBindings'
 import { twinPlan } from './screens/twin'
 
 /** How often the board sends how its program runs and its safe state, while connected (two watches, SYS_WATCH.MD). */
@@ -89,7 +88,7 @@ const safeReasons = () => bundledEnums().sys_safe_reason_e?.members ?? []
  * when. `leaveSafe` is the way out (`SYS SAFE_LEAVE`: the devices resumed, the program started again when one is ready), `ackFault`
  * clears a latched device fault (`EXEC ackFault`) that refuses every start.
  */
-export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void, validate?: () => readonly Diagnostic[], screens?: ProjectScreens, twin?: TwinRequest) {
+export function useVm(link: RunitLink, linkState: LinkState, program: Project, holdMs: number, onError?: (text: string) => void, validate?: () => readonly Diagnostic[], screens: readonly BoundScreens[] = [], twin?: TwinRequest) {
   const engine = useMemo(() => createEngine(), [])
   const services = useMemo(() => new Services(link), [link])
   const names = useMemo(runModeNames, [])

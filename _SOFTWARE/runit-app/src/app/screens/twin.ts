@@ -1,8 +1,8 @@
 import { bundledEnums } from '@backend'
 import type { Catalog, CompileResult, Project, WatchPlan } from '@engine'
 import type { LiveValue } from '../run/live'
-import { BIND_PROP_ENUM, defaultSlotDecimals, formatSlotSeconds, resolveSourceRef, screenSourceType, sourceLiveKey } from './screenBindings'
-import type { BindProp, ScreenSource, TextTemplate } from './screenBindings'
+import { BIND_PROP_ENUM, defaultSlotDecimals, formatSlotSeconds, resolveSourceRef, screenSourceType, sourceLiveKey, unmarked } from './screenBindings'
+import type { BindProp, MainProgram, ScreenSource, TextTemplate } from './screenBindings'
 import { CHART_POINTS, screenLimits, screenOf } from './screens'
 import type { ProjectScreens, ScreenObject } from './screens'
 
@@ -12,7 +12,8 @@ import type { ProjectScreens, ScreenObject } from './screens'
  * program's telemetry: only the sources bound on the screen shown are asked for (`twinSources`, `twinPlan`), and each widget
  * property takes its value as the board would (`twinScreens`: a number rounded and cut to the property's bytes, a colour past
  * 0xFFFFFF or a font the board has not refused, a text template rendered as `vm_screen_template.c` renders it). A chart's
- * points are the trail of its value (`twinTrails`). What has no value yet is drawn as designed.
+ * points are the trail of its value (`twinTrails`). What has no value yet is drawn as designed. A value of the main board's
+ * program on another board's screen comes from the main board's telemetry (`fromMain`, mainTwin.ts).
  */
 
 /** A value of the program, as the twin reads it: its last value and, for a chart's points, every one it took. */
@@ -35,25 +36,31 @@ const boundProps = (o: ScreenObject): [BindProp, ScreenSource][] =>
     .filter(([prop, binding]) => binding !== undefined && !(prop === 'text' && templated(o)))
     .map(([prop, binding]) => [prop as BindProp, binding!.source])
 
-/** Every source bound on the widgets of screen `shown`: the values the twin asks the board for. */
-export const twinSources = (s: ProjectScreens, shown: number | undefined): ScreenSource[] => {
+/**
+ * Every source of one program bound on the widgets of screen `shown`, as that program names them: this board's (the values the
+ * twin asks the board for), or with `fromMain` the main board's (asked of the main board).
+ */
+export const twinSources = (s: ProjectScreens, shown: number | undefined, fromMain = false): ScreenSource[] => {
   if (shown === undefined) return []
   const out: ScreenSource[] = []
   for (const o of widgetsOf(s, shown)) {
     for (const [, source] of boundProps(o)) out.push(source)
     if (templated(o)) out.push(...o.textTemplate.slots.map((slot) => slot.source))
   }
-  return out
+  return out.filter((source) => (source.main === true) === fromMain).map(unmarked)
 }
 
-/** A chart's points kept per value: every chart of screen `shown` whose value is bound, its value's key and its points. */
-export const twinTrails = (s: ProjectScreens, shown: number | undefined): Map<string, number> => {
+/**
+ * A chart's points kept per value: every chart of screen `shown` whose value is bound to one program (`fromMain` as in
+ * `twinSources`), its value's key in that program's telemetry and its points.
+ */
+export const twinTrails = (s: ProjectScreens, shown: number | undefined, fromMain = false): Map<string, number> => {
   const out = new Map<string, number>()
   if (shown === undefined) return out
   for (const o of widgetsOf(s, shown)) {
     const source = o.kind === 'chart' ? o.bindings?.value?.source : undefined
-    if (!source) continue
-    const key = sourceLiveKey(source)
+    if (!source || (source.main === true) !== fromMain) continue
+    const key = sourceLiveKey(unmarked(source))
     out.set(key, Math.max(out.get(key) ?? 0, chartPoints(o)))
   }
   return out
@@ -168,7 +175,7 @@ const boundChange = (o: ScreenObject, prop: BindProp, value: LiveValue | undefin
 }
 
 /** A label's text template as the board renders it (`vm_screen_template_render`): a text whole, a number by its format, `--` without one. */
-export const renderTemplate = (template: TextTemplate, values: TwinValues, program: Project, catalog: Catalog): string => {
+export const renderTemplate = (template: TextTemplate, values: TwinValues, program: Project, catalog: Catalog, main?: MainProgram): string => {
   let out = ''
   let at = 0
   for (const m of template.text.matchAll(/\{(\d+)\}/g)) {
@@ -182,7 +189,7 @@ export const renderTemplate = (template: TextTemplate, values: TwinValues, progr
     const x = numberOf(value)
     const format = slot.format ?? 'number'
     if (x === undefined || (format !== 'number' && Math.abs(x) > 1e15)) { out += '--'; continue }
-    const type = screenSourceType(program, catalog, slot.source)
+    const type = screenSourceType(program, catalog, slot.source, main)
     out += format === 'number' ? x.toFixed(type === 'f32' ? slot.decimals ?? defaultSlotDecimals(type) : 0) : formatSlotSeconds(x, format)
   }
   return fitText(out + template.text.slice(at), screenLimits().text)
@@ -195,6 +202,7 @@ export const twinScreens = (
   values: TwinValues,
   program: Project,
   catalog: Catalog,
+  main?: MainProgram,
 ): { readonly screens: ProjectScreens; readonly charts: ReadonlyMap<number, readonly number[]> } => {
   const inside = new Set(widgetsOf(s, shown).map((o) => o.id))
   const charts = new Map<number, number[]>()
@@ -209,7 +217,7 @@ export const twinScreens = (
         charts.set(o.id, points.slice(-chartPoints(next)))
       }
     }
-    if (templated(o)) next = { ...next, text: renderTemplate(o.textTemplate, values, program, catalog) }
+    if (templated(o)) next = { ...next, text: renderTemplate(o.textTemplate, values, program, catalog, main) }
     return next
   })
   return { screens: { ...s, objects }, charts }

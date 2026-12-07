@@ -335,6 +335,14 @@ describe('a board made with it away', () => {
     expect(mainBoardId(addBoard(emptyProject('New')).project, 0)).toBe(2)
   })
 
+  it('the app gives the main board another id when a board on its links says its id (refused, never reached)', () => {
+    const project: ProjectFile = { ...emptyProject('New'), boardId: 3 }
+    expect(mainBoardId(project, 3)).toBeUndefined()
+    expect(mainBoardId(project, 3, 3)).toBe(1)
+    expect(mainBoardId({ ...project, boardId: 2 }, 3, 3)).toBe(2)
+    expect(mainBoardId(addBoard(project).project, 3, 3)).toBe(2)
+  })
+
   it('the app gives a linked board with no id the one of the board it is', () => {
     const made = addBoard(base).project
     expect(linkedBoardId(made, 'uart:1', { id: 0 }, 1)).toBe(2)

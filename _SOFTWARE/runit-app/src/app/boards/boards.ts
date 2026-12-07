@@ -74,13 +74,14 @@ const freeId = (project: ProjectFile, taken?: number): number => {
 }
 
 /**
- * The id to give the main board, which says `id`: none while it has one no other board of the project has; else the project's
- * for it, or the lowest free one.
+ * The id to give the main board, which says `id`: none while it has one no other board of the project has, nor one of its links says
+ * (`heard`: the id in the board's refusal of a linked board's hello, `ERR_SESSION_ID_TAKEN`, which leaves that board unreachable, so
+ * only the main board can change); else the project's for it, or the lowest free one.
  */
-export const mainBoardId = (project: ProjectFile, id: number): number | undefined => {
-  const taken = (n: number) => !!project.boards?.some((b) => b.id === n)
+export const mainBoardId = (project: ProjectFile, id: number, heard?: number): number | undefined => {
+  const taken = (n: number) => n === heard || !!project.boards?.some((b) => b.id === n)
   if (id !== 0 && !taken(id)) return undefined
-  return project.boardId && !taken(project.boardId) ? project.boardId : freeId(project)
+  return project.boardId && !taken(project.boardId) ? project.boardId : freeId(project, heard)
 }
 
 /**

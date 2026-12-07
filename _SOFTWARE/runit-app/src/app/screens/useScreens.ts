@@ -13,6 +13,7 @@ import {
 import type { ProjectScreens, ScreenCall, ScreenObject, ScreenRotation, WidgetKind } from './screens'
 import { twinSources, twinTrails } from './twin'
 import type { TwinRequest } from '../useVm'
+import type { MainTwinAsk } from './mainTwin'
 
 /** How often the board looks whether its display shows another screen (a watch ON_CHANGE: it sends only a change). */
 const SHOWN_EVERY_MS = 100
@@ -83,6 +84,13 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
   const twinRequest = useMemo<TwinRequest | undefined>(() => (twinOn ? { sources: twinSources(screens, twinScreen), trails: twinTrails(screens, twinScreen), ...(written ? { written } : {}) } : undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [twinOn, twinKey, written])
+  // On another board: the main board's values on the screen its display shows, asked of the main board (mainTwin.ts).
+  const mainKey = JSON.stringify([twinSources(screens, twinScreen, true), [...twinTrails(screens, twinScreen, true)]])
+  const mainTwinAsk = useMemo<MainTwinAsk | undefined>(() => {
+    const sources = twinSources(screens, twinScreen, true)
+    return twinOn && sources.length > 0 ? { sources, trails: twinTrails(screens, twinScreen, true) } : undefined
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [twinOn, mainKey])
 
   const shown = twinScreen !== undefined ? objectOf(screens, twinScreen) : screenOf(screens, selectedId) ?? startScreen(screens)
   const rotation: ScreenRotation = display ? effectiveRotation(screens, display) : (screens.rotation ?? 0)
@@ -211,7 +219,7 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
     newScreen, newWidget, armed, arm: setArmed, remove, update, preview, setStart, setRotation, rotate,
     live, liveBusy, toggleLive, canLive: connected && display !== undefined,
     /** The twin: on (the button), following the board now (`twinOn`: connected, a display, the view open), the screen the board shows (0: none; undefined: not said yet), the request for `useVm`. */
-    twin, twinOn, boardShown, toggleTwin, twinRequest,
+    twin, twinOn, boardShown, toggleTwin, twinRequest, mainTwinAsk,
   }
 }
 

@@ -8,7 +8,9 @@
 #include "sdkconfig.h"
 #include "sys_screen.h"
 #include "sys_screen_router.h"
+#include "sys_event.h"
 #include "sys_session.h"
+#include "sys_session_events.h"
 #include "vm_exec.h"
 #include "vm_obj.h"
 
@@ -139,12 +141,17 @@ static bool bind_encode(const bind_t *b, uint8_t *out, uint32_t *len) {
 }
 
 // A SET's answer (`ctx` its binding), on a router task: the binding may send again (what changed meanwhile goes in its
-// next SET). A refused SET was reported where it ran, by that board's router. One of the program before a reset frees
-// the new binding at its place early: two SETs of one widget on their way at most, in order.
+// next SET). One not OK (refused where it ran, which reports it; lost on the way) leaves the binding dirty: the next
+// pass sends its newest value. One of the program before a reset reaches the new binding at its place early: two SETs
+// of one widget on their way at most, in order.
 static err_h on_answer(void *ctx, const cmd_req_t *cmd, uint8_t status, const uint8_t *data, uint32_t len) {
-  (void)cmd, (void)status, (void)data, (void)len;
+  (void)cmd, (void)data, (void)len;
   U_MUTEX_GUARD(vm_screen_mutex);
-  s_binds[(uintptr_t)ctx].waiting = 0u;
+  bind_t *b = &s_binds[(uintptr_t)ctx];
+  b->waiting = 0u;
+  if (status != ROUTER_STATUS_OK) {
+    b->dirty = 1u;
+  }
   s_calls--;
   return NULL;
 }
@@ -191,6 +198,21 @@ void vm_screen_adapter_sample(void) {
   s_unseen_pass = g_vm_pass;
 }
 
+// A board reached (SESSION_EV_REACHED, the peer the event's source), on the SYS lane's task: its widgets may be new (it
+// started again), so every binding of its screen sends its value at the next pass.
+static err_h on_reached(const sys_event_t *event, void *ctx) {
+  (void)ctx;
+  U_MUTEX_GUARD(vm_screen_mutex);
+  for (uint32_t i = 0u; i < s_binds_n; i++) {
+    if (s_binds[i].board == (uint8_t)event->key.source) {
+      s_binds[i].dirty = 1u;
+    }
+  }
+  return NULL;
+}
+
 err_h vm_screen_adapter_init(void) {
+  uint16_t handle;
+  ERR_TRY(sys_event_subscribe(SESSION_REACHED_FILTER, on_reached, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle));
   return vm_exec_add_hooks((vm_exec_hooks_t){.sample = vm_screen_adapter_sample, .reset = vm_screen_adapter_clear});
 }
