@@ -581,6 +581,25 @@ static void test_a_charts_points_ask_the_pool_for_theirs(void)
     TEST_ASSERT_EQUAL_INT(1, s_set_n);
 }
 
+static void test_a_containers_corners_and_border(void)
+{
+    make_widgets();
+    const uint8_t round[] = {0xFF, 0x7F}; /* SYS_SCREEN_RADIUS_ROUND */
+    TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_RADIUS, round, sizeof(round)));
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(round, s_set_data, sizeof(round));
+    const uint8_t width[] = {0x03, 0x00};
+    TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_BORDER_WIDTH, width, sizeof(width)));
+    TEST_ASSERT_NULL(sys_screen_set(2, SYS_SCREEN_PROP_RADIUS, NULL, 0)); /* the theme's again */
+    const uint8_t negative[] = {0xFF, 0xFF};
+    err_h e = sys_screen_set(2, SYS_SCREEN_PROP_BORDER_WIDTH, negative, sizeof(negative));
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_VALUE, e);
+    err_free(e);
+    e = sys_screen_set(3, SYS_SCREEN_PROP_RADIUS, round, sizeof(round)); /* only a container has them */
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PROP_UNKNOWN, e);
+    err_free(e);
+    TEST_ASSERT_EQUAL_INT(3, s_set_n);
+}
+
 static void test_a_number_past_its_max_is_refused(void)
 {
     make_widgets();
@@ -699,6 +718,7 @@ int main(void)
     RUN_TEST(test_a_range_is_two_i32_of_a_bar_an_arc_and_a_chart);
     RUN_TEST(test_a_charts_points_ask_the_pool_for_theirs);
     RUN_TEST(test_a_number_past_its_max_is_refused);
+    RUN_TEST(test_a_containers_corners_and_border);
     RUN_TEST(test_set_of_no_widget_or_without_data);
     RUN_TEST(test_resettable_properties_accept_zero_bytes);
     RUN_TEST(test_show_loads_a_screen_only);

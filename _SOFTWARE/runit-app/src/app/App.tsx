@@ -583,6 +583,11 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
     setConnectionOpen(false); setDebugOpen(false)
     panels.setRightOpen(!showing)
   }
+  // A double-click on a screen's object opens its details: the press before it has selected it already, so a toggle would hide them.
+  const openDetails = () => {
+    setConnectionOpen(false); setDebugOpen(false)
+    panels.setRightOpen(true)
+  }
   useEffect(() => {
     if (detailsKey === undefined || onCanvas) return
     setConnectionOpen(false); setDebugOpen(false)
@@ -911,7 +916,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
             : view === 'Code' && mode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
             : view === 'Screens'
-            ? <ScreenCanvas state={screens} program={project.project.program} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onToggleDetails={() => toggleDetails()} />
+            ? <ScreenCanvas state={screens} program={project.project.program} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onOpenDetails={openDetails} />
             : view === 'Code'
             ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
             : view === 'Project' && projectTab === APP_TAB

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Plus, Shapes, X } from 'lucide-react'
 import type { Catalog, Project, ValueType } from '@engine'
-import { TextField, ToggleChip, searchScore } from '@ui/components'
+import { MenuOption, OptionMenu, TextField, ToggleChip, searchScore } from '@ui/components'
 import {
   bindingLimits, defaultSlotDecimals, hasDragSource, listScreenSources, readDragSource,
   screenSourceLabel, screenSourceType, templateFormatBytes,
 } from './screenBindings'
 import type { BindMode, ScreenSource, ScreenSourceInfo, TemplateSlot, TextTemplate } from './screenBindings'
+import { LVGL_SYMBOLS } from './lvglSymbols'
 import { screenLimits, textBytes } from './screens'
 import './Screens.css'
 
@@ -99,6 +100,7 @@ export function TemplateEditor({ text, template, program, catalog, picked, onCom
   const [over, setOver] = useState(false)
   const [caret, setCaret] = useState(0)
   const [note, setNote] = useState('')
+  const [symbols, setSymbols] = useState(false)
   const field = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -199,6 +201,23 @@ export function TemplateEditor({ text, template, program, catalog, picked, onCom
     }
   }
 
+  /** Puts a symbol of the board's fonts at the caret (at the end when not editing). */
+  const insertSymbol = (char: string) => {
+    const at = editing && field.current ? (field.current.selectionStart ?? shown.length) : shown.length
+    const nextDraft = fromShown(shown.slice(0, at) + char + shown.slice(at), slots)
+    setSymbols(false)
+    setDraft(nextDraft)
+    commit(nextDraft, slots)
+    const nextCaret = at + char.length
+    setCaret(nextCaret)
+    if (editing) {
+      requestAnimationFrame(() => {
+        field.current?.focus()
+        field.current?.setSelectionRange(nextCaret, nextCaret)
+      })
+    }
+  }
+
   const removeSlot = (slotIndex: number) => {
     const nextDraft = draft.replace(`{${slotIndex}}`, '')
     const compacted = compactTemplate(nextDraft, slots, storedMode)
@@ -276,90 +295,114 @@ export function TemplateEditor({ text, template, program, catalog, picked, onCom
         )}
       </div>
 
-      {!editing ? (
-        <div
-          role="button"
-          tabIndex={0}
-          className={`tpl-view ${over ? 'is-over' : ''}`}
-          title="Click to edit text, or drop a VM variable here"
-          onClick={() => setEditing(true)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault()
-              setEditing(true)
-            }
-          }}
-          {...dropHandlers}
-        >
-          {segments.length === 0 && <span className="expr-placeholder">Type text or drop a VM variable…</span>}
-          {segments.map((seg, i) => {
-            if (seg.kind === 'text') return <span key={i}>{seg.text}</span>
-            const slotIdx = seg.slotIndex!
-            const slot = slots[slotIdx]
-            if (!slot) return null
-            const shown = shownAs(slot, typeOf(slot))
-            const steps = shownSteps(typeOf(slot)).length > 0
-            return (
-              <span key={i} className="tpl-chip" onClick={(event) => event.stopPropagation()}>
-                <button
-                  type="button"
-                  className="tpl-chip-label"
-                  title={steps ? `Click to change how it is shown (now ${shown || 'a whole number'}); time formats read seconds` : labelOf(slot)}
-                  onClick={() => { if (steps) cycleShown(slotIdx); else setEditing(true) }}
-                >
-                  {labelOf(slot)}
-                  {shown && <span className="tpl-chip-fmt">{shown}</span>}
-                </button>
-                <button
-                  type="button"
-                  className="tpl-chip-remove"
-                  aria-label={`Remove ${labelOf(slot)}`}
-                  title="Remove variable from template"
-                  onClick={() => removeSlot(slotIdx)}
-                >
-                  <X aria-hidden="true" />
-                </button>
-              </span>
-            )
-          })}
+      <div className="bind-static-wrap">
+        <div className="bind-static-control">
+          {!editing ? (
+            <div
+              role="button"
+              tabIndex={0}
+              className={`tpl-view ${over ? 'is-over' : ''}`}
+              title="Click to edit text, or drop a VM variable here"
+              onClick={() => setEditing(true)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  setEditing(true)
+                }
+              }}
+              {...dropHandlers}
+            >
+              {segments.length === 0 && <span className="expr-placeholder">Type text or drop a VM variable…</span>}
+              {segments.map((seg, i) => {
+                if (seg.kind === 'text') return <span key={i}>{seg.text}</span>
+                const slotIdx = seg.slotIndex!
+                const slot = slots[slotIdx]
+                if (!slot) return null
+                const shown = shownAs(slot, typeOf(slot))
+                const steps = shownSteps(typeOf(slot)).length > 0
+                return (
+                  <span key={i} className="tpl-chip" onClick={(event) => event.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="tpl-chip-label"
+                      title={steps ? `Click to change how it is shown (now ${shown || 'a whole number'}); time formats read seconds` : labelOf(slot)}
+                      onClick={() => { if (steps) cycleShown(slotIdx); else setEditing(true) }}
+                    >
+                      {labelOf(slot)}
+                      {shown && <span className="tpl-chip-fmt">{shown}</span>}
+                    </button>
+                    <button
+                      type="button"
+                      className="tpl-chip-remove"
+                      aria-label={`Remove ${labelOf(slot)}`}
+                      title="Remove variable from template"
+                      onClick={() => removeSlot(slotIdx)}
+                    >
+                      <X aria-hidden="true" />
+                    </button>
+                  </span>
+                )
+              })}
+            </div>
+          ) : (
+            <TextField
+              ref={field}
+              className={`tpl-input ${over ? 'is-over' : ''}`}
+              aria-label="Text"
+              value={shown}
+              autoFocus
+              spellCheck={false}
+              placeholder="Temp: … (type a variable name or drop one)"
+              onChange={(event) => {
+                const nextRaw = fromShown(event.target.value, slots)
+                setDraft(nextRaw)
+                setCaret(event.target.selectionStart ?? 0)
+              }}
+              onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
+              onKeyDown={(event) => {
+                if ((event.key === 'Tab' || event.key === 'Enter') && suggestions.length > 0) {
+                  event.preventDefault()
+                  insertSource(suggestions[0]!.source, fragment.length)
+                } else if (event.key === 'Enter') {
+                  event.preventDefault()
+                  commit(draft, slots)
+                  setEditing(false)
+                } else if (event.key === 'Escape') {
+                  setDraft(storedText)
+                  setSlots(storedSlots)
+                  setNote('')
+                  setEditing(false)
+                }
+              }}
+              onBlur={(event) => {
+                if (event.currentTarget.closest('.tpl-editor')?.contains(event.relatedTarget as Node | null)) return
+                commit(draft, slots)
+                setEditing(false)
+              }}
+              {...dropHandlers}
+            />
+          )}
         </div>
-      ) : (
-        <TextField
-          ref={field}
-          className={`tpl-input ${over ? 'is-over' : ''}`}
-          aria-label="Text"
-          value={shown}
-          autoFocus
-          spellCheck={false}
-          placeholder="Temp: … (type a variable name or drop one)"
-          onChange={(event) => {
-            const nextRaw = fromShown(event.target.value, slots)
-            setDraft(nextRaw)
-            setCaret(event.target.selectionStart ?? 0)
-          }}
-          onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
-          onKeyDown={(event) => {
-            if ((event.key === 'Tab' || event.key === 'Enter') && suggestions.length > 0) {
-              event.preventDefault()
-              insertSource(suggestions[0]!.source, fragment.length)
-            } else if (event.key === 'Enter') {
-              event.preventDefault()
-              commit(draft, slots)
-              setEditing(false)
-            } else if (event.key === 'Escape') {
-              setDraft(storedText)
-              setSlots(storedSlots)
-              setNote('')
-              setEditing(false)
-            }
-          }}
-          onBlur={(event) => {
-            if (event.currentTarget.closest('.tpl-editor')?.contains(event.relatedTarget as Node | null)) return
-            commit(draft, slots)
-            setEditing(false)
-          }}
-          {...dropHandlers}
-        />
+        <button
+          type="button"
+          className="bind-trigger"
+          aria-expanded={symbols}
+          aria-label="Insert a symbol"
+          title="Insert a symbol of the board's fonts (Wi-Fi, battery, arrows…)"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setSymbols((v) => !v)}
+        >
+          <Shapes aria-hidden="true" />
+        </button>
+      </div>
+      {symbols && (
+        <OptionMenu className="tpl-symbols" aria-label="Symbols" onCancel={() => setSymbols(false)}>
+          {LVGL_SYMBOLS.map((sym) => (
+            <MenuOption key={sym.char} title={sym.name} keepInputFocus onChoose={() => insertSymbol(sym.char)}>
+              <span className="lvgl-symbol">{sym.char}</span>
+            </MenuOption>
+          ))}
+        </OptionMenu>
       )}
 
       {editing && suggestions.length > 0 && (

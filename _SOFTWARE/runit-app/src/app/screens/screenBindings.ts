@@ -278,20 +278,38 @@ export const templateFormatBytes = (template: TextTemplate): number => {
   return bytes
 }
 
-/** Human-readable preview of a label's `textTemplate` (uses live values when available, else `{name}`). */
-export const previewTemplate = (
+/** A piece of a label's preview: its text, and for a value with no live one its name (`name`: the canvas marks it). */
+export interface PreviewPart {
+  readonly text: string
+  readonly name?: boolean
+}
+
+/** A label's `textTemplate` as the canvas shows it, in pieces: the text, each value live (as the board shows it) or its name. */
+export const previewTemplateParts = (
   template: TextTemplate,
   program: Project,
   catalog: Catalog,
   liveText?: (key: string) => string | undefined,
-): string =>
-  template.text.replace(SLOT_RE, (_, rawIdx: string) => {
-    const slot = template.slots[Number(rawIdx)]
-    if (!slot) return '?'
-    const live = liveText?.(sourceLiveKey(slot.source))
-    if (live !== undefined) return slot.format === 'time' || slot.format === 'duration' ? formatSlotSeconds(Number(live), slot.format) : live
-    return `{${screenSourceLabel(program, catalog, slot.source)}}`
-  })
+): PreviewPart[] => {
+  const parts: PreviewPart[] = []
+  let at = 0
+  for (const m of template.text.matchAll(SLOT_RE)) {
+    const idx = m.index ?? 0
+    if (idx > at) parts.push({ text: template.text.slice(at, idx) })
+    at = idx + m[0].length
+    const slot = template.slots[Number(m[1])]
+    const live = slot ? liveText?.(sourceLiveKey(slot.source)) : undefined
+    if (!slot) parts.push({ text: '?' })
+    else if (live !== undefined) parts.push({ text: slot.format === 'time' || slot.format === 'duration' ? formatSlotSeconds(Number(live), slot.format) : live })
+    else parts.push({ text: screenSourceLabel(program, catalog, slot.source), name: true })
+  }
+  if (at < template.text.length) parts.push({ text: template.text.slice(at) })
+  return parts
+}
+
+/** A label's `textTemplate` as one text (`previewTemplateParts` joined). */
+export const previewTemplate = (...args: Parameters<typeof previewTemplateParts>): string =>
+  previewTemplateParts(...args).map((p) => p.text).join('')
 
 /** Whether `o` has any VM binding or text template. */
 export const hasBindings = (o: ScreenObject): boolean =>

@@ -5,7 +5,7 @@ import { createEngine } from '../../src/engine'
 import type { Project } from '../../src/engine'
 import { parseProject, serializeProject, emptyProject, asProfile } from '../../src/app/project/projectFile'
 import {
-  SLOT_FORMAT_WIRE, compileTemplatePayload, formatSlotSeconds, listScreenSources, previewTemplate, screenBindingCalls, screenBindingFrames,
+  SLOT_FORMAT_WIRE, compileTemplatePayload, formatSlotSeconds, listScreenSources, previewTemplate, previewTemplateParts, screenBindingCalls, screenBindingFrames,
   TEMPLATE_SLOT_MARK, templateFormatBytes,
 } from '../../src/app/screens/screenBindings'
 import {
@@ -13,8 +13,10 @@ import {
   effectiveRotation, EMPTY_SCREENS, inheritedText, LVGL_DPI, lvglLook, removeObject, renderStartCalls, screenLimits,
   screenOf, displayChain, LOOK, lookOf, readScreens, screenDisplay, screenFonts, screenProblems, screensSection,
   setScreenRotation, startScreen, updateObject, defaultSize, WIDGET_KINDS, WIDGETS, widgetName, kindLabel, darken,
+  RADIUS_ROUND, SHAPE,
 } from '../../src/app/screens/screens'
 import type { ProjectScreens, ScreenCommand } from '../../src/app/screens/screens'
+import { LVGL_SYMBOLS } from '../../src/app/screens/lvglSymbols'
 import { deviceList } from '../../src/app/devices/devices'
 import type { DeviceInfo } from '../../src/app/devices/devices'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
@@ -172,6 +174,33 @@ describe('the commands of the screens', () => {
     expect(lookOf('screen')).toEqual(['textColor', 'bgColor', 'font'])
     const read = readScreens({ objects: [{ id: 1, kind: 'screen', name: 'S', bgColor: '#abcdef', textColor: 'red', font: 13, borderColor: '#000000' }] })
     expect(read?.objects[0]).toEqual({ id: 1, kind: 'screen', name: 'S', bgColor: '#abcdef' })
+  })
+
+  it("gives a container's shape as two i16, empty to reset, and reads back only a container's", () => {
+    for (const p of Object.values(SHAPE)) expect(prop(p)).toBeGreaterThan(0)
+    const base = addScreen(EMPTY_SCREENS)
+    const box = addWidget(base.screens, 'container', base.id!)
+    const s = updateObject(box.screens, box.id!, { radius: RADIUS_ROUND, borderWidth: 3 })
+    const commands = buildCommands(s)
+    const value = (p: string) => commands.find((c) => c.command === 'SET' && c.args.id === box.id && c.args.prop === prop(p))?.args.value
+    expect(value('RADIUS')).toEqual([0xff, 0x7f])
+    expect(value('BORDER_WIDTH')).toEqual([3, 0])
+    const reset = diffCommands(s, updateObject(s, box.id!, { radius: undefined }), base.id, base.id) as ScreenCommand[]
+    expect(names(reset)).toEqual([`SET ${box.id}:${prop('RADIUS')}`])
+    expect(reset[0]!.args.value).toEqual([])
+    const read = readScreens({ objects: [
+      { id: 1, kind: 'screen', name: 'S', radius: 4 },
+      { id: 2, kind: 'container', name: 'C', parent: 1, radius: 6, borderWidth: -1 },
+    ] })
+    expect('radius' in read!.objects[0]!).toBe(false)
+    expect(read!.objects[1]!.radius).toBe(6)
+    expect('borderWidth' in read!.objects[1]!).toBe(false)
+  })
+
+  it("offers LVGL's symbols, each a character of its lv_symbol_def.h", () => {
+    const header = readFileSync(new URL('../../../runit-esp/managed_components/lvgl__lvgl/src/font/lv_symbol_def.h', import.meta.url), 'utf8')
+    expect(LVGL_SYMBOLS.length).toBeGreaterThan(50)
+    for (const sym of LVGL_SYMBOLS) expect(header).toContain(`0x${sym.char.codePointAt(0)!.toString(16).toUpperCase()}*/`)
   })
 
   it('pack a value as the firmware takes it: the rest of the frame, little-endian', () => {
@@ -362,7 +391,9 @@ describe('VM bindings and text templates', () => {
 
     // Preview and format byte count.
     const tpl = s.objects[1]!.textTemplate!
-    expect(previewTemplate(tpl, prog, engine.catalog)).toBe('T: {temp} {unit}')
+    // Without a live value a slot shows its value's name.
+    expect(previewTemplate(tpl, prog, engine.catalog)).toBe('T: temp unit')
+    expect(previewTemplateParts(tpl, prog, engine.catalog, (key) => (key.includes('v_temp') ? '21.5' : undefined))).toEqual([{ text: 'T: ' }, { text: '21.5' }, { text: ' ' }, { text: 'unit', name: true }])
     expect(templateFormatBytes(tpl)).toBe(6) // 'T', ':', ' ', 0xFF, ' ', 0xFF
 
     // Binary template payload: 2 slots * 6 bytes (the last the format) + format text with 0xFF markers (no `{` or `}`).

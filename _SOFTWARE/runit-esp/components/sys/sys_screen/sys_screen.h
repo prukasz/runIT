@@ -48,10 +48,16 @@ typedef enum sys_screen_prop_e {
     SYS_SCREEN_PROP_FONT            = 11, //@alias Font @description u8 sys_screen_font_e (or empty to reset), inherited; a screen, a container, a label
     SYS_SCREEN_PROP_RANGE           = 12, //@alias Range @description i32 min, i32 max: a bar's and an arc's value, a chart's height; 0..100 until set
     SYS_SCREEN_PROP_POINTS          = 13, //@alias Points @description u16, the points a chart shows (0 is 1); 10 until set; each takes 4 bytes of the pool
+    SYS_SCREEN_PROP_RADIUS          = 14, //@alias Radius @description i16 px of the corners (or empty to reset), 0 .. SYS_SCREEN_RADIUS_ROUND; a container
+    SYS_SCREEN_PROP_BORDER_WIDTH    = 15, //@alias Border width @description i16 px (or empty to reset), not negative; a container
 } sys_screen_prop_e;
 
 /** @brief The last member of sys_screen_prop_e: the properties are 1 .. this */
-#define SYS_SCREEN_PROP_LAST SYS_SCREEN_PROP_POINTS
+#define SYS_SCREEN_PROP_LAST SYS_SCREEN_PROP_BORDER_WIDTH
+
+/** @brief SYS_SCREEN_PROP_RADIUS that rounds the corners fully: a circle when the width and the height are equal, else
+ * a pill */
+#define SYS_SCREEN_RADIUS_ROUND 0x7FFF
 
 /** @brief A text's font (SYS_SCREEN_PROP_FONT): the engine's fonts built into the image. Wire format: never renumber. */
 //#ref-enum @alias Font

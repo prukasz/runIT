@@ -4,7 +4,8 @@ import { Monitor, Plus } from 'lucide-react'
 import type { Catalog, Project } from '@engine'
 import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
 import { useLive } from '../run/live'
-import { previewTemplate } from './screenBindings'
+import { previewTemplateParts } from './screenBindings'
+import type { PreviewPart } from './screenBindings'
 import { childrenOf, darken, defaultSize, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange } from './screens'
 import type { ScreenObject } from './screens'
 import type { ScreensState } from './useScreens'
@@ -56,7 +57,7 @@ const caretToEnd = (el: HTMLElement) => {
  * A label's text: drawn, or typed in place while `typing` (each change an edit of the label's text, at most the board's
  * bytes; Enter, Escape or a click elsewhere ends it).
  */
-function LabelText({ object, typing, preview, onText, onDone }: { object: ScreenObject; typing: Typing | undefined; preview?: string; onText: (text: string) => void; onDone: () => void }) {
+function LabelText({ object, typing, preview, onText, onDone }: { object: ScreenObject; typing: Typing | undefined; preview?: readonly PreviewPart[]; onText: (text: string) => void; onDone: () => void }) {
   const ref = useRef<HTMLSpanElement>(null)
   const last = useRef('')
   useLayoutEffect(() => {
@@ -67,7 +68,13 @@ function LabelText({ object, typing, preview, onText, onDone }: { object: Screen
     el.focus()
     caretToEnd(el)
   }, [typing])
-  if (!typing) return <span className="lv-text">{preview ?? object.text ?? ''}</span>
+  if (!typing) {
+    return (
+      <span className="lv-text">
+        {preview ? preview.map((p, i) => (p.name ? <span key={i} className="lv-slot" title={`A value of the program: ${p.text}`}>{p.text}</span> : p.text)) : object.text ?? ''}
+      </span>
+    )
+  }
   return (
     <span
       ref={ref}
@@ -148,7 +155,7 @@ function ChartGrid({ look }: { look: Look }) {
 }
 
 /** One widget drawn as LVGL's default theme draws it, at its place in its parent's content box; a container holds its own. */
-function Widget({ object, state, look, typing, program, catalog, onGrab, onToggleDetails, onType, onText, onTypingDone }: {
+function Widget({ object, state, look, typing, program, catalog, onGrab, onOpenDetails, onType, onText, onTypingDone }: {
   object: ScreenObject
   state: ScreensState
   look: Look
@@ -156,14 +163,14 @@ function Widget({ object, state, look, typing, program, catalog, onGrab, onToggl
   program?: Project
   catalog?: Catalog
   onGrab: (event: PointerEvent<HTMLElement>, object: ScreenObject, mode: Drag['mode']) => void
-  onToggleDetails: () => void
+  onOpenDetails: () => void
   onType: (object: ScreenObject, start: string) => void
   onText: (object: ScreenObject, text: string) => void
   onTypingDone: () => void
 }) {
   const live = useLive()
   const labelPreview = object.kind === 'label' && object.textTemplate && program && catalog
-    ? previewTemplate(object.textTemplate, program, catalog, live.text)
+    ? previewTemplateParts(object.textTemplate, program, catalog, live.text)
     : undefined
   const own = defaultSize(object.kind)
   const x = object.x ?? 0
@@ -176,7 +183,10 @@ function Widget({ object, state, look, typing, program, catalog, onGrab, onToggl
   const box = look.container
   const barHor = (w ?? 0) >= (h ?? 0)
   const barRadius = Math.min(w ?? 0, h ?? 0) / 2
-  const card: CSSProperties = { background: object.bgColor ?? box.background, border: `${box.border}px solid ${object.borderColor ?? box.borderColor}`, borderRadius: box.radius }
+  // A container's own shape, else the theme's (a chart's is always the theme's).
+  const radius = object.radius ?? box.radius
+  const border = object.borderWidth ?? box.border
+  const card: CSSProperties = { background: object.bgColor ?? box.background, border: `${border}px solid ${object.borderColor ?? box.borderColor}`, borderRadius: radius }
   const kindStyle: CSSProperties = object.kind === 'container'
     ? { ...card, color: object.textColor ?? box.color }
     : object.kind === 'chart'
@@ -187,7 +197,7 @@ function Widget({ object, state, look, typing, program, catalog, onGrab, onToggl
           ? ledStyle(object, look)
           : object.kind !== 'arc' && object.bgColor ? { background: object.bgColor } : {}
   const textStyle: CSSProperties = { ...(object.kind !== 'container' && object.textColor ? { color: object.textColor } : {}), ...fontStyle(object.font) }
-  const props = { state, look, typing, program, catalog, onGrab, onToggleDetails, onType, onText, onTypingDone }
+  const props = { state, look, typing, program, catalog, onGrab, onOpenDetails, onType, onText, onTypingDone }
   const { min, max } = valueRange(object)
   const pct = fraction(object.value ?? min, min, max) * 100
   const barIndicStyle: CSSProperties = barHor
@@ -199,7 +209,7 @@ function Widget({ object, state, look, typing, program, catalog, onGrab, onToggl
       style={{ ...style, ...kindStyle, ...textStyle }}
       title={object.name}
       onPointerDown={(event) => onGrab(event, object, 'move')}
-      onDoubleClick={(event) => { event.stopPropagation(); if (object.kind === 'label' && !object.textTemplate) onType(object, object.text ?? ''); else onToggleDetails() }}
+      onDoubleClick={(event) => { event.stopPropagation(); onOpenDetails() }}
     >
       {object.kind === 'label' && <LabelText object={object} typing={typing?.id === object.id ? typing : undefined} preview={labelPreview} onText={(text) => onText(object, text)} onDone={onTypingDone} />}
       {object.kind === 'bar' && <div className="lv-bar-indicator" style={barIndicStyle} />}
@@ -207,7 +217,7 @@ function Widget({ object, state, look, typing, program, catalog, onGrab, onToggl
       {object.kind === 'chart' && <ChartGrid look={look} />}
       {object.kind === 'container' && (
         // LVGL clips what a container holds to the container's inner box (inside its border), with its rounded corners.
-        <div className="lv-content" style={{ inset: box.pad, clipPath: `inset(-${box.pad}px round ${Math.max(0, box.radius - box.border)}px)` }}>
+        <div className="lv-content" style={{ inset: box.pad, clipPath: `inset(-${box.pad}px round ${Math.max(0, radius - border)}px)` }}>
           {childrenOf(state.drawn, object.id).map((o) => <Widget key={o.id} object={o} {...props} />)}
         </div>
       )}
@@ -219,10 +229,10 @@ function Widget({ object, state, look, typing, program, catalog, onGrab, onToggl
 /**
  * The Screens view's centre: the shown screen at the display's size, 1:1 in its px and zoomed to fit the stage, drawn as
  * LVGL's default theme draws it, a gesture's preview with it (`drawn`). A press selects, a drag moves a widget, its corner resizes
- * it (every step drawn and, while live, sent to the board; one undo step, made when the pointer is let go), the arrows move the selected widget by a px (Shift: 10), Delete removes it; a double-click opens or
- * hides its details. A selected label takes what is typed (a key, Enter, F2 or a double-click starts it), on the canvas.
+ * it (every step drawn and, while live, sent to the board; one undo step, made when the pointer is let go), the arrows move the selected widget by a px (Shift: 10), Delete removes it; a double-click opens
+ * its details (a label's too). A selected label takes what is typed (a key, Enter or F2 starts it), on the canvas.
  */
-export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onToggleDetails }: { state: ScreensState; program?: Project; catalog?: Catalog; onOpenDisplay: () => void; onToggleDetails: () => void }) {
+export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDetails }: { state: ScreensState; program?: Project; catalog?: Catalog; onOpenDisplay: () => void; onOpenDetails: () => void }) {
   const stage = useRef<HTMLDivElement>(null)
   const [room, setRoom] = useState({ w: 0, h: 0 })
   const [drag, setDrag] = useState<Drag | undefined>()
@@ -324,9 +334,9 @@ export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onToggleD
         <div
           className={`screens-surface ${state.selectedId === shown.id ? 'is-selected' : ''}`.trim()}
           style={{ width: size.w, height: size.h, transform: `scale(${zoom})`, background: surface.bgColor ?? look.screen.background, color: surface.textColor ?? look.screen.color, fontSize: look.font.size, lineHeight: `${look.font.lineHeight}px`, ...fontStyle(surface.font), ['--zoom' as string]: zoom }}
-          onDoubleClick={onToggleDetails}
+          onDoubleClick={onOpenDetails}
         >
-          {childrenOf(state.drawn, shown.id).map((o) => <Widget key={o.id} object={o} state={state} look={look} typing={typing} program={program} catalog={catalog} onGrab={grab} onToggleDetails={onToggleDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
+          {childrenOf(state.drawn, shown.id).map((o) => <Widget key={o.id} object={o} state={state} look={look} typing={typing} program={program} catalog={catalog} onGrab={grab} onOpenDetails={onOpenDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
         </div>
       </div>
       <div className="screens-caption">{shown.name} · {state.display.name} · {size.w} × {size.h} px · {rotationLabel(state.rotation)} · {Math.round(zoom * 100)}%</div>

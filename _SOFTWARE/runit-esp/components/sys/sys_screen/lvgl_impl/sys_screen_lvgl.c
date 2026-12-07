@@ -31,6 +31,8 @@ typedef struct {
 /** @brief The display's own blank screen, remembered before the first show: removing the active screen loads it */
 static lv_obj_t *s_blank;
 
+_Static_assert(SYS_SCREEN_RADIUS_ROUND == LV_RADIUS_CIRCLE, "the round radius is LVGL's");
+
 /** @brief The fonts by sys_screen_font_e: each one LV_FONT_MONTSERRAT_<n> of lv_conf.h */
 static const lv_font_t *const k_fonts[SYS_SCREEN_FONT_LAST + 1] = {
     [SYS_SCREEN_FONT_12] = &lv_font_montserrat_12,
@@ -138,6 +140,8 @@ static const shared_t k_shared[SYS_SCREEN_PROP_LAST + 1] = {
     [SYS_SCREEN_PROP_BG_COLOR]     = {LV_STYLE_BG_COLOR, KIND_COLOR},
     [SYS_SCREEN_PROP_BORDER_COLOR] = {LV_STYLE_BORDER_COLOR, KIND_COLOR},
     [SYS_SCREEN_PROP_FONT]         = {LV_STYLE_TEXT_FONT, KIND_FONT},
+    [SYS_SCREEN_PROP_RADIUS]       = {LV_STYLE_RADIUS, KIND_NUM},
+    [SYS_SCREEN_PROP_BORDER_WIDTH] = {LV_STYLE_BORDER_WIDTH, KIND_NUM},
 };
 
 /**

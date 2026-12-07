@@ -50,6 +50,9 @@ export interface ScreenObject {
   readonly borderColor?: string
   readonly indicatorColor?: string
   readonly font?: number
+  /** A container's shape: the radius of its corners (`RADIUS_ROUND`: fully round) and its border's width, px; absent, the theme's. */
+  readonly radius?: number
+  readonly borderWidth?: number
   /** Dynamic VM bindings per single-value property (`VM_SCREEN` `BIND`, sent with the VM program). */
   readonly bindings?: Readonly<Partial<Record<BindProp, PropertyBinding>>>
   /** Formatted label text template (`VM_SCREEN` `BIND_TEMPLATE`, sent with the VM program). */
@@ -67,6 +70,14 @@ export const LOOK: Readonly<Record<LookProp, { readonly prop: string; readonly k
   indicatorColor: { prop: 'INDICATOR_COLOR', kinds: ['bar', 'arc', 'led', 'chart'] },
   font: { prop: 'FONT', kinds: ['screen', 'container', 'label'] },
 }
+
+/** A container's shape: each property's `SYS_SCREEN_PROP_<prop>`. */
+export const SHAPE = { radius: 'RADIUS', borderWidth: 'BORDER_WIDTH' } as const
+export type ShapeProp = keyof typeof SHAPE
+/** A radius that rounds the corners fully (`SYS_SCREEN_RADIUS_ROUND`): a circle when the width and the height are equal. */
+export const RADIUS_ROUND = 0x7fff
+/** Whether a kind has a shape (a container's). */
+export const hasShape = (kind: ScreenKind): boolean => kind === 'container'
 
 /** The look's properties a kind has. */
 export const lookOf = (kind: ScreenKind): LookProp[] => (Object.keys(LOOK) as LookProp[]).filter((p) => LOOK[p].kinds.includes(kind))
@@ -295,7 +306,7 @@ const set = (id: number, prop: Parameters<typeof propValue>[0], value: readonly 
 const lookBytes = (p: LookProp, value: string | number): number[] =>
   p === 'font' ? [bundledEnumValue('sys_screen_font_e', `SYS_SCREEN_FONT_${value}`)] : le(parseInt(String(value).slice(1), 16), 4)
 
-/** The SETs of an object: all on its ADD (`before` absent), else what changed (0 bytes resets width, height, colours or font). */
+/** The SETs of an object: all on its ADD (`before` absent), else what changed (0 bytes resets width, height, colours, font or shape). */
 const propCommands = (o: ScreenObject, before?: ScreenObject): ScreenCommand[] => {
   const out: ScreenCommand[] = []
   if (isWidget(o)) {
@@ -314,6 +325,13 @@ const propCommands = (o: ScreenObject, before?: ScreenObject): ScreenCommand[] =
   }
   if (hasPoints(o.kind) && (before ? before.points !== o.points : o.points !== undefined)) out.push(set(o.id, 'POINTS', le(o.points ?? CHART_POINTS, 2)))
   if (hasValue(o.kind) && (!before || before.value !== o.value)) out.push(set(o.id, 'VALUE', le(o.value ?? valueRange(o).min, 4)))
+  if (hasShape(o.kind)) {
+    for (const p of Object.keys(SHAPE) as ShapeProp[]) {
+      const value = o[p]
+      if (value !== undefined && (!before || before[p] !== value)) out.push(set(o.id, SHAPE[p], le(value, 2)))
+      else if (value === undefined && before?.[p] !== undefined) out.push(set(o.id, SHAPE[p], []))
+    }
+  }
   for (const p of lookOf(o.kind)) {
     const value = o[p]
     if (value !== undefined && (!before || before[p] !== value)) out.push(set(o.id, LOOK[p].prop, lookBytes(p, value)))
@@ -506,6 +524,7 @@ export const readScreens = (data: unknown): ProjectScreens | undefined => {
   if (typeof data !== 'object' || data === null || !Array.isArray((data as { objects?: unknown }).objects)) return undefined
   const raw = data as { objects: unknown[]; start?: unknown; rotation?: unknown }
   const num = (v: unknown) => (Number.isInteger(v) ? (v as number) : undefined)
+  const shapeNum = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= RADIUS_ROUND ? (v as number) : undefined)
   const objects: ScreenObject[] = []
   for (const o of raw.objects) {
     if (typeof o !== 'object' || o === null) continue
@@ -519,6 +538,7 @@ export const readScreens = (data: unknown): ProjectScreens | undefined => {
     const fields = {
       x: num(r.x), y: num(r.y), w: num(r.w), h: num(r.h), text: typeof r.text === 'string' ? r.text : undefined, parent: kind === 'screen' ? undefined : num(r.parent),
       ...(hasValue(kind) ? { value: num(r.value) } : {}), ...(hasRange(kind) ? { min: num(r.min), max: num(r.max) } : {}), ...(hasPoints(kind) ? { points: num(r.points) } : {}), ...look,
+      ...(hasShape(kind) ? { radius: shapeNum(r.radius), borderWidth: shapeNum(r.borderWidth) } : {}),
       bindings, textTemplate,
     }
     objects.push({ id: r.id as number, kind, name: r.name, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) })

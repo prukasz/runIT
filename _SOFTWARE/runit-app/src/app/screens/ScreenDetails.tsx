@@ -12,7 +12,7 @@ import {
 } from './screenBindings'
 import type { BindMode, BindProp, PropertyBinding, ScreenSource } from './screenBindings'
 import {
-  CHART_POINTS, CHART_POINTS_MAX, defaultSize, effectiveBackground, hasPoints, hasRange, hasValue,
+  CHART_POINTS, CHART_POINTS_MAX, RADIUS_ROUND, defaultSize, effectiveBackground, hasPoints, hasRange, hasShape, hasValue,
   inheritedText, kindLabel, lookOf, lvglLook, rangeOf, screenFonts, startScreen, valueRange,
 } from './screens'
 import type { LookProp, ScreenKind, ScreenObject } from './screens'
@@ -221,6 +221,38 @@ function LookCard({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ctx
   )
 }
 
+/**
+ * A container's shape: the radius of its corners and its border's width, absent the theme's; Circle rounds it fully and
+ * makes it as high as it is wide.
+ */
+function ShapeCard({ o, state }: { o: ScreenObject; state: ScreensState }) {
+  if (!hasShape(o.kind)) return null
+  const look = lvglLook(state.size?.w ?? 0).container
+  const round = o.radius === RADIUS_ROUND
+  const width = o.w ?? defaultSize(o.kind)?.w
+  return (
+    <Card
+      title="Shape"
+      help="Corners and border in display pixels. Circle rounds the corners fully and makes the height the width; Theme goes back to the theme's corners and border."
+      actions={(
+        <span>
+          <Button size="sm" disabled={round && o.h === width} onClick={() => state.update(o.id, { radius: RADIUS_ROUND, h: width })}>Circle</Button>
+          <Button size="sm" disabled={o.radius === undefined && o.borderWidth === undefined} onClick={() => state.update(o.id, { radius: undefined, borderWidth: undefined })}>Theme</Button>
+        </span>
+      )}
+    >
+      <FormGrid>
+        <FormRow label="Corners">
+          <NumberField aria-label="Corners" value={round ? undefined : o.radius} min={0} max={RADIUS_ROUND} integer placeholder={round ? 'Round' : String(look.radius)} onCommit={(radius) => state.update(o.id, { radius }, `radius:${o.id}`)} />
+        </FormRow>
+        <FormRow label="Border">
+          <NumberField aria-label="Border" value={o.borderWidth} min={0} max={I16_MAX} integer placeholder={String(look.border)} onCommit={(borderWidth) => state.update(o.id, { borderWidth }, `border:${o.id}`)} />
+        </FormRow>
+      </FormGrid>
+    </Card>
+  )
+}
+
 /** A value, the range and the points of `o`, the rows its kind has (`hasValue`, `hasRange`, `hasPoints`, and `chart` value binding). */
 function ValueRows({ o, state, ctx }: { o: ScreenObject; state: ScreensState; ctx: BindContext }) {
   const range = rangeOf(o)
@@ -319,6 +351,7 @@ export function ScreenDetails({ state, program, catalog, picked }: {
           <ValueRows o={o} state={state} ctx={ctx} />
         </Card>
         <LookCard o={o} state={state} ctx={ctx} />
+        <ShapeCard o={o} state={state} />
         {o.kind !== 'screen' && (
           <Card
             title="Position & size"

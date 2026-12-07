@@ -7,3 +7,5 @@
 - The reset's listener is subscribed by a constructor — one slot always, no state of whether it is yet.
 - `sys_screen_prop_size` is the one way out of the tables — the tables stay private, so a new column never reaches another module.
 - The shared properties on LVGL are one table of local styles with one setter that skips an equal value — every one is a local style; one path instead of a case per property, and LVGL refreshes the object on every set (its own `lv_obj_set_x` and the like compare only some).
+- A shape (a rectangle, rounded corners, a circle) is a container with RADIUS and BORDER_WIDTH, not a type of its own — LVGL's plain object is all of them by these two styles; a shape type would be a second container (and vector graphics, ThorVG, too big and slow for the board).
+- Symbols are no property: a label's text holds them (`LV_SYMBOL_*`, FontAwesome glyphs the built-in Montserrat fonts carry) — the firmware needs nothing for them.
