@@ -92,6 +92,7 @@ static void mqtt_worker_task(void *arg)
         sys_mqtt_provider_step();
         (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(MQTT_WORKER_NOTIFY_WAIT_MS));
     }
+    vTaskDelete(NULL); /* a FreeRTOS task never returns */
 }
 
 static void sys_mqtt_provider_driver_destroy(sys_data_provider_t *self)
@@ -713,14 +714,14 @@ err_h sys_mqtt_provider_init(sys_wifi_t *wifi, sys_mqtt_client_t *mqtt, const ch
         return err;
     }
 
+    /* Set before the worker exists: it loops while this holds and may run before xTaskCreate returns. */
+    s_mgr.initialized = true;
     BaseType_t task_ok = xTaskCreate(mqtt_worker_task, "mqtt_worker", MQTT_WORKER_STACK_SIZE, NULL,
                                      MQTT_WORKER_TASK_PRIO, &s_mgr.worker_task);
     if (task_ok != pdPASS) {
         cleanup_partial_init();
         return ERR_NEW(ERR_MQTT_NO_MEM);
     }
-
-    s_mgr.initialized = true;
     return NULL;
 }
 
