@@ -1,7 +1,6 @@
 #include "runit.h"
 
 #include <esp_log.h>
-#include <esp_rom_sys.h>  // DIAG
 #include "board_id.h"
 #include "board_time.h"
 #include "err_log.h"
@@ -50,15 +49,7 @@ void runit_start(void) {
   err_report(sys_log_init());
   err_report(vm_init());
   err_report(vm_screen_adapter_init());
-  {  // DIAG (temporary): the setup's error on the console
-    esp_rom_printf("DIAG setup start\n");
-    err_h diag = runit_data_matrix_setup();
-    for (err_h e = diag; e != NULL; e = err_cause(e)) {
-      esp_rom_printf("DIAG setup err tag %08lx\n", (unsigned long)err_tag(e));
-    }
-    esp_rom_printf("DIAG setup done %s\n", diag == NULL ? "ok" : "FAILED");
-    err_report(diag);
-  }
+  err_report(runit_data_matrix_setup());
   err_set_sink(error_sink);
   err_report(sys_device_create_system(RUNIT_DEV_GPIO, RUNIT_DEV_TYPE_GPIO, NULL, 0u));
   err_report(sys_board_boot());          // the profile's devices, after the board's own: its frames name the GPIO's pins

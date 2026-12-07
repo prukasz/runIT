@@ -7,3 +7,10 @@ CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SPIRAM_USE_CAPS_ALLOC=y
 CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y
+# Wi-Fi, lwIP and NimBLE take their buffers from PSRAM: with Wi-Fi in internal RAM next to BLE and LVGL's draw buffers,
+# too little internal RAM is left for the NimBLE host task and the board never advertises. Their hot paths stay in flash
+# (no Wi-Fi IRAM optimisation) for the same reason.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+# CONFIG_ESP_WIFI_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_RX_IRAM_OPT is not set
