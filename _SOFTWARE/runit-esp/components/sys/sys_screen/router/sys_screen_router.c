@@ -5,11 +5,6 @@
  */
 #include "sys_screen_router.h"
 
-ROUTER_WRITE(SCREEN, OP_NEW)
-{
-    return sys_screen_new(args->id);
-}
-
 ROUTER_WRITE(SCREEN, OP_ADD)
 {
     return sys_screen_add(args->id, args->type, args->parent);
@@ -31,7 +26,6 @@ ROUTER_WRITE(SCREEN, OP_SHOW)
 }
 
 static const router_op_t k_ops[] = {
-    ROUTER_ENTRY_W(SCREEN, OP_NEW),
     ROUTER_ENTRY_W(SCREEN, OP_ADD),
     ROUTER_ENTRY_W(SCREEN, OP_REMOVE),
     ROUTER_ENTRY_W(SCREEN, OP_SET),

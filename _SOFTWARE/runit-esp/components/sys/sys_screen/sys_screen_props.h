@@ -19,7 +19,7 @@ typedef struct {
     uint32_t max;             /**< The largest value of a number (its len bytes, unsigned); 0: any (the engine clamps) */
 } sys_screen_prop_def_t;
 
-/** @brief The properties of each type, a bit per sys_screen_prop_e (a screen's at SYS_SCREEN_ENGINE_SCREEN) */
+/** @brief The properties of each type, a bit per sys_screen_prop_e, by sys_screen_type_e */
 extern const uint16_t sys_screen_type_props[SYS_SCREEN_TYPE_LAST + 1];
 
 /** @brief What each property takes, by sys_screen_prop_e */

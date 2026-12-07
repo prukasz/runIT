@@ -6,7 +6,7 @@ import type { BindProp, PropertyBinding, TextTemplate } from './screenBindings'
 
 /*
  * The Screens view, pure: the project's screens and their widgets as the board's sys_screen holds them (SYS_SCREEN.MD), the
- * commands that make them (SCREEN NEW, ADD, SET, SHOW), what changes between two designs (the live view sends only that), the
+ * commands that make them (SCREEN ADD, SET, SHOW), what changes between two designs (the live view sends only that), the
  * record Write stores (`SYS_ACTIONS_ID_SCREENS`: the render adapter started, then the screens) and the look of LVGL's default
  * theme the canvas draws them in (`lvglLook`).
  */
@@ -103,10 +103,9 @@ export interface ProjectScreens {
 
 export const EMPTY_SCREENS: ProjectScreens = { objects: [] }
 
-/** The board's limits (sys_screen's Kconfig): the size of its table, the screens at once, the longest text in bytes. */
+/** The board's limits (sys_screen's Kconfig): the size of its table (screens and widgets), the longest text in bytes. */
 export const screenLimits = () => ({
   objects: bundledLimit('SYS_SCREEN_OBJECTS_MAX'),
-  screens: bundledLimit('SYS_SCREEN_SCREENS_MAX'),
   text: bundledLimit('SYS_SCREEN_TEXT_MAX'),
 })
 
@@ -200,10 +199,10 @@ const freeName = (s: ProjectScreens, kind: ScreenKind): string => {
   for (let n = 1; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`
 }
 
-/** The screens with a new empty screen; unchanged when the board holds no more (`screens`) or the table is full. */
+/** The screens with a new empty screen; unchanged when the table is full. */
 export const addScreen = (s: ProjectScreens): { readonly screens: ProjectScreens; readonly id?: number } => {
   const id = freeId(s)
-  if (id === undefined || screensOf(s).length >= screenLimits().screens) return { screens: s }
+  if (id === undefined) return { screens: s }
   return { screens: { ...s, objects: [...s.objects, { id, kind: 'screen', name: freeName(s, 'screen') }] }, id }
 }
 
@@ -268,7 +267,6 @@ export const textBytes = (text: string): number => new TextEncoder().encode(text
 export const screenProblems = (s: ProjectScreens): string[] => {
   const limits = screenLimits()
   const problems: string[] = []
-  if (screensOf(s).length > limits.screens) problems.push(`The board holds at most ${limits.screens} screens.`)
   for (const o of s.objects) {
     if (o.kind === 'label' && textBytes(o.text ?? '') > limits.text) problems.push(`${o.name}: its text is longer than ${limits.text} bytes.`)
     if (hasRange(o.kind) && rangeOf(o).min >= rangeOf(o).max) problems.push(`${o.name}: its range's min is not below its max.`)
@@ -280,11 +278,11 @@ export const screenProblems = (s: ProjectScreens): string[] => {
 
 /** One SCREEN command (a write), its arguments by field id. */
 export interface ScreenCommand {
-  readonly command: 'NEW' | 'ADD' | 'REMOVE' | 'SET' | 'SHOW'
+  readonly command: 'ADD' | 'REMOVE' | 'SET' | 'SHOW'
   readonly args: FieldValues
 }
 
-const typeValue = (kind: WidgetKind): number => bundledEnumValue('sys_screen_type_e', `SYS_SCREEN_TYPE_${kind.toUpperCase()}`)
+const typeValue = (kind: ScreenKind): number => bundledEnumValue('sys_screen_type_e', `SYS_SCREEN_TYPE_${kind.toUpperCase()}`)
 const propValue = (prop: string): number => bundledEnumValue('sys_screen_prop_e', `SYS_SCREEN_PROP_${prop}`)
 
 /** Little-endian bytes of `value`, `width` bytes (the board's values are packed, little-endian). */
@@ -297,7 +295,7 @@ const set = (id: number, prop: Parameters<typeof propValue>[0], value: readonly 
 const lookBytes = (p: LookProp, value: string | number): number[] =>
   p === 'font' ? [bundledEnumValue('sys_screen_font_e', `SYS_SCREEN_FONT_${value}`)] : le(parseInt(String(value).slice(1), 16), 4)
 
-/** The SETs of an object: all on its NEW or ADD (`before` absent), else what changed (0 bytes resets width, height, colours or font). */
+/** The SETs of an object: all on its ADD (`before` absent), else what changed (0 bytes resets width, height, colours or font). */
 const propCommands = (o: ScreenObject, before?: ScreenObject): ScreenCommand[] => {
   const out: ScreenCommand[] = []
   if (isWidget(o)) {
@@ -325,7 +323,7 @@ const propCommands = (o: ScreenObject, before?: ScreenObject): ScreenCommand[] =
 }
 
 const makeCommands = (o: ScreenObject): ScreenCommand[] => [
-  o.kind === 'screen' ? { command: 'NEW', args: { id: o.id } } : { command: 'ADD', args: { id: o.id, type: typeValue(o.kind), parent: o.parent! } },
+  { command: 'ADD', args: { id: o.id, type: typeValue(o.kind), parent: o.kind === 'screen' ? 0 : o.parent! } },
   ...propCommands(o),
 ]
 

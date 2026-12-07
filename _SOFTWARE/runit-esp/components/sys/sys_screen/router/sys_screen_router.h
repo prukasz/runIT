@@ -12,14 +12,12 @@
 /**
  * @brief The table, once: X(P, OP_NAME, op code, key_t, value_t, flags) (cmd_table.h). Op codes are wire format:
  * never renumber.
- *   OP_NEW:    write makes an empty screen (sys_screen_new)
- *   OP_ADD:    write makes a widget in a screen or a widget (sys_screen_add)
+ *   OP_ADD:    write makes a screen, or a widget in a screen or a widget (sys_screen_add)
  *   OP_REMOVE: write removes a screen or a widget with everything inside it (sys_screen_remove)
  *   OP_SET:    write sets a widget's property: the head, then the value's bytes (sys_screen_set)
  *   OP_SHOW:   write shows a screen (sys_screen_show)
  */
 #define SCREEN_OPERATIONS(X, P)                                                                    \
-    X(P, OP_NEW,    0x01, cmd_none_t, sys_screen_id_t,  0)                                         \
     X(P, OP_ADD,    0x02, cmd_none_t, sys_screen_add_t, 0)                                         \
     X(P, OP_REMOVE, 0x03, cmd_none_t, sys_screen_id_t,  0)                                         \
     X(P, OP_SET,    0x04, cmd_none_t, sys_screen_set_t, 0)                                         \

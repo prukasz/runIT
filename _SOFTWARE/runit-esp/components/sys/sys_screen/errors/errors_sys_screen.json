@@ -18,13 +18,9 @@
       "message": "Screen object {id}: the screen has no widget {type}",
       "hint": "Give the object a type the screen has."
     },
-    "ERR_SCREEN_PARENT_MISSING": {
-      "message": "Screen object {id}: its parent {parent} does not exist",
-      "hint": "Make the parent first."
-    },
-    "ERR_SCREEN_SCREENS_FULL": {
-      "message": "No room for screen {id}: there are already {max} screens",
-      "hint": "Remove a screen first."
+    "ERR_SCREEN_PARENT": {
+      "message": "Screen object {id} can't go in {parent}",
+      "hint": "Put a widget in a screen or a widget that exists, made first; a screen in none (0)."
     },
     "ERR_SCREEN_CREATE_FAILED": {
       "message": "No memory for screen object {id}",

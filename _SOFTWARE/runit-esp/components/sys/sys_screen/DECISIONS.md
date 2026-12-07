@@ -2,4 +2,8 @@
 
 - The types' and properties' tables are a file of their own (`sys_screen_props.c`), apart from the checks — one table says what each property takes, and a module that packs a value (vm_screen_adapter) and its host tests use it without the rest of sys_screen.
 - Position and size are four scalar properties (`X`, `Y`, `WIDTH`, `HEIGHT`), not pairs — changing one coordinate or dimension from the VM leaves the other as created, and every bindable property is a single value.
+- A screen is an object of the type `SYS_SCREEN_TYPE_SCREEN` made by ADD with no parent — one op, one call and one engine `create` for every object; a NEW of its own was refused: a second path to the same table.
+- No most of screens, only the table's size — a screen is an object like any other and LVGL gives it no buffer of its own; what it takes is the pool's to say.
+- The reset's listener is subscribed by a constructor — one slot always, no state of whether it is yet.
 - `sys_screen_prop_size` is the one way out of the tables — the tables stay private, so a new column never reaches another module.
+- The shared properties on LVGL are one table of local styles with one setter that skips an equal value — every one is a local style; one path instead of a case per property, and LVGL refreshes the object on every set (its own `lv_obj_set_x` and the like compare only some).

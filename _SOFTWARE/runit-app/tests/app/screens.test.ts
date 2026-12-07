@@ -40,9 +40,9 @@ describe('the screens of a project', () => {
     expect(screenOf(inBox.screens, 5)?.id).toBe(1)
   })
 
-  it('holds no more screens than the board', () => {
+  it('holds no more objects than the board', () => {
     let s = EMPTY_SCREENS
-    for (let i = 0; i < screenLimits().screens; i++) s = addScreen(s).screens
+    for (let i = 0; i < screenLimits().objects; i++) s = addScreen(s).screens
     expect(addScreen(s).id).toBeUndefined()
   })
 
@@ -95,12 +95,16 @@ describe('the screens of a project', () => {
 describe('the commands of the screens', () => {
   it('make every object and show the start screen', () => {
     expect(names(buildCommands(sample()))).toEqual([
-      'NEW 1',
+      'ADD 1',
       'ADD 2', `SET 2:${prop('X')}`, `SET 2:${prop('Y')}`, `SET 2:${prop('TEXT')}`,
       'ADD 3', `SET 3:${prop('X')}`, `SET 3:${prop('Y')}`, `SET 3:${prop('WIDTH')}`, `SET 3:${prop('HEIGHT')}`, `SET 3:${prop('VALUE')}`,
       'SHOW 1',
     ])
     expect(startScreen(sample())?.id).toBe(1)
+    // A screen is an ADD of the type SCREEN with no parent, a widget an ADD in its parent.
+    const [screen, widget] = buildCommands(sample()).filter((c) => c.command === 'ADD')
+    expect(screen!.args).toEqual({ id: 1, type: bundledEnumValue('sys_screen_type_e', 'SYS_SCREEN_TYPE_SCREEN'), parent: 0 })
+    expect(widget!.args).toEqual({ id: 2, type: bundledEnumValue('sys_screen_type_e', 'SYS_SCREEN_TYPE_LABEL'), parent: 1 })
   })
 
   it('send only what changed', () => {
@@ -109,7 +113,7 @@ describe('the commands of the screens', () => {
     expect(names(diffCommands(s, moved, 1, 1) as ScreenCommand[])).toEqual([`SET 3:${prop('X')}`, `SET 3:${prop('VALUE')}`])
     expect(names(diffCommands(s, removeObject(s, 2), 1, 1) as ScreenCommand[])).toEqual(['REMOVE 2'])
     const second = addScreen(s)
-    expect(names(diffCommands(s, second.screens, 1, second.id) as ScreenCommand[])).toEqual(['NEW 4', 'SHOW 4'])
+    expect(names(diffCommands(s, second.screens, 1, second.id) as ScreenCommand[])).toEqual(['ADD 4', 'SHOW 4'])
   })
 
   it('resets size, colours and font with 0-byte SET and removes screens without rebuilding', () => {
@@ -127,10 +131,10 @@ describe('the commands of the screens', () => {
     expect(diffCommands(s, moved, 1, 1)).toBe('rebuild')
   })
 
-  it("give an object's look: a screen's after its NEW, a colour 0xRRGGBB little-endian, a font its enum, empty to reset", () => {
+  it("give an object's look: a screen's after its ADD, a colour 0xRRGGBB little-endian, a font its enum, empty to reset", () => {
     const s = updateObject(updateObject(sample(), 1, { bgColor: '#102030' }), 2, { textColor: '#ff0000', font: 24 })
     const commands = buildCommands(s)
-    expect(names(commands).slice(0, 2)).toEqual(['NEW 1', `SET 1:${prop('BG_COLOR')}`])
+    expect(names(commands).slice(0, 2)).toEqual(['ADD 1', `SET 1:${prop('BG_COLOR')}`])
     const value = (id: number, p: string) => commands.find((c) => c.command === 'SET' && c.args.id === id && c.args.prop === prop(p))?.args.value
     expect(value(1, 'BG_COLOR')).toEqual([0x30, 0x20, 0x10, 0])
     expect(value(2, 'TEXT_COLOR')).toEqual([0x00, 0x00, 0xff, 0])
@@ -195,9 +199,9 @@ describe('the arc, the LED and the chart', () => {
     return addWidget(addWidget(addWidget(a.screens, 'arc', a.id!).screens, 'led', a.id!).screens, 'chart', a.id!).screens
   }
 
-  it('has a row for every widget type of the board, and names each with its article', () => {
+  it('has a row for every widget type of the board (the screen is a type too), and names each with its article', () => {
     const board = bundledEnums().sys_screen_type_e!.members.map((m) => m.name.replace('SYS_SCREEN_TYPE_', '').toLowerCase())
-    expect([...WIDGET_KINDS].sort()).toEqual(board.sort())
+    expect(['screen', ...WIDGET_KINDS].sort()).toEqual(board.sort())
     expect(['arc', 'led', 'chart'].map((k) => widgetName(k as 'arc'))).toEqual(['an arc', `a ${kindLabel('led')}`, 'a chart'])
   })
 
@@ -215,7 +219,7 @@ describe('the arc, the LED and the chart', () => {
   it('sends the range before the value, a LED its brightness, a chart its points and never a value', () => {
     const s = updateObject(updateObject(gauges(), 2, { min: -20, max: 300, value: 120 }), 4, { points: 300, max: 50 })
     expect(names(buildCommands(s))).toEqual([
-      'NEW 1',
+      'ADD 1',
       'ADD 2', `SET 2:${prop('X')}`, `SET 2:${prop('Y')}`, `SET 2:${prop('WIDTH')}`, `SET 2:${prop('HEIGHT')}`, `SET 2:${prop('RANGE')}`, `SET 2:${prop('VALUE')}`,
       'ADD 3', `SET 3:${prop('X')}`, `SET 3:${prop('Y')}`, `SET 3:${prop('VALUE')}`,
       'ADD 4', `SET 4:${prop('X')}`, `SET 4:${prop('Y')}`, `SET 4:${prop('WIDTH')}`, `SET 4:${prop('HEIGHT')}`, `SET 4:${prop('RANGE')}`, `SET 4:${prop('POINTS')}`,

@@ -28,9 +28,6 @@ typedef struct {
     bool (*set)(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len);
 } widget_t;
 
-/** @brief A text with its NUL for lv_label_set_text, which copies it; used under the render lock only */
-static char s_text[CONFIG_SYS_SCREEN_TEXT_MAX + 1];
-
 /** @brief The display's own blank screen, remembered before the first show: removing the active screen loads it */
 static lv_obj_t *s_blank;
 
@@ -44,24 +41,20 @@ static const lv_font_t *const k_fonts[SYS_SCREEN_FONT_LAST + 1] = {
 
 /* ---- values ---------------------------------------------------------------------------------------------------- */
 
-/**
- * @brief A little-endian i16 of a value (X, Y, WIDTH, HEIGHT).
- * @param data The value, 2 bytes
- * @return The number
- */
-static int16_t i16_of(const uint8_t *data)
+/** @brief A little-endian i16 of a value (X, Y, WIDTH, HEIGHT, POINTS) */
+static int16_t le16(const uint8_t *data)
 {
-    return (int16_t)(data[0] | (data[1] << 8));
+    int16_t v;
+    memcpy(&v, data, sizeof(v));
+    return v;
 }
 
-/**
- * @brief A little-endian u32 of a value (VALUE, a colour, a half of RANGE).
- * @param data The value, 4 bytes
- * @return The number
- */
-static uint32_t u32_of(const uint8_t *data)
+/** @brief A little-endian i32 of a value (VALUE, a colour, a half of RANGE) */
+static int32_t le32(const uint8_t *data)
 {
-    return (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
+    int32_t v;
+    memcpy(&v, data, sizeof(v));
+    return v;
 }
 
 /**
@@ -73,95 +66,94 @@ static uint32_t u32_of(const uint8_t *data)
  */
 static lv_color_t color_or_primary(lv_obj_t *obj, const uint8_t *data, uint32_t len)
 {
-    return len == 0u ? lv_theme_get_color_primary(obj) : lv_color_hex(u32_of(data));
+    return len == 0u ? lv_theme_get_color_primary(obj) : lv_color_hex((uint32_t)le32(data));
 }
 
+/* ---- local styles ---------------------------------------------------------------------------------------------- */
+
+/** @brief What a style property's value is made of */
+typedef enum {
+    KIND_NUM,    /**< an i16 (a coordinate, a size, an opacity) */
+    KIND_COLOR,  /**< a u32 0xRRGGBB */
+    KIND_FONT,   /**< a sys_screen_font_e of one byte */
+} kind_e;
+
 /**
- * @brief A colour as a local style property: 0 bytes removes it; else it is set only when it differs, so LVGL
- * refreshes nothing for the same colour.
+ * @brief Sets local style `prop` of `obj` at `sel`, only when it differs (LVGL refreshes the object on every set);
+ * 0 bytes remove it, restoring the theme's or the inherited value.
  * @param obj The LVGL object
- * @param prop LV_STYLE_* colour property
+ * @param prop LV_STYLE_*
  * @param sel Style selector (part)
- * @param data The colour, u32 0xRRGGBB little-endian
- * @param len 4, or 0 to reset
+ * @param kind kind_e of the value
+ * @param data The value, little-endian
+ * @param len Its bytes, 0 to remove
  */
-static void set_color(lv_obj_t *obj, lv_style_prop_t prop, lv_style_selector_t sel, const uint8_t *data, uint32_t len)
+static void style_set(lv_obj_t *obj, lv_style_prop_t prop, lv_style_selector_t sel, uint8_t kind, const uint8_t *data,
+                      uint32_t len)
 {
+    lv_style_value_t cur;
+    const bool found = lv_obj_get_local_style_prop(obj, prop, &cur, sel) == LV_STYLE_RES_FOUND;
     if (len == 0u) {
-        lv_obj_remove_local_style_prop(obj, prop, sel);
+        if (found) {
+            lv_obj_remove_local_style_prop(obj, prop, sel);
+        }
         return;
     }
-    const lv_color_t color = lv_color_hex(u32_of(data));
-    lv_style_value_t cur;
-    if (lv_obj_get_local_style_prop(obj, prop, &cur, sel) != LV_STYLE_RES_FOUND || !lv_color_eq(cur.color, color)) {
-        lv_obj_set_local_style_prop(obj, prop, (lv_style_value_t){.color = color}, sel);
+    lv_style_value_t v;
+    bool same;
+    switch (kind) {
+    case KIND_COLOR:
+        v.color = lv_color_hex((uint32_t)le32(data));
+        same = found && lv_color_eq(cur.color, v.color);
+        break;
+    case KIND_FONT:
+        v.ptr = k_fonts[data[0]];
+        same = found && cur.ptr == v.ptr;
+        break;
+    default:
+        v.num = le16(data);
+        same = found && cur.num == v.num;
+        break;
+    }
+    if (!same) {
+        lv_obj_set_local_style_prop(obj, prop, v, sel);
     }
 }
 
 /* ---- the properties every object shares ------------------------------------------------------------------------ */
 
+/** @brief A property every object shares: the local style of its main part that holds it */
+typedef struct {
+    lv_style_prop_t style;
+    uint8_t kind;  // kind_e
+} shared_t;
+
+/** @brief The shared properties by sys_screen_prop_e */
+static const shared_t k_shared[SYS_SCREEN_PROP_LAST + 1] = {
+    [SYS_SCREEN_PROP_X]            = {LV_STYLE_X, KIND_NUM},
+    [SYS_SCREEN_PROP_Y]            = {LV_STYLE_Y, KIND_NUM},
+    [SYS_SCREEN_PROP_WIDTH]        = {LV_STYLE_WIDTH, KIND_NUM},
+    [SYS_SCREEN_PROP_HEIGHT]       = {LV_STYLE_HEIGHT, KIND_NUM},
+    [SYS_SCREEN_PROP_TEXT_COLOR]   = {LV_STYLE_TEXT_COLOR, KIND_COLOR},
+    [SYS_SCREEN_PROP_BG_COLOR]     = {LV_STYLE_BG_COLOR, KIND_COLOR},
+    [SYS_SCREEN_PROP_BORDER_COLOR] = {LV_STYLE_BORDER_COLOR, KIND_COLOR},
+    [SYS_SCREEN_PROP_FONT]         = {LV_STYLE_TEXT_FONT, KIND_FONT},
+};
+
 /**
- * @brief A property every object takes the same way: position, size, the colours of the text, the background and the
- * border, the font.
+ * @brief A property every object takes the same way, by k_shared; a background colour also makes the background
+ * opaque, and its reset transparent again.
  * @param obj The screen or the widget
- * @param prop sys_screen_prop_e
+ * @param prop sys_screen_prop_e, one of k_shared
  * @param data The value, little-endian
- * @param len Its bytes (0 resets size, colours or font)
+ * @param len Its bytes (0 resets)
  */
 static void shared_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
 {
-    switch (prop) {
-    case SYS_SCREEN_PROP_X:
-        lv_obj_set_x(obj, i16_of(data));
-        break;
-    case SYS_SCREEN_PROP_Y:
-        lv_obj_set_y(obj, i16_of(data));
-        break;
-    case SYS_SCREEN_PROP_WIDTH:
-        if (len == 0u) {
-            lv_obj_remove_local_style_prop(obj, LV_STYLE_WIDTH, LV_PART_MAIN);
-        } else {
-            lv_obj_set_width(obj, i16_of(data));
-        }
-        break;
-    case SYS_SCREEN_PROP_HEIGHT:
-        if (len == 0u) {
-            lv_obj_remove_local_style_prop(obj, LV_STYLE_HEIGHT, LV_PART_MAIN);
-        } else {
-            lv_obj_set_height(obj, i16_of(data));
-        }
-        break;
-    case SYS_SCREEN_PROP_TEXT_COLOR:
-        set_color(obj, LV_STYLE_TEXT_COLOR, LV_PART_MAIN, data, len);
-        break;
-    case SYS_SCREEN_PROP_BG_COLOR: {
-        set_color(obj, LV_STYLE_BG_COLOR, LV_PART_MAIN, data, len);
-        /* opaque with a colour; this is the only setter of the local opacity, so found means LV_OPA_COVER */
-        lv_style_value_t opa;
-        if (len == 0u) {
-            lv_obj_remove_local_style_prop(obj, LV_STYLE_BG_OPA, LV_PART_MAIN);
-        } else if (lv_obj_get_local_style_prop(obj, LV_STYLE_BG_OPA, &opa, LV_PART_MAIN) != LV_STYLE_RES_FOUND) {
-            lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
-        }
-        break;
-    }
-    case SYS_SCREEN_PROP_BORDER_COLOR:
-        set_color(obj, LV_STYLE_BORDER_COLOR, LV_PART_MAIN, data, len);
-        break;
-    case SYS_SCREEN_PROP_FONT:
-        if (len == 0u) {
-            lv_obj_remove_local_style_prop(obj, LV_STYLE_TEXT_FONT, LV_PART_MAIN);
-        } else {
-            const lv_font_t *font = k_fonts[data[0]];
-            lv_style_value_t cur;
-            if (lv_obj_get_local_style_prop(obj, LV_STYLE_TEXT_FONT, &cur, LV_PART_MAIN) != LV_STYLE_RES_FOUND ||
-                cur.ptr != font) {
-                lv_obj_set_style_text_font(obj, font, LV_PART_MAIN);
-            }
-        }
-        break;
-    default:
-        break;
+    style_set(obj, k_shared[prop].style, LV_PART_MAIN, k_shared[prop].kind, data, len);
+    if (prop == SYS_SCREEN_PROP_BG_COLOR) {
+        static const uint8_t cover[2] = {LV_OPA_COVER, 0u};
+        style_set(obj, LV_STYLE_BG_OPA, LV_PART_MAIN, KIND_NUM, cover, len == 0u ? 0u : sizeof(cover));
     }
 }
 
@@ -182,7 +174,7 @@ static lv_obj_t *plain_create(lv_obj_t *parent)
 }
 
 /**
- * @brief A label's own: TEXT, skipped when unchanged; copied with its NUL from s_text.
+ * @brief A label's own: TEXT, skipped when unchanged; LVGL copies it, with its NUL.
  */
 static bool label_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t len)
 {
@@ -193,11 +185,11 @@ static bool label_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t
     if (cur != NULL && strlen(cur) == len && (len == 0u || memcmp(cur, data, len) == 0)) {
         return true;
     }
-    if (len > 0u) {
-        memcpy(s_text, data, len);
+    if (len == 0u) {
+        lv_label_set_text(obj, "");  // a precision of 0 would read `data` up to a NUL it does not have
+    } else {
+        lv_label_set_text_fmt(obj, "%.*s", (int)len, (const char *)data);
     }
-    s_text[len] = '\0';
-    lv_label_set_text(obj, s_text);
     return true;
 }
 
@@ -208,13 +200,13 @@ static bool bar_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t l
 {
     switch (prop) {
     case SYS_SCREEN_PROP_VALUE:
-        lv_bar_set_value(obj, (int32_t)u32_of(data), LV_ANIM_OFF);
+        lv_bar_set_value(obj, le32(data), LV_ANIM_OFF);
         return true;
     case SYS_SCREEN_PROP_RANGE:
-        lv_bar_set_range(obj, (int32_t)u32_of(data), (int32_t)u32_of(data + 4));
+        lv_bar_set_range(obj, le32(data), le32(data + 4));
         return true;
     case SYS_SCREEN_PROP_INDICATOR_COLOR:
-        set_color(obj, LV_STYLE_BG_COLOR, LV_PART_INDICATOR, data, len);
+        style_set(obj, LV_STYLE_BG_COLOR, LV_PART_INDICATOR, KIND_COLOR, data, len);
         return true;
     default:
         return false;
@@ -243,16 +235,16 @@ static bool arc_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t l
 {
     switch (prop) {
     case SYS_SCREEN_PROP_VALUE:
-        lv_arc_set_value(obj, (int32_t)u32_of(data));
+        lv_arc_set_value(obj, le32(data));
         return true;
     case SYS_SCREEN_PROP_RANGE:
-        lv_arc_set_range(obj, (int32_t)u32_of(data), (int32_t)u32_of(data + 4));
+        lv_arc_set_range(obj, le32(data), le32(data + 4));
         return true;
     case SYS_SCREEN_PROP_INDICATOR_COLOR:
-        set_color(obj, LV_STYLE_ARC_COLOR, LV_PART_INDICATOR, data, len);
+        style_set(obj, LV_STYLE_ARC_COLOR, LV_PART_INDICATOR, KIND_COLOR, data, len);
         return true;
     case SYS_SCREEN_PROP_BG_COLOR:
-        set_color(obj, LV_STYLE_ARC_COLOR, LV_PART_MAIN, data, len);
+        style_set(obj, LV_STYLE_ARC_COLOR, LV_PART_MAIN, KIND_COLOR, data, len);
         return true;
     default:
         return false;
@@ -267,7 +259,7 @@ static bool led_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t l
 {
     switch (prop) {
     case SYS_SCREEN_PROP_VALUE: {
-        const int32_t value = (int32_t)u32_of(data);
+        const int32_t value = le32(data);
         lv_led_set_brightness(obj, (uint8_t)(value < 0 ? 0 : value > UINT8_MAX ? UINT8_MAX : value));
         return true;
     }
@@ -304,13 +296,13 @@ static bool chart_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t
     lv_chart_series_t *series = lv_chart_get_series_next(obj, NULL);
     switch (prop) {
     case SYS_SCREEN_PROP_VALUE:
-        lv_chart_set_next_value(obj, series, (int32_t)u32_of(data));
+        lv_chart_set_next_value(obj, series, le32(data));
         return true;
     case SYS_SCREEN_PROP_RANGE:
-        lv_chart_set_axis_range(obj, LV_CHART_AXIS_PRIMARY_Y, (int32_t)u32_of(data), (int32_t)u32_of(data + 4));
+        lv_chart_set_axis_range(obj, LV_CHART_AXIS_PRIMARY_Y, le32(data), le32(data + 4));
         return true;
     case SYS_SCREEN_PROP_POINTS:
-        lv_chart_set_point_count(obj, (uint32_t)(data[0] | (data[1] << 8)));
+        lv_chart_set_point_count(obj, (uint16_t)le16(data));
         return true;
     case SYS_SCREEN_PROP_INDICATOR_COLOR:
         lv_chart_set_series_color(obj, series, color_or_primary(obj, data, len));
@@ -320,8 +312,9 @@ static bool chart_set(lv_obj_t *obj, uint8_t prop, const uint8_t *data, uint32_t
     }
 }
 
-/** @brief The widget types by sys_screen_type_e (a screen, SYS_SCREEN_ENGINE_SCREEN, has only the shared properties) */
+/** @brief The types by sys_screen_type_e (a screen and a container have only the shared properties) */
 static const widget_t k_widgets[SYS_SCREEN_TYPE_LAST + 1] = {
+    [SYS_SCREEN_TYPE_SCREEN]    = {.create = plain_create},
     [SYS_SCREEN_TYPE_CONTAINER] = {.create = plain_create},
     [SYS_SCREEN_TYPE_LABEL]     = {.create = lv_label_create, .set = label_set},
     [SYS_SCREEN_TYPE_BAR]       = {.create = lv_bar_create, .set = bar_set},
@@ -352,39 +345,20 @@ static void on_blank_delete(lv_event_t *e)
 }
 
 /**
- * @brief Ties an object to its ID: the callback of its deletion.
- * @param obj The object, or NULL when none was made
+ * @brief sys_screen_driver_t.create: the LVGL object of a type, by k_widgets (a screen: an object with no parent),
+ * tied to its ID by the callback of its deletion.
+ * @param type sys_screen_type_e, checked already
+ * @param parent The parent's object, NULL for a screen
  * @param id The object's ID
- * @return obj
+ * @return The object, NULL when none was made
  */
-static void *tie(lv_obj_t *obj, uint8_t id)
+static void *drv_create(uint8_t type, void *parent, uint8_t id)
 {
+    lv_obj_t *obj = k_widgets[type].create((lv_obj_t *)parent);
     if (obj != NULL) {
         lv_obj_add_event_cb(obj, on_delete, LV_EVENT_DELETE, (void *)(uintptr_t)id);
     }
     return obj;
-}
-
-/**
- * @brief sys_screen_driver_t.screen_create: an LVGL screen (an object with no parent), non-scrollable.
- * @param id The screen's ID
- * @return The screen, NULL when none was made
- */
-static void *drv_screen_create(uint8_t id)
-{
-    return tie(plain_create(NULL), id);
-}
-
-/**
- * @brief sys_screen_driver_t.widget_create: the LVGL object of a type, by k_widgets.
- * @param type sys_screen_type_e, checked already
- * @param parent The parent's object
- * @param id The widget's ID
- * @return The widget, NULL when none was made
- */
-static void *drv_widget_create(uint8_t type, void *parent, uint8_t id)
-{
-    return tie(k_widgets[type].create((lv_obj_t *)parent), id);
 }
 
 /**
@@ -405,7 +379,7 @@ static void drv_destroy(void *obj)
  * is a local style of the object (len 0 removes it to restore the engine's default or inherited value); the value is
  * checked already.
  * @param obj The screen or the widget
- * @param type SYS_SCREEN_ENGINE_SCREEN or sys_screen_type_e
+ * @param type sys_screen_type_e
  * @param prop sys_screen_prop_e
  * @param data The value, little-endian
  * @param len Its bytes (0 resets size, colours or font)
@@ -436,8 +410,7 @@ static void drv_show(void *obj)
 }
 
 const sys_screen_driver_t sys_screen_driver = {
-    .screen_create = drv_screen_create,
-    .widget_create = drv_widget_create,
+    .create = drv_create,
     .destroy = drv_destroy,
     .set = drv_set,
     .show = drv_show,

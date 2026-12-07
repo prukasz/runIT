@@ -15,8 +15,7 @@
 
 ERR_MODULE_DEFINE(MODULE_ID_RENDER, ERR_SYS_RENDER_MAP)
 
-#define MAX     CONFIG_SYS_SCREEN_OBJECTS_MAX
-#define SCREENS CONFIG_SYS_SCREEN_SCREENS_MAX
+#define MAX CONFIG_SYS_SCREEN_OBJECTS_MAX
 
 /* ---- the render adapter: its lock and its pool check ----------------------------------------------------------- */
 
@@ -73,14 +72,9 @@ static void *fake_make(uint8_t type, int parent, uint8_t id)
     return o;
 }
 
-static void *fake_screen_create(uint8_t id)
+static void *fake_create(uint8_t type, void *parent, uint8_t id)
 {
-    return fake_make(0, -1, id);
-}
-
-static void *fake_widget_create(uint8_t type, void *parent, uint8_t id)
-{
-    return fake_make(type, (int)((fake_obj_t *)parent - s_objs), id);
+    return fake_make(type, parent == NULL ? -1 : (int)((fake_obj_t *)parent - s_objs), id);
 }
 
 /* As LVGL: the object's delete event first, then its children's */
@@ -132,8 +126,7 @@ static void fake_show(void *obj)
 }
 
 const sys_screen_driver_t sys_screen_driver = {
-    .screen_create = fake_screen_create,
-    .widget_create = fake_widget_create,
+    .create = fake_create,
     .destroy = fake_destroy,
     .set = fake_set,
     .show = fake_show,
@@ -148,6 +141,12 @@ static int alive_objects(void)
     return n;
 }
 
+/* Screen `id`, empty: ADD of the type SCREEN with no parent */
+static err_h new_screen(uint8_t id)
+{
+    return sys_screen_add(id, SYS_SCREEN_TYPE_SCREEN, SYS_SCREEN_ID_NONE);
+}
+
 /* The render adapter's reset, as sys_render_reset publishes it: inline, under the render lock */
 static void render_reset(void)
 {
@@ -159,7 +158,7 @@ static void render_reset(void)
 /* Screen 1 with container 2, container 3 in it and label 4 in that */
 static void make_tree(void)
 {
-    TEST_ASSERT_NULL(sys_screen_new(1));
+    TEST_ASSERT_NULL(new_screen(1));
     TEST_ASSERT_NULL(sys_screen_add(2, SYS_SCREEN_TYPE_CONTAINER, 1));
     TEST_ASSERT_NULL(sys_screen_add(3, SYS_SCREEN_TYPE_CONTAINER, 2));
     TEST_ASSERT_NULL(sys_screen_add(4, SYS_SCREEN_TYPE_LABEL, 3));
@@ -187,7 +186,7 @@ void tearDown(void)
 
 /* ---- new and add ----------------------------------------------------------------------------------------------- */
 
-static void test_new_and_add_make_a_tree_in_the_engine(void)
+static void test_add_makes_a_tree_in_the_engine(void)
 {
     make_tree();
     TEST_ASSERT_EQUAL_INT(4, alive_objects());
@@ -199,15 +198,15 @@ static void test_new_and_add_make_a_tree_in_the_engine(void)
 
 static void test_ids_are_1_to_max(void)
 {
-    err_h e = sys_screen_new(0);
+    err_h e = new_screen(0);
     TEST_ASSERT_ERR_TAG(ERR_SCREEN_ID_OUT_OF_RANGE, e);
     TEST_ASSERT_EQUAL_UINT8(0, ERR_DATA(e, ERR_SCREEN_ID_OUT_OF_RANGE)->id);
     TEST_ASSERT_EQUAL_UINT8(MAX, ERR_DATA(e, ERR_SCREEN_ID_OUT_OF_RANGE)->max);
     err_free(e);
-    e = sys_screen_new(MAX + 1);
+    e = new_screen(MAX + 1);
     TEST_ASSERT_ERR_TAG(ERR_SCREEN_ID_OUT_OF_RANGE, e);
     err_free(e);
-    TEST_ASSERT_NULL(sys_screen_new(MAX));
+    TEST_ASSERT_NULL(new_screen(MAX));
     e = sys_screen_add(0, SYS_SCREEN_TYPE_LABEL, MAX);
     TEST_ASSERT_ERR_TAG(ERR_SCREEN_ID_OUT_OF_RANGE, e);
     err_free(e);
@@ -217,10 +216,10 @@ static void test_ids_are_1_to_max(void)
     TEST_ASSERT_EQUAL_INT(1, alive_objects());
 }
 
-static void test_add_takes_only_a_widget_type(void)
+static void test_add_takes_only_a_type(void)
 {
-    TEST_ASSERT_NULL(sys_screen_new(1));
-    const uint8_t bad[] = {0x00, SYS_SCREEN_TYPE_LAST + 1, 0xFF};
+    TEST_ASSERT_NULL(new_screen(1));
+    const uint8_t bad[] = {SYS_SCREEN_TYPE_LAST + 1, 0xFF};
     for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
         err_h e = sys_screen_add(2, bad[i], 1);
         TEST_ASSERT_ERR_TAG(ERR_SCREEN_TYPE_UNKNOWN, e);
@@ -232,9 +231,9 @@ static void test_add_takes_only_a_widget_type(void)
 
 static void test_a_taken_id_is_refused(void)
 {
-    TEST_ASSERT_NULL(sys_screen_new(1));
+    TEST_ASSERT_NULL(new_screen(1));
     TEST_ASSERT_NULL(sys_screen_add(2, SYS_SCREEN_TYPE_LABEL, 1));
-    err_h e = sys_screen_new(2);
+    err_h e = new_screen(2);
     TEST_ASSERT_ERR_TAG(ERR_SCREEN_ID_TAKEN, e);
     TEST_ASSERT_EQUAL_UINT8(2, ERR_DATA(e, ERR_SCREEN_ID_TAKEN)->id);
     err_free(e);
@@ -244,41 +243,37 @@ static void test_a_taken_id_is_refused(void)
     TEST_ASSERT_EQUAL_INT(2, s_obj_n);
 }
 
-static void test_the_parent_exists_first_so_no_object_is_its_own(void)
+static void test_a_widgets_parent_exists_first_so_no_object_is_its_own(void)
 {
-    TEST_ASSERT_NULL(sys_screen_new(1));
+    TEST_ASSERT_NULL(new_screen(1));
     const uint8_t bad[] = {9, 2 /* itself */, SYS_SCREEN_ID_NONE, MAX + 1};
     for (unsigned i = 0; i < ARRAY_LEN(bad); i++) {
         err_h e = sys_screen_add(2, SYS_SCREEN_TYPE_LABEL, bad[i]);
-        TEST_ASSERT_ERR_TAG(ERR_SCREEN_PARENT_MISSING, e);
-        TEST_ASSERT_EQUAL_UINT8(bad[i], ERR_DATA(e, ERR_SCREEN_PARENT_MISSING)->parent);
+        TEST_ASSERT_ERR_TAG(ERR_SCREEN_PARENT, e);
+        TEST_ASSERT_EQUAL_UINT8(bad[i], ERR_DATA(e, ERR_SCREEN_PARENT)->parent);
         err_free(e);
     }
     TEST_ASSERT_EQUAL_INT(1, s_obj_n);
 }
 
-static void test_at_most_screens_max_screens(void)
+static void test_a_screen_has_no_parent(void)
 {
-    for (unsigned id = 1; id <= SCREENS; id++) {
-        TEST_ASSERT_NULL(sys_screen_new((uint8_t)id));
-        TEST_ASSERT_NULL(sys_screen_add((uint8_t)(id + 10), SYS_SCREEN_TYPE_LABEL, (uint8_t)id)); /* not a screen */
-    }
-    err_h e = sys_screen_new(SCREENS + 1);
-    TEST_ASSERT_ERR_TAG(ERR_SCREEN_SCREENS_FULL, e);
-    TEST_ASSERT_EQUAL_UINT8(SCREENS, ERR_DATA(e, ERR_SCREEN_SCREENS_FULL)->max);
+    TEST_ASSERT_NULL(new_screen(1));
+    err_h e = sys_screen_add(2, SYS_SCREEN_TYPE_SCREEN, 1);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PARENT, e);
+    TEST_ASSERT_EQUAL_UINT8(1, ERR_DATA(e, ERR_SCREEN_PARENT)->parent);
     err_free(e);
-    TEST_ASSERT_NULL(sys_screen_remove(1));
-    TEST_ASSERT_NULL(sys_screen_new(SCREENS + 1)); /* a removed screen leaves room */
+    TEST_ASSERT_EQUAL_INT(1, s_obj_n);
 }
 
 static void test_a_pool_below_its_reserve_makes_nothing(void)
 {
     s_pool_full = true;
-    err_h e = sys_screen_new(1);
+    err_h e = new_screen(1);
     TEST_ASSERT_ERR_TAG(ERR_RENDER_POOL_BELOW_RESERVE, e);
     err_free(e);
     s_pool_full = false;
-    TEST_ASSERT_NULL(sys_screen_new(1));
+    TEST_ASSERT_NULL(new_screen(1));
     s_pool_full = true;
     e = sys_screen_add(2, SYS_SCREEN_TYPE_LABEL, 1);
     TEST_ASSERT_ERR_TAG(ERR_RENDER_POOL_BELOW_RESERVE, e);
@@ -289,15 +284,15 @@ static void test_a_pool_below_its_reserve_makes_nothing(void)
 static void test_an_engine_that_makes_nothing_leaves_the_table_as_it_was(void)
 {
     s_create_fails = true;
-    for (unsigned id = 1; id <= SCREENS; id++) {
-        err_h e = sys_screen_new((uint8_t)id);
+    for (unsigned id = 1; id <= 3; id++) {
+        err_h e = new_screen((uint8_t)id);
         TEST_ASSERT_ERR_TAG(ERR_SCREEN_CREATE_FAILED, e);
         TEST_ASSERT_EQUAL_UINT8(id, ERR_DATA(e, ERR_SCREEN_CREATE_FAILED)->id);
         err_free(e);
     }
     s_create_fails = false;
-    for (unsigned id = 1; id <= SCREENS; id++) { /* no failed new took a screen's room */
-        TEST_ASSERT_NULL(sys_screen_new((uint8_t)id));
+    for (unsigned id = 1; id <= 3; id++) { /* no failed add took an ID */
+        TEST_ASSERT_NULL(new_screen((uint8_t)id));
     }
     s_create_fails = true;
     err_h e = sys_screen_add(10, SYS_SCREEN_TYPE_LABEL, 1);
@@ -309,7 +304,7 @@ static void test_an_engine_that_makes_nothing_leaves_the_table_as_it_was(void)
 
 static void test_every_id_from_1_to_max_holds_an_object(void)
 {
-    TEST_ASSERT_NULL(sys_screen_new(1));
+    TEST_ASSERT_NULL(new_screen(1));
     for (unsigned id = 2; id <= MAX; id++) {
         TEST_ASSERT_NULL(sys_screen_add((uint8_t)id, SYS_SCREEN_TYPE_LABEL, 1));
     }
@@ -325,14 +320,14 @@ static void test_remove_of_a_widget_takes_everything_inside_it(void)
     TEST_ASSERT_EQUAL_INT(1, alive_objects());
     TEST_ASSERT_NULL(sys_screen_add(4, SYS_SCREEN_TYPE_LABEL, 1)); /* a freed ID is taken again */
     err_h e = sys_screen_add(5, SYS_SCREEN_TYPE_LABEL, 3);         /* a removed parent is gone */
-    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PARENT_MISSING, e);
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_PARENT, e);
     err_free(e);
 }
 
 static void test_remove_of_a_screen_takes_all_of_it(void)
 {
     make_tree();
-    TEST_ASSERT_NULL(sys_screen_new(10));
+    TEST_ASSERT_NULL(new_screen(10));
     TEST_ASSERT_NULL(sys_screen_remove(1));
     TEST_ASSERT_EQUAL_INT(1, alive_objects()); /* screen 10 stays */
     for (uint8_t id = 1; id <= 4; id++) {
@@ -358,13 +353,13 @@ static void test_an_object_the_engine_deletes_by_itself_frees_its_id(void)
 static void test_the_reset_of_the_render_adapter_removes_every_object(void)
 {
     make_tree();
-    for (unsigned id = 2; id <= SCREENS; id++) {
-        TEST_ASSERT_NULL(sys_screen_new((uint8_t)(id + 10)));
+    for (unsigned id = 2; id <= 3; id++) {
+        TEST_ASSERT_NULL(new_screen((uint8_t)(id + 10)));
     }
     render_reset();
     TEST_ASSERT_EQUAL_INT(0, alive_objects());
-    for (unsigned id = 1; id <= SCREENS; id++) { /* every ID and the screens' room free again */
-        TEST_ASSERT_NULL(sys_screen_new((uint8_t)id));
+    for (unsigned id = 1; id <= 4; id++) { /* every ID free again */
+        TEST_ASSERT_NULL(new_screen((uint8_t)id));
     }
 }
 
@@ -373,7 +368,7 @@ static void test_the_reset_of_the_render_adapter_removes_every_object(void)
 /* Screen 1 with container 2, label 3 and bar 4 in it */
 static void make_widgets(void)
 {
-    TEST_ASSERT_NULL(sys_screen_new(1));
+    TEST_ASSERT_NULL(new_screen(1));
     TEST_ASSERT_NULL(sys_screen_add(2, SYS_SCREEN_TYPE_CONTAINER, 1));
     TEST_ASSERT_NULL(sys_screen_add(3, SYS_SCREEN_TYPE_LABEL, 1));
     TEST_ASSERT_NULL(sys_screen_add(4, SYS_SCREEN_TYPE_BAR, 1));
@@ -503,7 +498,7 @@ static void test_colours_and_the_font_on_the_types_that_have_them(void)
 /* Screen 1 with arc 2, LED 3 and chart 4 in it */
 static void make_gauges(void)
 {
-    TEST_ASSERT_NULL(sys_screen_new(1));
+    TEST_ASSERT_NULL(new_screen(1));
     TEST_ASSERT_NULL(sys_screen_add(2, SYS_SCREEN_TYPE_ARC, 1));
     TEST_ASSERT_NULL(sys_screen_add(3, SYS_SCREEN_TYPE_LED, 1));
     TEST_ASSERT_NULL(sys_screen_add(4, SYS_SCREEN_TYPE_CHART, 1));
@@ -663,7 +658,7 @@ static void test_resettable_properties_accept_zero_bytes(void)
 static void test_show_loads_a_screen_only(void)
 {
     make_widgets();
-    TEST_ASSERT_NULL(sys_screen_new(10));
+    TEST_ASSERT_NULL(new_screen(10));
     TEST_ASSERT_NULL(sys_screen_show(10));
     TEST_ASSERT_EQUAL_INT(4, s_shown);
     err_h e = sys_screen_show(3);
@@ -682,12 +677,12 @@ static void test_show_loads_a_screen_only(void)
 int main(void)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_new_and_add_make_a_tree_in_the_engine);
+    RUN_TEST(test_add_makes_a_tree_in_the_engine);
     RUN_TEST(test_ids_are_1_to_max);
-    RUN_TEST(test_add_takes_only_a_widget_type);
+    RUN_TEST(test_add_takes_only_a_type);
     RUN_TEST(test_a_taken_id_is_refused);
-    RUN_TEST(test_the_parent_exists_first_so_no_object_is_its_own);
-    RUN_TEST(test_at_most_screens_max_screens);
+    RUN_TEST(test_a_widgets_parent_exists_first_so_no_object_is_its_own);
+    RUN_TEST(test_a_screen_has_no_parent);
     RUN_TEST(test_a_pool_below_its_reserve_makes_nothing);
     RUN_TEST(test_an_engine_that_makes_nothing_leaves_the_table_as_it_was);
     RUN_TEST(test_every_id_from_1_to_max_holds_an_object);

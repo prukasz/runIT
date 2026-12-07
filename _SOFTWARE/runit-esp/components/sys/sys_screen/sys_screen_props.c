@@ -19,10 +19,9 @@ _Static_assert(SYS_SCREEN_PROP_LAST < 16, "a type's properties are the bits of a
 /** @brief Common geometry properties every widget has */
 #define P_GEOM (P(X) | P(Y) | P(WIDTH) | P(HEIGHT))
 
-/** @brief The properties of each type (a screen's at SYS_SCREEN_ENGINE_SCREEN): a new widget is a row here and one of
- *  the engine's table */
+/** @brief The properties of each type: a new widget is a row here and one of the engine's table */
 const uint16_t sys_screen_type_props[SYS_SCREEN_TYPE_LAST + 1] = {
-    [SYS_SCREEN_ENGINE_SCREEN]  = P(TEXT_COLOR) | P(BG_COLOR) | P(FONT),
+    [SYS_SCREEN_TYPE_SCREEN]    = P(TEXT_COLOR) | P(BG_COLOR) | P(FONT),
     [SYS_SCREEN_TYPE_CONTAINER] = P_GEOM | P(TEXT_COLOR) | P(BG_COLOR) | P(BORDER_COLOR) | P(FONT),
     [SYS_SCREEN_TYPE_LABEL]     = P_GEOM | P(TEXT) | P(TEXT_COLOR) | P(BG_COLOR) | P(FONT),
     [SYS_SCREEN_TYPE_BAR]       = P_GEOM | P(VALUE) | P(RANGE) | P(BG_COLOR) | P(INDICATOR_COLOR),

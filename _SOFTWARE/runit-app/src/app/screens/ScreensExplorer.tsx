@@ -47,11 +47,11 @@ function ObjectRow({ object, state }: { object: ScreenObject; state: ScreensStat
 export function ScreensExplorer({ state }: { state: ScreensState }) {
   const limits = screenLimits()
   const screens = screensOf(state.screens)
-  const full = screens.length >= limits.screens
+  const full = state.screens.objects.length >= limits.objects
   return (
     <div className="screens-explorer">
       <div className="screens-explorer-bar">
-        <Button size="sm" variant="dashed" block disabled={full || !state.display} title={!state.display ? 'Turn the screen on in Project, Display first' : full ? `The board holds at most ${limits.screens} screens` : 'Add an empty screen'} onClick={state.newScreen}>
+        <Button size="sm" variant="dashed" block disabled={full || !state.display} title={!state.display ? 'Turn the screen on in Project, Display first' : full ? `The board holds at most ${limits.objects} objects` : 'Add an empty screen'} onClick={state.newScreen}>
           <Plus aria-hidden="true" />Screen
         </Button>
         <span className="screens-count" title={`Objects used of the board's ${limits.objects}`}>{state.screens.objects.length}/{limits.objects}</span>

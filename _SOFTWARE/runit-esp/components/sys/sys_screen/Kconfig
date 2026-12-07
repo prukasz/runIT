@@ -10,14 +10,6 @@ menu "sys_screen"
           this, on every screen together. The objects themselves live in the
           render adapter's pool.
 
-    #@limit @alias Screens
-    config SYS_SCREEN_SCREENS_MAX
-        int "Screens"
-        default 3
-        range 1 SYS_SCREEN_OBJECTS_MAX
-        help
-          The most screens at once; each takes one of the objects' IDs.
-
     #@limit @alias Text length @unit B
     config SYS_SCREEN_TEXT_MAX
         int "Longest text (bytes)"

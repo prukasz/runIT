@@ -18,6 +18,7 @@
 /** @brief A widget's type. Wire format: never renumber. */
 //#ref-enum @alias Widget type
 typedef enum sys_screen_type_e {
+    SYS_SCREEN_TYPE_SCREEN    = 0, //@alias Screen @description A screen: a top object with no parent, shown by SHOW
     SYS_SCREEN_TYPE_CONTAINER = 1, //@alias Container @description A plain object that holds others
     SYS_SCREEN_TYPE_LABEL     = 2, //@alias Label @description A text
     SYS_SCREEN_TYPE_BAR       = 3, //@alias Bar @description A value in its range shown as a filled bar
@@ -26,7 +27,7 @@ typedef enum sys_screen_type_e {
     SYS_SCREEN_TYPE_CHART     = 6, //@alias Chart @description The last values as a line, each value the next point
 } sys_screen_type_e;
 
-/** @brief The last member of sys_screen_type_e: the types are 1 .. this */
+/** @brief The last member of sys_screen_type_e: the types are 0 .. this */
 #define SYS_SCREEN_TYPE_LAST SYS_SCREEN_TYPE_CHART
 
 /** @brief An object's property (SCREEN_OP_SET): its value is the bytes after the head, packed, little-endian. A colour
@@ -64,19 +65,19 @@ typedef enum sys_screen_font_e {
 /** @brief The last member of sys_screen_font_e: the fonts are 0 .. this */
 #define SYS_SCREEN_FONT_LAST SYS_SCREEN_FONT_24
 
-/** @brief No object: the parent of a screen */
+/** @brief No object: a screen's parent */
 #define SYS_SCREEN_ID_NONE 0u
 
-/** @brief SCREEN_OP_NEW, SCREEN_OP_REMOVE and SCREEN_OP_SHOW args: an object's ID */
+/** @brief SCREEN_OP_REMOVE and SCREEN_OP_SHOW args: an object's ID */
 typedef struct {
     uint8_t id; /**< 1 .. CONFIG_SYS_SCREEN_OBJECTS_MAX */
 } __attribute__((packed)) sys_screen_id_t;
 
-/** @brief SCREEN_OP_ADD args: a widget, its type and where it goes */
+/** @brief SCREEN_OP_ADD args: an object, its type and where it goes */
 typedef struct {
     uint8_t id;     /**< 1 .. CONFIG_SYS_SCREEN_OBJECTS_MAX, free */
     uint8_t type;   /**< sys_screen_type_e */
-    uint8_t parent; /**< A screen or a widget that exists */
+    uint8_t parent; /**< A widget's: a screen or a widget that exists; a screen's: SYS_SCREEN_ID_NONE */
 } __attribute__((packed)) sys_screen_add_t;
 
 /** @brief SCREEN_OP_SET args: the head; the property's value follows it (sys_screen_prop_e) */
@@ -94,22 +95,14 @@ typedef struct {
 bool sys_screen_prop_size(uint8_t prop, uint8_t *out);
 
 /**
- * @brief Makes screen `id`, empty, and puts it in the table.
- * @param id 1 .. CONFIG_SYS_SCREEN_OBJECTS_MAX, free
- * @return ERR_SCREEN_ID_OUT_OF_RANGE{id, max}, ERR_SCREEN_ID_TAKEN{id}, ERR_SCREEN_SCREENS_FULL{id, max},
- *         the errors of sys_render_pool_check (ERR_RENDER_NOT_INSTALLED, ERR_RENDER_POOL_BELOW_RESERVE),
- *         ERR_SCREEN_CREATE_FAILED{id}, or NULL
- */
-MUST_USE err_h sys_screen_new(uint8_t id);
-
-/**
- * @brief Makes widget `id` of `type` inside `parent` (a screen or a widget) and puts it in the table.
+ * @brief Makes object `id` of `type` and puts it in the table: an empty screen (SYS_SCREEN_TYPE_SCREEN, no parent) or a
+ * widget inside `parent` (a screen or a widget).
  * @param id 1 .. CONFIG_SYS_SCREEN_OBJECTS_MAX, free
  * @param type sys_screen_type_e
- * @param parent The ID of an object that exists
- * @return ERR_SCREEN_ID_OUT_OF_RANGE{id, max}, ERR_SCREEN_TYPE_UNKNOWN{id, type}, ERR_SCREEN_ID_TAKEN{id},
- *         ERR_SCREEN_PARENT_MISSING{id, parent}, the errors of sys_render_pool_check, ERR_SCREEN_CREATE_FAILED{id},
- *         or NULL
+ * @param parent A widget's: the ID of an object that exists; a screen's: SYS_SCREEN_ID_NONE
+ * @return ERR_SCREEN_ID_OUT_OF_RANGE{id, max}, ERR_SCREEN_TYPE_UNKNOWN{id, type}, ERR_SCREEN_PARENT{id, parent},
+ *         ERR_SCREEN_ID_TAKEN{id}, the errors of sys_render_pool_check (ERR_RENDER_NOT_INSTALLED,
+ *         ERR_RENDER_POOL_BELOW_RESERVE), ERR_SCREEN_CREATE_FAILED{id}, or NULL
  */
 MUST_USE err_h sys_screen_add(uint8_t id, uint8_t type, uint8_t parent);
 
@@ -122,8 +115,8 @@ MUST_USE err_h sys_screen_remove(uint8_t id);
 
 /**
  * @brief Sets property `prop` of object `id` (a screen or a widget) to `data` (the property's value,
- * sys_screen_prop_e). The app sets a screen's layout, look and fixed texts through the router; the VM its numbers and
- * texts through this call.
+ * sys_screen_prop_e). Through the router: the app's layout, look and fixed texts, the program's values
+ * (vm_screen_adapter).
  * @param id A screen or a widget that exists
  * @param prop sys_screen_prop_e, one of the object's type
  * @param data The value: packed, little-endian

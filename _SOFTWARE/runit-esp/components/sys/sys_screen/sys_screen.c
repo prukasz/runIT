@@ -15,13 +15,9 @@
 
 ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
 
-/** @brief The table (ID n is index n - 1): the engine's object (NULL: free) and its type (SYS_SCREEN_ENGINE_SCREEN for
- *  a screen) */
+/** @brief The table (ID n is index n - 1): the engine's object (NULL: free) and its sys_screen_type_e */
 static void *s_objs[CONFIG_SYS_SCREEN_OBJECTS_MAX];
 static uint8_t s_types[CONFIG_SYS_SCREEN_OBJECTS_MAX];
-
-/** @brief The listener of RENDER_EV_RESET, subscribed by the first object made; 0 until then */
-static uint16_t s_reset_sub;
 
 /** @brief Releases the render lock taken by RENDER_GUARD when the guard leaves its scope */
 static void render_guard_release(bool *taken)
@@ -73,24 +69,11 @@ static bool id_used(uint8_t id)
 /**
  * @brief Whether an ID holds a screen.
  * @param id In range
- * @return true when its slot holds an object of type SYS_SCREEN_ENGINE_SCREEN
+ * @return true when its slot holds an object of type SYS_SCREEN_TYPE_SCREEN
  */
 static bool is_screen(uint8_t id)
 {
-    return s_objs[id - 1u] != NULL && s_types[id - 1u] == SYS_SCREEN_ENGINE_SCREEN;
-}
-
-/**
- * @brief The screens in the table.
- * @return Their count
- */
-static uint8_t screens(void)
-{
-    uint8_t n = 0u;
-    for (uint8_t id = 1u; id <= CONFIG_SYS_SCREEN_OBJECTS_MAX; id++) {
-        n += is_screen(id) ? 1u : 0u;
-    }
-    return n;
+    return s_objs[id - 1u] != NULL && s_types[id - 1u] == SYS_SCREEN_TYPE_SCREEN;
 }
 
 /**
@@ -112,45 +95,24 @@ static err_h on_render_reset(const sys_event_t *event, void *ctx)
     return NULL;
 }
 
-/**
- * @brief What new and add check under the lock before the engine makes anything: a free ID, the reserve of the
- * engine's pool, the listener of the render adapter's reset.
- * @param id In range
- * @return ERR_SCREEN_ID_TAKEN{id}, the errors of sys_render_pool_check and sys_event_subscribe, or NULL
- */
-static err_h before_create(uint8_t id)
+/** @brief Before app_main: the listener of the render adapter's reset */
+__attribute__((constructor)) static void sys_screen_start(void)
 {
-    ERR_CHECK(!id_used(id), ERR_SCREEN_ID_TAKEN, .id = id);
-    ERR_TRY(sys_render_pool_check(0u));
-    if (s_reset_sub == 0u) {
-        ERR_TRY(sys_event_subscribe((sys_event_key_t){.tag = RENDER_EV_RESET}, on_render_reset, NULL,
-                                    SYS_EVENT_RUN_INLINE, &s_reset_sub));
-    }
-    return NULL;
-}
-
-err_h sys_screen_new(uint8_t id)
-{
-    ERR_CHECK(id_in_range(id), ERR_SCREEN_ID_OUT_OF_RANGE, .id = id, .max = CONFIG_SYS_SCREEN_OBJECTS_MAX);
-    RENDER_GUARD();
-    ERR_TRY(before_create(id));
-    ERR_CHECK(screens() < CONFIG_SYS_SCREEN_SCREENS_MAX, ERR_SCREEN_SCREENS_FULL, .id = id,
-              .max = CONFIG_SYS_SCREEN_SCREENS_MAX);
-    void *obj = sys_screen_driver.screen_create(id);
-    ERR_CHECK(obj != NULL, ERR_SCREEN_CREATE_FAILED, .id = id);
-    s_objs[id - 1u] = obj;
-    s_types[id - 1u] = SYS_SCREEN_ENGINE_SCREEN;
-    return NULL;
+    uint16_t handle = 0u;
+    err_boot(sys_event_subscribe((sys_event_key_t){.tag = RENDER_EV_RESET}, on_render_reset, NULL,
+                                 SYS_EVENT_RUN_INLINE, &handle));
 }
 
 err_h sys_screen_add(uint8_t id, uint8_t type, uint8_t parent)
 {
     ERR_CHECK(id_in_range(id), ERR_SCREEN_ID_OUT_OF_RANGE, .id = id, .max = CONFIG_SYS_SCREEN_OBJECTS_MAX);
-    ERR_CHECK(type >= 1u && type <= SYS_SCREEN_TYPE_LAST, ERR_SCREEN_TYPE_UNKNOWN, .id = id, .type = type);
+    ERR_CHECK(type <= SYS_SCREEN_TYPE_LAST, ERR_SCREEN_TYPE_UNKNOWN, .id = id, .type = type);
     RENDER_GUARD();
-    ERR_CHECK(id_used(parent), ERR_SCREEN_PARENT_MISSING, .id = id, .parent = parent);
-    ERR_TRY(before_create(id));
-    void *obj = sys_screen_driver.widget_create(type, s_objs[parent - 1u], id);
+    const bool screen = type == SYS_SCREEN_TYPE_SCREEN;
+    ERR_CHECK(screen ? parent == SYS_SCREEN_ID_NONE : id_used(parent), ERR_SCREEN_PARENT, .id = id, .parent = parent);
+    ERR_CHECK(!id_used(id), ERR_SCREEN_ID_TAKEN, .id = id);
+    ERR_TRY(sys_render_pool_check(0u));
+    void *obj = sys_screen_driver.create(type, screen ? NULL : s_objs[parent - 1u], id);
     ERR_CHECK(obj != NULL, ERR_SCREEN_CREATE_FAILED, .id = id);
     s_objs[id - 1u] = obj;
     s_types[id - 1u] = type;
