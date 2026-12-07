@@ -118,7 +118,12 @@ export const EMPTY_SCREENS: ProjectScreens = { objects: [] }
 export const screenLimits = () => ({
   objects: bundledLimit('SYS_SCREEN_OBJECTS_MAX'),
   text: bundledLimit('SYS_SCREEN_TEXT_MAX'),
+  /** The app's own: how deep widgets go in a screen (a widget on it is on level 1). LVGL draws and deletes the tree recursively on the render task's stack. */
+  levels: SCREEN_LEVELS,
 })
+
+/** The most levels of widgets in a screen, the app's (the board takes any). */
+const SCREEN_LEVELS = 5
 
 /** A range until it is set (`SYS_SCREEN_PROP_RANGE`): a bar's, an arc's, a chart's. */
 export const DEFAULT_RANGE = { min: 0, max: 100 } as const
@@ -181,6 +186,19 @@ export const isWidget = (o: ScreenObject): boolean => o.kind !== 'screen'
 export const screensOf = (s: ProjectScreens): ScreenObject[] => s.objects.filter((o) => o.kind === 'screen')
 export const objectOf = (s: ProjectScreens, id: number | undefined): ScreenObject | undefined => s.objects.find((o) => o.id === id)
 export const childrenOf = (s: ProjectScreens, id: number): ScreenObject[] => s.objects.filter((o) => o.parent === id)
+
+/** An object's level in its screen: a screen 0, a widget its parent's + 1. */
+export const levelOf = (s: ProjectScreens, id: number): number => {
+  let level = 0
+  for (let o = objectOf(s, id); o && o.kind !== 'screen'; o = objectOf(s, o.parent)) level++
+  return level
+}
+
+/** Whether a new widget can go in object `id`: a screen or a container, the widget no deeper than the levels' most. */
+export const canHold = (s: ProjectScreens, id: number): boolean => {
+  const o = objectOf(s, id)
+  return (o?.kind === 'screen' || o?.kind === 'container') && levelOf(s, id) < screenLimits().levels
+}
 
 /** The screen an object is on (itself for a screen). */
 export const screenOf = (s: ProjectScreens, id: number | undefined): ScreenObject | undefined => {
@@ -252,14 +270,13 @@ export const contentSize = (s: ProjectScreens, parent: number, screen: Size): Si
 }
 
 /**
- * The screens with a new widget in `parent` (a screen or a container), at (x, y) (absent: under the others there); unchanged
- * when the table is full. With the parent's `room` (`contentSize`) a widget larger than it shrinks to fit, its proportions
+ * The screens with a new widget in `parent` (a screen or a container, `canHold`), at (x, y) (absent: under the others there);
+ * unchanged when the table is full or the parent is on the levels' last. With the parent's `room` (`contentSize`) a widget larger than it shrinks to fit, its proportions
  * kept, and its place is moved inside it.
  */
 export const addWidget = (s: ProjectScreens, kind: WidgetKind, parent: number, x?: number, y?: number, room?: Size): { readonly screens: ProjectScreens; readonly id?: number } => {
   const id = freeId(s)
-  const holder = objectOf(s, parent)
-  if (id === undefined || !holder || (holder.kind !== 'screen' && holder.kind !== 'container')) return { screens: s }
+  if (id === undefined || !canHold(s, parent)) return { screens: s }
   const start = WIDGETS[kind].start
   const own = defaultSize(kind)
   const w = start.w ?? own?.w

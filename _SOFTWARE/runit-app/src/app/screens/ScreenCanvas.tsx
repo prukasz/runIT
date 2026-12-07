@@ -6,7 +6,7 @@ import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
 import { useLive } from '../run/live'
 import { previewTemplateParts } from './screenBindings'
 import type { PreviewPart } from './screenBindings'
-import { childrenOf, darken, defaultSize, isWidgetKind, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange, WIDGET_DRAG_TYPE, WIDGETS } from './screens'
+import { canHold, childrenOf, darken, defaultSize, isWidgetKind, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange, WIDGET_DRAG_TYPE, WIDGETS } from './screens'
 import type { ScreenObject, WidgetKind } from './screens'
 import type { ScreensState } from './useScreens'
 import './Screens.css'
@@ -336,7 +336,9 @@ export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDet
   }
   // A palette widget goes into the screen or the container under the pointer (`data-holder`), at the pointer in its content box.
   const put = (event: { readonly clientX: number; readonly clientY: number; readonly target: EventTarget }, kind: WidgetKind) => {
-    const holder = (event.target as Element).closest<HTMLElement>('[data-holder]')
+    // The container under the pointer, else the nearest one round it that may hold one more level, else the screen.
+    let holder = (event.target as Element).closest<HTMLElement>('[data-holder]')
+    while (holder && !canHold(state.screens, Number(holder.dataset.holder))) holder = holder.parentElement?.closest<HTMLElement>('[data-holder]') ?? null
     if (!holder) return
     const box = holder.getBoundingClientRect()
     state.newWidget(kind, { parent: Number(holder.dataset.holder), x: Math.round((event.clientX - box.left) / zoom), y: Math.round((event.clientY - box.top) / zoom) })

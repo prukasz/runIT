@@ -13,7 +13,7 @@ import {
   effectiveRotation, EMPTY_SCREENS, inheritedText, LVGL_DPI, lvglLook, removeObject, renderStartCalls, screenLimits,
   screenOf, displayChain, LOOK, lookOf, readScreens, screenDisplay, screenFonts, screenProblems, screensSection,
   setScreenRotation, startScreen, updateObject, defaultSize, WIDGET_KINDS, WIDGETS, widgetName, kindLabel, darken,
-  RADIUS_ROUND, SHAPE, isWidgetKind, contentSize,
+  RADIUS_ROUND, SHAPE, isWidgetKind, contentSize, canHold, levelOf,
 } from '../../src/app/screens/screens'
 import type { ProjectScreens, ScreenCommand } from '../../src/app/screens/screens'
 import { LVGL_SYMBOLS } from '../../src/app/screens/lvglSymbols'
@@ -46,6 +46,23 @@ describe('the screens of a project', () => {
     let s = EMPTY_SCREENS
     for (let i = 0; i < screenLimits().objects; i++) s = addScreen(s).screens
     expect(addScreen(s).id).toBeUndefined()
+  })
+
+  it('nests widgets no deeper than the levels of the limits', () => {
+    let s = sample()
+    let holder = 1
+    for (let level = 1; level < screenLimits().levels; level++) {
+      const made = addWidget(s, 'container', holder)
+      s = made.screens
+      holder = made.id!
+      expect(levelOf(s, holder)).toBe(level)
+    }
+    const last = addWidget(s, 'label', holder)
+    expect(levelOf(last.screens, last.id!)).toBe(screenLimits().levels)
+    expect(canHold(last.screens, holder)).toBe(true)
+    const box = addWidget(s, 'container', holder)
+    expect(canHold(box.screens, box.id!)).toBe(false)
+    expect(addWidget(box.screens, 'label', box.id!).id).toBeUndefined()
   })
 
   it('puts a widget only in a screen or a container', () => {
