@@ -5,6 +5,24 @@
 .screens-count { color: var(--muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .screens-tree { display: flex; flex-direction: column; gap: 2px; }
 .screens-hint { margin: 4px 0; color: var(--muted); font-size: var(--text-sm); }
+/* The widget palette: a tile a type, picked (then a click on the screen) or dragged onto it. */
+.widget-palette-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 16px; }
+.widget-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.widget-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; height: auto; min-height: 72px; padding: 10px 6px; border: 1px solid var(--divider); border-radius: 8px; background: transparent; color: var(--active); font-size: var(--text-sm); cursor: grab; }
+/* A widget's sample: a piece of a screen, the widget drawn on it shrunk; it is the tile's, not the canvas's (no pointer). */
+.widget-sample { position: relative; flex: none; overflow: hidden; border-radius: 4px; font-family: 'LVGL Symbols', Montserrat, var(--font-sans); pointer-events: none; }
+.widget-sample-body { position: absolute; transform-origin: 0 0; }
+.widget-sample .lv-widget { cursor: inherit; }
+.widget-tile:hover:not(:disabled) { border-color: var(--accent); }
+.widget-tile.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.widget-tile:disabled { opacity: 0.5; cursor: default; }
+.widget-tile-name { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+/* A palette widget picked: the screen takes it where it is clicked. */
+.screens-stage.is-placing .screens-surface, .screens-stage.is-placing .lv-widget { cursor: crosshair; }
+/* The screens on the action bar, after its fixed buttons: a chip a screen, the shown one selected. */
+.screens-tabs { display: flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* A chip, not a square bar button: as wide as its name. */
+.shell .main-action-bar .screens-tabs > .ui-chip { flex: none; width: auto; height: 32px; padding: 0 12px; border-radius: 16px; white-space: nowrap; }
 
 /* Centre: the stage, the display in the middle of it with its caption under. */
 .screens-stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; overflow: hidden; outline: none;
@@ -39,7 +57,7 @@
 .screens-details { display: flex; flex-direction: column; gap: 10px; }
 .screens-bound-icon { width: 11px; height: 11px; }
 
-/* VM data explorer (variables + block outputs) in the Screens left panel */
+/* The Variables tab of the Screens left panel (variables + block outputs) */
 .screens-data-section { display: flex; flex-direction: column; gap: 4px; }
 .screens-section-head { display: flex; align-items: center; gap: 6px; padding: 4px 4px 2px; color: var(--muted); font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .screens-section-head svg { width: 13px; height: 13px; }

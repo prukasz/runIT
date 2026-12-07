@@ -36,6 +36,8 @@ const withScreens = (project: ProjectFile, screens: ProjectScreens): ProjectFile
 export function useScreens(project: ProjectState, devices: DevicesState, onError: (message: string) => void) {
   const screens = project.project.screens ?? EMPTY_SCREENS
   const [selectedId, setSelectedId] = useState<number | undefined>()
+  // The widget picked in the palette: the next click on the canvas puts it there.
+  const [armed, setArmed] = useState<WidgetKind | undefined>()
   const selected = objectOf(screens, selectedId)
   const shown = screenOf(screens, selectedId) ?? startScreen(screens)
   const display = screenDisplay(devices.devices)
@@ -52,17 +54,22 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
     edit(() => made.screens)
     setSelectedId(made.id)
   }
-  /** A widget in the selected screen or container, else in the selected widget's parent, else in the shown screen (a new one when there is none). */
-  const newWidget = (kind: WidgetKind) => {
+  /**
+   * A widget at `at` (a screen or a container and a place in it: where the palette's widget is put or dropped on the canvas),
+   * else in the selected screen or container, else in the selected widget's parent, else in the shown screen (a new one when
+   * there is none).
+   */
+  const newWidget = (kind: WidgetKind, at?: { readonly parent: number; readonly x: number; readonly y: number }) => {
+    setArmed(undefined)
     let base = screens
-    let parent = selected && (selected.kind === 'screen' || selected.kind === 'container') ? selected.id : selected?.parent ?? shown?.id
+    let parent = at?.parent ?? (selected && (selected.kind === 'screen' || selected.kind === 'container') ? selected.id : selected?.parent ?? shown?.id)
     if (parent === undefined) {
       const made = addScreen(base)
       if (made.id === undefined) return
       base = made.screens
       parent = made.id
     }
-    const made = addWidget(base, kind, parent)
+    const made = addWidget(base, kind, parent, at?.x, at?.y)
     if (made.id === undefined) return
     edit(() => made.screens)
     setSelectedId(made.id)
@@ -152,7 +159,7 @@ export function useScreens(project: ProjectState, devices: DevicesState, onError
 
   return {
     screens, drawn, selected, selectedId, select: setSelectedId, shown, display, size, rotation,
-    newScreen, newWidget, remove, update, preview, setStart, setRotation, rotate,
+    newScreen, newWidget, armed, arm: setArmed, remove, update, preview, setStart, setRotation, rotate,
     live, liveBusy, toggleLive, canLive: connected && display !== undefined,
   }
 }

@@ -6,8 +6,8 @@ import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
 import { useLive } from '../run/live'
 import { previewTemplateParts } from './screenBindings'
 import type { PreviewPart } from './screenBindings'
-import { childrenOf, darken, defaultSize, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange } from './screens'
-import type { ScreenObject } from './screens'
+import { childrenOf, darken, defaultSize, isWidgetKind, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange, WIDGET_DRAG_TYPE, WIDGETS } from './screens'
+import type { ScreenObject, WidgetKind } from './screens'
 import type { ScreensState } from './useScreens'
 import './Screens.css'
 
@@ -217,12 +217,36 @@ function Widget({ object, state, look, typing, program, catalog, onGrab, onOpenD
       {object.kind === 'chart' && <ChartGrid look={look} />}
       {object.kind === 'container' && (
         // LVGL clips what a container holds to the container's inner box (inside its border), with its rounded corners.
-        <div className="lv-content" style={{ inset: box.pad, clipPath: `inset(-${box.pad}px round ${Math.max(0, radius - border)}px)` }}>
+        <div className="lv-content" data-holder={object.id} style={{ inset: box.pad, clipPath: `inset(-${box.pad}px round ${Math.max(0, radius - border)}px)` }}>
           {childrenOf(state.drawn, object.id).map((o) => <Widget key={o.id} object={o} {...props} />)}
         </div>
       )}
       {selected && <div className="screens-handle" title="Drag to resize" onPointerDown={(event) => onGrab(event, object, 'size')} />}
     </div>
+  )
+}
+
+/** The room a palette's sample takes, px: the widget as it starts, shrunk to fit it. */
+const SAMPLE = { w: 72, h: 44 }
+
+/** A label's sample width when it has no width of its own: its text's, near enough. */
+const SAMPLE_LABEL = { w: 40, h: 16 }
+
+/** Widget `kind` as it is put on a screen (its starting values), drawn as on the canvas on the screen's background, shrunk to a palette tile. */
+export function WidgetSample({ kind, state }: { kind: WidgetKind; state: ScreensState }) {
+  const object: ScreenObject = { id: -1, kind, name: kind, parent: -1, ...WIDGETS[kind].start }
+  const own = defaultSize(kind)
+  const w = object.w ?? own?.w ?? SAMPLE_LABEL.w
+  const h = object.h ?? own?.h ?? SAMPLE_LABEL.h
+  const scale = Math.min(1, SAMPLE.w / w, SAMPLE.h / h)
+  const look = lvglLook(state.size?.w ?? 0)
+  const none = () => undefined
+  return (
+    <span className="widget-sample" style={{ width: SAMPLE.w, height: SAMPLE.h, background: look.screen.background, color: look.screen.color }} aria-hidden="true">
+      <span className="widget-sample-body" style={{ width: w, height: h, transform: `scale(${scale})`, left: (SAMPLE.w - w * scale) / 2, top: (SAMPLE.h - h * scale) / 2 }}>
+        <Widget object={object} state={state} look={look} typing={undefined} onGrab={none} onOpenDetails={none} onType={none} onText={none} onTypingDone={none} />
+      </span>
+    </span>
   )
 }
 
@@ -310,7 +334,15 @@ export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDet
     const box = (mode === 'size' ? event.currentTarget.parentElement! : event.currentTarget).getBoundingClientRect()
     setDrag({ id: object.id, mode, startX: event.clientX, startY: event.clientY, baseX: object.x ?? 0, baseY: object.y ?? 0, baseW: Math.round(box.width / zoom), baseH: Math.round(box.height / zoom) })
   }
+  // A palette widget goes into the screen or the container under the pointer (`data-holder`), at the pointer in its content box.
+  const put = (event: { readonly clientX: number; readonly clientY: number; readonly target: EventTarget }, kind: WidgetKind) => {
+    const holder = (event.target as Element).closest<HTMLElement>('[data-holder]')
+    if (!holder) return
+    const box = holder.getBoundingClientRect()
+    state.newWidget(kind, { parent: Number(holder.dataset.holder), x: Math.round((event.clientX - box.left) / zoom), y: Math.round((event.clientY - box.top) / zoom) })
+  }
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' && state.armed) { event.preventDefault(); state.arm(undefined); return }
     const o = state.selected
     if (!o) return
     if (event.key === 'Delete') { event.preventDefault(); state.remove(o.id); return }
@@ -329,12 +361,32 @@ export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDet
 
   return (
     // ui-raw: the stage is a drawing surface, not a control; it takes the keys of the selected widget.
-    <div className="screens-stage" ref={stage} tabIndex={0} onKeyDown={onKey} onPointerDown={() => state.select(shown.id)}>
+    <div className={`screens-stage ${state.armed ? 'is-placing' : ''}`.trim()} ref={stage} tabIndex={0} onKeyDown={onKey} onPointerDown={() => state.select(shown.id)}>
       <div className="screens-frame" style={{ width: size.w * zoom, height: size.h * zoom }}>
         <div
           className={`screens-surface ${state.selectedId === shown.id ? 'is-selected' : ''}`.trim()}
           style={{ width: size.w, height: size.h, transform: `scale(${zoom})`, background: surface.bgColor ?? look.screen.background, color: surface.textColor ?? look.screen.color, fontSize: look.font.size, lineHeight: `${look.font.lineHeight}px`, ...fontStyle(surface.font), ['--zoom' as string]: zoom }}
+          data-holder={shown.id}
           onDoubleClick={onOpenDetails}
+          onPointerDownCapture={(event) => {
+            if (!state.armed || event.button !== 0) return
+            event.stopPropagation()
+            event.preventDefault()
+            put(event, state.armed)
+            stage.current?.focus()
+          }}
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes(WIDGET_DRAG_TYPE)) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'copy'
+          }}
+          onDrop={(event) => {
+            const kind = event.dataTransfer.getData(WIDGET_DRAG_TYPE)
+            if (!isWidgetKind(kind)) return
+            event.preventDefault()
+            put(event, kind)
+            stage.current?.focus()
+          }}
         >
           {childrenOf(state.drawn, shown.id).map((o) => <Widget key={o.id} object={o} state={state} look={look} typing={typing} program={program} catalog={catalog} onGrab={grab} onOpenDetails={onOpenDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
         </div>

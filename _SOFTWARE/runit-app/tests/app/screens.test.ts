@@ -13,7 +13,7 @@ import {
   effectiveRotation, EMPTY_SCREENS, inheritedText, LVGL_DPI, lvglLook, removeObject, renderStartCalls, screenLimits,
   screenOf, displayChain, LOOK, lookOf, readScreens, screenDisplay, screenFonts, screenProblems, screensSection,
   setScreenRotation, startScreen, updateObject, defaultSize, WIDGET_KINDS, WIDGETS, widgetName, kindLabel, darken,
-  RADIUS_ROUND, SHAPE,
+  RADIUS_ROUND, SHAPE, isWidgetKind,
 } from '../../src/app/screens/screens'
 import type { ProjectScreens, ScreenCommand } from '../../src/app/screens/screens'
 import { LVGL_SYMBOLS } from '../../src/app/screens/lvglSymbols'
@@ -50,6 +50,14 @@ describe('the screens of a project', () => {
 
   it('puts a widget only in a screen or a container', () => {
     expect(addWidget(sample(), 'label', 2).id).toBeUndefined()
+  })
+
+  it('puts a widget of the palette where it is let go, in the container under it', () => {
+    const boxed = addWidget(sample(), 'container', 1).screens
+    const put = addWidget(boxed, 'led', 4, 7, 9)
+    expect(put.screens.objects.find((o) => o.id === put.id)).toMatchObject({ kind: 'led', parent: 4, x: 7, y: 9 })
+    expect(WIDGET_KINDS.every(isWidgetKind)).toBe(true)
+    expect(isWidgetKind('screen')).toBe(false)
   })
 
   it('removes an object with everything inside it, and the start with its screen', () => {

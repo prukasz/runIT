@@ -27,7 +27,7 @@ function ObjectRow({ object, state }: { object: ScreenObject; state: ScreensStat
         selected={state.selectedId === object.id}
         badges={start || bound ? (
           <>
-            {bound && <Badge size="compact" tone="accent" title="Bound to VM data"><Link2 className="screens-bound-icon" aria-hidden="true" /></Badge>}
+            {bound && <Badge size="compact" tone="accent" title="Bound to a variable of the program"><Link2 className="screens-bound-icon" aria-hidden="true" /></Badge>}
             {start && <Badge size="compact" tone="info">Start</Badge>}
           </>
         ) : undefined}

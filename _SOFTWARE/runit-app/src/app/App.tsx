@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
-import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, useErrorToast } from '@ui/components'
+import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, ToggleChip, useErrorToast } from '@ui/components'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
 import { DetailsPanel, ExplorerPanel, MainScreen, PanelToggle, ResizeHandle, WorkspaceShell } from '@ui/layout/WorkspaceLayout'
 import { barWidth } from '@ui/layout/panelWidth'
@@ -84,8 +84,9 @@ import { changeProfileLibrary, profileLibrary } from './devices/profileStore'
 import { defaultReadings, readablePower } from './power/powerDisplay'
 import type { CodeState } from './code/useCode'
 import { useScreens } from './screens/useScreens'
-import { rotationLabel, widgetName, WIDGET_KINDS, WIDGETS } from './screens/screens'
-import { KIND_ICONS, ScreensExplorer } from './screens/ScreensExplorer'
+import { rotationLabel, screensOf } from './screens/screens'
+import { ScreensExplorer } from './screens/ScreensExplorer'
+import { WidgetPalette } from './screens/WidgetPalette'
 import { ScreenCanvas } from './screens/ScreenCanvas'
 import { ScreenDataExplorer } from './screens/ScreenDataExplorer'
 import { ScreenDetails } from './screens/ScreenDetails'
@@ -111,7 +112,7 @@ type ScreenMode = (typeof SCREEN_MODES)[number]
 /** What the left panel of the Code view lists: the variables, or the block palette. */
 const CODE_PALETTES = [['variables', 'Variables'], ['blocks', 'Blocks']] as const
 type CodePalette = (typeof CODE_PALETTES)[number][0]
-const SCREEN_PALETTES = [['screens', 'Screens'], ['vm', 'VM data']] as const
+const SCREEN_PALETTES = [['widgets', 'Widgets'], ['screens', 'Screens'], ['vm', 'Variables']] as const
 type ScreenPalette = (typeof SCREEN_PALETTES)[number][0]
 
 /** The left panel's tabs. The Console is not among them: its tab is on the right of the frame (`ViewButton`), with its red dot. */
@@ -411,7 +412,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   const blocks = useBlocks(project, code.engine, devices)
   const screens = useScreens(project, devices, showError)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
-  const [screenPalette, setScreenPalette] = usePersistedChoice<ScreenPalette>('runit.screens.palette', SCREEN_PALETTES.map(([key]) => key), 'screens')
+  const [screenPalette, setScreenPalette] = usePersistedChoice<ScreenPalette>('runit.screens.palette', SCREEN_PALETTES.map(([key]) => key), 'widgets')
   const [pickedScreenSource, setPickedScreenSource] = useState<ScreenSource | undefined>()
   // A variable picked in the centre (its entry) is what the right panel shows; one picked in the tree feeds the selected block's pins.
   const pickVariable: CodeState = { ...code, select: (id) => { blocks.select(undefined); code.select(id) } }
@@ -786,7 +787,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                     <div className="code-left-list">
                       {screenPalette === 'vm'
                         ? <ScreenDataExplorer code={code} program={project.project.program} catalog={code.engine.catalog} picked={pickedScreenSource} onPick={setPickedScreenSource} />
-                        : <ScreensExplorer state={screens} />}
+                        : screenPalette === 'widgets' ? <WidgetPalette state={screens} /> : <ScreensExplorer state={screens} />}
                     </div>
                   </div>
                 )
@@ -865,16 +866,6 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
               )}
               {view === 'Screens' && (
                 <>
-                  {WIDGET_KINDS.map((kind) => {
-                    const Icon = KIND_ICONS[kind]
-                    const name = widgetName(kind)
-                    return (
-                      <button key={kind} aria-label={`Add ${name}`} data-help={`Adds ${name}, ${WIDGETS[kind].help}, to the selected screen or container (else to the selected widget's).`} title={`Add ${name}`}
-                        disabled={!screens.display} onClick={() => screens.newWidget(kind)}>
-                        <Icon aria-hidden="true" />
-                      </button>
-                    )
-                  })}
                   <button aria-label="Rotate display" data-help="Rotates the display by 90° clockwise for this project (0°, 90°, 180°, 270°). Saved with the project and applied on Write and Live."
                     title={!screens.display ? 'Turn the screen on in Project, Display first' : `Rotate display 90° (now ${rotationLabel(screens.rotation)})`} disabled={!screens.display} onClick={screens.rotate}>
                     <RotateCw aria-hidden="true" />
@@ -891,6 +882,11 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                     disabled={screens.selected === undefined} onClick={() => screens.selected && screens.remove(screens.selected.id)}>
                     <Trash2 aria-hidden="true" />
                   </button>
+                  <span className="screens-tabs" role="tablist" aria-label="Screens" data-help="The project's screens: a click shows one on the canvas.">
+                    {screensOf(screens.screens).map((s) => (
+                      <ToggleChip key={s.id} role="tab" aria-selected={screens.shown?.id === s.id} selected={screens.shown?.id === s.id} title={`Show ${s.name}`} onClick={() => screens.select(s.id)}>{s.name}</ToggleChip>
+                    ))}
+                  </span>
                 </>
               )}
               {behind && <span className="remote-mark" title="Everything here is this board, linked to the main one and reached through it">{shownName}</span>}

@@ -14,7 +14,7 @@ import './Screens.css'
 const MAX_ARRAY_SHOWN = 32
 
 /**
- * The VM data tab of the Screens view's left panel: the project's VM variable tree (folders, scalars, strings,
+ * The Variables tab of the Screens view's left panel: the project's VM variable tree (folders, scalars, strings,
  * expandable array elements) and the program's block outputs (each output pin and When done).
  * Click selects a source to bind on the right panel; drag drops it straight onto any widget property or label template.
  */

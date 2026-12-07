@@ -158,6 +158,12 @@ export const WIDGETS: Readonly<Record<WidgetKind, {
   container: { start: { w: 120, h: 80 }, size: { w: 130, h: 130 }, help: 'a box that holds other widgets' },
 }
 
+/** Data type of a palette drag: the widget kind it puts on the screen. */
+export const WIDGET_DRAG_TYPE = 'application/x-runit-widget'
+
+/** Whether a text is a widget kind (what a palette drag carries). */
+export const isWidgetKind = (value: string): value is WidgetKind => (WIDGET_KINDS as readonly string[]).includes(value)
+
 const widgetOf = (kind: ScreenKind) => (kind === 'screen' ? undefined : WIDGETS[kind])
 
 /** An object's range: what it has set, else 0 .. 100. */
