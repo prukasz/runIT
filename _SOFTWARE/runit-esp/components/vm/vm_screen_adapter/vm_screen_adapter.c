@@ -14,11 +14,11 @@
 
 ERR_MODULE_DEFINE(MODULE_ID_VM_SCREEN, ERR_VM_SCREEN_MAP)
 
-_Static_assert(CONFIG_VM_SCREEN_BINDS_MAX <= UINT8_MAX, "an error and a call's ctx carry it in a u8");
+_Static_assert(CONFIG_VM_SCREEN_BINDS_MAX <= UINT8_MAX, "an error carries it in a u8");
 
 /* A SET as sys_screen's router takes it: [MODULE_ID_SCREEN][write][OP_SET][sys_screen_set_t][the value's bytes]. */
 #define SET_HEAD (3u + sizeof(sys_screen_set_t))
-_Static_assert(SET_HEAD + VM_SCREEN_VALUE_MAX <= CMD_DATA_MAX + 1u, "a SET is one request");
+_Static_assert(SET_HEAD + CONFIG_SYS_SCREEN_TEXT_MAX <= CMD_DATA_MAX + 1u, "a SET is one request");
 
 typedef struct {
   uint16_t src;              // the VM object, or the template's index (is_template)
@@ -29,20 +29,16 @@ typedef struct {
   uint8_t every       : 1;   // VM_SCREEN_MODE_EVERY, else LATEST
   uint8_t is_template : 1;   // src is a template's index, else a VM object
   uint8_t dirty       : 1;   // changed since its last SET went out (set on bind for the initial value)
+  uint8_t waiting     : 1;   // LATEST: its SET is on its way, no other is sent
 } bind_t;
 
-/* The table: bound on the router's task, sampled on the VM's, dropped under the program barrier. */
+/* All under the mutex: bound on the router's task, sampled on the VM's, answered on a router task, dropped under the
+   program barrier. */
 static bind_t s_binds[CONFIG_VM_SCREEN_BINDS_MAX];
 static uint32_t s_binds_n;
 static uint32_t s_unseen_pass;  // the first VM pass whose changes the sample has not seen yet
+static uint32_t s_calls;        // SETs on their way, of every binding; a reset keeps it: every call is answered
 U_MUTEX_DEFINE(vm_screen_mutex);
-
-/* What the answers share, without the mutex (atomic): they come on the router's tasks. */
-static uint8_t s_waiting[CONFIG_VM_SCREEN_BINDS_MAX];  // a LATEST binding's SET is on its way: no other is sent
-static uint32_t s_calls;                                // SETs on their way, of every binding
-static uint16_t s_program_gen;                          // moves on at each reset: an older SET's answer frees nothing
-
-#define CALL_CTX(i, gen) ((void *)(uintptr_t)((uint32_t)(i) | ((uint32_t)(gen) << 8)))
 
 /* ---- bindings -------------------------------------------------------------------------------------------------- */
 
@@ -93,10 +89,6 @@ void vm_screen_adapter_clear(void) {
   s_binds_n = 0u;
   s_unseen_pass = 0u;
   vm_screen_template_clear();
-  __atomic_fetch_add(&s_program_gen, 1u, __ATOMIC_ACQ_REL);  // the answers still on their way free nothing
-  for (uint32_t i = 0u; i < CONFIG_VM_SCREEN_BINDS_MAX; i++) {
-    __atomic_store_n(&s_waiting[i], 0u, __ATOMIC_RELEASE);
-  }
 }
 
 /* ---- the sample: on the VM task, at the end of a pass ---------------------------------------------------------- */
@@ -110,7 +102,7 @@ static bool bind_changed(const bind_t *b, uint32_t from) {
 // no such value, a text for a number or a number for a text, a non-finite or out-of-range float.
 static bool bind_encode(const bind_t *b, uint8_t *out, uint32_t *len) {
   if (b->is_template) {
-    *len = vm_screen_template_render((uint8_t)b->src, out, VM_SCREEN_VALUE_MAX);
+    *len = vm_screen_template_render((uint8_t)b->src, out, CONFIG_SYS_SCREEN_TEXT_MAX);
     return true;
   }
   uint8_t type;
@@ -125,7 +117,7 @@ static bool bind_encode(const bind_t *b, uint8_t *out, uint32_t *len) {
     if (type != VM_OBJ_STR) {
       return false;
     }
-    *len = vm_screen_utf8_fit(data, vlen, VM_SCREEN_VALUE_MAX);
+    *len = vm_screen_utf8_fit(data, vlen, CONFIG_SYS_SCREEN_TEXT_MAX);
     memcpy(out, data, *len);
     return true;
   }
@@ -141,45 +133,41 @@ static bool bind_encode(const bind_t *b, uint8_t *out, uint32_t *len) {
   return true;
 }
 
-// A SET's answer, on a router task: the binding may send again (what changed meanwhile goes in its next SET). A refused
-// SET was reported where it ran, by that board's router.
+// A SET's answer (`ctx` its binding), on a router task: the binding may send again (what changed meanwhile goes in its
+// next SET). A refused SET was reported where it ran, by that board's router. One of the program before a reset frees
+// the new binding at its place early: two SETs of one widget on their way at most, in order.
 static err_h on_answer(void *ctx, const cmd_req_t *cmd, uint8_t status, const uint8_t *data, uint32_t len) {
   (void)cmd, (void)status, (void)data, (void)len;
-  const uint32_t c = (uint32_t)(uintptr_t)ctx;
-  if ((uint16_t)(c >> 8) == __atomic_load_n(&s_program_gen, __ATOMIC_ACQUIRE)) {
-    __atomic_store_n(&s_waiting[c & 0xFFu], 0u, __ATOMIC_RELEASE);
-  }
-  __atomic_fetch_sub(&s_calls, 1u, __ATOMIC_ACQ_REL);
+  U_MUTEX_GUARD(vm_screen_mutex);
+  s_binds[(uintptr_t)ctx].waiting = 0u;
+  s_calls--;
   return NULL;
 }
 
-// Sends binding `i`'s value as sys_screen's SET to its board's router. False when it can't go now (every call taken, a
-// full queue, no session to its board): it stays dirty, a later pass sends its newest value.
-static bool send(uint32_t i, const bind_t *b) {
-  uint8_t req[SET_HEAD + VM_SCREEN_VALUE_MAX] = {MODULE_ID_SCREEN, CMD_DIR_WRITE, SCREEN_OP_SET};
+// Sends binding `i`'s value as sys_screen's SET to its board's router, never waited for (its answer can't come before
+// the sample lets the mutex go). False when it can't go now (every call taken, a full queue, no session to its board):
+// it stays dirty, a later pass sends its newest value.
+static bool send(uint32_t i, bind_t *b) {
+  uint8_t req[SET_HEAD + CONFIG_SYS_SCREEN_TEXT_MAX] = {MODULE_ID_SCREEN, CMD_DIR_WRITE, SCREEN_OP_SET};
   const sys_screen_set_t head = {.id = b->widget_id, .prop = b->prop};
   memcpy(&req[3], &head, sizeof(head));
   uint32_t len;
   if (!bind_encode(b, &req[SET_HEAD], &len)) {
     return true;  // nothing to show: nothing waits
   }
-  if (__atomic_add_fetch(&s_calls, 1u, __ATOMIC_ACQ_REL) > CONFIG_VM_SCREEN_CALLS_MAX) {
-    __atomic_fetch_sub(&s_calls, 1u, __ATOMIC_ACQ_REL);
+  if (s_calls >= CONFIG_VM_SCREEN_CALLS_MAX) {
     return false;
   }
-  if (!b->every) {
-    __atomic_store_n(&s_waiting[i], 1u, __ATOMIC_RELEASE);  // before the call: its answer may come at once
-  }
-  void *ctx = CALL_CTX(i, __atomic_load_n(&s_program_gen, __ATOMIC_ACQUIRE));
+  void *ctx = (void *)(uintptr_t)i;
   const cmd_in_t set = {req, SET_HEAD + len};
   err_h e = b->board == CMD_SRC_SELF ? router_inject(set, 0u, on_answer, ctx)
                                      : sys_session_request(b->board, set, 0u, 0u, on_answer, ctx);
   if (e != NULL) {
-    __atomic_store_n(&s_waiting[i], 0u, __ATOMIC_RELEASE);
-    __atomic_fetch_sub(&s_calls, 1u, __ATOMIC_ACQ_REL);
     err_free(e);
     return false;
   }
+  s_calls++;
+  b->waiting = !b->every;
   return true;
 }
 
@@ -191,8 +179,7 @@ void vm_screen_adapter_sample(void) {
     if (bind_changed(b, from)) {
       b->dirty = 1u;
     }
-    const bool ready = b->every || !__atomic_load_n(&s_waiting[i], __ATOMIC_ACQUIRE);
-    if (b->dirty && ready && send(i, b)) {
+    if (b->dirty && !b->waiting && send(i, b)) {
       b->dirty = 0u;
     }
   }

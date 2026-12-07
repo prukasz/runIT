@@ -4,7 +4,7 @@
  * sys_session_request (another board) keep each SET, and the test runs them: sys_screen_set (a spy) and the answer.
  * A binding is checked when it is added; a sample sends a SET for each value that changed (LATEST: none while one is on
  * its way, EVERY: each changed pass), at most CONFIG_VM_SCREEN_CALLS_MAX on their way; the VM's reset drops the
- * bindings, and the answers of their SETs free nothing.
+ * bindings and keeps the count of their SETs still on their way.
  * Run: python test_host/run.py vm_screen_adapter   (test_host/HOST_TESTS.MD) */
 #include <math.h>
 #include <string.h>
@@ -367,21 +367,24 @@ static void test_a_refused_call_loses_nothing_the_next_pass_sends_it(void) {
   TEST_ASSERT_EQUAL_INT32(5, i32_at(last_set(), 0u));
 }
 
-static void test_an_answer_from_before_a_reset_frees_nothing(void) {
-  obj_i32(0u, 10u, 7);
-  TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
-  sample();          // the old program's SET on its way
-  s_hooks.reset();   // OPEN: the program goes
-  TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
-  sample();          // the new binding is not held by the old SET
-  TEST_ASSERT_EQUAL_INT(2, on_way());
-  answer_next(true);  // the old one's answer: the new binding still waits for its own
-  obj_i32(0u, 10u, 8);
+static void test_a_reset_keeps_the_count_of_the_sets_still_on_their_way(void) {
+  for (uint32_t i = 0u; i < CONFIG_VM_SCREEN_CALLS_MAX; i++) {
+    obj_i32(i, (uint16_t)(100u + i), (int32_t)i);
+    TEST_ASSERT_NULL(vm_screen_adapter_bind((uint16_t)(100u + i), 0u, SELF, (uint8_t)(i + 1u), SYS_SCREEN_PROP_VALUE,
+                                            VM_SCREEN_MODE_LATEST));
+  }
+  sample();         // the old program's SETs take every call
+  s_hooks.reset();  // OPEN: the program goes, its SETs stay on their way
+  obj_i32(10u, 10u, 7);
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 50u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
   sample();
-  TEST_ASSERT_EQUAL_INT(1, on_way());
+  TEST_ASSERT_EQUAL_INT(CONFIG_VM_SCREEN_CALLS_MAX, on_way());  // no room yet
+  answer_next(true);  // an old one answered: room for one
+  sample();
+  TEST_ASSERT_EQUAL_INT(CONFIG_VM_SCREEN_CALLS_MAX, on_way());
   run_all();
-  pass();
-  TEST_ASSERT_EQUAL_INT32(8, i32_at(last_set(), 0u));
+  TEST_ASSERT_EQUAL_UINT8(50u, last_set()->id);
+  TEST_ASSERT_EQUAL_INT32(7, i32_at(last_set(), 0u));
 }
 
 static void test_a_refused_or_lost_set_frees_the_binding(void) {
@@ -461,13 +464,13 @@ static void test_a_text_whole_a_long_one_cut_between_characters(void) {
   TEST_ASSERT_EQUAL_UINT32(3u, last_set()->len);
   TEST_ASSERT_EQUAL_STRING_LEN("RUN", (const char *)last_set()->data, 3u);
 
-  char long_text[VM_SCREEN_VALUE_MAX + 2u];
-  memset(long_text, 'a', VM_SCREEN_VALUE_MAX - 1u);
-  memcpy(&long_text[VM_SCREEN_VALUE_MAX - 1u], "\xC3\xB3", 2u);  // "ó" across the end
-  long_text[VM_SCREEN_VALUE_MAX + 1u] = '\0';
+  char long_text[CONFIG_SYS_SCREEN_TEXT_MAX + 2u];
+  memset(long_text, 'a', CONFIG_SYS_SCREEN_TEXT_MAX - 1u);
+  memcpy(&long_text[CONFIG_SYS_SCREEN_TEXT_MAX - 1u], "\xC3\xB3", 2u);  // "ó" across the end
+  long_text[CONFIG_SYS_SCREEN_TEXT_MAX + 1u] = '\0';
   obj_str(0u, 10u, long_text);
   pass();
-  TEST_ASSERT_EQUAL_UINT32(VM_SCREEN_VALUE_MAX - 1u, last_set()->len);
+  TEST_ASSERT_EQUAL_UINT32(CONFIG_SYS_SCREEN_TEXT_MAX - 1u, last_set()->len);
 }
 
 static void test_invalid_or_missing_values_set_nothing(void) {
@@ -542,17 +545,17 @@ static void test_template_missing_nan_and_utf8_truncation(void) {
   TEST_ASSERT_EQUAL_UINT32(5u, last_set()->len);
   TEST_ASSERT_EQUAL_STRING_LEN("--/--", (const char *)last_set()->data, 5u);
 
-  // Output longer than VM_SCREEN_VALUE_MAX is cut cleanly between UTF-8 characters.
-  char big[VM_SCREEN_VALUE_MAX + 2u];
-  memset(big, 'x', VM_SCREEN_VALUE_MAX - 2u);
-  memcpy(&big[VM_SCREEN_VALUE_MAX - 2u], "\xC3\xB3", 2u);  // "ó" pushed past end by prefix "!"
-  big[VM_SCREEN_VALUE_MAX] = '\0';
+  // Output longer than CONFIG_SYS_SCREEN_TEXT_MAX is cut cleanly between UTF-8 characters.
+  char big[CONFIG_SYS_SCREEN_TEXT_MAX + 2u];
+  memset(big, 'x', CONFIG_SYS_SCREEN_TEXT_MAX - 2u);
+  memcpy(&big[CONFIG_SYS_SCREEN_TEXT_MAX - 2u], "\xC3\xB3", 2u);  // "ó" pushed past end by prefix "!"
+  big[CONFIG_SYS_SCREEN_TEXT_MAX] = '\0';
   obj_str(1u, 20u, big);
   const vm_screen_slot_t s1[] = {{.obj_id = 20u, .idx = 0u, .decimals = 0u}};
   const uint8_t fmt2[] = {'!', 0xFFu};
   TEST_ASSERT_NULL(bind_tpl(4u, VM_SCREEN_MODE_LATEST, s1, 1u, fmt2, sizeof(fmt2)));
   pass();
-  TEST_ASSERT_EQUAL_UINT32(VM_SCREEN_VALUE_MAX - 1u, last_set()->len);
+  TEST_ASSERT_EQUAL_UINT32(CONFIG_SYS_SCREEN_TEXT_MAX - 1u, last_set()->len);
 }
 
 static void test_template_shows_seconds_as_a_time_of_day_or_a_duration(void) {
@@ -626,7 +629,7 @@ int main(void) {
   RUN_TEST(test_every_sends_each_changed_pass_without_waiting);
   RUN_TEST(test_at_most_calls_max_on_their_way_the_next_passes_send_the_rest);
   RUN_TEST(test_a_refused_call_loses_nothing_the_next_pass_sends_it);
-  RUN_TEST(test_an_answer_from_before_a_reset_frees_nothing);
+  RUN_TEST(test_a_reset_keeps_the_count_of_the_sets_still_on_their_way);
   RUN_TEST(test_a_refused_or_lost_set_frees_the_binding);
   RUN_TEST(test_another_boards_widget_is_set_by_a_call_to_that_board);
   RUN_TEST(test_another_board_out_of_reach_gets_the_newest_value_once_reached);

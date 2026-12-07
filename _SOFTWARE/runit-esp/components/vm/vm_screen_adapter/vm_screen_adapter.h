@@ -13,14 +13,10 @@
 #include <stdint.h>
 
 #include "errors.h"
-#include "sdkconfig.h"
 #include "utils.h"
 #include "vm_screen_adapter_id.h"
 #include "vm_screen_errors.h"
 #include "vm_screen_template.h"
-
-/** @brief The most bytes of a value a SET carries: a longer text is cut (between characters) to it. */
-#define VM_SCREEN_VALUE_MAX CONFIG_SYS_SCREEN_TEXT_MAX
 
 /** @brief How changes of a bound value are sent to the screen. Wire format: never renumber. */
 //#ref-enum @alias Screen binding mode
