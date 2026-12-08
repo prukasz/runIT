@@ -22,6 +22,16 @@ export const linkKey = (target: RemoteTarget): string =>
 /** A link as the user reads it: `UART1`, `Bluetooth`. */
 export const linkName = (target: RemoteTarget): string => (target.kind === 'uart' ? `UART${target.wire.uart}` : 'Bluetooth')
 
+/**
+ * A board linked to the main one as the connection panel lists it: its name in the project (`board`, once detected), else the BLE
+ * board's advertised name or address, else `Board on UART1`; and the link (`detail`): the BLE address, or the UART.
+ */
+export const linkedBoardRow = (target: RemoteTarget, board: number | undefined, boards: readonly { readonly id: number; readonly name: string }[]): { name: string; detail: string } => {
+  const named = board === undefined ? undefined : boards.find((b) => b.id === board)?.name
+  if (target.kind === 'ble') return { name: named ?? (target.link.name || target.link.addr), detail: target.link.addr }
+  return { name: named ?? `Board on ${linkName(target)}`, detail: linkName(target) }
+}
+
 /** How this board reaches board `id` (CREATE_REMOTE's link, SYS_REMOTE.MD): its BLE central, or a UART (`wired`). */
 export const boardLinkKind = (project: ProjectFile, id: number): 'wired' | 'wireless' => {
   const link = project.links?.find((l) => l.board === id)

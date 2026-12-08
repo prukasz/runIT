@@ -7,6 +7,7 @@ import { DetailsPanel, ExplorerPanel, MainScreen, PanelToggle, ResizeHandle, Wor
 import { barWidth } from '@ui/layout/panelWidth'
 import { usePanels } from '@ui/layout/usePanels'
 import { ConnectionPanel } from './connection/ConnectionPanel'
+import type { LinkedRow } from './connection/ConnectionPanel'
 import { useLink } from './connection/useLink'
 import { useVm } from './useVm'
 import { DebugPanel } from './run/DebugPanel'
@@ -40,7 +41,7 @@ import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, POWER_TAB, 
 import { DisplayScreen } from './display/DisplayScreen'
 import { useRemotes } from './remote/useRemotes'
 import type { RemoteBoard, RemotesState } from './remote/useRemotes'
-import { AWAY_PLATFORM } from './remote/remote'
+import { AWAY_PLATFORM, linkedBoardRow } from './remote/remote'
 import { readPowerRunning, readProjectTag } from './devices/boardSync'
 import type { ProjectTag } from './devices/boardSync'
 import { connectedBoard } from './boards/boards'
@@ -240,7 +241,6 @@ function AppContent() {
   // A board with a project this app does not have is asked about first: until then the connection is no board's.
   const asking = found?.missing === true && !read?.keep
   const identified = !found || asking ? 'pending' : found.open ? 'main' : found.board
-  const runs = found?.runs
   const direct = typeof identified === 'number' ? identified : undefined
   // A Write over this connection: the board runs that project now.
   const onWritten = useCallback((tag: ProjectTag, power: boolean) => setRead({ tag, power }), [])
@@ -280,7 +280,9 @@ function AppContent() {
   const openRemoteDevice = useCallback((board: number, device: number) => { setPendingRemoteDevice({ board, device }); setPerspective(board) }, [setPerspective])
   // Another board's twin shows the main board's values through it (mainTwin.ts).
   const mainTwin = useMemo(() => new MainTwin(), [])
-  const common = { mainTwin, choices, onPerspective: setPerspective, onOpenRemoteDevice: openRemoteDevice, onConsumeInitialDevice: () => setPendingRemoteDevice(undefined), main, runs, onWritten, onPowerRuns, auto, onAuto: setAuto }
+  // The boards linked to the main one, listed under it in the connection panel (a detected one with its id: a click shows it).
+  const linkedRows = remotes.boards.map((r) => ({ key: r.key, state: r.state, ...(r.board !== undefined ? { board: r.board } : {}), ...linkedBoardRow(r.target, r.board, project.project.boards ?? []) }))
+  const common = { mainTwin, choices, linkedRows, onPerspective: setPerspective, onOpenRemoteDevice: openRemoteDevice, onConsumeInitialDevice: () => setPendingRemoteDevice(undefined), main, onWritten, onPowerRuns, auto, onAuto: setAuto }
   return (
     <>
       <Workspace key="main" perspective="main" project={project} remotes={remotes} linked={linked} {...(direct === undefined ? {} : { direct })} foreign={found?.open !== undefined || found?.missing === true} powerRuns={read?.power === true} conn={direct === undefined ? { link: main.link, state: masterState } : idle} active={perspective === 'main'} {...common} />
@@ -309,7 +311,7 @@ function BoardWorkspace({ id, whole, ...rest }: Omit<WorkspaceProps, 'perspectiv
 }
 
 /** The screens over one board: the main one, or (`perspective` a board's id) another board of the project, by that board's own link. */
-function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linked, direct, foreign = false, powerRuns = true, onWritten, onPowerRuns, remote, conn, choices, active, onPerspective, onOpenRemoteDevice, onRemoteWritten, initialDevice, onConsumeInitialDevice, main, runs, auto, onAuto }: {
+function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linked, direct, foreign = false, powerRuns = true, onWritten, onPowerRuns, remote, conn, choices, active, onPerspective, onOpenRemoteDevice, onRemoteWritten, initialDevice, onConsumeInitialDevice, main, linkedRows, auto, onAuto }: {
   perspective: Perspective
   /** The project as this board's view sees it: the whole one, or (another board) that board's part of it. */
   project: ProjectState
@@ -343,8 +345,8 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
   initialDevice?: number
   onConsumeInitialDevice: () => void
   main: ReturnType<typeof useLink>
-  /** The project the board the app is connected to runs, as text. */
-  runs?: string
+  /** The boards linked to the main one, as the connection panel lists them. */
+  linkedRows: readonly LinkedRow[]
   auto: boolean
   onAuto: (on: boolean) => void
 }) {
@@ -1044,7 +1046,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
                 {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
                 onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}
                 onNext={() => void vm.control(vm.stepping === 'step' ? 'next' : 'once')} onRewind={() => void vm.control('restart')} onSlow={(f) => void vm.slowTo(f, runSettings.stepMs)} onStepMs={(ms) => void vm.slowTo(runSettings.slow, ms)} />}
-              {connectionOpen && <ConnectionPanel main={main} runs={runs} auto={auto} onAuto={onAuto} />}
+              {connectionOpen && <ConnectionPanel main={main} linked={linkedRows} shown={perspective} onShow={onPerspective} auto={auto} onAuto={onAuto} />}
             </div>
           )
           : <div className="side-panel-icons">{vm.safe && <SafeStateButton safe={vm.safe} onOpen={() => { setDebugOpen(false); setConnectionOpen(true); panels.setRightOpen(true) }} />}{perspectiveButton}{runButtons}{consoleButton}<PowerLive onBoard={onBoard} layout="column" services={devices.services} devices={devices.devices} readings={powerReadings} connected={state === 'connected'} />{vm.running && <div className="safe-stop-dock">{safeStopButton}</div>}</div>}

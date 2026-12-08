@@ -6,6 +6,7 @@ import type { RememberedBoard } from '../../src/app/connection/board'
 import { BLUETOOTH_OFF, BLUETOOTH_OFF_CHOOSE, BluetoothOff, BoardConnection, NeedsUser } from '../../src/app/connection/connection'
 import type { BoardFinder, BoardStore } from '../../src/app/connection/connection'
 import { answer, elapse, FakeBoard, until } from '../backend/fakes'
+import { linkedBoardRow } from '../../src/app/remote/remote'
 
 const RUNIT: RememberedBoard = { name: 'runit', address: '94:A9:90:DB:32:3E' }
 
@@ -162,5 +163,22 @@ describe('Connect and Forget', () => {
     expect(connection.current.board).toBeUndefined()
     expect(calls.forget).toBe(1)
     connection.close()
+  })
+})
+
+describe('a linked board in the connection panel', () => {
+  const boards = [{ id: 2, name: 'Arm' }]
+  const ble = { kind: 'ble' as const, link: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0, name: 'runit-slave' } }
+  const uart = { kind: 'uart' as const, wire: { uart: 1 } as never }
+
+  it('is named as the project names it once detected, with its link under it', () => {
+    expect(linkedBoardRow(ble, 2, boards)).toEqual({ name: 'Arm', detail: 'AA:BB:CC:DD:EE:FF' })
+    expect(linkedBoardRow(uart, 2, boards)).toEqual({ name: 'Arm', detail: 'UART1' })
+  })
+
+  it('is named by its advertised name, its address or its UART until then', () => {
+    expect(linkedBoardRow(ble, undefined, boards)).toEqual({ name: 'runit-slave', detail: 'AA:BB:CC:DD:EE:FF' })
+    expect(linkedBoardRow({ kind: 'ble', link: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0 } }, 7, boards)).toEqual({ name: 'AA:BB:CC:DD:EE:FF', detail: 'AA:BB:CC:DD:EE:FF' })
+    expect(linkedBoardRow(uart, undefined, boards)).toEqual({ name: 'Board on UART1', detail: 'UART1' })
   })
 })

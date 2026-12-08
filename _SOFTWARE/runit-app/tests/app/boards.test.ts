@@ -419,15 +419,15 @@ describe('the board the app connects to', () => {
   const tag = (project: string, board?: number) => ({ project, name: 'As written', ...(board === undefined ? {} : { board }) })
 
   it('opens the project its tag names, as the board of it the tag names', () => {
-    expect(connectedBoard(tag('robot'), 'other', ['robot', 'other'], read)).toEqual({ open: 'robot', board: 'main', runs: 'Robot' })
-    expect(connectedBoard(tag('robot', 2), 'other', ['robot', 'other'], read)).toEqual({ open: 'robot', board: 2, runs: 'Robot · Arm' })
-    expect(connectedBoard(tag('robot', 2), 'robot', ['robot'], read)).toEqual({ board: 2, runs: 'Robot · Arm' })
+    expect(connectedBoard(tag('robot'), 'other', ['robot', 'other'], read)).toEqual({ open: 'robot', board: 'main' })
+    expect(connectedBoard(tag('robot', 2), 'other', ['robot', 'other'], read)).toEqual({ open: 'robot', board: 2 })
+    expect(connectedBoard(tag('robot', 2), 'robot', ['robot'], read)).toEqual({ board: 2 })
   })
 
   it('is the main board of the open project without a tag, with a project the app lacks, or a board gone from it', () => {
     expect(connectedBoard(undefined, 'robot', ['robot'], read)).toEqual({ board: 'main' })
-    expect(connectedBoard(tag('gone', 2), 'robot', ['robot'], read)).toEqual({ board: 'main', missing: true, runs: 'As written, a project this app does not have' })
-    expect(connectedBoard(tag('robot', 7), 'robot', ['robot'], read)).toEqual({ board: 'main', runs: 'Robot' })
+    expect(connectedBoard(tag('gone', 2), 'robot', ['robot'], read)).toEqual({ board: 'main', missing: true })
+    expect(connectedBoard(tag('robot', 7), 'robot', ['robot'], read)).toEqual({ board: 'main' })
   })
 })
 

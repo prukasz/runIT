@@ -1,18 +1,26 @@
 /* The connection panel (the right panel when the connection button is open) */
 .connection-panel { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
 .connection-panel p { margin: 0; font-size: var(--text-sm); color: var(--muted); }
+.connection-boards { display: flex; flex-direction: column; gap: 10px; }
+.connection-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 8px 15px; border-left: 3px solid transparent; border-radius: 7px; }
+.connection-row.is-active { border-left-color: var(--accent); background: var(--selected); }
+/* The state and the name: a button showing that board, drawn as plain text. */
+.shell .connection-board .connection-show { flex: 1; min-width: 0; height: auto; padding: 0; border: 0; background: none; justify-content: flex-start; align-items: baseline; gap: 10px; text-align: left; }
+.shell .connection-board .connection-show:disabled { opacity: 1; cursor: default; }
+.shell .connection-board .connection-show:not(:disabled):hover .connection-device { color: var(--active); }
 .connection-board { display: flex; align-items: baseline; gap: 10px; }
 .connection-board-label { flex: none; font-size: var(--text-lg); font-weight: 600; }
-.connection-address { margin-top: -10px; color: var(--muted); font-size: var(--text-sm); }
-.connection-device { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-md); text-overflow: ellipsis; white-space: nowrap; }
+.connection-board-label.is-ok { color: var(--status-ok); }
+.connection-board-label.is-warn { color: var(--status-warn); }
+.connection-board-label.is-lost { color: var(--status-lost); }
+.connection-address { color: var(--muted); font-size: var(--text-sm); }
+.connection-board .connection-more { align-self: center; flex: none; color: var(--muted); }
+.connection-device { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-md); text-overflow: ellipsis; white-space: nowrap; }
 .connection-panel .connection-error { color: var(--color-red-soft); }
 .connection-actions { display: flex; flex-direction: column; gap: 8px; }
 .shell .connection-actions .ui-button { width: 100%; height: 46px; padding: 0 18px; border-radius: 7px; border: 1px solid var(--divider); color: var(--active); font-size: var(--text-lg); }
 .shell .connection-actions .ui-button:disabled { opacity: .45; cursor: default; }
 .shell .connection-actions .ui-button:disabled:hover { background: transparent; }
-.connection-scan { display: flex; flex-direction: column; gap: 6px; }
-.shell .connection-scan .ui-button { width: 100%; height: 38px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--divider); color: var(--active); font-size: var(--text-md); text-align: left; }
-.shell .connection-scan .connection-cancel { border-color: transparent; color: var(--muted); text-align: center; }
 
 /* Connect shows the link's state in its colour (styles/status.css): green connected, orange connecting, red reconnecting. It is
    disabled then, but keeps its full colour. Disconnect is red-outlined while there is a link to drop. */
@@ -25,8 +33,6 @@
 .shell .connection-actions .connection-state:is(.is-ok, .is-warn, .is-lost),
 .shell .connection-actions .connection-state:is(.is-ok, .is-warn, .is-lost):hover { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 18%, transparent); color: var(--active); font-weight: 600; }
 .shell .connection-actions .connection-state svg { color: var(--tone); }
-.shell .connection-actions .connection-disconnect.is-armed { border-color: var(--status-lost); color: var(--status-lost); }
-.shell .connection-actions .connection-disconnect.is-armed:hover { background: color-mix(in srgb, var(--status-lost) 14%, transparent); }
 .spinning { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinning { animation: none; } }
