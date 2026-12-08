@@ -2,6 +2,7 @@
 #include <string.h>
 #include "vm_errors.h"
 
+#include "kconfig/vm_core.h"
 #include "nvs_store.h"
 #include "utils.h"
 #include "vm_obj_access.h"

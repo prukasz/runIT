@@ -7,6 +7,7 @@
 
 #include "host_assert.h"
 #include "host_freertos.h"
+#include "kconfig/sys_screen.h"
 #include "sys_event.h"
 #include "sys_render.h"
 #include "sys_screen.h"

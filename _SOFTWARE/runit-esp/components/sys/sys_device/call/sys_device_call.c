@@ -3,7 +3,7 @@
 #include <string.h>
 
 #include "freertos/FreeRTOS.h"
-#include "sdkconfig.h"
+#include "kconfig/sys_device.h"
 #include "sys_device.h"
 #include "sys_device_events.h"
 #include "sys_device_hooks.h"

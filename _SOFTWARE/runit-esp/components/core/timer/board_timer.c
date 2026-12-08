@@ -4,7 +4,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "sdkconfig.h"
+#include "kconfig/timer.h"
 #include "utils.h"
 
 /* The running timers, a list in no order (there are few). Under s_lock, which guards short walks and copies only and

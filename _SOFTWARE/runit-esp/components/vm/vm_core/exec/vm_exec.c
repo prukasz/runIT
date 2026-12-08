@@ -1,4 +1,5 @@
 #include "vm_exec.h"
+#include "kconfig/vm_core.h"
 #include "esp_log.h"
 #include "vm_errors.h"
 #include "utils.h"
@@ -276,11 +277,11 @@ static void run_block(vm_block_h b, vm_block_fn fn) {
   // per-call bits only; VM_BLK_RT_SPAN_BAD and anything sticky survives
   b->cfg.rt &= (uint8_t)~VM_BLK_RT_PER_CALL;
 
-#ifdef CONFIG_VM_PASS_PROFILE
+#if CONFIG_VM_PASS_PROFILE
   const uint64_t block_t0 = vm_clock_us();
 #endif
   fn(b);
-#ifdef CONFIG_VM_PASS_PROFILE
+#if CONFIG_VM_PASS_PROFILE
   vm_stats_block(b->cfg.block_idx, b->cfg.block_type, (uint32_t)(vm_clock_us() - block_t0));
 #endif
 

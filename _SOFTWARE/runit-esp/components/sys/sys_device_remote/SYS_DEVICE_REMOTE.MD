@@ -20,7 +20,7 @@ Nothing depends on this component, so it may use them all. `app/runit` starts it
 | `router/sys_device_remote_router.h` / `.c` | The remote interface: SUBSCRIBE, UNSUBSCRIBE (`MODULE_ID_REMOTE`). The header has the op table (`REMOTE_OPERATIONS`) and the frame (`sys_device_remote_ref_t`); the router registers itself |
 | `router/contract_remote.json` | The router's descriptor |
 | `errors/` | `ERR_SYS_DEVICE_REMOTE_MAP` (`MODULE_ID_REMOTE`), the messages |
-| `Kconfig` | The subscriptions, the queue, the task |
+| `Kconfig.runit` | The subscriptions, the queue, the task |
 | `AGENTS.md` | Rules for changing this folder |
 
 ## Init

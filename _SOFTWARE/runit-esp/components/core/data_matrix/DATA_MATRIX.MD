@@ -56,7 +56,7 @@ Each port keeps its own targets, as 1-byte places in the table, so a send copies
 
 They are frames of the board's record (`SYS_ACTIONS_ID_DATA_MATRIX`), replayed at every start: the board's record makes the providers before it links them.
 
-## Config (`Kconfig`)
+## Config (`Kconfig.runit`)
 
 `DATA_MATRIX_PORTS` 64 (one place is 16 B on the board: 1024 B), `DATA_MATRIX_TARGETS` 8 (the router's and the streams' ports are linked with every session; a send takes a pointer each of the sender's stack: 32 B).
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "kconfig/errors.h"
+
 /**
  * @file err_macros.h
  * @brief Every macro of the errors component: the tags (ERR_TAG, ERR_TAGS_DECLARE, every map's), the node size, the
@@ -11,7 +13,6 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-#include "sdkconfig.h"
 
 /* ----------------------------------------------------------------------------
  * Tags

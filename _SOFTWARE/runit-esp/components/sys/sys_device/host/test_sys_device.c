@@ -5,6 +5,7 @@
  * board device runs last, since a board device can't be removed. The lock timeout is short here (host config).
  * Run: python test_host/run.py sys_device   (test_host/HOST_TESTS.MD) */
 #include <string.h>
+#include "kconfig/sys_device.h"
 #include "module_id.h"
 #include "unity.h"
 #include "host_assert.h"

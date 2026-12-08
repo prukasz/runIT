@@ -10,7 +10,7 @@ A component's host/host_test.json says what to build:
     sources   its .c files (relative to the component folder) built together with the tests
     tests     the test files (each has a main() with Unity: it is one executable)
     includes  more include folders of the component (relative to it), when its CMakeLists has more than "."; `x/*`: each
-    config    a header with the component's CONFIG_* defaults (becomes part of the generated sdkconfig.h)
+    config    a header with the component's CONFIG_* defaults (included by the generated sdkconfig.h and kconfig/*.h)
     deps      other components whose sources (and config) are built in too
     variants  name -> extra compiler flags; the tests run once per variant
 Only the platform is replaced (test_host/include, test_host/src); the component's code is the real one.
@@ -29,6 +29,7 @@ UNITY = ROOT / "vendor" / "unity"
 FAKE_RTOS = ROOT / "vendor" / "fake-freertos"   # the kernel's headers and its model (HOST_TESTS.MD)
 CFLAGS = ["-std=gnu11", "-Wall", "-Wextra", "-g", "-pthread"]  # -pthread: a task has a thread (host_freertos.c)
 COMPONENT_ROOTS = [FW / "components"]
+KCONFIGS = sorted((FW / "components").rglob("Kconfig.runit"))  # a component's options: kconfig/<its folder>.h
 
 
 def rel(path):
@@ -68,12 +69,16 @@ def build_and_run(name, comps, variant, flags, test_filter):
     out = BUILD / name / variant
     out.mkdir(parents=True, exist_ok=True)
 
-    # sdkconfig.h: the config headers of the component and its deps
+    # sdkconfig.h and every kconfig/<component>.h (the firmware's, tools/runit_config.py): the config headers of the
+    # component and its deps
     cfg = ["#pragma once"]
     for p in parts:
         if comps[p][1].get("config"):
             cfg.append(f'#include "{(comps[p][0] / comps[p][1]["config"]).as_posix()}"')
     (out / "sdkconfig.h").write_text("\n".join(cfg) + "\n", encoding="utf-8")
+    (out / "kconfig").mkdir(exist_ok=True)
+    for kconfig in KCONFIGS:
+        (out / "kconfig" / f"{kconfig.parent.name}.h").write_text("\n".join(cfg) + "\n", encoding="utf-8")
 
     incs = [out, ROOT / "include", FAKE_RTOS / "freertos", UNITY]
     for p in parts:  # the component folder and the include folders its CMakeLists names beyond it

@@ -4,8 +4,8 @@
 
 #include "board_id.h"
 #include "board_timer.h"
+#include "kconfig/sys_session.h"
 #include "router_queue.h"
-#include "sdkconfig.h"
 #include "sys_data_provider.h"
 #include "sys_data_provider_events.h"
 #include "sys_event.h"

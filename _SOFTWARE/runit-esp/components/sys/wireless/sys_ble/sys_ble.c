@@ -2,7 +2,7 @@
 #include <string.h>
 
 #include "host/ble_hs.h"
-#include "sdkconfig.h"
+#include "kconfig/sys_ble.h"
 #include "sys_ble_internal.h"
 #include "utils.h"
 

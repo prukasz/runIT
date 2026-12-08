@@ -9,6 +9,7 @@
 #include <assert.h>
 #include <string.h>
 #include "err_internal.h"
+#include "kconfig/errors.h"
 
 ERR_MODULE_DEFINE(MODULE_ID_CORE, ERR_CORE_MAP)
 

@@ -2,7 +2,7 @@
 
 #include "err_record.h"
 #include "esp_log.h"
-#include "sdkconfig.h"
+#include "kconfig/sys_device_policy.h"
 #include "sys_device.h"
 #include "sys_device_driver.h"
 #include "sys_device_events.h"

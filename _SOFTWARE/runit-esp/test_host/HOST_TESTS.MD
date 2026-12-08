@@ -52,7 +52,7 @@ Create `components/<group>/<name>/host/`:
    }
    ```
    `sources`, `tests` and `includes` (optional: more include folders, when the component's `INCLUDE_DIRS` has more than `"."`, e.g. `["errors"]`; `"core/*"` is every folder in `core/`) are relative to the component folder. `deps` are other components with a `host_test.json`: their sources and config are built in and their folder is on the include path (a component needs the dependencies its code includes). `variants` (optional) are extra compiler flags; the tests run once per variant.
-2. `foo_host_config.h`: the component's `CONFIG_*` defaults from its Kconfig, each `#ifndef`-guarded so a variant can override it. `run.py` makes an `sdkconfig.h` that includes the config of the component and its deps.
+2. `foo_host_config.h`: the component's `CONFIG_*` defaults from its Kconfig, each `#ifndef`-guarded so a variant can override it. `run.py` makes an `sdkconfig.h` and every `kconfig/<component>.h` (the firmware's headers of the components' options) that include the config of the component and its deps.
 3. `test_foo.c`: Unity, with its own `main()`:
    ```c
    #include "unity.h"

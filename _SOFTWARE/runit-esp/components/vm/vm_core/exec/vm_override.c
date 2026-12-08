@@ -1,6 +1,7 @@
 #include "vm_override.h"
 #include <string.h>
 #include "esp_log.h"
+#include "kconfig/vm_core.h"
 #include "vm_errors.h"
 #include "utils.h"
 #include "vm_obj_access.h"

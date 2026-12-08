@@ -3,8 +3,8 @@
 #include "board_id_port.h"
 #include "cmd.h"
 #include "host_assert.h"
+#include "kconfig/board_id.h"
 #include "nvs_store.h"
-#include "sdkconfig.h"
 #include "unity.h"
 
 extern void host_nvs_store_reset(void);

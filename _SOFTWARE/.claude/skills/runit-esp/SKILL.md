@@ -18,7 +18,7 @@ Session context and hardware: `runit-root` skill ([SKILL.md](../runit-root/SKILL
 | [architecture.md](architecture.md) | How the components fit together: layers, boot, the command / stream / error / event flows, where each piece is wired |
 | [conventions.md](conventions.md) | Writing or changing any firmware code: static RTOS objects (`utils.h`), constants vs Kconfig, no leftovers, validate once, naming, comments and docs |
 | [errors.md](errors.md) | Raising, propagating, reporting errors; severities; adding tags |
-| [build.md](build.md) | Building, Kconfig changes (reconfigure / refresh-config), flashing, serial capture, clangd, **test suites** (§6: router, VM, board, BLE) |
+| [build.md](build.md) | Building, the two configurations (ESP-IDF's `sdkconfig`, the components' `Kconfig.runit` and `runit.config`), flashing, serial capture, clangd, **test suites** (§6: router, VM, board, BLE) |
 
 ## Component docs
 
@@ -65,7 +65,7 @@ Descriptors (`device_*.json`, `contract_*.json`, `block_*.json`, `errors.json`, 
 ## Quick build
 
 ```powershell
-cd C:\Users\Lukasz\Documents\runIT\_SOFTWARE\runit-esp; .\build.ps1   # .\build.ps1 reconfigure after a Kconfig or a new folder
+cd C:\Users\Lukasz\Documents\runIT\_SOFTWARE\runit-esp; .\build.ps1   # .\build.ps1 reconfigure after sdkconfig.defaults or a new folder
 ```
 
-After editing any `Kconfig`: run `idf.py reconfigure`. If you changed an option's `default`, run `idf.py refresh-config --policy=kconfig` instead. See [build.md](build.md) §3.
+A component's options are in its `Kconfig.runit` (values in `runit-esp/runit.config`, `python tools/runit_config.py menuconfig`): a change needs only a build, and rebuilds the files that include its `kconfig/<component>.h`. ESP-IDF's are in `sdkconfig.defaults`: `idf.py reconfigure` after a change. See [build.md](build.md) §3.

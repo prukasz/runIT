@@ -6,7 +6,7 @@
  */
 #include <stdbool.h>
 
-#include "sdkconfig.h"
+#include "kconfig/sys_screen.h"
 #include "sys_event.h"
 #include "sys_render.h"
 #include "sys_screen.h"

@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "sdkconfig.h"
+#include "kconfig/vm_screen_adapter.h"
 #include "vm_obj.h"
 #include "vm_obj_access_core.h"
 #include "vm_screen_errors.h"

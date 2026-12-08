@@ -4,7 +4,6 @@
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_uuid.h"
-#include "sdkconfig.h"
 #include "sys_ble_internal.h"
 #include "utils.h"
 

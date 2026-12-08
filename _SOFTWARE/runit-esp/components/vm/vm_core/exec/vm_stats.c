@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "kconfig/vm_core.h"
 #include "vm_clock.h"
 #include "vm_store.h"
 
@@ -25,7 +26,7 @@ void vm_exec_reset_stats(void) {
   s_stats.last_pass_us = 0;
 }
 
-#ifdef CONFIG_VM_PASS_PROFILE
+#if CONFIG_VM_PASS_PROFILE
 
 static const char* TAG = "vm_exec";  // the log lines keep the supervisor's tag
 
@@ -132,7 +133,7 @@ void vm_stats_pass_end(bool completed, uint32_t dur_us) {
   if (!completed) return;
   s_stats.last_pass_us = dur_us;
   s_stats.pass_cnt++;
-#ifdef CONFIG_VM_PASS_PROFILE
+#if CONFIG_VM_PASS_PROFILE
   profile_pass(dur_us);
 #endif
 }

@@ -141,7 +141,7 @@ export interface ScreenBindingCall {
 
 const VM_SCREEN = 'VM_SCREEN'
 
-/** The board's binding & template limits from `vm_screen_adapter/Kconfig`. */
+/** The board's binding & template limits from `vm_screen_adapter/Kconfig.runit`. */
 export const bindingLimits = () => ({
   binds: bundledLimit('VM_SCREEN_BINDS_MAX'),
   templates: bundledLimit('VM_SCREEN_TEMPLATES_MAX'),

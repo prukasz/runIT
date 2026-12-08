@@ -1,5 +1,5 @@
 #pragma once
-#include <sdkconfig.h>
+#include "kconfig/vm_core.h"
 #include "utils.h"
 
 /*
@@ -21,7 +21,7 @@ void vm_stats_pass_end(bool completed, uint32_t dur_us);
 
 typedef enum vm_phase_e { VM_PH_EVENTS, VM_PH_BLOCKS, VM_PH_SAMPLE, VM_PH_RETAIN, VM_PH_COUNT } vm_phase_e;
 
-#ifdef CONFIG_VM_PASS_PROFILE
+#if CONFIG_VM_PASS_PROFILE
 /** @brief Top of a pass (@p t0_us): the cycle time, and the start of the first phase. */
 void vm_stats_pass_begin(uint64_t t0_us);
 /** @brief End of a phase: the time since the end of the previous one (the clock read here). */

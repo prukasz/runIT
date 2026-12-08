@@ -21,6 +21,7 @@
 #if defined(CONFIG_USJ_ENABLE_USB_SERIAL_JTAG) && CONFIG_USJ_ENABLE_USB_SERIAL_JTAG
 #include "soc/usb_pins.h"
 #endif
+#include "kconfig/device_esp_gpio.h"
 #include "sys_device_driver.h"
 #include "sys_event.h"
 #include "sys_io_driver.h"

@@ -1,5 +1,6 @@
 #include "vm_store.h"
 #include <string.h>
+#include "kconfig/vm_core.h"
 #include "vm_errors.h"
 #include "esp_heap_caps.h"
 #include "vm_obj_dyn.h"

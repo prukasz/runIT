@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "cmd.h"
+#include "kconfig/sys_event_stream.h"
 #include "sys_session_events.h"
 #include "utils.h"
 

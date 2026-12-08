@@ -12,7 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#include "sdkconfig.h"
+#include "kconfig/device_spi_lcd.h"
 #include "sys_device_driver.h"
 #include "sys_display_contract/sys_display_contract.h"
 #include "sys_io_contract.h"

@@ -4,8 +4,9 @@
 #include <string.h>
 
 #include "cmd.h"
+#include "kconfig/sys_screen.h"
+#include "kconfig/vm_screen_adapter.h"
 #include "router_queue.h"
-#include "sdkconfig.h"
 #include "sys_screen.h"
 #include "sys_screen_router.h"
 #include "sys_event.h"

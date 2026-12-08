@@ -10,7 +10,7 @@ Component `components/sys/sys_power_manager/`. It watches one board input, the p
 | `sys_power_manager.c` | Periodic `board_timer` tick, budget, the POWER_VREG interceptor, source, battery, response matrix, settings. `WHOLE_ARCHIVE` (error tag registration) |
 | `router/sys_power_manager_router.c/.h` | Remote interface, root key `MODULE_ID_PWRM` (also its error module and the module of its events). The header publishes every op (`SYS_PWRM_OP_*`, with its sides); the frames are the settings structs of `sys_power_manager.h` |
 | `router/contract_power_manager.json` | The router's descriptor (`templates/`) |
-| `Kconfig` | Period (1 s), rails (4), budget step (250 mW), input warning (90 %), battery hysteresis (3 %) |
+| `Kconfig.runit` | Period (1 s), rails (4), budget step (250 mW), input warning (90 %), battery hysteresis (3 %) |
 | `AGENTS.md` | Rules for changing this folder |
 
 ## Board description (`sys_power_board_t`)

@@ -65,6 +65,6 @@ A provider carries bytes and knows nothing of what they are. It is a stream port
 
 The registry publishes them, deferred (`SYS_EVENT_PUBLISH_DEFER`: CREATE and REMOVE hold its locks, `sys_data_provider_set_up` comes under a driver's), so a listener may CREATE or REMOVE a provider. `UP` and `DOWN` come on a change of `STATE_UP` only; one set while the driver's create runs (a BLE client connected already) comes before `CREATED`, whose `state` has it.
 
-## Config (`Kconfig`)
+## Config (`Kconfig.runit`)
 
 `SYS_DATA_PROVIDER_MAX` 8 (the slots), `SYS_DATA_PROVIDER_SIZE` 64 (the largest driver struct), `SYS_DATA_PROVIDER_TYPES` 8.

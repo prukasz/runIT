@@ -5,7 +5,7 @@
  */
 
 #include "errors.h"
-#include "sdkconfig.h"
+#include "kconfig/provider_uart.h"
 #include "sys_data_provider.h"
 #include "sys_data_provider_driver.h"
 #include "sys_device.h"

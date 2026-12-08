@@ -1,5 +1,6 @@
 #include "sys_power_manager_router.h"
 
+#include "kconfig/sys_power_manager.h"
 /* The settings: the module's getter and setter, bound by the table. */
 ROUTER_GETTER(PWRM, OP_CONFIG, sys_power_manager_get_config)
 ROUTER_SETTER(PWRM, OP_CONFIG, sys_power_manager_set_config)

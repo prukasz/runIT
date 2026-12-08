@@ -18,7 +18,7 @@ Component `components/core/errors/`. The foundational error handling and propaga
 | `errors/core_errors.h` / `errors/errors_core.json` | The core tags, as every module's errors: `MODULE_ID_CORE` (no module), `ERR_CORE_MAP` (`ERR_POOL_EMPTY`, `ERR_ESP_ERR`, `ERR_RECORD_CUT`, `ERR_NULL_PTR`, `ERR_RANGE`, `ERR_RANGE_F`) and their user messages (and hints: what to do). Each module has its map `<component>_errors.h` and its `errors_<module>.json` in the `errors/` folder of its component |
 | `errors_id.h` | `MODULE_ID_ERRORS`: the number of the errors' stream (its port in the data matrix, its PUSH key; DATA_MATRIX.MD "Every byte of a provider through the matrix"); not the tags' module, which is each module's own |
 | `CMakeLists.txt` | Component registration and source files |
-| `Kconfig` | Configuration for call-site info, pool size, line buffer length, module limits |
+| `Kconfig.runit` | Configuration for call-site info, pool size, line buffer length, module limits |
 | `host/` | Host tests: `test_errors.c`, `host_test.json`, `errors_host_config.h` (see Tests); not part of the firmware build |
 | `AGENTS.md` | Rules for changing this folder |
 

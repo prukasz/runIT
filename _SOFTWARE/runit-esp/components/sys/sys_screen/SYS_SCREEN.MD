@@ -16,7 +16,7 @@ Folder `components/sys/sys_screen/`, layer `sys`, module `MODULE_ID_SCREEN` (`sy
 | `sys_screen_id.h` | `MODULE_ID_SCREEN`: the module of the errors and the router's key |
 | `errors/sys_screen_errors.h` | `ERR_SYS_SCREEN_MAP`: the error tags |
 | `errors/errors_sys_screen.json` | The tags' user messages |
-| `Kconfig` | `CONFIG_SYS_SCREEN_OBJECTS_MAX` (the size of the table: screens and widgets), `CONFIG_SYS_SCREEN_TEXT_MAX` (the longest text, bytes) |
+| `Kconfig.runit` | `CONFIG_SYS_SCREEN_OBJECTS_MAX` (the size of the table: screens and widgets), `CONFIG_SYS_SCREEN_TEXT_MAX` (the longest text, bytes) |
 | `host/` | Host tests (`test_sys_screen.c`), their config |
 | `CMakeLists.txt` | Requires `errors`, `cmd`, `router`, `utils`; privately `sys_event`, `sys_render`, `lvgl`; `WHOLE_ARCHIVE` |
 | `AGENTS.md` | Rules for changing this folder |

@@ -2,6 +2,7 @@
  * per episode, program time, telemetry, retained values, runtime writes, the safe state and the fault latch. The
  * blocks are the test's own (COPY, FAIL, CLOCK): the core knows no block. */
 #include "host_assert.h"
+#include "kconfig/vm_core.h"
 #include "nvs_store.h"
 #include "sys_actions.h"
 #include "sys_system.h"

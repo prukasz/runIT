@@ -1,6 +1,7 @@
 #pragma once
 #include <sdkconfig.h>
 #include "errors.h"
+#include "kconfig/vm_core.h"
 #include "vm_obj.h"
 
 /*

@@ -1,8 +1,9 @@
 #include "router_queue.h"
+#include "kconfig/errors.h"
+#include "kconfig/router_queue.h"
 #include "err_record.h"
 #include "err_sink.h"
 #include "router_queue_internal.h"
-#include "sdkconfig.h"
 
 ERR_MODULE_DEFINE(MODULE_ID_ROUTER_QUEUE, ERR_ROUTER_QUEUE_MAP)
 

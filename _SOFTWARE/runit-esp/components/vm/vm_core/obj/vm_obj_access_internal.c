@@ -2,6 +2,7 @@
 #include <limits.h>
 #include <math.h>
 #include <string.h>
+#include "kconfig/vm_core.h"
 #include "vm_errors.h"
 #include "vm_obj_dyn.h"
 

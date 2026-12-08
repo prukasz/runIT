@@ -11,7 +11,7 @@ Component `components/sys/sys_event/`. One publisher, any number of listeners: a
 | `sys_event.c` | The subscription table, publish, hold and release, the lanes' rings and tasks |
 | `errors/sys_event_errors.h` | `ERR_SYS_EVENT_MAP`, the module's error tags (included by `sys_event.h`) |
 | `errors/errors_event.json` | The error messages |
-| `Kconfig` | Subscriptions, largest payload, each lane's queue and task |
+| `Kconfig.runit` | Subscriptions, largest payload, each lane's queue and task |
 | `CMakeLists.txt` | The component: requires `errors`; privately `utils`, `time`, `freertos` |
 | `AGENTS.md` | Rules for changing this folder |
 
@@ -163,7 +163,7 @@ The deferred events and the queued listeners go through **lanes**: each lane is 
 - **One task per lane**: A constructor (before `app_main`) starts them all. A task takes one item from its ring, copies it (so the room is free again before a slow listener runs), turns an ISR's uptime into the clock's time, reports its lane's ISR drops not reported yet, then runs the inline listeners of a deferred event and the queued listeners of its lane.
 - In one lane a slow listener still holds up the events behind it.
 - `CONFIG_SYS_EVENT_<LANE>_TASK_STACK` (4096). The SYS lane is above the DEVICE lane, so a flood of device events can't hold the system's back; both are above the router work task (5) and below the urgent task (15).
-- **Adding a lane**: a row in `SYS_EVENT_LANES` and its `SYS_EVENT_<LANE>_QUEUE_BYTES`, `_TASK_PRIO`, `_TASK_STACK` in the Kconfig (and in `host/sys_event_host_config.h`); up to 16 lanes (4 bits of the flags).
+- **Adding a lane**: a row in `SYS_EVENT_LANES` and its `SYS_EVENT_<LANE>_QUEUE_BYTES`, `_TASK_PRIO`, `_TASK_STACK` in `Kconfig.runit` (and in `host/sys_event_host_config.h`); up to 16 lanes (4 bits of the flags).
 
 ## Limits
 

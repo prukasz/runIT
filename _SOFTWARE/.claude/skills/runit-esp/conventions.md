@@ -28,7 +28,7 @@ How the macros work:
 - `U_*_DEFINE` (except tasks) builds the object in an `__attribute__((constructor))` function, run before the scheduler starts, so init functions never create these objects.
 - The handle is `NULL` until its own constructor has run, and constructors of different files run in **unspecified order**: a constructor never uses a handle defined in another file. Constructors are used for the type tables (architecture.md §2) and for a module's own boot registration (its task, its port in the data matrix, its event subscriptions, its timers): what only touches static tables under a spinlock, never an object of another file, and ends in `err_boot(...)` (a failure there is a wrong build: it aborts). An `*_init()` is left for what needs a run-time value or a parameter (the NVS partition, a stored setting, the board's id) or an order the constructors do not give (`router_init`: after the data matrix's start).
 - Start tasks in the component's init behind a guard, `if (h == NULL) U_TASK_START(...)`: starting a task twice re-initializes the running task's TCB.
-- Stack sizes, priorities and depths come from Kconfig (`CONFIG_<COMPONENT>_*`), not literals (§2).
+- Stack sizes, priorities and depths come from the component's `Kconfig.runit` (`CONFIG_<COMPONENT>_*`), not literals (§2).
 
 ### Open `utils.h` fixes
 
@@ -42,15 +42,15 @@ How the macros work:
 ## 2. Constants and configuration
 
 - **Internal constants** of one file (register addresses, bit masks, protocol offsets, internal limits) are `#define`d at the top of that `.c` file. They go in a header only when another component needs them.
-- **Tunables** (buffer sizes, queue depths, stack sizes, task priorities / cores, timeouts, counts, IDs, anything a user may want to change) go in the owning component's `Kconfig` under its menu, used as `CONFIG_<COMPONENT>_<NAME>`. A limit the app should know is marked `#@limit` (published by `templates/sync.sh`).
-- After adding or changing Kconfig options run `idf.py reconfigure`; after changing a default, `idf.py refresh-config --policy=kconfig` ([build.md](build.md) §3). `sdkconfig` is generated and not tracked: a setting the firmware needs goes in `runit-esp/sdkconfig.defaults`.
+- **Tunables** (buffer sizes, queue depths, stack sizes, task priorities / cores, timeouts, counts, IDs, anything a user may want to change) go in the owning component's `Kconfig.runit` under its menu (never a `Kconfig`: that is ESP-IDF's `sdkconfig.h`, which every file includes), used as `CONFIG_<COMPONENT>_<NAME>` from `#include "kconfig/<component>.h"`, in every file that names one ([build.md](build.md) §3). A limit the app should know is marked `#@limit` (published by `templates/sync.sh`).
+- A changed option of a `Kconfig.runit` needs only a build. ESP-IDF's own settings go in `runit-esp/sdkconfig.defaults` (then `idf.py reconfigure`); `sdkconfig` and `runit.config` are generated and not tracked.
 - **No fallback `#ifndef X` / `#define X` pairs** for values that come from Kconfig or another header: a missing value must fail the build. Include guards are `#pragma once`.
-- Kconfig bools in a runtime `if`: `IS_ENABLED(CONFIG_X)` (ESP-IDF's), because a disabled bool is not defined.
+- A bool of a `Kconfig.runit` is `1` or `0`, always defined: `#if CONFIG_X` or `if (CONFIG_X)`, never `#ifdef`. An ESP-IDF bool off is not defined: `#ifdef`, `defined(CONFIG_X)` or `IS_ENABLED(CONFIG_X)`.
 
 ## 3. Changing code — no leftovers
 
 - When replacing an API, name, macro or constant, **remove the old one** and update every caller in the same change. No compatibility aliases, `#define OLD NEW`, wrappers kept for old callers or duplicate definitions.
-- Kconfig options are renamed or removed outright (and reconfigured), never shadowed by a second option.
+- Kconfig options are renamed or removed outright, never shadowed by a second option.
 - Dead code is removed, not commented out.
 - Comments and docs describe the code as it is: no history (what the code was, what it no longer does, where it came from), no dates of changes, no references to removed code.
 - **No versioning before release.** Wire formats, stored records and descriptors change in place: no version bytes or fields, no "v2" labels, no code that accepts several formats. The firmware, the descriptors (`templates/sync.sh`) and the app are updated together.

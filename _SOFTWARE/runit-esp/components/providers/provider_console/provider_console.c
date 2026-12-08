@@ -7,6 +7,7 @@
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
 #include "errors.h"
+#include "kconfig/provider_console.h"
 #include "provider_console.h"
 #include "sdkconfig.h"
 #include "sys_data_provider_driver.h"

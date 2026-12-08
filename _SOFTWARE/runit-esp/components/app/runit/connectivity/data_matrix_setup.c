@@ -1,11 +1,12 @@
 #include "runit_connectivity.h"
 
 #include "errors_id.h"
+#include "kconfig/sys_session.h"
+#include "kconfig/sys_system.h"
 #include "provider_ble.h"
 #include "provider_console.h"
 #include "router_id.h"
 #include "runit_ids.h"
-#include "sdkconfig.h"
 #include "sys_ble.h"
 #include "sys_data_provider.h"
 #include "sys_device_remote_id.h"

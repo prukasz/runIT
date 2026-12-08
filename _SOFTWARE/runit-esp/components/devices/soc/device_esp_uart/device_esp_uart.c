@@ -11,6 +11,7 @@
 #include "driver/gpio.h"
 #include "driver/uart.h"
 #include "esp_intr_alloc.h"
+#include "kconfig/device_esp_uart.h"
 #include "sys_io_driver.h"
 #include "sys_uart_codec.h"
 #include "sys_uart_contract.h"

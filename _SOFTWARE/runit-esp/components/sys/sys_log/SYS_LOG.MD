@@ -11,7 +11,7 @@ Component `runit-esp/components/sys/sys_log/`. Controls what `ESP_LOG*` prints, 
 | `router/sys_log_router.h` / `.c` | Remote interface (`MODULE_ID_LOG`, `LOG_OPERATIONS`), self-registers via `ROUTER_MODULE_REGISTER(MODULE_ID_LOG, sys_log_router)` |
 | `router/contract_log.json` | Router contract descriptor (`router_key`: 42) |
 | `sys_log_id.h`, `errors/` | `MODULE_ID_DECLARE(MODULE_ID_LOG, 0x..)` (`sys_log_id.h`), `ERR_LOG_BAD_LEVEL{level, max}`, `errors_log.json` |
-| `Kconfig` | `SYS_LOG_ERRORS_KEPT` (default 16) |
+| `Kconfig.runit` | `SYS_LOG_ERRORS_KEPT` (default 16) |
 
 ## Behaviour
 

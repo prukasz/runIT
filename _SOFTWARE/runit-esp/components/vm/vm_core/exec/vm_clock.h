@@ -1,6 +1,6 @@
 #pragma once
 #include "board_time.h"
-#include "sdkconfig.h"
+#include "kconfig/vm_core.h"
 #include "vm_errors.h"
 #include "errors.h"
 

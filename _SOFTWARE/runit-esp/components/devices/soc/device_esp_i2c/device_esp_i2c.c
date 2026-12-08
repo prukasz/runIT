@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "driver/i2c_master.h"
-#include "sdkconfig.h"
+#include "kconfig/device_esp_i2c.h"
 #include "soc/soc_caps.h"
 #include "sys_device_driver.h"
 #include "sys_i2c_contract.h"

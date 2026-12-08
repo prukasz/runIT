@@ -17,7 +17,7 @@
 #include "cmd.h"
 
 #include "freertos/FreeRTOS.h"
-#include "sdkconfig.h"
+#include "kconfig/data_matrix.h"
 
 _Static_assert(CONFIG_DATA_MATRIX_PORTS < 0xFF, "a port's place is a u8, 0xFF is none");
 

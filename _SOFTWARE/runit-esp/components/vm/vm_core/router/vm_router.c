@@ -2,6 +2,7 @@
 #include <string.h>
 #include "vm_errors.h"
 
+#include "kconfig/vm_core.h"
 #include "vm_blocks.h"
 #include "vm_clock.h"
 #include "vm_cursor.h"

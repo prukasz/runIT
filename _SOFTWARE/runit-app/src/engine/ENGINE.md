@@ -81,7 +81,7 @@ An empty slot stands for the first entry while the draft is inspected, so what f
 | Device state layout | `catalog/layouts.ts` | `catalog.test.ts` lays out `vm_block_device_data_t` from `vm_block_device.h` |
 | Expression opcodes and stack effects | enums + `vm_expr_ops` / `vm_bit_ops` in `vm_expr_core.h` | `expression.test.ts` compares the table to the header and runs formulas on a reference stack machine; `language.test.ts` covers the per-block language, tokens and the decompile round trip |
 | Telemetry and run-time writes | `VM_CORE.MD` "Telemetry is the same command" (`vm_wire.h` records) | `tests/hardware/l-vm.hw.test.ts` runs a program on a board and reads a variable out of its stream |
-| Limits | `generated/common/limits.json`: the options marked `#@limit` in the Kconfig of `vm_core`, `router` and `app/runit`, with the values the firmware is built with (`templates/generate_limits.py`); the frame size `CMD_FRAME_MAX` from `enums.json` (group `cmd_frame`) | `limits.test.ts`: the file equals `sdkconfig`, the frame size `cmd.h`, `DEFAULT_LIMITS` equals the files |
+| Limits | `generated/common/limits.json`: the options marked `#@limit` in the components' `Kconfig.runit`, with the values the firmware is built with (`templates/generate_limits.py`); the frame size `CMD_FRAME_MAX` from `enums.json` (group `cmd_frame`) | `limits.test.ts`: the file equals `runit.config`, the frame size `cmd.h`, `DEFAULT_LIMITS` equals the files |
 | Frame size | `CMD_FRAME_MAX` (`cmd.h`, group `cmd_frame` of `enums.json`) less the frame's header room `CMD_HEAD` and `[key][dir][op]` of a VM command | `limits.test.ts` reads `CMD_FRAME_MAX` and `CMD_HEAD` from `cmd.h`. The same on every link, so not an option of `createEngine` |
 
 ## Extending it
@@ -99,7 +99,7 @@ Three things are published from the source, not held in the engine: `state_len` 
 ## Known gaps
 
 - The layout of `vm_block_device_data_t` and of the core blocks' fields (offsets, `raw_type`) is in the descriptors only where they publish it; the device struct is held in `layouts.ts` and checked against the header.
-- `generated/common/limits.json` holds the values of the build in `runit-esp/sdkconfig`. Two boards built differently need their own file (or `limits` passed by the app); no command of the system or VM contract reports them at run time.
+- `generated/common/limits.json` holds the values of the build in `runit-esp/runit.config`. Two boards built differently need their own file (or `limits` passed by the app); no command of the system or VM contract reports them at run time.
 
 ## Not done yet
 
