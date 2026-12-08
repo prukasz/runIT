@@ -12,6 +12,30 @@ const severityName = (severity: number): string => severities.find((m) => m.valu
 /** A time of day, to the second. */
 export const clock = (at: number): string => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
 
+/**
+ * A message cut where it names one of `names`: text, and a name's index where it stands (its first place; a longer name before a
+ * name inside it). The error's names become links in its message, so no pill repeats one.
+ */
+export const linkNames = (message: string, names: readonly string[]): readonly (string | number)[] => {
+  const marks: { at: number; end: number; index: number }[] = []
+  const order = names.map((name, index) => ({ name, index })).filter((n) => n.name).sort((a, b) => b.name.length - a.name.length)
+  for (const { name, index } of order) {
+    let at = message.indexOf(name)
+    while (at >= 0 && marks.some((m) => at < m.end && at + name.length > m.at)) at = message.indexOf(name, at + 1)
+    if (at >= 0) marks.push({ at, end: at + name.length, index })
+  }
+  marks.sort((a, b) => a.at - b.at)
+  const parts: (string | number)[] = []
+  let from = 0
+  for (const m of marks) {
+    if (m.at > from) parts.push(message.slice(from, m.at))
+    parts.push(m.index)
+    from = m.end
+  }
+  if (from < message.length) parts.push(message.slice(from))
+  return parts
+}
+
 /** The references worth a pill: the ones the app can show, a pin in place of its device, a device in place of a settings tab. */
 const pillRefs = (refs: readonly Ref[], jumps: ConsoleJumps) => {
   const shown = refs.flatMap((ref) => {
@@ -26,16 +50,25 @@ const pillRefs = (refs: readonly Ref[], jumps: ConsoleJumps) => {
   }).filter((s, i, all) => all.findIndex((o) => refKey(o.ref) === refKey(s.ref)) === i)
 }
 
-/** One error of the log, read with the app's names: what went wrong, where, what it is about (pills that open it). */
+/** One error of the log, read with the app's names: what went wrong (the names it says are links), what else it is about (pills that open it). */
 export function ErrorView({ entry, state, jumps, active, onClick }: { entry: Entry; state: ConsoleState; jumps: ConsoleJumps; active?: boolean; onClick?: () => void }) {
   const report = state.read(entry)
   const pills = pillRefs(report.refs, jumps)
+  // The names the message says are links in it; a pill only for what it does not name.
+  const parts = linkNames(report.message, pills.map((p) => p.target.name))
+  const inMessage = new Set(parts.filter((p): p is number => typeof p === 'number'))
+  const rest = pills.filter((_, i) => !inMessage.has(i))
+  const message = parts.map((p, i) => {
+    if (typeof p === 'string') return p
+    const { ref, target } = pills[p]!
+    return <RefPill key={i} inline name={target.name} refKey={refKey(ref)} onJump={target.open} />
+  })
   return (
     <ErrorEntry
-      message={report.message} severity={report.severity} severityLabel={severityName(report.severity)} hint={report.cause?.hint}
-      where={report.where} command={report.command?.label} count={entry.count} time={clock(entry.last)} unread={!entry.read} active={active}
-      chain={report.chain.map((n) => ({ name: n.name, message: n.message, context: n.context, ...(n.description ? { description: n.description } : {}) }))}
-      refs={pills.length > 0 ? pills.map(({ ref, target }) => (
+      message={message} severity={report.severity} severityLabel={severityName(report.severity)} hint={report.cause?.hint}
+      command={report.command?.label} count={entry.count} time={clock(entry.last)} unread={!entry.read} active={active}
+      chain={report.chain.map((n) => ({ name: n.name, ...(n.message === report.message ? {} : { message: n.message }), context: n.context, ...(n.description ? { description: n.description } : {}) }))}
+      refs={rest.length > 0 ? rest.map(({ ref, target }) => (
         <RefPill key={refKey(ref)} compact name={target.name} detail={target.detail} refKey={refKey(ref)} onJump={target.open} />
       )) : undefined}
       actions={<Button size="icon-sm" aria-label="Remove" title="Remove from the log" onClick={() => state.clear({ ids: [entry.id] })}><X aria-hidden="true" /></Button>}

@@ -5,7 +5,7 @@ import type { ProjectFile } from '../../src/app/project/projectFile'
 import { deviceList } from '../../src/app/devices/devices'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import { activate, CONSOLE_UART, controllers, devicesOnBus, holder } from '../../src/app/interfaces/interfaces'
-import { describeBytes, encodeNumberBytes, formatHexDump, hexBytes, parseByte, signedBytes, stepByte } from '../../src/app/interfaces/i2c'
+import { describeBytes, encodeNumberBytes, rawRefusal, formatHexDump, hexBytes, parseByte, signedBytes, stepByte } from '../../src/app/interfaces/i2c'
 
 const catalog = bundledServiceCatalog()
 const board = bundledBoard('devkit')
@@ -96,5 +96,12 @@ describe('the I2C tab', () => {
     expect(hexBytes(encodeNumberBytes(1.5, 'f32', 'le')!)).toBe('00 00 C0 3F')
     expect(encodeNumberBytes(256, 'u8', 'be')).toBeUndefined()
     expect(encodeNumberBytes(1.5, 'u16', 'le')).toBeUndefined()
+  })
+})
+
+describe('a raw I2C transfer', () => {
+  it('is not offered on an address a device of the project owns, and says which device', () => {
+    expect(rawRefusal('PWM expander')).toMatch(/^PWM expander owns this address/)
+    expect(rawRefusal(undefined)).toBeUndefined()
   })
 })

@@ -9,7 +9,6 @@
 .err-actions { display: flex; gap: 4px; margin-left: auto; }
 .err-message { margin: 4px 0 2px; font-weight: 600; overflow-wrap: anywhere; }
 .err-hint { margin-bottom: 4px; font-size: var(--text-sm); color: var(--active); opacity: .85; }
-.err-where { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
 .err-refs { display: flex; flex-wrap: wrap; gap: 6px; }
 .err-chain { margin-top: 6px; font-size: var(--text-sm); color: var(--muted); }
 .err-chain summary { cursor: pointer; }

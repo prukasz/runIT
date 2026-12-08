@@ -6,7 +6,7 @@ import type { LogLevel } from '@ui/components'
 import { addressText } from '../devices/i2cScan'
 import { clock } from '../console/ErrorView'
 import { parseHex } from './serial'
-import { describeBytes, encodeNumberBytes, formatHexDump, hexByte, hexBytes, I2C_NUMBER_TYPES, parseByte, signedBytes, stepByte } from './i2c'
+import { describeBytes, encodeNumberBytes, rawRefusal, formatHexDump, hexByte, hexBytes, I2C_NUMBER_TYPES, parseByte, signedBytes, stepByte } from './i2c'
 import type { ByteOrder, I2cNumberType } from './i2c'
 import { useBusy } from '../useBusy'
 
@@ -67,6 +67,8 @@ export function I2cTransfer({ services, bus, connected, explain, address, nameAt
   const typed = parseByte(addr, 0x7f)
   const at = typed === undefined ? '' : addressText(typed)
   const knownName = typed !== undefined ? nameAt(typed) : undefined
+  // A device's address: the board refuses RAW there, so Read and Write are not offered (Probe is).
+  const refused = rawRefusal(knownName)
   const numSpec = I2C_NUMBER_TYPES.find((t) => t.value === numType)!
   const encodedNum = numVal !== undefined ? encodeNumberBytes(numVal, numType, numOrder) : undefined
 
@@ -178,6 +180,7 @@ export function I2cTransfer({ services, bus, connected, explain, address, nameAt
           <FormRow
             label="Address"
             note={typed === undefined ? '7-bit hex (0x00..0x7F)' : knownName ? `${knownName} (driver-owned)` : 'Unclaimed address'}
+            {...(refused ? { hint: refused } : {})}
           >
             <div className="i2c-addr-group">
               <TextField
@@ -204,7 +207,7 @@ export function I2cTransfer({ services, bus, connected, explain, address, nameAt
               onKeyDown={(e) => {
                 if (e.key === 'ArrowUp') { e.preventDefault(); setReg((r) => stepByte(r, 1)) }
                 else if (e.key === 'ArrowDown') { e.preventDefault(); setReg((r) => stepByte(r, -1)) }
-                else if (e.key === 'Enter' && !off) void read()
+                else if (e.key === 'Enter' && !off && !refused) void read()
               }}
             />
           </FormRow>
@@ -226,7 +229,7 @@ export function I2cTransfer({ services, bus, connected, explain, address, nameAt
                 value={data}
                 placeholder="AA 0B"
                 onChange={(e) => setData(e.currentTarget.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !off) void write() }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !off && !refused) void write() }}
               />
             ) : (
               <NumberField
@@ -242,13 +245,13 @@ export function I2cTransfer({ services, bus, connected, explain, address, nameAt
         </div>
 
         <ActionRow className="i2c-transfer-actions">
-          <Button size="sm" variant="primary" disabled={off} title="Read bytes starting at Register" onClick={() => void read()}>
+          <Button size="sm" variant="primary" disabled={off || !!refused} title={refused ?? 'Read bytes starting at Register'} onClick={() => void read()}>
             <Download aria-hidden="true" />Read {count} B
           </Button>
-          <Button size="sm" disabled={off} title="Write payload starting at Register" onClick={() => void write()}>
+          <Button size="sm" disabled={off || !!refused} title={refused ?? 'Write payload starting at Register'} onClick={() => void write()}>
             <Send aria-hidden="true" />Write
           </Button>
-          <Button size="sm" disabled={off} title="Write payload, then read back from the same register" onClick={() => void writeRead()}>
+          <Button size="sm" disabled={off || !!refused} title={refused ?? 'Write payload, then read back from the same register'} onClick={() => void writeRead()}>
             <ArrowDownUp aria-hidden="true" />Write + read
           </Button>
         </ActionRow>

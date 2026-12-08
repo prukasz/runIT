@@ -15,6 +15,11 @@
 .ref-pill.is-compact { height: 24px; padding-right: 8px; gap: 6px; font-size: var(--text-sm); border-radius: 7px; }
 .ref-pill.is-compact .device-tile.is-small { width: 18px; height: 18px; }
 .ref-pill.is-compact .device-tile.is-small svg { width: 11px; height: 11px; }
+/* Inline: a name in running text, a link in the text's own size and weight. */
+.ref-pill.is-inline { display: inline; height: auto; padding: 0; border: 0; border-radius: 0; background: none; font-size: inherit; font-weight: inherit; color: var(--accent); white-space: normal; overflow: visible; text-decoration: underline dotted; text-underline-offset: 3px; vertical-align: baseline; }
+.ref-pill.is-inline .ref-pill-name { font-weight: inherit; overflow: visible; }
+.ref-pill.is-inline:hover:not(:disabled) { background: none; text-decoration-style: solid; }
+.ref-pill.is-inline:disabled { color: inherit; text-decoration: none; }
 .ref-pill.is-empty { border-style: dashed; color: var(--muted); }
 .ref-pill.is-broken { border-color: var(--error); background: var(--error-bg); }
 .ref-pill.is-broken .ref-pill-detail { color: var(--error); }

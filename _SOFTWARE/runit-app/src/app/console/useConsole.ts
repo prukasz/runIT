@@ -87,6 +87,9 @@ export function useConsole(link: RunitLink, state: LinkState, interpreter: Error
   }, [])
 
   useEffect(() => {
+    // A new log (another link or board) shows its own entries at once: the list never holds an old log's entries, which Clear
+    // and Remove would ask the new log for in vain.
+    setEntries(log.entries())
     const offChange = log.onChange(setEntries)
     const offErrors = log.attach(link)
     const offLogs = link.on('logs', (data) => push(parseLogLine(decoder.decode(data))))

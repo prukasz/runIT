@@ -425,7 +425,7 @@ function renderBlocks() {
 function renderErrors() {
   document.getElementById('errors').innerHTML = K.errors.map((e) =>
     `<div class="err-entry${activeError === e.id ? ' is-active' : ''}" data-error="${e.id}"><div class="err-title">${esc(e.title)}</div><div class="err-message">${badge('!', 'danger', 'is-compact')} ${esc(e.message)}</div>` +
-    `<div class="err-where">${e.where.map((w) => badge(esc(w.replace(/^In /, '')), 'neutral', 'is-compact')).join('')}</div><div class="err-refs">${e.refs.map((r) => pillOf(r.target).replace('data-jump=', 'data-nojump=')).join('')}</div>` +
+    `<div class="err-refs">${e.refs.map((r) => pillOf(r.target).replace('data-jump=', 'data-nojump=')).join('')}</div>` +
     `<details class="err-chain"><summary>${e.chain.length} steps${e.command ? ` · ${esc(e.command)}` : ''}</summary>${e.chain.map((n) => `<div class="${n.context ? 'is-context' : ''}">${esc(n.name)} — ${esc(n.message)}</div>`).join('')}</details></div>`).join('')
 }
 function mark(id) {

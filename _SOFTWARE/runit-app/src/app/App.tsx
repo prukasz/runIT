@@ -59,7 +59,7 @@ import { freeCount } from './interfaces/interfaces'
 import type { ControllerKind } from './interfaces/interfaces'
 import { useBoards } from './boards/useBoards'
 import type { LinkedBoard } from './boards/useBoards'
-import { CONSOLE_SHOWS, ConsoleExplorer, ConsoleScreen } from './console/ConsoleScreen'
+import { clearConsole, CONSOLE_SHOWS, CONSOLE_TABS, consoleShown, ConsoleExplorer, ConsoleScreen } from './console/ConsoleScreen'
 import type { ConsoleShow } from './console/ConsoleScreen'
 import { ConsoleContext, useConsole } from './console/useConsole'
 import type { ConsoleJumps } from './console/useConsole'
@@ -833,7 +833,12 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
                 ? <DevicesExplorer key="board-profile" state={boardEditor} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }} onOpenDisplay={() => { boardEditor.select(undefined); openTab(DISPLAY_TAB) }} />
                 : view === 'Devices'
                 ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { openTab(DISPLAY_TAB) }} />
-                : <ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject} />}
+                : (
+                  <div className="code-left">
+                    <div className="code-palette-switch"><SegmentedSwitch label="What the console shows" value={consoleShow} options={CONSOLE_TABS} onChange={setConsoleShow} /></div>
+                    <div className="code-left-list"><ConsoleExplorer state={board} jumps={jumps} subject={consoleSubject} onSubject={setConsoleSubject} /></div>
+                  </div>
+                )}
             </div>
           )
           : <div className="side-panel-icons"><ViewTabs view={view} onView={(next) => { showView(next); panels.setLeftOpen(true) }} profile={profileMode} /></div>}
@@ -905,6 +910,15 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
               {view === 'Screens' && (
                 <>
                   <button aria-label="Rotate display" data-help="Rotates the display by 90° clockwise for this project (0°, 90°, 180°, 270°). Saved with the project and applied on Write and Live."
+              {view === 'Console' && (() => {
+                const shown = consoleShown(board, jumps, consoleShow, consoleSubject)
+                return (
+                  <button className="toolbar-danger" aria-label="Clear the console" data-help="Removes what the console shows: its errors and log lines." title="Clear: remove what is shown"
+                    disabled={shown.entries.length === 0 && shown.lines.length === 0} onClick={() => clearConsole(board, jumps, consoleShow, consoleSubject)}>
+                    <Trash2 aria-hidden="true" />
+                  </button>
+                )
+              })()}
                     title={!screens.display ? 'Turn the screen on in Project, Display first' : `Rotate display 90° (now ${rotationLabel(screens.rotation)})`} disabled={!screens.display} onClick={screens.rotate}>
                     <RotateCw aria-hidden="true" />
                   </button>
@@ -946,7 +960,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
           }
         >
           {view === 'Console'
-            ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} onShow={setConsoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
+            ? <ConsoleScreen state={board} jumps={jumps} show={consoleShow} subject={consoleSubject} onSubject={setConsoleSubject} />
             : view === 'Devices' && profileMode
             ? <div className="devices-focus" onClick={showDeviceTest}><DevicesScreen state={boardEditor} /></div>
             : view === 'Devices'
