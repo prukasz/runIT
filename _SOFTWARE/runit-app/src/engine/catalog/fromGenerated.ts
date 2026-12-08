@@ -178,7 +178,10 @@ const pin = (raw: Json): Pin =>
     flow: raw.flow === 'conditional' ? ('conditional' as const) : undefined,
     overrides: str(raw.overrides),
     writes: bool(raw.writes) ?? false,
+    hidden: bool(raw.hidden),
     hints: hints(raw.hints),
+    elementOf: str(raw.element_of),
+    position: str(raw.position),
   }) as Pin
 
 const pinSpecs = (v: unknown): readonly PinSpec[] =>
@@ -383,6 +386,7 @@ const blockType = (raw: GeneratedBlock, input: GeneratedInput, warnings: string[
     header: defined({ subtitle: str(header?.subtitle) }),
     body: list(raw.body).flatMap((b) => (typeof b === 'string' ? [b] : [])),
     editor: str(raw.editor),
+    editorDefault: str(raw.editor_default),
     opcodes: opcodes(raw.opcodes),
     enable: signal(raw.enable),
     eno: signal(raw.eno),

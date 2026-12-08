@@ -67,6 +67,7 @@ export function CanvasBlockView({ block, ctx, category, at: place, shape, select
   const enChips = enables.flatMap((s, index) => (isVariable(s) && !isFree(s.path) ? [{ index, path: s.path }] : []))
   // An input that stands for a setting shows the setting's value on it while nothing is wired (`#1`, `Low`).
   const concrete = pinsOf(ctx.catalog, block)
+  const branches = concrete?.outputs[0]?.pin.value === 'flow'
   const settings = type ? [...type.fields, ...(variantOf(type, block.variant)?.fields ?? [])] : []
   const constantOf = (index: number): string | undefined => {
     const pin = concrete?.inputs[index]?.pin
@@ -201,8 +202,15 @@ export function CanvasBlockView({ block, ctx, category, at: place, shape, select
             <span className="is-unwired">Set a formula</span>
           ) : (
             <div className="canvas-formula-line">
-              <span className="expr-target is-output">{outputLabel}</span>
-              <span className="canvas-formula-op">=</span>
+              {/* a formula that routes (if) is its condition; one that computes writes its output */}
+              {branches ? (
+                <span className="canvas-formula-op">if</span>
+              ) : (
+                <>
+                  <span className="expr-target is-output">{outputLabel}</span>
+                  <span className="canvas-formula-op">=</span>
+                </>
+              )}
               {formula.parts.map((part, i) => {
                 if (part.kind === 'in') {
                   const source = block.inputs[part.pin]

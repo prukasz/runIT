@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link2, Minus, Plus, X } from 'lucide-react'
 import { draftForVariable, flattenVariables, toPath, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Field, FieldValue, ObjectPath, Source } from '@engine'
+import type { BlockInstance, BlockType, Field, FieldValue, ObjectPath, PathStep, Source } from '@engine'
 import { onboardActions } from '@backend'
 import { Button, Card, CardStack, ChoiceField, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead } from '@ui/components'
 import type { Choice, LinkChoice } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import { devicePins, pinChoiceLabel, pinHint } from '../devices/devices'
-import { blockDiagnostics, connect, disconnect, groupCount, isBlockTarget, pinsOf, sourceLabel, withGroupCount } from './blocks'
+import { blockDiagnostics, connect, disconnect, groupCount, isBlockTarget, pinsOf, pointerOptions, sourceLabel, withGroupCount } from './blocks'
 import type { PinTarget } from './blocks'
 import { ExpressionEditor } from './ExpressionEditor'
 import type { FormulaVariable } from './ExpressionEditor'
@@ -297,6 +297,8 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                 const source = block.inputs[p.index]
                 const target: PinTarget = { block: block.id, side: 'in', index: p.index }
                 const open = active?.side === 'in' && active.index === p.index
+                // A pin reading a pointer output (iterate's Item) chooses where inside the element it reads.
+                const inside = source ? pointerOptions(ctx, source) : undefined
                 const setting = standsFor(p.pin) === undefined ? undefined : fields.find((f) => f.id === standsFor(p.pin))
                 const dropVariable = dropOn(target)
                 // Unwired, a setting's input is its choice itself; the link button wires a variable instead (the one picked in the tree at once).
@@ -335,7 +337,13 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                     </span>
                     {source && <button type="button" className="block-pin-clear" aria-label={`Unwire ${p.pin.alias}`} title="Unwire" onClick={() => { setPin(target, null); if (open) setActive(undefined) }}><X aria-hidden="true" /></button>}
                     <FieldError>{pinProblem('in', p.index)}</FieldError>
-                    {open && pathEditor(target, p.pin.alias, p.pin.value, source?.kind === 'variable' ? source.path : undefined)}
+                    {open && (inside ? (
+                      <FormRow label="Inside" note="What the pin reads in the element the output points at: the element itself, or a value in it.">
+                        <ChoiceField<string> aria-label={`What ${p.pin.alias} reads inside`} value={JSON.stringify(source?.kind === 'output' ? source.steps ?? [] : [])}
+                          choices={inside.map((o) => ({ value: JSON.stringify(o.steps), label: o.label }))}
+                          onChange={(v) => source?.kind === 'output' && v !== undefined && setPin(target, { ...source, steps: JSON.parse(v) as PathStep[] })} />
+                      </FormRow>
+                    ) : pathEditor(target, p.pin.alias, p.pin.value, source?.kind === 'variable' ? source.path : undefined))}
                   </div>
                 )
               })}

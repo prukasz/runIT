@@ -4,7 +4,7 @@ import { blk, engine, num, project, read } from '../helpers'
 const lang = (block: string) => engine.expression(block)!
 
 describe('the language of a block', () => {
-  it('is read from the opcode enum of that block: float for expr, u32 for expr_bit, none for other blocks', () => {
+  it('is read from the opcode enum of that block: float for expr and if, u32 for expr_bit, none for other blocks', () => {
     const f = lang('expr')
     const b = lang('expr_bit')
     expect([f.flavor, b.flavor]).toEqual(['float', 'bit'])
@@ -13,7 +13,8 @@ describe('the language of a block', () => {
     expect(f.functions.map((x) => x.name)).not.toContain('rol')
     expect(b.functions.map((x) => x.name)).toContain('rol')
     expect(b.functions.map((x) => x.name)).not.toContain('sqrt')
-    expect(engine.expression('if')).toBeUndefined()
+    expect(engine.expression('if')?.flavor).toBe('float')
+    expect(engine.expression('switch')).toBeUndefined()
     expect(engine.expression('nope')).toBeUndefined()
   })
 

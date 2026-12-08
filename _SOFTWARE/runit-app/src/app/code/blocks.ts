@@ -1,6 +1,6 @@
 import { blockTitle } from '@engine/model'
-import { concretePins, formatPath, resolvePath, variantOf } from '@engine'
-import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, Project, Source, ValueKind, Variant } from '@engine'
+import { childrenOf, concretePins, formatPath, formatSteps, pointerTarget, resolvePath, resolvePointer, variantOf } from '@engine'
+import type { BlockInstance, BlockType, Catalog, ConcretePin, ConcretePins, Diagnostic, ExpressionLanguage, Field, FieldValue, PathStep, Project, Resolution, Source, ValueKind, Variable, Variant } from '@engine'
 
 /*
  * The Code view's blocks, pure: new ids, what a block is called and what its pins read, the words of its header, the wires
@@ -75,7 +75,39 @@ export const sourceLabel = (ctx: Pick<BlockContext, 'catalog' | 'project'>, sour
   // An output that writes a variable is that variable: the board reads the same object.
   const written = source.kind === 'output' ? block?.outputs[source.pin] : undefined
   if (written) return formatPath(ctx.project.variables, written.path)
-  return `${blockName(ctx.catalog, ctx.project.blocks, source.block)}.${blockPinName(ctx.catalog, block, source.kind === 'eno' ? 'eno' : source.pin)}`
+  const into = source.kind === 'output' && source.steps ? formatSteps(ctx.project.variables, source.steps) : ''
+  return `${blockName(ctx.catalog, ctx.project.blocks, source.block)}.${blockPinName(ctx.catalog, block, source.kind === 'eno' ? 'eno' : source.pin)}${into}`
+}
+
+/** One place inside the element a pointer output points at (iterate's Item): the path into it and its text (`.x`, `.pos.y`). */
+export interface PointerOption {
+  readonly steps: readonly PathStep[]
+  readonly label: string
+}
+
+/**
+ * Where a pin reading a pointer output (iterate's Item) can read inside the element: the element itself, then every named
+ * entry the elements have, nested (`.pos.y`); entries of every element, since which one it points at is known only at run time.
+ * Undefined for any other source.
+ */
+export const pointerOptions = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: Source): readonly PointerOption[] | undefined => {
+  if (source.kind !== 'output') return undefined
+  const tree = ctx.project.variables
+  const pointed = pointerTarget({ tree, blocks: ctx.project.blocks, typeOf: (b) => ctx.catalog.get(b.type) }, source)
+  // Only an element of objects has anything inside it to choose.
+  if (pointed === undefined || 'ok' in pointed || pointed.kind === 'numbers') return undefined
+  const options: PointerOption[] = [{ steps: [], label: 'the element itself' }]
+  const visit = (at: readonly Variable[], steps: readonly PathStep[], depth: number) => {
+    if (depth > 4) return
+    const names = [...new Set(at.flatMap((v) => childrenOf(tree, v).map((c) => c.name)))]
+    for (const name of names) {
+      const next = [...steps, { kind: 'name' as const, name }]
+      options.push({ steps: next, label: formatSteps(tree, next) })
+      visit(at.flatMap((v) => childrenOf(tree, v).filter((c) => c.name === name)), next, depth + 1)
+    }
+  }
+  visit(pointed.candidates, [], 0)
+  return options
 }
 
 /** A label short enough for a chip: whole when it fits, else the end that names it (`…temperature`, `…gains[2]`). */
@@ -154,20 +186,15 @@ export const wiresOf = (blocks: readonly BlockInstance[]): Wire[] => {
 
 /* ---- what fits where ---- */
 
-/** What travels: numbers and booleans cast to each other; a whole object does not. */
-export type Sent = 'number' | 'bool' | 'object'
+/**
+ * What travels: numbers and booleans cast to each other; a whole object does not. A pointer (iterate's Item, no path into it
+ * yet) is an object a path can still narrow to a value (`Item.x`, chosen under Inside), so it goes on a value pin too.
+ */
+export type Sent = 'number' | 'bool' | 'object' | 'pointer'
 
 const sentOfKind = (value: ValueKind): Sent => (value === 'object' || value === 'cell' ? 'object' : value === 'bool' || value === 'flow' ? 'bool' : 'number')
 
-/** What a source sends: an output by its pin's kind, an enable-out a boolean, a variable by what its path names. */
-export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: Source): Sent => {
-  if (source.kind === 'eno') return 'bool'
-  if (source.kind === 'output') {
-    const block = ctx.project.blocks.find((b) => b.id === source.block)
-    const pin = block && pinsOf(ctx.catalog, block)?.outputs[source.pin]
-    return pin ? sentOfKind(pin.pin.value) : 'number'
-  }
-  const resolved = resolvePath(ctx.project.variables, source.path)
+const sentOfTarget = (resolved: Resolution): Sent => {
   if (!resolved.ok) return 'number'
   // Below a run-time folder the board decides what it is: it fits a value pin.
   if (resolved.target.unchecked) return 'number'
@@ -177,9 +204,22 @@ export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: S
   return variable.type === 'bool' ? 'bool' : 'number'
 }
 
+/** What a source sends: an output by its pin's kind (a pointer by what its path names), an enable-out a boolean, a variable by what its path names. */
+export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: Source): Sent => {
+  if (source.kind === 'eno') return 'bool'
+  if (source.kind === 'output') {
+    const pointer = resolvePointer({ tree: ctx.project.variables, blocks: ctx.project.blocks, typeOf: (b) => ctx.catalog.get(b.type) }, source)
+    if (pointer) return pointer.ok && (source.steps?.length || pointer.target.element !== null) ? sentOfTarget(pointer) : 'pointer'
+    const block = ctx.project.blocks.find((b) => b.id === source.block)
+    const pin = block && pinsOf(ctx.catalog, block)?.outputs[source.pin]
+    return pin ? sentOfKind(pin.pin.value) : 'number'
+  }
+  return sentOfTarget(resolvePath(ctx.project.variables, source.path))
+}
+
 /** Whether a pin takes what is sent: the enables a boolean or a number, an input by its kind, an output only a variable. */
 export const fits = (pin: ConcretePin | undefined, side: PinTarget['side'], sent: Sent, source: Source): boolean => {
-  if (side === 'en') return sent !== 'object'
+  if (side === 'en') return sent === 'number' || sent === 'bool'
   if (side === 'out') return source.kind === 'variable' && sent !== 'object'
   if (!pin) return false
   if (pin.pin.value === 'object') return true

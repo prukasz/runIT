@@ -131,10 +131,14 @@ export const pinViews = (ctx: BlockContext, block: BlockInstance): { readonly in
     required: p.pin.required,
     ...(p.group && (p.group.spec.label === 'hidden' || wired(p.index)) ? { quiet: true } : {}),
   })
+  // A pin the descriptor marks hidden is off the block until something is wired to it (the details and the link window list it).
+  const shown = (wired: (index: number) => boolean) => (p: ConcretePin) => !p.pin.hidden || wired(p.index)
+  const wiredIn = (i: number) => !!block.inputs[i]
+  const wiredOut = (i: number) => !!block.outputs[i] || ctx.project.blocks.some((b) => b.inputs.some((s) => s?.kind === 'output' && s.block === block.id && s.pin === i))
   return {
-    inputs: (pins?.inputs ?? []).map(view((i) => !!block.inputs[i])),
+    inputs: (pins?.inputs ?? []).filter(shown(wiredIn)).map(view(wiredIn)),
     // An output is named by the variable docked on it; a wire to another block names nothing, so the pin keeps its own name.
-    outputs: (pins?.outputs ?? []).map(view((i) => !!block.outputs[i])),
+    outputs: (pins?.outputs ?? []).filter(shown(wiredOut)).map(view((i) => !!block.outputs[i])),
   }
 }
 

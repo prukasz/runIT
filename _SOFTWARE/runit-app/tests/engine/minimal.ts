@@ -13,9 +13,11 @@ const valueOf = (f: Field): FieldValue | undefined => {
 }
 
 export const minimal = (type: BlockType, variantId?: string): { variables: Variable[]; blocks: BlockInstance[] } => {
+  // a formula block (expr, expr_bit, if) reads one input: in0
+  const formula = type.editor !== undefined && type.opcodes !== undefined
   const variables: Variable[] = [folder('slots', [num('slot0'), num('slot1')])]
   let n = 0
-  const probe = engine.pins(blk('probe', type.id, { variant: variantId, groups: type.id === 'expr' || type.id === 'expr_bit' ? { inputs: 1 } : undefined }))!
+  const probe = engine.pins(blk('probe', type.id, { variant: variantId, groups: formula ? { inputs: 1 } : undefined }))!
   const inputs = probe.inputs.map((cp) => {
     const wire = cp.pin.required || cp.group !== undefined
     if (!wire) return null
@@ -35,7 +37,7 @@ export const minimal = (type: BlockType, variantId?: string): { variables: Varia
   const instance = blk('b', type.id, {
     ...(variantId ? { variant: variantId } : {}),
     ...(type.integration !== 'core' ? { device: 1 } : {}),
-    ...(type.id === 'expr' || type.id === 'expr_bit' ? { groups: { inputs: 1 }, editor: { text: 'in0' } } : {}),
+    ...(formula ? { groups: { inputs: 1 }, editor: { text: 'in0' } } : {}),
     inputs,
     enables,
     values,

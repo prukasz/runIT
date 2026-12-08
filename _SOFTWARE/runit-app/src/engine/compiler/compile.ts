@@ -9,6 +9,8 @@ import { flattenVariables } from '../model/variables/variables'
 import type { ObjectPath, Target } from '../model/paths/paths'
 import { resolvePath } from '../model/paths/paths'
 import { concretePins } from '../model/program/pins'
+import { pointerInput, pointerTarget } from '../model/program/pointers'
+import { resolveInside } from '../model/paths/paths'
 import type { ConcretePins } from '../model/program/pins'
 import type { BlockInstance, Project, Source } from '../model/program/program'
 import { checkVariables } from '../model/variables/variables'
@@ -23,7 +25,7 @@ import type { VmLimits } from '../wire/load/limits'
 import type { BlockDef, DataDef, ObjectDef, ProgramIR } from '../wire/format/program'
 import { ID_NONE } from '../wire/format/types'
 import type { ObjType } from '../wire/format/types'
-import { AccessorTable, cellContainer, compilePath } from './accessors'
+import { AccessorTable, cellContainer, compilePath, pointerSteps } from './accessors'
 import type { PathContext } from './accessors'
 import type { CodecRegistry } from './block/codecs'
 import { encodeState } from './block/state'
@@ -84,7 +86,9 @@ export interface CompileResult {
   readonly order: readonly string[]
 }
 
-const ownedType = (value: ValueKind): ObjType => (value === 'float' || value === 'any' ? 'f32' : value === 'int' ? 'i32' : 'bool')
+// An `object` output is a pointer cell the block links (iterate's Item), one element.
+const ownedType = (value: ValueKind): ObjType =>
+  value === 'float' || value === 'any' ? 'f32' : value === 'int' ? 'i32' : value === 'object' ? 'ptr' : 'bool'
 
 export const compile = (ctx: CompileContext, project: Project, options: CompileOptions = {}): CompileResult => {
   const limits = ctx.limits ?? DEFAULT_LIMITS
@@ -201,6 +205,7 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
   /* 4. accessors, states, blocks */
   const table = new AccessorTable()
   const pathCtx: PathContext = { tree, layout, live, table }
+  const pointers = { tree, blocks: project.blocks, typeOf: (b: BlockInstance) => resolved.get(b.id)?.type }
 
   /** The accessor a source reads through, or undefined (the reason reported). */
   const accessorFor = (blockId: string, side: 'in' | 'en', index: number, pin: Pin | undefined, source: Source): number | undefined => {
@@ -252,7 +257,55 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       here('error', 'pin-missing', `Block '${producer.name ?? producerResolved.type.alias}' has no output ${source.pin}.`, at)
       return undefined
     }
-    return table.whole(object)
+    const pointed = pointerTarget(pointers, source)
+    if (pointed === undefined) {
+      if (source.steps?.length) here('error', 'output-not-a-pointer', 'Only an output that points at an element (Item) can be read into.', at)
+      return table.whole(object)
+    }
+    // A pointer output (iterate's Item): the element itself, never a copy.
+    if ('ok' in pointed) {
+      here('error', pointed.code, pointed.message, at)
+      return undefined
+    }
+    const reads = side === 'en' || (pin !== undefined && (pin.value === 'bool' || pin.value === 'int' || pin.value === 'float' || pin.value === 'any'))
+    if (pointed.kind === 'numbers') {
+      // No object to link: the array the block walks, at the position it publishes each turn (Array[Index]).
+      if (source.steps?.length) {
+        here('error', 'pointer-into-number', `An element of '${pointed.array.variable.name}' is a number: there is nothing inside it.`, at)
+        return undefined
+      }
+      const v = pointed.array.variable
+      if (pin?.writes && v.kind === 'value' && v.writable === false) {
+        here('error', 'ERR_VM_OBJ_NOT_MUTABLE', `'${v.name}' is a constant: the block cannot write it.`, at)
+        return undefined
+      }
+      const position = outputs.get(source.block)?.out[pointed.position]
+      const input = pointerInput(producerResolved.type, producer, source.pin)!
+      const array = accessorFor(source.block, 'in', input, producerResolved.pins.inputs[input]?.pin, pointed.input)
+      if (array === undefined || position === undefined) return undefined
+      const def = table.defs[array]!
+      return table.intern(def.root, [...def.steps, { kind: 'ref', accessor: table.whole(position) }])
+    }
+    const candidates = pointed.candidates
+    const found = resolveInside(tree, candidates, source.steps ?? [])
+    const steps = pointerSteps(pathCtx, candidates, source.steps ?? [])
+    if (!found.ok || !steps.ok) {
+      const bad = !found.ok ? found : (steps as Extract<typeof steps, { ok: false }>)
+      here('error', bad.code, bad.message, at)
+      return undefined
+    }
+    const t = found.target
+    if (reads && t.type === 'ptr') {
+      here('error', 'ERR_VM_ACCESSOR_TYPE_MISMATCH', `'${t.variable.name}' is a folder: this pin reads a number.`, at)
+      return undefined
+    }
+    if (pin?.writes && t.variable.kind === 'value' && t.variable.writable === false) {
+      here('error', 'ERR_VM_OBJ_NOT_MUTABLE', `'${t.variable.name}' is a constant: the block cannot write it.`, at)
+      return undefined
+    }
+    // The board follows a pointer only when a step comes after it: a number read from a whole variable takes its first element.
+    const tail = reads && t.element === null && !t.unchecked ? [{ kind: 'literal' as const, value: 0 }] : []
+    return table.intern(object, [{ kind: 'literal', value: 0 }, ...steps.steps, ...tail])
   }
 
   const blocks: BlockDef[] = []

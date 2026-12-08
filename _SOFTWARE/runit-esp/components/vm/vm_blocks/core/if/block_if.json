@@ -4,20 +4,31 @@
   "kind": "vm-block",
   "id": "if",
   "alias": "If",
-  "description": "Two-way router: the Yes output fires when the condition is non-zero, else the No output. The branch that is not taken is switched off.",
+  "description": "Two-way router: the Yes output fires when the condition is non-zero, else the No output. The condition is a formula over the inputs: one input as it is, or a comparison such as in0 > 5 and in1 < 3. The branch that is not taken is switched off.",
   "category": "flow",
   "order": 10,
-  "tags": ["condition", "branch", "route", "else", "decision"],
+  "tags": ["condition", "branch", "route", "else", "decision", "formula", "compare"],
   "integration": "core",
+  "state_variable": true,
+  "editor": "expression",
+  "editor_default": "in0",
+  "opcodes": {
+    "enum": "vm_expr_op_e",
+    "constant": "f32"
+  },
+  "editor_values": ["expression"],
   "activation": { "kind": "enabled", "text": "Decides on every pass while enabled." },
-  "header": { "subtitle": "if {condition}" },
+  "header": { "subtitle": "if {expression}" },
   "inputs": [
     {
-      "id": "condition",
-      "alias": "Condition",
-      "description": "Any number or boolean. Non-zero means yes.",
-      "value": "bool",
-      "required": true
+      "group": {
+        "alias": "Input",
+        "description": "Read by the condition by position; only the inputs it names are read, and every input it names must be wired.",
+        "value": "float",
+        "min": 1,
+        "max": 16,
+        "label": "hidden"
+      }
     }
   ],
   "outputs": [

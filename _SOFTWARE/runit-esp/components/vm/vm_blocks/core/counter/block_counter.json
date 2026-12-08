@@ -1,0 +1,82 @@
+{
+  "$schema": "../../../../../../templates/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "counter",
+  "alias": "Counter",
+  "description": "An up / down counter as in a PLC (CTU, CTD, CTUD): counts the rising edges of Up and Down between Min and Max, with Reset, Load and a preset.",
+  "category": "logic",
+  "order": 30,
+  "tags": ["count", "ctu", "ctd", "ctud", "up", "down", "preset", "pulses", "tally"],
+  "integration": "core",
+  "activation": {
+    "kind": "enabled",
+    "text": "Counts while enabled. Up and Down are watched on every pass, so enabling the block is never counted as an edge."
+  },
+  "header": { "subtitle": "Counter to {pv}" },
+  "body": ["{min} .. {max}"],
+  "inputs": [
+    { "id": "up", "alias": "Up", "description": "Adds 1 on its rising edge.", "value": "bool" },
+    { "id": "down", "alias": "Down", "description": "Takes 1 on its rising edge. Up and Down on the same pass cancel.", "value": "bool" },
+    { "id": "reset", "alias": "Reset", "description": "While true the count is Min. Wins over Load.", "value": "bool" },
+    { "id": "load", "alias": "Load", "description": "While true the count is the preset.", "value": "bool", "hidden": true }
+  ],
+  "outputs": [
+    {
+      "id": "cv",
+      "alias": "Count",
+      "description": "The count. Kept in this variable: make it retained to keep the count over a restart.",
+      "value": "int",
+      "required": true
+    },
+    { "id": "qu", "alias": "Reached", "description": "On while the count is at or above the preset.", "value": "bool" },
+    { "id": "qd", "alias": "At min", "description": "On while the count is at Min.", "value": "bool", "hidden": true }
+  ],
+  "fields": [
+    {
+      "id": "pv",
+      "alias": "Preset",
+      "description": "The count Reached compares with, and the one Load puts. A wired preset wins over the one in the body.",
+      "type": "number",
+      "raw_type": "i32",
+      "offset": 0,
+      "size": 4,
+      "default": 10,
+      "step": 1,
+      "input": "optional",
+      "accepts": ["number", "accessor"]
+    },
+    {
+      "id": "min",
+      "alias": "Min",
+      "description": "The lowest count, and where Reset puts it.",
+      "type": "number",
+      "raw_type": "i32",
+      "offset": 4,
+      "size": 4,
+      "default": 0,
+      "step": 1
+    },
+    {
+      "id": "max",
+      "alias": "Max",
+      "description": "The highest count. It may not be below Min.",
+      "type": "number",
+      "raw_type": "i32",
+      "offset": 8,
+      "size": 4,
+      "default": 2147483647,
+      "step": 1
+    },
+    {
+      "id": "wrap",
+      "alias": "Wrap round",
+      "description": "On: past Max the count goes on from Min, below Min from Max. Off: it stays at the end.",
+      "type": "boolean",
+      "raw_type": "u8",
+      "offset": 12,
+      "size": 1,
+      "default": false
+    }
+  ]
+}

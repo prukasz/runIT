@@ -1,8 +1,8 @@
 import type { VariableLayout } from '../model/variables/layout'
 import { findVariable } from '../model/variables/variables'
 import type { Variable } from '../model/variables/variables'
-import { resolvePath } from '../model/paths/paths'
-import type { ObjectPath, Target } from '../model/paths/paths'
+import { childrenOf, resolvePath } from '../model/paths/paths'
+import type { ObjectPath, PathStep, Target } from '../model/paths/paths'
 import type { AccessorDef } from '../wire/format/program'
 import type { IndexStep } from '../wire/format/types'
 
@@ -143,4 +143,40 @@ export const cellContainer = (tree: readonly Variable[], path: ObjectPath): stri
   }
   if (!current || path.steps.length === 0) return undefined
   return current.kind === 'folder' || current.kind === 'reference' ? current.id : undefined
+}
+
+/**
+ * The index steps of a path into the element a pointer output points at (iterate's Item), after the step into its cell:
+ * `candidates` are what the element can be. A name is found by its tag on the board (`VM_IDX_NAME`), so entries of any
+ * candidate are found; a position into folders is the board's position of that entry, which every candidate must share.
+ */
+export const pointerSteps = (ctx: Pick<PathContext, 'tree' | 'layout'>, candidates: readonly Variable[], steps: readonly PathStep[]):
+  { readonly ok: true; readonly steps: readonly IndexStep[] } | { readonly ok: false; readonly code: string; readonly message: string } => {
+  const out: IndexStep[] = []
+  let at = candidates
+  for (const step of steps) {
+    if (step.kind === 'dynamic') return { ok: false, code: 'pointer-dynamic-step', message: 'A path into the element takes fixed positions and names only.' }
+    if (step.kind === 'name') {
+      out.push({ kind: 'name', name: step.name })
+      at = at.flatMap((c) => childrenOf(ctx.tree, c).filter((e) => e.name === step.name))
+      continue
+    }
+    if (at.every((c) => c.kind === 'value')) {
+      out.push({ kind: 'literal', value: step.index })
+      at = []
+      continue
+    }
+    const picked = at.map((c) => childrenOf(ctx.tree, c)[step.index])
+    const positions = new Set(at.map((c, k) => {
+      const entry = picked[k]
+      if (!entry) return -1
+      return c.kind === 'reference' ? 0 : (ctx.layout.entries.get(c.id) ?? []).indexOf(entry.id)
+    }))
+    if (positions.size !== 1 || positions.has(-1)) {
+      return { ok: false, code: 'pointer-position-differs', message: `Position ${step.index} is a different entry in the elements: name the entry instead.` }
+    }
+    out.push({ kind: 'literal', value: [...positions][0]! })
+    at = picked.flatMap((e) => (e ? [e] : []))
+  }
+  return { ok: true, steps: out }
 }

@@ -8,7 +8,7 @@ describe('execution order', () => {
   const vars = () => [num('a'), num('b'), num('c'), num('d')]
 
   it('a block reading another block output runs after it, whatever order the user placed them in', () => {
-    const p = project([flag('cond'), ...vars()], [copy('s', 'a', 'b', [out('if1', 0)]), blk('if1', 'if', { inputs: [read('cond')] })])
+    const p = project([flag('cond'), ...vars()], [copy('s', 'a', 'b', [out('if1', 0)]), blk('if1', 'if', { inputs: [read('cond')], editor: { text: 'in0' } })])
     expect(engine.arrange(p).order).toEqual(['if1', 's'])
   })
 
@@ -46,7 +46,7 @@ describe('loops', () => {
     const p = project([flag('cond'), ...vars()], [
       blk('for1', 'for'),
       copy('s1', 'a', 'b', [eno('for1')]),
-      blk('if1', 'if', { inputs: [read('cond')] }),
+      blk('if1', 'if', { inputs: [read('cond')], editor: { text: 'in0' } }),
       copy('gated', 'b', 'c', [out('if1', 0)]),
       copy('after', 'c', 'd'),
     ])

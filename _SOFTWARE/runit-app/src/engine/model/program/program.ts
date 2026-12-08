@@ -1,5 +1,5 @@
 import type { FieldScalar } from '../../catalog/types'
-import type { ObjectPath } from '../paths/paths'
+import type { ObjectPath, PathStep } from '../paths/paths'
 import type { Variable } from '../variables/variables'
 
 /*
@@ -14,8 +14,11 @@ import type { Variable } from '../variables/variables'
 export type Source =
   /** A variable (or an element of one), by path. */
   | { readonly kind: 'variable'; readonly path: ObjectPath }
-  /** An output pin of another block, by position among that block's outputs. */
-  | { readonly kind: 'output'; readonly block: string; readonly pin: number }
+  /**
+   * An output pin of another block, by position among that block's outputs. `steps`: a path into the element a pointer output
+   * points at (iterate's Item: `Item.x`, pointers.ts); none for any other output.
+   */
+  | { readonly kind: 'output'; readonly block: string; readonly pin: number; readonly steps?: readonly PathStep[] }
   /** The enable-out of another block: "it ran" (or what the block says it means: a pulse, a held level). */
   | { readonly kind: 'eno'; readonly block: string }
 

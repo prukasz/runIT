@@ -16,15 +16,15 @@ const filesUnder = (dir: string, ext: string): string[] =>
   })
 
 describe('the catalog from generated/', () => {
-  it('has all 27 blocks and needs no assumption', () => {
-    expect(catalog.blocks).toHaveLength(27)
+  it('has all 30 blocks and needs no assumption', () => {
+    expect(catalog.blocks).toHaveLength(30)
     expect(catalog.warnings).toEqual([])
   })
 
   it('orders the palette by category, then order', () => {
     const groups = [...catalog.categories().keys()]
     expect(groups).toEqual(['flow', 'logic', 'data', 'time', 'device', 'system'])
-    expect(catalog.categories().get('flow')?.map((b) => b.id)).toEqual(['if', 'switch', 'for'])
+    expect(catalog.categories().get('flow')?.map((b) => b.id)).toEqual(['if', 'switch', 'for', 'iterate'])
   })
 
   it('looks a block up by id and by wire number', () => {
@@ -263,6 +263,8 @@ describe('formula blocks', () => {
     const catalog = Catalog.fromGenerated(loadGeneratedInput())
     expect(catalog.require('expr').opcodes).toEqual({ enum: 'vm_expr_op_e', constant: 'f32' })
     expect(catalog.require('expr_bit').opcodes).toEqual({ enum: 'vm_bit_op_e', constant: 'u32' })
-    expect(catalog.require('if').opcodes).toBeUndefined()
+    expect(catalog.require('if').opcodes).toEqual({ enum: 'vm_expr_op_e', constant: 'f32' })
+    expect(catalog.require('if').editorDefault).toBe('in0')
+    expect(catalog.require('switch').opcodes).toBeUndefined()
   })
 })

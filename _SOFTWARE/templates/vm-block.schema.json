@@ -43,6 +43,11 @@
         "constant": { "enum": ["f32", "u32"], "description": "Type of the program's constants: f32 (floats) or u32 (whole numbers, with bit operations)." }
       }
     },
+    "editor_default": {
+      "type": "string",
+      "minLength": 1,
+      "description": "For a block with an 'editor': the text a new block's editor starts with (if: 'in0', the condition read from its first input). Without it a new block starts empty."
+    },
     "editor_values": {
       "type": "array",
       "items": { "$ref": "#/$defs/identifier" },
@@ -336,7 +341,10 @@
         "required": { "type": "boolean", "default": false },
         "flow": { "$ref": "#/$defs/conditionalFlow" },
         "overrides": { "$ref": "#/$defs/identifier", "description": "An input pin only: the id of a field of the block that supplies the value while this pin is not wired (set: the constant stands in for the source). The app shows that field's value for the pin." },
+        "hidden": { "type": "boolean", "default": false, "description": "The canvas leaves the pin off its block until something is wired to it (the block's details and the link window list it always): for a pin most programs leave unwired." },
         "writes": { "type": "boolean", "default": false, "description": "An input pin only: the block writes the object this pin names, so the app offers only objects the program may write." },
+        "element_of": { "$ref": "#/$defs/identifier", "description": "An output pin of value 'object' only: a pointer the block links, each turn, to an element of the object the input with this id reads (iterate: Item, an element of Array). A pin that reads it may go on into the element (Item.x): the app takes the element's shape from what that input reads." },
+        "position": { "$ref": "#/$defs/identifier", "description": "With element_of only: the output (of value 'int') the block sets, each turn, to the element's position. Over an array of numbers there is no object to link, so the app reads the pointer as that array at this position (Array[Index]): the element itself, read and written in place." },
         "hints": { "type": "array", "items": { "$ref": "#/$defs/hint" } }
       }
     },

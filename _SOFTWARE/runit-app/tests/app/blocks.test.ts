@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, newBlock } from '@engine'
 import type { BlockInstance, Project, Variable } from '@engine'
-import { blockName, chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, formulaText, groupCount, headline, headlineText, newBlockId, pinsOf, removeBlocks, sentBy, sourceLabel, wiresOf, withGroupCount } from '../../src/app/code/blocks'
+import { blockName, chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, formulaText, groupCount, headline, headlineText, newBlockId, pinsOf, pointerOptions, removeBlocks, sentBy, sourceLabel, wiresOf, withGroupCount } from '../../src/app/code/blocks'
 import type { BlockContext } from '../../src/app/code/blocks'
 import { scopesOf } from '../../src/app/code/canvas/scopes'
 import { bundledServiceCatalog } from '../../src/backend'
@@ -304,5 +304,42 @@ describe('device validation in Code', () => {
     expect(programDeviceDiagnostics(engine.catalog, servoProg, withServo, new Map([[10, { state: 'missing' }]])).map((d) => d.code)).toEqual(['device-not-on-board'])
     expect(programDeviceDiagnostics(engine.catalog, servoProg, withServo, new Map([[10, { state: 'present', typeId: gpio.type!.typeId!, suspended: false }]])).map((d) => d.code)).toEqual(['device-other-type'])
     expect(programDeviceDiagnostics(engine.catalog, servoProg, withServo, new Map([[10, { state: 'present', typeId: svcCatalog.device('servo').typeId!, suspended: false }]]))).toEqual([])
+  })
+})
+
+describe('a pointer output in the details (iterate: Item)', () => {
+  const points: Variable = { kind: 'folder', id: 'pts', name: 'points', children: [
+    { kind: 'folder', id: 'p0', name: 'a', children: [{ kind: 'value', id: 'x0', name: 'x', type: 'f32', count: 1 }] },
+    { kind: 'folder', id: 'p1', name: 'b', children: [{ kind: 'value', id: 'x1', name: 'x', type: 'f32', count: 1 }, { kind: 'value', id: 'y1', name: 'y', type: 'f32', count: 1 }] },
+  ] }
+  const ctx = (array: Variable | null) => ({
+    catalog: engine.catalog,
+    project: { variables: [points], blocks: [newBlock('it', 'iterate', { inputs: [array && { kind: 'variable', path: { root: array.id, steps: [] } }] })] } satisfies Project,
+  })
+  const item = { kind: 'output' as const, block: 'it', pin: 1 }
+
+  it('offers the element itself and every name inside any element, once', () => {
+    expect(pointerOptions(ctx(points), item)?.map((o) => o.label)).toEqual(['the element itself', '.x', '.y'])
+    expect(pointerOptions(ctx(points), { kind: 'output', block: 'it', pin: 0 })).toBeUndefined()
+    expect(pointerOptions(ctx(null), item)).toBeUndefined()
+  })
+
+  it('labels a path into the element after the output', () => {
+    expect(sourceLabel(ctx(points), { ...item, steps: [{ kind: 'name', name: 'x' }] })).toMatch(/Item.*x$/)
+  })
+})
+
+describe('a hidden pin on the canvas (counter: Load, At min)', () => {
+  const titles = (blocks: BlockInstance[]) => {
+    const views = pinViews(context(blocks), blocks[0]!)
+    return [views.inputs.map((p) => p.title), views.outputs.map((p) => p.title)]
+  }
+
+  it('is off the block until something is wired to it', () => {
+    expect(titles([newBlock('c', 'counter')])).toEqual([['Up', 'Down', 'Reset', 'Preset'], ['Count', 'Reached']])
+    const load = newBlock('c', 'counter', { inputs: [null, null, null, { kind: 'variable', path: { root: 'v3', steps: [] } }] })
+    expect(titles([load])[0]).toEqual(['Up', 'Down', 'Reset', 'Load', 'Preset'])
+    const reader = newBlock('s', 'set', { inputs: [{ kind: 'output', block: 'c', pin: 2 }] })
+    expect(titles([newBlock('c', 'counter'), reader])[1]).toEqual(['Count', 'Reached', 'At min'])
   })
 })

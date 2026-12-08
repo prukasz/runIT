@@ -12,11 +12,14 @@
 #include "vm_block_action.c"
 #include "vm_block_clock.c"
 #include "vm_block_clone.c"
+#include "vm_block_counter.c"
 #include "vm_block_edge.c"
 #include "vm_block_expr.c"
 #include "vm_block_expr_bit.c"
 #include "vm_block_for.c"
 #include "vm_block_if.c"
+#include "vm_block_increment.c"
+#include "vm_block_iterate.c"
 #include "vm_block_latch.c"
 #include "vm_block_map.c"
 #include "vm_block_on_event.c"
@@ -162,11 +165,15 @@ static void test_expr_bit_works_on_u32(void) {
 
 /* ---- IF, SWITCH ---- */
 
-static void test_if_drives_one_of_its_two_gates(void) {
+static void test_if_drives_one_of_its_two_gates_by_its_condition(void) {
   vmh_prog_t p;
   vmh_init(&p);
   const uint16_t cond = vmh_b(&p, true), yes = vmh_b(&p, false), no = vmh_b(&p, false);
-  const vmh_blk_t b = {.type = VM_BLK_IF, .nin = 1, .in = {vmh_pin(&p, cond)}, .nout = 2, .out = {yes, no}};
+  const uint8_t code[] = {VM_EXPR_IN, 0};  // in0: the plain condition
+  expr_t e;
+  expr(&e, NULL, 0, code, sizeof(code));
+  const vmh_blk_t b = {.type = VM_BLK_IF, .nin = 1, .in = {vmh_pin(&p, cond)}, .nout = 2, .out = {yes, no},
+                       .state = e.bytes, .state_len = e.len};
   vmh_block(&p, &b);
   vmh_start_scan(&p);
 
@@ -177,6 +184,40 @@ static void test_if_drives_one_of_its_two_gates(void) {
   vmh_pass();
   TEST_ASSERT_FALSE(vmh_get_b(yes));
   TEST_ASSERT_TRUE(vmh_get_b(no));
+}
+
+static void test_if_with_a_formula_routes_by_its_value(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t a = vmh_f(&p, 5.0f), b = vmh_f(&p, 3.0f), yes = vmh_b(&p, false), no = vmh_b(&p, false);
+  const uint8_t code[] = {VM_EXPR_IN, 0, VM_EXPR_IN, 1, VM_EXPR_GT};  // a > b
+  expr_t e;
+  expr(&e, NULL, 0, code, sizeof(code));
+  const vmh_blk_t blk = {.type = VM_BLK_IF, .nin = 2, .in = {vmh_pin(&p, a), vmh_pin(&p, b)}, .nout = 2,
+                         .out = {yes, no}, .state = e.bytes, .state_len = e.len};
+  vmh_block(&p, &blk);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(yes));
+  TEST_ASSERT_FALSE(vmh_get_b(no));
+  TEST_ASSERT_NULL(vmh_write_f(b, 7.0f));
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(yes));
+  TEST_ASSERT_TRUE(vmh_get_b(no));
+}
+
+static void test_if_with_a_formula_of_an_unwired_input_rejects_the_program(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t yes = vmh_b(&p, false), no = vmh_b(&p, false);
+  const uint8_t code[] = {VM_EXPR_IN, 0};
+  expr_t e;
+  expr(&e, NULL, 0, code, sizeof(code));
+  const vmh_blk_t blk = {.type = VM_BLK_IF, .nin = 1, .in = {VM_ID_NONE}, .nout = 2, .out = {yes, no},
+                         .state = e.bytes, .state_len = e.len};
+  vmh_block(&p, &blk);
+  TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
 }
 
 static void test_switch_drives_the_selected_case_and_none_out_of_range(void) {
@@ -273,6 +314,239 @@ static void test_clone_builds_a_copy_once_then_refills_it_in_place(void) {
   TEST_ASSERT_EQUAL_PTR(copy, again);
   memcpy(got, copy->payload, sizeof(got));
   TEST_ASSERT_EQUAL_FLOAT(9.0f, got[1]);
+}
+
+/* ---- INCREMENT ---- */
+
+static void increment(vmh_prog_t* p, const vm_block_increment_data_t* d, uint16_t var_acc, uint16_t by, uint16_t en,
+                      uint16_t eno) {
+  const vmh_blk_t b = {.type = VM_BLK_INCREMENT, .nin = 2, .in = {var_acc, by}, .nen = en != VM_ID_NONE ? 1 : 0,
+                       .en = {en}, .state = d, .state_len = sizeof(*d), .has_eno = eno != VM_ID_NONE, .eno = eno};
+  vmh_block(p, &b);
+}
+
+static void test_increment_adds_its_step_on_every_enabled_pass(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t x = vmh_f(&p, 1.0f), en = vmh_b(&p, false), eno = vmh_b(&p, false);
+  static const vm_block_increment_data_t d = {.step = 0.5f};
+  increment(&p, &d, vmh_pin(&p, x), VM_ID_NONE, vmh_pin(&p, en), eno);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(x, 0));
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  vmh_passes(2);
+  TEST_ASSERT_EQUAL_FLOAT(2.0f, vmh_get_f(x, 0));
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+}
+
+static void test_decrement_takes_a_wired_step_rounded_and_holds_at_the_ends(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t i = vmh_i32(&p, INT32_MIN + 3), by = vmh_f(&p, 2.4f);
+  const uint16_t u = vmh_obj(&p, VM_OBJ_U8, 1, VM_OBJ_F_MUTABLE, NULL);
+  const uint8_t u0 = 250;
+  vmh_data(&p, u, 0, &u0, 1);
+  static const vm_block_increment_data_t down = {.step = 1.0f, .dir = VM_INC_DOWN};
+  static const vm_block_increment_data_t up = {.step = 4.0f};
+  increment(&p, &down, vmh_pin(&p, i), vmh_pin(&p, by), VM_ID_NONE, VM_ID_NONE);
+  increment(&p, &up, vmh_pin(&p, u), VM_ID_NONE, VM_ID_NONE, VM_ID_NONE);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(INT32_MIN + 1, vmh_get_i32(i, 0));  // 2.4 rounds to 2
+  TEST_ASSERT_EQUAL_UINT8(254, vmh_get_u8(u, 0));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(INT32_MIN, vmh_get_i32(i, 0));
+  TEST_ASSERT_EQUAL_UINT8(255, vmh_get_u8(u, 0));
+}
+
+/* ---- COUNTER ---- */
+
+typedef struct {
+  uint16_t up, down, reset, load, cv, qu, qd;
+} counter_t;
+
+static void counter(vmh_prog_t* p, const vm_block_counter_data_t* d, counter_t* c) {
+  c->up = vmh_b(p, false);
+  c->down = vmh_b(p, false);
+  c->reset = vmh_b(p, false);
+  c->load = vmh_b(p, false);
+  c->cv = vmh_i32(p, 0);
+  c->qu = vmh_b(p, false);
+  c->qd = vmh_b(p, false);
+  const vmh_blk_t b = {.type = VM_BLK_COUNTER, .nin = 4,
+                       .in = {vmh_pin(p, c->up), vmh_pin(p, c->down), vmh_pin(p, c->reset), vmh_pin(p, c->load)},
+                       .nout = 3, .out = {c->cv, c->qu, c->qd}, .state = d, .state_len = sizeof(*d)};
+  vmh_block(p, &b);
+}
+
+static void test_counter_counts_rising_edges_up_and_down_to_its_preset(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  static vm_block_counter_data_t d;
+  d = (vm_block_counter_data_t){.pv = 2, .min = 0, .max = 100};
+  counter_t c;
+  counter(&p, &d, &c);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(c.qd));
+  TEST_ASSERT_NULL(vmh_write_b(c.up, true));
+  vmh_passes(3);  // a level counts once
+  TEST_ASSERT_EQUAL_INT32(1, vmh_get_i32(c.cv, 0));
+  TEST_ASSERT_FALSE(vmh_get_b(c.qd));
+  TEST_ASSERT_NULL(vmh_write_b(c.up, false));
+  vmh_pass();
+  TEST_ASSERT_NULL(vmh_write_b(c.up, true));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(2, vmh_get_i32(c.cv, 0));
+  TEST_ASSERT_TRUE(vmh_get_b(c.qu));
+
+  TEST_ASSERT_NULL(vmh_write_b(c.down, true));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(1, vmh_get_i32(c.cv, 0));
+  TEST_ASSERT_FALSE(vmh_get_b(c.qu));
+
+  TEST_ASSERT_NULL(vmh_write_b(c.load, true));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(2, vmh_get_i32(c.cv, 0));  // Load puts the preset
+  TEST_ASSERT_NULL(vmh_write_b(c.reset, true));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_INT32(0, vmh_get_i32(c.cv, 0));  // Reset wins over Load
+}
+
+static void test_counter_holds_at_its_limits_or_wraps_round(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  static vm_block_counter_data_t held, wrap;
+  held = (vm_block_counter_data_t){.pv = 1, .min = 0, .max = 1};
+  wrap = (vm_block_counter_data_t){.pv = 1, .min = 0, .max = 1, .flags = VM_CTR_F_WRAP};
+  counter_t h, w;
+  counter(&p, &held, &h);
+  counter(&p, &wrap, &w);
+  vmh_start_scan(&p);
+
+  for (int k = 0; k < 2; k++) {
+    TEST_ASSERT_NULL(vmh_write_b(h.up, true));
+    TEST_ASSERT_NULL(vmh_write_b(w.up, true));
+    vmh_pass();
+    TEST_ASSERT_NULL(vmh_write_b(h.up, false));
+    TEST_ASSERT_NULL(vmh_write_b(w.up, false));
+    vmh_pass();
+  }
+  TEST_ASSERT_EQUAL_INT32(1, vmh_get_i32(h.cv, 0));
+  TEST_ASSERT_EQUAL_INT32(0, vmh_get_i32(w.cv, 0));
+}
+
+static void test_counter_with_a_range_upside_down_rejects_the_program(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  static const vm_block_counter_data_t d = {.min = 5, .max = 4};
+  counter_t c;
+  counter(&p, &d, &c);
+  TEST_ASSERT_TRUE(vmh_has(vmh_load(&p), ERR_VM_BLK_BAD_SHAPE));
+}
+
+/* ---- ITERATE ---- */
+
+static vm_iterate_code_t s_iter;
+
+/* ITERATE (block 0) over block 1, an INCREMENT of `var` (an accessor) by 1; its outputs INDEX, then ITEM (VM_ID_NONE:
+ * none from there on). */
+static void iterate(vmh_prog_t* p, uint16_t array, uint16_t idx, uint16_t item, uint16_t var, uint16_t cap) {
+  s_iter = (vm_iterate_code_t){.span = {1, 2}, .max_turns = cap};
+  const uint8_t nout = idx == VM_ID_NONE ? 0 : item == VM_ID_NONE ? 1 : 2;
+  const vmh_blk_t it = {.type = VM_BLK_ITERATE, .nin = 1, .in = {vmh_pin(p, array)}, .nout = nout, .out = {idx, item},
+                        .state = &s_iter, .state_len = sizeof(s_iter)};
+  vmh_block(p, &it);
+  static const vm_block_increment_data_t one = {.step = 1.0f};
+  increment(p, &one, var, VM_ID_NONE, VM_ID_NONE, VM_ID_NONE);
+}
+
+/* An array of `n` float objects valued 10, 20, ...: its id. */
+static uint16_t objects(vmh_prog_t* p, uint16_t n) {
+  const uint16_t arr = vmh_obj(p, VM_OBJ_PTR, n, VM_OBJ_F_MUTABLE, NULL);
+  uint16_t kids[8];
+  for (uint16_t k = 0; k < n; k++) {
+    kids[k] = vmh_f(p, 10.0f * (float)(k + 1));
+  }
+  vmh_data(p, arr, 0, kids, (uint16_t)(n * sizeof(kids[0])));
+  return arr;
+}
+
+/* The first element of the object ITEM links: item[0][0]. */
+static uint16_t through(vmh_prog_t* p, uint16_t item) {
+  const vm_wire_idx_literal_t steps[2] = {{.kind = VM_IDX_LITERAL, .value = 0}, {.kind = VM_IDX_LITERAL, .value = 0}};
+  return vmh_acc(p, item, 2, steps, sizeof(steps));
+}
+
+static void test_iterate_links_its_item_to_each_element_in_turn(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t arr = objects(&p, 3);
+  const uint16_t idx = vmh_f(&p, -1.0f), item = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, NULL);
+  iterate(&p, arr, idx, item, through(&p, item), 10);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  vm_obj_h* kids = (vm_obj_h*)vmh_object(arr)->payload;
+  for (int k = 0; k < 3; k++) {
+    float v;
+    memcpy(&v, kids[k]->payload, sizeof(v));
+    TEST_ASSERT_EQUAL_FLOAT(10.0f * (float)(k + 1) + 1.0f, v);  // each element written through ITEM, once
+  }
+  TEST_ASSERT_EQUAL_FLOAT(2.0f, vmh_get_f(idx, 0));
+  vm_obj_h last;
+  memcpy(&last, vmh_object(item)->payload, sizeof(last));
+  TEST_ASSERT_EQUAL_PTR(kids[2], last);
+}
+
+static void test_iterate_over_numbers_gives_the_index_and_leaves_its_item(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t arr = vmh_obj(&p, VM_OBJ_F, 4, VM_OBJ_F_MUTABLE, NULL);
+  const uint16_t idx = vmh_f(&p, -1.0f), turns = vmh_f(&p, 0.0f);
+  const uint16_t item = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, NULL);
+  iterate(&p, arr, idx, item, vmh_pin(&p, turns), 10);
+  vmh_start_scan(&p);
+  vmh_pass();
+  TEST_ASSERT_EQUAL_FLOAT(4.0f, vmh_get_f(turns, 0));
+  TEST_ASSERT_EQUAL_FLOAT(3.0f, vmh_get_f(idx, 0));
+  vm_obj_h linked;
+  memcpy(&linked, vmh_object(item)->payload, sizeof(linked));
+  TEST_ASSERT_NULL(linked);
+}
+
+/* Over numbers the app reads ITEM as the array at INDEX: an accessor arr[@idx], the element itself written in place. */
+static void test_iterate_over_numbers_writes_each_element_through_array_at_index(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t arr = vmh_obj(&p, VM_OBJ_F, 3, VM_OBJ_F_MUTABLE, NULL);
+  const float start[3] = {10.0f, 20.0f, 30.0f};
+  vmh_data(&p, arr, 0, start, sizeof(start));
+  const uint16_t idx = vmh_i32(&p, -1);
+  const vm_wire_idx_ref_t at = {.kind = VM_IDX_REF, .acc_id = vmh_pin(&p, idx)};
+  iterate(&p, arr, idx, VM_ID_NONE, vmh_acc(&p, arr, 1, &at, sizeof(at)), 10);
+  vmh_start_scan(&p);
+  vmh_pass();
+  for (int k = 0; k < 3; k++) {
+    TEST_ASSERT_EQUAL_FLOAT(start[k] + 1.0f, vmh_get_f(arr, k));  // each element once, in place
+  }
+}
+
+static void test_iterate_over_its_turn_budget_stops_and_reports_once(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t arr = vmh_obj(&p, VM_OBJ_F, 8, VM_OBJ_F_MUTABLE, NULL);
+  const uint16_t turns = vmh_f(&p, 0.0f);
+  iterate(&p, arr, VM_ID_NONE, VM_ID_NONE, vmh_pin(&p, turns), 3);
+  vmh_start_scan(&p);
+  vmh_passes(2);
+  TEST_ASSERT_EQUAL_FLOAT(6.0f, vmh_get_f(turns, 0));  // 3 turns a pass
+  TEST_ASSERT_EQUAL_UINT32(1, vmh_errors_with(ERR_VM_FOR_BAD_LOOP));
 }
 
 /* ---- EDGE, LATCH ---- */
@@ -760,12 +1034,23 @@ int main(void) {
   RUN_TEST(test_expr_division_by_zero_reports_once_and_keeps_the_result);
   RUN_TEST(test_expr_code_that_underflows_the_stack_rejects_the_program);
   RUN_TEST(test_expr_bit_works_on_u32);
-  RUN_TEST(test_if_drives_one_of_its_two_gates);
+  RUN_TEST(test_if_drives_one_of_its_two_gates_by_its_condition);
+  RUN_TEST(test_if_with_a_formula_routes_by_its_value);
+  RUN_TEST(test_if_with_a_formula_of_an_unwired_input_rejects_the_program);
   RUN_TEST(test_switch_drives_the_selected_case_and_none_out_of_range);
   RUN_TEST(test_set_copies_its_source_while_enabled);
   RUN_TEST(test_set_without_a_source_writes_its_constant_converted);
   RUN_TEST(test_set_with_a_constant_that_is_not_finite_rejects_the_program);
   RUN_TEST(test_clone_builds_a_copy_once_then_refills_it_in_place);
+  RUN_TEST(test_increment_adds_its_step_on_every_enabled_pass);
+  RUN_TEST(test_decrement_takes_a_wired_step_rounded_and_holds_at_the_ends);
+  RUN_TEST(test_counter_counts_rising_edges_up_and_down_to_its_preset);
+  RUN_TEST(test_counter_holds_at_its_limits_or_wraps_round);
+  RUN_TEST(test_counter_with_a_range_upside_down_rejects_the_program);
+  RUN_TEST(test_iterate_links_its_item_to_each_element_in_turn);
+  RUN_TEST(test_iterate_over_numbers_gives_the_index_and_leaves_its_item);
+  RUN_TEST(test_iterate_over_numbers_writes_each_element_through_array_at_index);
+  RUN_TEST(test_iterate_over_its_turn_budget_stops_and_reports_once);
   RUN_TEST(test_edge_pulses_one_pass_on_the_change_it_watches);
   RUN_TEST(test_latch_holds_a_pulse_until_reset_and_its_mode_decides_a_tie);
   RUN_TEST(test_timer_on_delay_turns_on_after_its_preset_and_off_with_its_input);

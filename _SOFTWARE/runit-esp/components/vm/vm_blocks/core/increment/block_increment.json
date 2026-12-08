@@ -1,0 +1,55 @@
+{
+  "$schema": "../../../../../../templates/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "increment",
+  "alias": "Increment",
+  "description": "Adds a step to a variable, or takes it away, in place: by 1 unless By says otherwise. An integer variable holds at the ends of its type.",
+  "category": "data",
+  "order": 25,
+  "tags": ["decrement", "add", "subtract", "plus", "minus", "count", "step", "++", "--"],
+  "integration": "core",
+  "activation": {
+    "kind": "enabled",
+    "text": "Changes the variable on every pass while enabled. To change it once, enable it with a pulse (an edge, a tick, an event)."
+  },
+  "header": { "subtitle": "{variable} {dir} {step}" },
+  "inputs": [
+    {
+      "id": "variable",
+      "alias": "Variable",
+      "description": "The variable read and written in place, in its own type.",
+      "value": "any",
+      "required": true,
+      "writes": true
+    }
+  ],
+  "fields": [
+    {
+      "id": "step",
+      "alias": "By",
+      "description": "What is added or taken away. An integer variable takes it rounded. A wired step wins over the one in the body.",
+      "type": "number",
+      "raw_type": "float",
+      "offset": 0,
+      "size": 4,
+      "default": 1,
+      "input": "optional",
+      "accepts": ["number", "accessor"]
+    },
+    {
+      "id": "dir",
+      "alias": "Direction",
+      "description": "Whether the step is added or taken away.",
+      "type": "enum",
+      "options": [
+        { "value": 0, "alias": "+", "description": "Increment: add the step." },
+        { "value": 1, "alias": "-", "description": "Decrement: take the step away." }
+      ],
+      "default": 0,
+      "raw_type": "u8",
+      "offset": 4,
+      "size": 1
+    }
+  ]
+}

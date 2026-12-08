@@ -79,9 +79,15 @@ export interface Pin {
   readonly overrides?: string
   /** An input the block writes. */
   readonly writes: boolean
+  /** The canvas leaves it off the block until it is wired (the details list it always). */
+  readonly hidden?: boolean
   readonly hints: readonly Hint[]
   /** Set when the pin comes from a field with `input` (the field's id equals the pin's). */
   readonly field?: string
+  /** An output pointer the block links to an element of what this input (by id) reads (iterate: Item, of Array). */
+  readonly elementOf?: string
+  /** With elementOf: the output holding the element's position (iterate: Index); over an array of numbers the pointer reads Array[position]. */
+  readonly position?: string
 }
 
 /** A run of pins the user adds and removes (the inputs of an expression, the cases of a switch). */
@@ -159,6 +165,8 @@ export interface BlockType {
   readonly body: readonly string[]
   /** For a core block: the editor that owns its formula or cases (`expression`, `switch-cases`). The engine's codec of that name encodes it. */
   readonly editor?: string
+  /** The text a new block's editor starts with (`editor_default` of the descriptor: if's `in0`); a new block starts empty without it. */
+  readonly editorDefault?: string
   /** For a formula editor: the generated enum that holds the opcodes of the block's stack machine, and the type of its constants (`opcodes` of the descriptor). */
   readonly opcodes?: { readonly enum: string; readonly constant: 'f32' | 'u32' }
   /** The block's enable, when it has a say in it (edge: Signal, latch: Set). */

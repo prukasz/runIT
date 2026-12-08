@@ -248,7 +248,7 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
     const block = newBlock(id, type.id, {
       ...(placement.variant ? { variant: placement.variant } : {}),
       ...(type.integration !== 'core' ? { device: fitting.length === 1 ? fitting[0]!.id : null } : {}),
-      ...(type.editor && type.opcodes ? { editor: { text: '' } } : {}),
+      ...(type.editor && type.opcodes ? { editor: { text: type.editorDefault ?? '' } } : {}),
     })
     const size = blockShape(ctx, block)
     const view = viewport.current ?? DEFAULT_VIEWPORT

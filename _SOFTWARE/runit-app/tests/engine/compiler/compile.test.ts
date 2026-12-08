@@ -33,7 +33,7 @@ describe('a block of the core palette', () => {
       project(
         [flag('cond'), num('a'), num('b'), num('x'), num('y')],
         [
-          blk('if1', 'if', { inputs: [read('cond')] }),
+          blk('if1', 'if', { inputs: [read('cond')], editor: { text: 'in0' } }),
           blk('s1', 'set', { inputs: [read('a'), read('x')], enables: [out('if1', 0)] }),
           blk('s2', 'set', { inputs: [read('b'), read('y')], enables: [out('if1', 1)] }),
         ],
@@ -44,7 +44,8 @@ describe('a block of the core palette', () => {
     expect(r.ids.outputs.get('if1')?.out[1]).toBe(6)
     expect(r.ir!.objects.slice(5).map((o) => [o.type, o.flags.usrProtected, o.name])).toEqual([['bool', true, ''], ['bool', true, '']])
     const [first, second, third] = r.ir!.blocks
-    expect(first).toMatchObject({ type: 3, outputs: [5, 6], state: new Uint8Array() })
+    expect(first).toMatchObject({ type: 3, outputs: [5, 6] })
+    expect(first!.state.length).toBeGreaterThan(4)  // the formula: its header, then IN 0
     // the enables of the two branches are accessors on the two outputs
     const acc = (id: number) => r.ir!.accessors[id]!
     expect(acc(second!.enables[0]!).root).toBe(5)
@@ -199,7 +200,7 @@ describe('what the compiler refuses, and says', () => {
   })
 
   it('a folder where a number is read, a constant where a value is written', () => {
-    expect(codes(project([folder('f', [num('x')])], [blk('i', 'if', { inputs: [read('f')] })]))).toContain('ERR_VM_ACCESSOR_TYPE_MISMATCH')
+    expect(codes(project([folder('f', [num('x')])], [blk('i', 'if', { inputs: [read('f')], editor: { text: 'in0' } })]))).toContain('ERR_VM_ACCESSOR_TYPE_MISMATCH')
     expect(codes(project([num('a'), num('k', 'k', { writable: false })], [blk('s', 'set', { inputs: [read('a'), read('k')] })]))).toContain('ERR_VM_OBJ_NOT_MUTABLE')
   })
 
@@ -298,7 +299,7 @@ describe('the program that comes out', () => {
   const sample = () =>
     project(
       [flag('cond'), num('a'), num('b')],
-      [blk('if1', 'if', { inputs: [read('cond')] }), blk('s', 'set', { inputs: [read('a'), read('b')], enables: [out('if1', 0)] })],
+      [blk('if1', 'if', { inputs: [read('cond')], editor: { text: 'in0' } }), blk('s', 'set', { inputs: [read('a'), read('b')], enables: [out('if1', 0)] })],
     )
 
   it('passes the checks the board makes at load', () => {

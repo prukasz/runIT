@@ -1,0 +1,62 @@
+{
+  "$schema": "../../../../../../templates/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "iterate",
+  "alias": "Iterate over",
+  "description": "Runs the blocks below it once for each element of an array, within one pass: Index is the element's position and Item points at the element itself.",
+  "category": "flow",
+  "order": 35,
+  "tags": ["for each", "foreach", "loop", "array", "list", "each", "element", "repeat"],
+  "integration": "core",
+  "activation": {
+    "kind": "enabled",
+    "text": "Runs every pass while enabled. The whole loop runs inside the pass: a long array makes the pass long and delays everything else in the program."
+  },
+  "span": { "offset": 0 },
+  "eno": {
+    "alias": "Loop body",
+    "description": "Put a block on its enable to make it, and what depends on it, part of the loop."
+  },
+  "header": { "subtitle": "for each in {array}" },
+  "body": ["max {max_turns} turns"],
+  "inputs": [
+    {
+      "id": "array",
+      "alias": "Array",
+      "description": "The array walked, from its first element to its last.",
+      "value": "object",
+      "required": true
+    }
+  ],
+  "outputs": [
+    {
+      "id": "index",
+      "alias": "Index",
+      "description": "The element's position, from 0, published before each turn.",
+      "value": "int"
+    },
+    {
+      "id": "item",
+      "alias": "Item",
+      "description": "Points at the element of an array of objects: the blocks below read and write the element itself through it, or a value inside it (Item.x). Over an array of numbers it is the number at Index, read and written in place.",
+      "value": "object",
+      "element_of": "array",
+      "position": "index"
+    }
+  ],
+  "fields": [
+    {
+      "id": "max_turns",
+      "alias": "Max turns",
+      "description": "A hard budget of turns per pass. An array longer than it is walked only that far; hitting it is reported.",
+      "type": "number",
+      "raw_type": "u16",
+      "offset": 4,
+      "size": 2,
+      "min": 1,
+      "max": 65535,
+      "default": 100
+    }
+  ]
+}

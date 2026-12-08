@@ -82,19 +82,32 @@ const commonType = (candidates: readonly Variable[]): ObjType | null => {
 export const resolvePath = (tree: readonly Variable[], path: ObjectPath): Resolution => {
   const root = findVariable(tree, path.root)
   if (!root) return fail('ERR_VM_ACCESSOR_UNKNOWN_ID', `The path starts at '${path.root}', which is not a variable.`, -1)
+  return walk(tree, [root], path.steps, false)
+}
 
+/**
+ * What `steps` name inside an object that is one of `candidates`, known only at run time: the element a pointer output links
+ * (iterate's Item is one entry of its array). Like a path past a run-time position: the type is what the candidates share.
+ */
+export const resolveInside = (tree: readonly Variable[], candidates: readonly Variable[], steps: readonly PathStep[]): Resolution => {
+  if (candidates.length === 0) return fail('ERR_VM_ACCESSOR_OOB', 'There is no element to point at: the array is empty or not wired.', -1)
+  return walk(tree, candidates, steps, true)
+}
+
+const isOpen = (v: Variable): boolean => (v.kind === 'folder' || v.kind === 'reference') && v.dynamic === true
+
+/** The walk of `steps` from `start` (one variable, or the candidates of a run-time position when `dynamic`). */
+const walk = (tree: readonly Variable[], start: readonly Variable[], steps: readonly PathStep[], dynamicStart: boolean): Resolution => {
   /** Where the walk may be: one variable, or every entry a run-time position could pick. */
-  let at: readonly Variable[] = [root]
-  let dynamic = false
+  let at: readonly Variable[] = start
+  let dynamic = dynamicStart
   /** The last dynamic container passed: from it on, a step the project cannot follow is the board's to check. */
-  let open: Variable | undefined
+  let open: Variable | undefined = start.find(isOpen)
   const unchecked = (): Resolution => ({ ok: true, target: { variable: open!, element: null, type: null, count: 1, dynamic: true, unchecked: true } })
-  const isOpen = (v: Variable): boolean => (v.kind === 'folder' || v.kind === 'reference') && v.dynamic === true
-  if (isOpen(root)) open = root
 
-  for (let i = 0; i < path.steps.length; i++) {
-    const step = path.steps[i]!
-    const last = i === path.steps.length - 1
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]!
+    const last = i === steps.length - 1
     const label = at.length === 1 ? `'${at[0]!.name}'` : 'the entries'
 
     if (step.kind === 'dynamic' && open && !at.every((v) => v.kind === 'folder' || v.kind === 'reference')) return unchecked()
@@ -157,8 +170,13 @@ const quote = (name: string): string => `["${name.replace(/\\/g, '\\\\').replace
 /** The path as text, with the variables' names: `motors.left[2]`, `motors["front left"]`, `table[position]`. */
 export const formatPath = (tree: readonly Variable[], path: ObjectPath): string => {
   const rootName = findVariable(tree, path.root)?.name ?? path.root
-  let text = plain(rootName) ? rootName : quote(rootName)
-  for (const step of path.steps) {
+  return (plain(rootName) ? rootName : quote(rootName)) + formatSteps(tree, path.steps)
+}
+
+/** Steps as text, as they follow a root: `.left[2]`, `["front left"]`, `[position]`. */
+export const formatSteps = (tree: readonly Variable[], steps: readonly PathStep[]): string => {
+  let text = ''
+  for (const step of steps) {
     if (step.kind === 'index') text += `[${step.index}]`
     else if (step.kind === 'name') text += plain(step.name) ? `.${step.name}` : quote(step.name)
     else text += `[${formatPath(tree, step.path)}]`

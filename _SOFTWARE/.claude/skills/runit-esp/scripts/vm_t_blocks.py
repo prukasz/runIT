@@ -15,6 +15,10 @@ from vm_t_core import blk_head, expr_state, F_IN, F_K, OPF  # noqa: F401
 NAN = struct.unpack("<f", struct.pack("<I", 0x7FC00000))[0]
 
 
+# IF's formula for a plain condition: in0.
+COND = expr_state([], [F_IN, 0])
+
+
 def loaded(vm: Vm, p: Prog, mode: int = X_SCAN, what: str = "the program") -> bool:
     r = vm.start(p, mode)
     return check(f"{what} loads and starts", ok(r), str(r))
@@ -34,7 +38,7 @@ def t_if(vm: Vm) -> None:
     for k, (mk, vals) in kinds.items():
         c = mk(vals[0])
         y, n, e = p.b(), p.b(), p.b()
-        p.block("IF", ins=[c], outs=[y, n], eno=e)
+        p.block("IF", ins=[c], outs=[y, n], eno=e, state=COND)
         rows[k] = (c, y, n, e, vals)
     if not loaded(vm, p):
         return
@@ -55,9 +59,9 @@ def t_if(vm: Vm) -> None:
     ya, na, ea = p.b(), p.b(), p.b()
     yb, nb, eb = p.b(), p.b(), p.b()
     yc, nc, ec = p.b(), p.b(), p.b()
-    p.block("IF", ins=[c], outs=[ya, na], eno=ea, ens=[g1, g2], en_mode=EN_ANY)
-    p.block("IF", ins=[c], outs=[yb, nb], eno=eb, ens=[g1, g2], en_mode=EN_ALL)
-    p.block("IF", ins=[c], outs=[yc, nc], eno=ec)  # no enable: always on
+    p.block("IF", ins=[c], outs=[ya, na], eno=ea, ens=[g1, g2], en_mode=EN_ANY, state=COND)
+    p.block("IF", ins=[c], outs=[yb, nb], eno=eb, ens=[g1, g2], en_mode=EN_ALL, state=COND)
+    p.block("IF", ins=[c], outs=[yc, nc], eno=ec, state=COND)  # no enable: always on
     if not loaded(vm, p):
         return
     ids = [ya, na, ea, yb, nb, eb, yc, nc, ec]
@@ -79,16 +83,16 @@ def t_if(vm: Vm) -> None:
         p = Prog()
         c = p.f(1.0)
         o = [p.b() for _ in range(kw.get("nout", 2))]
-        ins = [c] * kw.get("nin", 1) if not kw.get("unwired") else [None]
-        p.block("IF", ins=ins, outs=o)
+        ins = [c] if not kw.get("unwired") else [None]
+        p.block("IF", ins=ins, outs=o, state=kw.get("state", COND))
         r = vm.load(p)
         check(f"IF {name} -> ERR_VM_BLK_BAD_SHAPE", cause(r) == "ERR_VM_BLK_BAD_SHAPE", str(r))
 
     shape("with one output", nout=1)
     shape("with three outputs", nout=3)
     shape("with no output", nout=0)
-    shape("with two inputs", nin=2)
-    shape("with an unwired condition", unwired=True)
+    shape("with no formula", state=b"")
+    shape("with a formula of an unwired input", unwired=True)
     vm.reset()
 
 
