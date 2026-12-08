@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include "err_internal.h"
 #include "esp_log.h"
+#include "kconfig/errors.h"
 
 #define TAG          __FILE_NAME__
 #define LOG_LINE_LEN CONFIG_ERRORS_LOG_LINE_LEN

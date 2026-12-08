@@ -1,3 +1,4 @@
+#include "kconfig/vm_core.h"
 #include "vm_exec.h"
 #include "vm_expr_core.h"
 #include <math.h>

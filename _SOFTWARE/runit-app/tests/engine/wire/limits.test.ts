@@ -7,15 +7,15 @@ import { dataChunk, FRAME_OVERHEAD, frameCapacity, frameFill, LIMIT_SYMBOLS } fr
 import { blk, build, engine, flag, num, project, read } from '../helpers'
 
 /*
- * The limits come from the firmware: generated/common/limits.json is the `#@limit` options of the Kconfig with the values the
+ * The limits come from the firmware: generated/common/limits.json is the `#@limit` options of the Kconfig.runit files with the values the
  * firmware is built with (templates/generate_limits.py), and the frame size is cmd.h's `CMD_FRAME_MAX` (enums.json). These tests
- * hold the engine's numbers against those files, the files against sdkconfig and cmd.h, and the frame arithmetic against the
+ * hold the engine's numbers against those files, the files against runit.config and cmd.h, and the frame arithmetic against the
  * router's C.
  */
 
 const root = fileURLToPath(new URL('../../../../runit-esp/', import.meta.url))
 const text = (path: string) => readFileSync(root + path, 'utf8')
-const sdkconfig = new Map([...text('sdkconfig').matchAll(/^CONFIG_(\w+)=(-?\d+)$/gm)].map((m) => [m[1]!, Number(m[2])]))
+const runitConfig = new Map([...text('runit.config').matchAll(/^CONFIG_(\w+)=(-?\d+)$/gm)].map((m) => [m[1]!, Number(m[2])]))
 const cmdFrameMax = Number(/#define\s+CMD_FRAME_MAX\s+(\d+)u/.exec(text('components/core/cmd/cmd.h'))?.[1])
 // Only here, to reach the packing's edges with a small program: the app's engine always has the firmware's frame size.
 const tightEngine = () => new Engine({ definitions: { wire: loadWireDefinitions(), input: loadGeneratedInput() }, limits: { ...loadLimits(), frameMax: 64 } })
@@ -24,7 +24,7 @@ describe('limits from generated/', () => {
   it('every limit the engine checks is published, and equals the value the firmware is built with', () => {
     const published = loadLimits()
     for (const [key, symbol] of Object.entries(LIMIT_SYMBOLS)) {
-      expect(published[key as keyof typeof published], `${key} (${symbol})`).toBe(sdkconfig.get(symbol))
+      expect(published[key as keyof typeof published], `${key} (${symbol})`).toBe(runitConfig.get(symbol))
     }
   })
 
@@ -36,7 +36,7 @@ describe('limits from generated/', () => {
   })
 
   it('createEngine uses the published limits, lets the app override them, and always has the firmware\'s frame size', () => {
-    expect(engine.limits.maxIn).toBe(sdkconfig.get('VM_BLOCK_MAX_IN'))
+    expect(engine.limits.maxIn).toBe(runitConfig.get('VM_BLOCK_MAX_IN'))
     expect(engine.limits.frameMax).toBe(cmdFrameMax)
     expect(createEngine({ limits: { maxIn: 8 } }).limits.maxIn).toBe(8)
     expect(createEngine({ limits: { maxIn: 8 } }).limits.frameMax).toBe(cmdFrameMax)

@@ -5,6 +5,7 @@
 #include "data_matrix_id.h"
 #include "data_matrix_router.h"
 #include "host_assert.h"
+#include "kconfig/data_matrix.h"
 #include "router.h"
 #include "unity.h"
 

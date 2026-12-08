@@ -9,7 +9,7 @@
   // clangd's settings are window-wide: in a multi-root workspace only these count, not a folder's .vscode/settings.json.
   // The compile commands are found by runit-esp/.clangd (CompilationDatabase: build); the driver gives the
   // xtensa headers.
-  // The ESP-IDF extension's settings: its sdkconfig is the firmware's, runit-esp/sdkconfig. It activates by itself only
+  // The ESP-IDF extension's settings: its sdkconfig is the ESP32-S3's, runit-esp/sdkconfig.esp32s3. It activates by itself only
   // when a folder's CMakeLists.txt names project.cmake; ours includes it through runit-esp/runit.cmake, hence always.
   "settings": {
     "idf.extensionActivationMode": "always",
@@ -19,7 +19,7 @@
     "cmake.automaticReconfigure": false,
     "cmake.enableAutomaticKitScan": false,
     "idf.currentSetup": "C:\\esp\\v6.1\\esp-idf",
-    "idf.sdkconfigFilePath": "${workspaceFolder}/runit-esp/sdkconfig",
+    "idf.sdkconfigFilePath": "${workspaceFolder}/runit-esp/sdkconfig.esp32s3",
     "idf.port": "COM18",
     "idf.flashType": "UART",
     "tasks.statusbar.default.hide": true,

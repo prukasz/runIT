@@ -18,7 +18,8 @@ Markers:
 
 Every member needs `@alias` (the name a user sees; nothing is derived from a C identifier or a plain comment) and may have
 `@description`. Text in the comment outside a tag is an error. A value is a literal, an expression of earlier members,
-`#define`s (also function-like ones), or a `CONFIG_*` option read from sdkconfig. `*_CNT` / `*_COUNT` sentinels are left out.
+`#define`s (also function-like ones), or a `CONFIG_*` option read from sdkconfig.esp32s3 or runit.config (the runIT
+components' options). `*_CNT` / `*_COUNT` sentinels are left out.
 `@wire-size <bytes>` and `@mem-size <bytes>` pass through as `wire_size` / `mem_size`.
 
 Output: runit-app/generated/common/enums.json (generated: do not edit), checked by templates/enums.schema.json
@@ -33,7 +34,7 @@ from functools import lru_cache
 from _common import ESP, GENERATED, fail, publish, read, rel, sources
 
 OUT = GENERATED / "common" / "enums.json"
-SDKCONFIG = ESP / "sdkconfig"
+CONFIG_FILES = (ESP / "sdkconfig.esp32s3", ESP / "runit.config")  # ESP-IDF's options, the runIT components'
 SCHEMA_VERSION = 1
 
 ENUM_RE = re.compile(r"^//#ref-enum(?P<rest>[^\n]*)\n\s*typedef\s+enum(?:\s+\w+)?\s*\{(?P<body>.*?)\}\s*(?P<name>\w+)\s*;", re.DOTALL | re.MULTILINE)
@@ -68,10 +69,14 @@ def parse_tags(text, allowed, context):
 
 
 @lru_cache(maxsize=None)
-def sdkconfig():
-    if not SDKCONFIG.exists():
-        fail(f"{rel(SDKCONFIG)} not found: configure the firmware once (idf.py reconfigure) so CONFIG_* values can be read")
-    return {n: int(v, 0) for n, v in CONFIG_RE.findall(read(SDKCONFIG))}
+def config_values():
+    """{CONFIG_NAME: value} of the numeric options in sdkconfig.esp32s3 and runit.config."""
+    values = {}
+    for path in CONFIG_FILES:
+        if not path.exists():
+            fail(f"{rel(path)} not found: build the firmware once (build.ps1) so CONFIG_* values can be read")
+        values.update({n: int(v, 0) for n, v in CONFIG_RE.findall(read(path))})
+    return values
 
 
 @lru_cache(maxsize=None)
@@ -130,11 +135,11 @@ def evaluate(expr, names, context, depth=0):
         word = m.group(1)
         if word in names:
             return str(names[word])
-        if word.startswith("CONFIG_") and word in sdkconfig():
-            return str(sdkconfig()[word])
+        if word.startswith("CONFIG_") and word in config_values():
+            return str(config_values()[word])
         if word in plain:
             return str(evaluate(plain[word], names, f"{context} ({word})", depth + 1))
-        fail(f"{context}: `{word}` in `{expr}` is neither an earlier member, a #define nor a CONFIG_ option set in sdkconfig")
+        fail(f"{context}: `{word}` in `{expr}` is neither an earlier member, a #define nor a CONFIG_ option set in sdkconfig.esp32s3 or runit.config")
 
     text = re.sub(r"\b([A-Za-z_]\w*)\b", value_of, re.sub(r"(?<=[0-9a-fA-F])[uUlL]+\b", "", expand_macros(expr, context)))
     if not re.fullmatch(r"[0-9a-fA-FxX<>|&+()\s*/-]+", text.strip()):

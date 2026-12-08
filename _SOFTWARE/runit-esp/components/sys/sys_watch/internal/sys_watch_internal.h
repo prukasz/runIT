@@ -3,7 +3,7 @@
 /* Between sys_watch.c, sys_watch_client.c and router/. Not on the component's public include path. */
 
 #include "data_matrix.h"
-#include "sdkconfig.h"
+#include "kconfig/sys_watch.h"
 #include "sys_watch.h"
 
 #ifdef __cplusplus

@@ -7,6 +7,7 @@
 
 #include "host_assert.h"
 #include "host_freertos.h"
+#include "kconfig/sys_screen.h"
 #include "sys_event.h"
 #include "sys_render.h"
 #include "sys_screen.h"
@@ -693,6 +694,39 @@ static void test_show_loads_a_screen_only(void)
     TEST_ASSERT_EQUAL_INT(4, s_shown);
 }
 
+static uint8_t shown_id(void)
+{
+    sys_screen_id_t shown = {.id = 0xFF};
+    TEST_ASSERT_NULL(sys_screen_shown(&shown));
+    return shown.id;
+}
+
+static void test_shown_is_the_last_screen_shown_while_it_exists(void)
+{
+    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_ID_NONE, shown_id());
+    make_widgets();
+    TEST_ASSERT_NULL(new_screen(10));
+    TEST_ASSERT_NULL(sys_screen_show(1));
+    TEST_ASSERT_EQUAL_UINT8(1, shown_id());
+    TEST_ASSERT_NULL(sys_screen_show(10));
+    TEST_ASSERT_EQUAL_UINT8(10, shown_id());
+    err_h e = sys_screen_show(3); /* a widget: the screen shown stays */
+    TEST_ASSERT_ERR_TAG(ERR_SCREEN_NOT_A_SCREEN, e);
+    err_free(e);
+    TEST_ASSERT_EQUAL_UINT8(10, shown_id());
+    TEST_ASSERT_NULL(sys_screen_remove(1)); /* not the one shown */
+    TEST_ASSERT_EQUAL_UINT8(10, shown_id());
+    TEST_ASSERT_NULL(sys_screen_remove(10));
+    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_ID_NONE, shown_id());
+    TEST_ASSERT_NULL(new_screen(10));
+    TEST_ASSERT_NULL(sys_screen_show(10));
+    render_reset();
+    TEST_ASSERT_EQUAL_UINT8(SYS_SCREEN_ID_NONE, shown_id());
+    e = sys_screen_shown(NULL);
+    TEST_ASSERT_ERR_TAG(ERR_NULL_PTR, e);
+    err_free(e);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -722,5 +756,6 @@ int main(void)
     RUN_TEST(test_set_of_no_widget_or_without_data);
     RUN_TEST(test_resettable_properties_accept_zero_bytes);
     RUN_TEST(test_show_loads_a_screen_only);
+    RUN_TEST(test_shown_is_the_last_screen_shown_while_it_exists);
     return UNITY_END();
 }

@@ -3,7 +3,8 @@ build_qemu/
 managed_components/
 dependencies.lock
 
-.vscode/
+.vscode/*
+!.vscode/tasks.json
 .devcontainer/
 
 .venv/

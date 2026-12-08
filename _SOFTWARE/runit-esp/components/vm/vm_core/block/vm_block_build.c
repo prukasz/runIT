@@ -1,5 +1,6 @@
 #include "vm_block_build.h"
 #include <string.h>
+#include "kconfig/vm_core.h"
 #include "vm_errors.h"
 #include "vm_blocks.h"
 #include "vm_exec.h"

@@ -5,7 +5,7 @@ import { createEngine } from '../../src/engine'
 import type { Project } from '../../src/engine'
 import { parseProject, serializeProject, emptyProject, asProfile } from '../../src/app/project/projectFile'
 import {
-  SLOT_FORMAT_WIRE, compileTemplatePayload, formatSlotSeconds, listScreenSources, previewTemplate, previewTemplateParts, screenBindingCalls, screenBindingFrames,
+  SLOT_FORMAT_WIRE, compileTemplatePayload, formatSlotSeconds, listScreenSources, previewTemplate, previewTemplateParts, programScreens, readSource, screenBindingCalls, screenBindingFrames, screenSourceLabel, sourceLiveKey,
   TEMPLATE_SLOT_MARK, templateFormatBytes,
 } from '../../src/app/screens/screenBindings'
 import {
@@ -13,10 +13,13 @@ import {
   effectiveRotation, EMPTY_SCREENS, inheritedText, LVGL_DPI, lvglLook, removeObject, renderStartCalls, screenLimits,
   screenOf, displayChain, LOOK, lookOf, readScreens, screenDisplay, screenFonts, screenProblems, screensSection,
   setScreenRotation, startScreen, updateObject, defaultSize, WIDGET_KINDS, WIDGETS, widgetName, kindLabel, darken,
-  RADIUS_ROUND, SHAPE, isWidgetKind, contentSize, canHold, levelOf,
+  RADIUS_ROUND, SHAPE, isWidgetKind, contentSize, canHold, levelOf, CHART_POINTS,
 } from '../../src/app/screens/screens'
 import type { ProjectScreens, ScreenCommand } from '../../src/app/screens/screens'
 import { LVGL_SYMBOLS } from '../../src/app/screens/lvglSymbols'
+import { twinScreens, twinSources, twinTrails } from '../../src/app/screens/twin'
+import type { TwinValues } from '../../src/app/screens/twin'
+import { MAIN_KEY, MainTwin, withMain } from '../../src/app/screens/mainTwin'
 import { deviceList } from '../../src/app/devices/devices'
 import type { DeviceInfo } from '../../src/app/devices/devices'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
@@ -450,7 +453,7 @@ describe('VM bindings and text templates', () => {
     expect(payload.data.slice(12)).toEqual([0x54, 0x3a, 0x20, TEMPLATE_SLOT_MARK, 0x20, TEMPLATE_SLOT_MARK])
 
     // Full VM_SCREEN calls & wire frames.
-    const calls = screenBindingCalls(s, compiled, prog, engine.catalog)
+    const calls = screenBindingCalls([{ screens: s }], compiled, prog, engine.catalog)
     expect(calls.map((x) => x.command)).toEqual(['BIND_TEMPLATE', 'BIND', 'BIND'])
     const every = bundledEnumValue('vm_screen_mode_e', 'VM_SCREEN_MODE_EVERY')
     const latest = bundledEnumValue('vm_screen_mode_e', 'VM_SCREEN_MODE_LATEST')
@@ -459,12 +462,119 @@ describe('VM bindings and text templates', () => {
     expect(calls[1]!.args).toMatchObject({ board: self, widget_id: b.id, prop: prop('WIDTH'), idx: 1, mode: latest })
     expect(calls[2]!.args).toMatchObject({ board: self, widget_id: c.id, prop: prop('VALUE'), mode: every })
 
-    const frames = screenBindingFrames(bundledServiceCatalog(), s, compiled, prog, engine.catalog)
+    const frames = screenBindingFrames(bundledServiceCatalog(), [{ screens: s }], compiled, prog, engine.catalog)
     expect(frames).toHaveLength(3)
     const vmScreenKey = bundledEnumValue('module_id', 'MODULE_ID_VM_SCREEN')
     expect(frames.every((f) => f[0] === vmScreenKey)).toBe(true)
     // BIND's args after [key][dir][op]: obj_id u16, idx u16, board u8, widget_id u8, prop u8, mode u8.
     const bind = frames[1]!.slice(-8)
     expect([bind[4], bind[5], bind[6], bind[7]]).toEqual([self, b.id, prop('WIDTH'), latest])
+  })
+})
+
+describe("another board's screens with the main board's values", () => {
+  const mainProgram = (): Project => ({
+    variables: [{ kind: 'value', id: 'v_temp', name: 'temp', type: 'f32', count: 1 }],
+    blocks: [],
+  })
+  const slaveProgram = (): Project => ({
+    variables: [{ kind: 'value', id: 'v_own', name: 'own', type: 'i32', count: 1 }],
+    blocks: [],
+  })
+  // A screen of board 7 with a chart of the main board's temp and a bar of its own value.
+  const slaveScreens = () => {
+    const a = addScreen(EMPTY_SCREENS)
+    const chart = addWidget(a.screens, 'chart', a.id!)
+    const bar = addWidget(chart.screens, 'bar', a.id!)
+    let s = updateObject(bar.screens, chart.id!, { bindings: { value: { source: { kind: 'variable', id: 'v_temp', main: true } } } })
+    s = updateObject(s, bar.id!, { bindings: { value: { source: { kind: 'variable', id: 'v_own' } } } })
+    return { s, chart: chart.id!, bar: bar.id!, screen: a.id! }
+  }
+  const project = (screens: ProjectScreens) => ({ ...emptyProject('Main'), program: mainProgram(), boards: [{ id: 7, name: 'Panel', project: { ...emptyProject('Panel'), program: slaveProgram(), screens } }] })
+
+  it("the main board's program binds its values on the other board's widgets, with that board's id", () => {
+    const engine = createEngine()
+    const { s, chart } = slaveScreens()
+    const main = project(s)
+    expect(programScreens(main)).toEqual([{ screens: undefined }, { screens: s, board: 7 }])
+    const compiled = engine.compile(main.program, { allEnableOuts: true })
+    const calls = screenBindingCalls(programScreens(main), compiled, main.program, engine.catalog)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.args).toMatchObject({
+      obj_id: compiled.ids.variables.get('v_temp'), board: 7, widget_id: chart,
+      prop: bundledEnumValue('sys_screen_prop_e', 'SYS_SCREEN_PROP_VALUE'), mode: bundledEnumValue('vm_screen_mode_e', 'VM_SCREEN_MODE_EVERY'),
+    })
+  })
+
+  it("the other board's own program binds only its own values, on its own screen", () => {
+    const engine = createEngine()
+    const { s, bar } = slaveScreens()
+    const compiled = engine.compile(slaveProgram(), { allEnableOuts: true })
+    const calls = screenBindingCalls(programScreens({ ...emptyProject('Panel'), program: slaveProgram(), screens: s }), compiled, slaveProgram(), engine.catalog)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.args).toMatchObject({ obj_id: compiled.ids.variables.get('v_own'), board: bundledEnumValue('cmd_src', 'CMD_SRC_SELF'), widget_id: bar })
+  })
+
+  it("a template of the main board's values is the main board's; one that mixes both programs is refused", () => {
+    const engine = createEngine()
+    const a = addScreen(EMPTY_SCREENS)
+    const label = addWidget(a.screens, 'label', a.id!)
+    const ofMain = updateObject(label.screens, label.id!, { textTemplate: { text: 'T {0}', slots: [{ source: { kind: 'variable', id: 'v_temp', main: true } }] } })
+    const main = project(ofMain)
+    const compiled = engine.compile(main.program, { allEnableOuts: true })
+    expect(screenBindingCalls(programScreens(main), compiled, main.program, engine.catalog).map((c) => [c.command, c.args.board])).toEqual([['BIND_TEMPLATE', 7]])
+    expect(screenProblems(ofMain)).toEqual([])
+    const mixed = updateObject(ofMain, label.id!, { textTemplate: { text: '{0} {1}', slots: [{ source: { kind: 'variable', id: 'v_temp', main: true } }, { source: { kind: 'variable', id: 'v_own' } }] } })
+    expect(screenProblems(mixed)).toHaveLength(1)
+    expect(screenBindingCalls(programScreens(project(mixed)), compiled, main.program, engine.catalog)).toEqual([])
+  })
+
+  it("names the main board's values under its name and keeps their mark in the file", () => {
+    const engine = createEngine()
+    const { s, screen } = slaveScreens()
+    const main = { program: mainProgram(), name: 'Main' }
+    const sources = listScreenSources(slaveProgram(), engine.catalog, main)
+    expect(sources.filter((x) => x.source.main).map((x) => x.label)).toEqual(['Main: temp'])
+    expect(screenSourceLabel(slaveProgram(), engine.catalog, { kind: 'variable', id: 'v_temp', main: true }, main)).toBe('Main: temp')
+    expect(readSource({ kind: 'variable', id: 'v_temp', main: true })).toEqual({ kind: 'variable', id: 'v_temp', main: true })
+    expect(readScreens(JSON.parse(JSON.stringify(s)))).toEqual(s)
+  })
+
+  it("the twin asks its own board for its own values and the main board for the main board's, as that program names them", () => {
+    const { s, screen } = slaveScreens()
+    expect(twinSources(s, screen)).toEqual([{ kind: 'variable', id: 'v_own' }])
+    expect([...twinTrails(s, screen).keys()]).toEqual([])
+    expect(twinSources(s, screen, true)).toEqual([{ kind: 'variable', id: 'v_temp' }])
+    expect([...twinTrails(s, screen, true)]).toEqual([[sourceLiveKey({ kind: 'variable', id: 'v_temp' }), CHART_POINTS]])
+  })
+
+  it("the twin draws the main board's values, read under their mark, beside its own", () => {
+    const engine = createEngine()
+    const { s, screen, chart, bar } = slaveScreens()
+    const temp = sourceLiveKey({ kind: 'variable', id: 'v_temp' })
+    const own: TwinValues = { value: (k) => (k === sourceLiveKey({ kind: 'variable', id: 'v_own' }) ? 40 : undefined), trail: () => [] }
+    const main: TwinValues = { value: (k) => (k === temp ? 2.5 : undefined), trail: (k) => (k === temp ? [1.5, 2.5] : []) }
+    expect(sourceLiveKey({ kind: 'variable', id: 'v_temp', main: true })).toBe(MAIN_KEY + temp)
+    const twin = twinScreens(s, screen, withMain(own, main)!, slaveProgram(), engine.catalog, { program: mainProgram(), name: 'Main' })
+    expect(twin.charts.get(chart)).toHaveLength(2)
+    expect(twin.screens.objects.find((o) => o.id === bar)).toMatchObject({ value: 40 })
+    expect(withMain(own, undefined)).toBe(own)
+  })
+
+  it("the main twin passes the other board's ask to the main board and its values back, each told on change", () => {
+    const twin = new MainTwin()
+    let asked = 0
+    let shown = 0
+    twin.onAsk(() => asked++)
+    twin.onShown(() => shown++)
+    const ask = { sources: [{ kind: 'variable', id: 'v_temp' } as const], trails: new Map<string, number>() }
+    twin.ask(ask)
+    twin.ask(ask)
+    expect([twin.asked(), asked]).toEqual([ask, 1])
+    const values: TwinValues = { value: () => 1, trail: () => [] }
+    twin.show(values)
+    expect([twin.shown(), shown]).toEqual([values, 1])
+    twin.ask(undefined)
+    expect([twin.asked(), asked]).toEqual([undefined, 2])
   })
 })

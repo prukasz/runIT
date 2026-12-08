@@ -52,7 +52,7 @@ typedef enum vm_obj_t_e {
 #define VM_OBJ_F_RETENTIVE     (1u << 4)  //@alias Retained @description Retained after restart
 #define VM_OBJ_F_DYNAMIC       (1u << 5)  //@alias Heap object @description Heap object
 #define VM_OBJ_F_USR_PROTECTED (1u << 6)  //@alias User-protected @description User runtime writes refused
-// Bits 1, 2 and 7 are not used: sent as 0, ignored when read.
+// Bits 1, 2 and 7 are not used: sent as 0, ignored when read (bit 7 of the head is every_write, the board's own).
 
 /* The head is four bytes on the wire too, but in an explicit layout (vm_wire_head_t, vm_wire.h), not as the
  * compiler lays out vm_obj_head_t. */
@@ -79,7 +79,7 @@ typedef struct __attribute__((aligned(4))) vm_obj_head_t {
     uint8_t retentive     : 1;
     uint8_t dynamic       : 1;
     uint8_t usr_protected : 1;
-    uint8_t _pad          : 1;
+    uint8_t every_write   : 1;  // the board's, never on the wire: every write is a change (vm_obj_write_counts)
   } f;
 } vm_obj_head_t;
 
@@ -113,6 +113,13 @@ extern vm_pass_t g_vm_pass;
 /* A write changed the object's value: it gets the open window. Not a block's concern: the stores call it. */
 static __always_inline void vm_obj_touch(vm_obj_h o) {
   o->changed = g_vm_pass;
+}
+
+/* Whether a write of `o` changes it: its bytes differ (`differs`), or every write of it counts (every_write: a value
+ * a screen's chart takes at every write, vm_screen_adapter's EVERY), the same value again too. A block's ENO counts
+ * its changes only. */
+static __always_inline bool vm_obj_write_counts(vm_obj_h o, bool differs) {
+  return differs || o->head.f.every_write;
 }
 
 /* Closes the open window: what is written from now on is newer than anything a reader has seen. */

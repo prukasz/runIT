@@ -160,10 +160,11 @@ export function useRemotes(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [masterState, keysText, master, attach])
 
-  // Every link let go when the app closes.
+  // Every link let go when the app closes (or React mounts it again: the status is heard again then).
   useEffect(() => () => {
     for (const held of helds.current.values()) {
       held.off?.()
+      held.off = undefined
       void held.link.disconnect().catch(() => undefined)
     }
   }, [])

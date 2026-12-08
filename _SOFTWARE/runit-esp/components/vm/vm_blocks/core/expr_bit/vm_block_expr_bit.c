@@ -1,5 +1,6 @@
 #include "vm_expr_core.h"
 
+#include "kconfig/vm_core.h"
 /*
  *  VM_BLK_EXPR_BIT -- evaluates a bitwise formula over its inputs (uint32): custom_data bytecode on a stack machine, the result to output 0.
  *  The bytecode, its opcodes and the evaluator are shared with the other expression block: vm_expr_core.h.

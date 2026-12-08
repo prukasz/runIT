@@ -4,7 +4,8 @@
  * sys_session_request (another board) keep each SET, and the test runs them: sys_screen_set (a spy) and the answer.
  * A binding is checked when it is added; a sample sends a SET for each value that changed (LATEST: none while one is on
  * its way, EVERY: each changed pass), at most CONFIG_VM_SCREEN_CALLS_MAX on their way; the VM's reset drops the
- * bindings and keeps the count of their SETs still on their way.
+ * bindings and keeps the count of their SETs still on their way; a SET refused or lost and a board reached again send
+ * the value again.
  * Run: python test_host/run.py vm_screen_adapter   (test_host/HOST_TESTS.MD) */
 #include <math.h>
 #include <string.h>
@@ -12,10 +13,15 @@
 #include "cmd.h"
 #include "host_assert.h"
 #include "host_freertos.h"
+#include "kconfig/sys_screen.h"
+#include "kconfig/vm_core.h"
+#include "kconfig/vm_screen_adapter.h"
 #include "router_queue.h"
 #include "sys_screen.h"
+#include "sys_event.h"
 #include "sys_screen_router.h"
 #include "sys_session.h"
+#include "sys_session_events.h"
 #include "unity.h"
 #include "vm_exec.h"
 #include "vm_obj.h"
@@ -387,20 +393,21 @@ static void test_a_reset_keeps_the_count_of_the_sets_still_on_their_way(void) {
   TEST_ASSERT_EQUAL_INT32(7, i32_at(last_set(), 0u));
 }
 
-static void test_a_refused_or_lost_set_frees_the_binding(void) {
+static void test_a_refused_or_lost_set_is_sent_again_at_the_next_pass(void) {
   obj_i32(0u, 10u, 1);
   TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
   s_set_fails = true;  // sys_screen refuses: that board's router reports it
   pass();
   TEST_ASSERT_EQUAL_INT(0, s_set_n);
   s_set_fails = false;
-  obj_i32(0u, 10u, 2);
-  sample();
+  sample();  // unchanged, still sent
   answer_next(false);  // lost on the way: its call's timeout
-  obj_i32(0u, 10u, 3);
-  pass();
+  TEST_ASSERT_EQUAL_INT(0, s_set_n);
+  pass();  // unchanged, sent again
   TEST_ASSERT_EQUAL_INT(1, s_set_n);
-  TEST_ASSERT_EQUAL_INT32(3, i32_at(last_set(), 0u));
+  TEST_ASSERT_EQUAL_INT32(1, i32_at(last_set(), 0u));
+  pass();  // set: nothing more
+  TEST_ASSERT_EQUAL_INT(1, s_set_n);
 }
 
 /* ---- another board's screen ------------------------------------------------------------------------------------ */
@@ -433,6 +440,23 @@ static void test_another_board_out_of_reach_gets_the_newest_value_once_reached(v
   TEST_ASSERT_EQUAL_INT(1, s_set_n);
   TEST_ASSERT_EQUAL_UINT8(5u, last_set()->board);
   TEST_ASSERT_EQUAL_INT32(2, i32_at(last_set(), 0u));
+}
+
+static void test_a_board_reached_again_gets_every_value_of_its_screen(void) {
+  obj_i32(0u, 10u, 1);
+  obj_i32(1u, 11u, 2);
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, 5u, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(11u, 0u, SELF, 4u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
+  pass();
+  TEST_ASSERT_EQUAL_INT(2, s_set_n);
+  pass();  // unchanged: nothing
+  TEST_ASSERT_EQUAL_INT(2, s_set_n);
+  TEST_ASSERT_NULL(SYS_EVENT_PUBLISH(SESSION_EV_REACHED, 5u, 0));  // board 5 started again
+  host_idle();
+  pass();
+  TEST_ASSERT_EQUAL_INT(3, s_set_n);  // board 5's only
+  TEST_ASSERT_EQUAL_UINT8(5u, last_set()->board);
+  TEST_ASSERT_EQUAL_INT32(1, i32_at(last_set(), 0u));
 }
 
 /* ---- what a SET carries ---------------------------------------------------------------------------------------- */
@@ -595,6 +619,22 @@ static void test_show_queues_sys_screens_show_to_this_boards_router_unanswered(v
   TEST_ASSERT_EQUAL_INT(0, on_way());
 }
 
+static void test_every_makes_its_source_count_every_write_latest_not(void) {
+  obj_i32(0u, 10u, 1);
+  obj_i32(1u, 11u, 2);
+  obj_i32(2u, 12u, 3);
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(10u, 0u, SELF, 3u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_EVERY));
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(11u, 0u, SELF, 4u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_LATEST));
+  const vm_screen_slot_t slot = {.obj_id = 12u};
+  const uint8_t mark = VM_SCREEN_TEMPLATE_SLOT_MARK;
+  TEST_ASSERT_NULL(bind_tpl(5u, VM_SCREEN_MODE_EVERY, &slot, 1u, &mark, 1u));
+  // An object that is not there: bound, nothing marked.
+  TEST_ASSERT_NULL(vm_screen_adapter_bind(13u, 0u, SELF, 6u, SYS_SCREEN_PROP_VALUE, VM_SCREEN_MODE_EVERY));
+  TEST_ASSERT_EQUAL_UINT8(1u, ((vm_obj_h)s_registry[10])->head.f.every_write);
+  TEST_ASSERT_EQUAL_UINT8(0u, ((vm_obj_h)s_registry[11])->head.f.every_write);
+  TEST_ASSERT_EQUAL_UINT8(1u, ((vm_obj_h)s_registry[12])->head.f.every_write);  // a template's slot
+}
+
 static void test_template_validation_and_limits(void) {
   const vm_screen_slot_t one[] = {{.obj_id = 10u, .idx = 0u, .decimals = 1u}};
   const uint8_t no_mark[] = {'a', 'b'};
@@ -647,12 +687,14 @@ int main(void) {
   RUN_TEST(test_binding_added_after_passes_still_sends_initial_value);
   RUN_TEST(test_latest_waits_for_its_set_and_sends_the_last_value);
   RUN_TEST(test_every_sends_each_changed_pass_without_waiting);
+  RUN_TEST(test_every_makes_its_source_count_every_write_latest_not);
   RUN_TEST(test_at_most_calls_max_on_their_way_the_next_passes_send_the_rest);
   RUN_TEST(test_a_refused_call_loses_nothing_the_next_pass_sends_it);
   RUN_TEST(test_a_reset_keeps_the_count_of_the_sets_still_on_their_way);
-  RUN_TEST(test_a_refused_or_lost_set_frees_the_binding);
+  RUN_TEST(test_a_refused_or_lost_set_is_sent_again_at_the_next_pass);
   RUN_TEST(test_another_boards_widget_is_set_by_a_call_to_that_board);
   RUN_TEST(test_another_board_out_of_reach_gets_the_newest_value_once_reached);
+  RUN_TEST(test_a_board_reached_again_gets_every_value_of_its_screen);
   RUN_TEST(test_an_element_a_float_rounded_and_scalar_geometry);
   RUN_TEST(test_a_text_whole_a_long_one_cut_between_characters);
   RUN_TEST(test_invalid_or_missing_values_set_nothing);

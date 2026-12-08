@@ -19,7 +19,7 @@ Component `runit-esp/components/sys/sys_session/`. A **session** is the peer of 
 | `router/sys_session_router.h` / `.c` | The remote interface (root key `MODULE_ID_SESSION`): the frames, then `SESSION_OPERATIONS`; registers itself |
 | `router/contract_session.json` | The router's descriptor |
 | `errors/` | `MODULE_ID_SESSION`, `ERR_SYS_SESSION_MAP`, the messages |
-| `Kconfig` | `CONFIG_SYS_SESSION_MAX`, `CONFIG_SYS_SESSION_PORTS` (Limits) |
+| `Kconfig.runit` | `CONFIG_SYS_SESSION_MAX`, `CONFIG_SYS_SESSION_PORTS` (Limits) |
 
 ## Peers and ids
 

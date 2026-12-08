@@ -2,6 +2,7 @@
 #include <limits.h>
 #include <math.h>
 #include <string.h>
+#include "kconfig/vm_core.h"
 #include "vm_errors.h"
 #include "vm_obj_dyn.h"
 
@@ -255,7 +256,8 @@ static MUST_USE err_h copy_values(vm_obj_payload_t s, vm_obj_payload_t d, vm_obj
     return ERR_NEW(ERR_VM_OBJ_COPY_MISMATCH, .src_type = s.type, .dst_type = d.type, .src_size = s.count, .dst_size = d.count);
   }
   const size_t n = (size_t)w * s.count;
-  if (commit && likely(s.ptr != d.ptr) && memcmp(d.ptr, s.ptr, n) != 0) {  // the same values again change nothing
+  // The same values again change nothing, but in an every_write object.
+  if (commit && likely(s.ptr != d.ptr) && vm_obj_write_counts(d_owner, memcmp(d.ptr, s.ptr, n) != 0)) {
     memmove(d.ptr, s.ptr, n);
     vm_obj_touch(d_owner);
   }

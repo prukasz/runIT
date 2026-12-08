@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { lifecycleOf, Services, Sessions } from '@backend'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { decodeErrorRecord, errorCatalog, lifecycleOf, Services, Sessions } from '@backend'
 import type { LinkState, RunitLink, ServiceCatalog } from '@backend'
 import { normalAddress } from '../connection/board'
 import type { RememberedBoard } from '../connection/board'
@@ -17,7 +17,8 @@ import { linkedBoardDevices, linkedBoardId, mainBoardId, partOf, rememberBoard }
 
 /*
  * The app gives the boards their ids (`mainBoardId`, `linkedBoardId`): the board takes it with no restart. With a program
- * running and other boards linked it asks first (`ask`), since their sessions with it start over.
+ * running and other boards linked it asks first (`ask`), since their sessions with it start over. A linked board that says the main
+ * board's id is refused by it (`ERR_SESSION_ID_TAKEN` on the errors stream) and never reached: the main board takes another id.
  *
  * What the app keeps of the boards by itself, whichever screen is open: this board's id, BLE MAC and BLE name as the board says
  * them when it connects (a new BLE name is written only when the user gives one, BoardsScreen.tsx), and each linked board,
@@ -90,7 +91,18 @@ export function useBoards(
     } else write()
   }, [catalog])
 
-  const newOwnId = ownId === undefined ? undefined : mainBoardId(project.project, ownId)
+  // The id a board on one of the main board's links says when the main board refuses its hello as its own.
+  const [heard, setHeard] = useState<number | undefined>()
+  const errors = useMemo(() => errorCatalog(), [])
+  useEffect(() => {
+    setHeard(undefined)
+    return main.on('errors', (data) => {
+      const record = decodeErrorRecord(main.defs, data, errors)
+      const board = record?.cause?.info?.name === 'ERR_SESSION_ID_TAKEN' ? record.cause.fields?.board : undefined
+      if (typeof board === 'number' && board === main.session?.boardId) setHeard(board)
+    })
+  }, [main, errors])
+  const newOwnId = ownId === undefined ? undefined : mainBoardId(project.project, ownId, heard === ownId ? heard : undefined)
   const hasLinks = remotes.boards.length > 0
   useEffect(() => {
     if (newOwnId !== undefined) void giveId(main, newOwnId, hasLinks)

@@ -15,19 +15,22 @@ This machine: ESP-IDF **v6.1**, target **esp32s3**, installed by the Espressif I
 
 ## 2. Commands
 
-Activation lasts only for one shell call, so prefix every command with it. Always pass `-C <project>`, because the shell's working directory may not be the project (`_SOFTWARE\runit-esp`, the firmware project, whose `build.ps1` does all of this: its `sdkconfig` (generated, not tracked), `sdkconfig.defaults` and `build/` sit there, and the relative paths below are from it).
+Activation lasts only for one shell call, so prefix every command with it. Always pass `-C <project>`, because the shell's working directory may not be the project (`_SOFTWARE\runit-esp`, the firmware project, whose `build.ps1` does all of this: its `sdkconfig.esp32s3` and `sdkconfig.esp32` (in git), `runit.config` (in git), `sdkconfig.defaults*` and `build/` sit there, and the relative paths below are from it).
 
 ```powershell
 . C:\Espressif\tools\Microsoft.v6.1.PowerShell_profile.ps1 | Out-Null; idf.py -C C:\Users\lukasz\Documents\runIT\_SOFTWARE\runit-esp build
 ```
 
+**On any machine: `runit-esp/idf.ps1`** runs `idf.py` with ESP-IDF v6.1 found where it is (a shell where it is active; an EIM install, its activation script in `IDF_TOOLS_PATH` or `C:\Espressif\tools`; `IDF_PATH`'s `export.ps1`), for one target: `-Target esp32s3` (default; `build/`, `runit-esp/sdkconfig.esp32s3`) or `-Target esp32` (the WROOM-32; `build_esp32/`, `runit-esp/sdkconfig.esp32`), `-Port COM5` or `auto` (default: `idf.py` finds the board), then the actions (default `build`): `.\idf.ps1 -Target esp32 build flash monitor`. `build.ps1` runs it for the ESP32-S3. The VS Code tasks of `_SOFTWARE/.vscode/tasks.json` (in git, the rest of `.vscode/` not) run it through `powershell.exe -ExecutionPolicy Bypass`: **build flash monitor ESP32-S3** and **ESP32 (WROOM-32)**, each asking for the port (`auto`), and a build-only task for each target (ESP32-S3 the default build task); the monitor ends with `Ctrl+]`.
+
 | Task | Command (after activation) | Time |
 |---|---|---|
 | Build | `idf.py -C <proj> build` | full ~200 s, incremental no-op ~2 s |
-| Re-run CMake / pick up Kconfig changes | `idf.py -C <proj> reconfigure` | ~26 s |
+| Re-run CMake / pick up ESP-IDF Kconfig changes | `idf.py -C <proj> reconfigure` | ~26 s |
 | A new component folder (`components/<layer>/<name>/`) | `idf.py -C <proj> reconfigure build`: a plain `build` succeeds without compiling it (check `build/compile_commands.json`) | ~1 min |
 | A new or changed `idf_component.yml` (LVGL in `sys_render`) | `idf.py -C <proj> reconfigure`: the component manager downloads into `managed_components/` and writes `dependencies.lock` (both not committed; needs the network once) | ~1 min |
-| Apply changed Kconfig **defaults** | `idf.py -C <proj> refresh-config --policy=kconfig` | ~2.5 s, non-interactive |
+| Apply changed ESP-IDF Kconfig **defaults** | `idf.py -C <proj> refresh-config --policy=kconfig` | ~2.5 s, non-interactive |
+| Edit the runIT components' options | `python tools/runit_config.py menuconfig` (interactive, for the user), then `build` | §3 |
 | Flash | `idf.py -C <proj> -p <PORT> flash` | ~10 s |
 | Monitor (agent) | `& C:\Espressif\tools\python\v6.1\venv\Scripts\python.exe .claude\skills\runit-esp\scripts\serial_capture.py <PORT> 15` | captures N seconds; see §2a |
 | Monitor (user, interactive) | `idf.py -C <proj> -p <PORT> monitor` (exit `Ctrl+]`) | needs a real terminal |
@@ -61,26 +64,33 @@ Success looks like `Project build complete`.
 
 **Open findings from the boot log:** `BLE Advertising started ...` is logged twice (a restart to apply the device name set after sync; cosmetic).
 
-## 3. Kconfig changes → reconfigure
+## 3. Configuration: ESP-IDF's sdkconfig and the runIT options
 
-Project Kconfig files: the `Kconfig` of the components under `runit-esp/components/`.
+Two configurations, each with its own tree and values:
 
-**Editing a `Kconfig` file does not trigger reconfiguration on `idf.py build`.** So:
+| | ESP-IDF (the chip, FreeRTOS, NimBLE, LVGL) | The runIT components |
+|---|---|---|
+| Options | ESP-IDF's and the managed components' `Kconfig` | each component's `Kconfig.runit`, sourced by `runit-esp/Kconfig.runit` (the folders of `runit.cmake`) |
+| Values | `sdkconfig.esp32s3`, `sdkconfig.esp32` (one per target, in git; made from `sdkconfig.defaults*`) | `runit.config` (in git) |
+| C header | `sdkconfig.h`, one for everything: a changed option rebuilds the whole firmware | `kconfig/<component>.h` in `build/runit_config/`, one per component (named after its folder): a changed option rebuilds only the files that include its component's header |
+| Edit | `idf.py menuconfig` | `python tools/runit_config.py menuconfig` |
+
+**The runIT options** (`tools/runit_config.py`, run with ESP-IDF's Python: its `esp_kconfiglib` and menuconfig). The build runs `gen` at configure and again whenever `runit.config`, a `Kconfig.runit` or the tool changes: it writes `runit.config` (made from the Kconfig defaults when it is missing) and the headers, each rewritten only when its text changes. So:
+- An added, removed or changed option, or a changed `default`, needs nothing but `build`. A new `Kconfig.runit` file is found by the build too (a glob it checks).
+- A value marked `# default:` in `runit.config` follows its Kconfig default (the policy `kconfig`); a value without the marker is the user's and stays. Edited by hand, a value needs its `# default:` line deleted, or the next build puts the default back; menuconfig does this itself.
+- A bool is `1` or `0`, always defined: test it with `#if CONFIG_X` or `if (CONFIG_X)`, never `#ifdef`.
+- A file that names an option includes `kconfig/<component>.h` of the component that owns it (the option's own or another's: `vm_blocks` includes `kconfig/vm_core.h`). A missing include would leave `#if CONFIG_X` reading 0, so the pre-commit check (`tools/check_change.py`) refuses a staged firmware file that names an option without it.
+- `runit.config` is in git, so everyone builds the same options: commit it when menuconfig or a changed Kconfig default changes it.
+
+**ESP-IDF's options.** Editing an ESP-IDF `Kconfig` or `sdkconfig.defaults` does not reconfigure on `idf.py build`:
 
 | You changed | Run | Why |
 |---|---|---|
-| Added / removed / renamed an option, or changed menus/`depends on` | `idf.py reconfigure`, then `build` | Regenerates `sdkconfig`, `build/config/sdkconfig.h` and `sdkconfig.cmake` so the new `CONFIG_*` exists |
-| **Changed the `default` of an existing option** | `idf.py refresh-config --policy=kconfig`, then `build` | IDF v6 keeps the value already in `sdkconfig` ("Kconfig defaults policy: use sdkconfig"). Plain `reconfigure` will **not** apply the new default |
-| Want to review each default conflict | `idf.py refresh-config --policy=interactive` | Interactive; not usable from the agent |
-| Changed a value through menuconfig | nothing extra | `idf.py menuconfig` is interactive and meant for the user |
+| `sdkconfig.defaults*`, an option or a menu | `idf.py reconfigure`, then `build` | Regenerates `sdkconfig`, `build/config/sdkconfig.h` and `sdkconfig.cmake` |
+| **The `default` of an existing option** | `idf.py refresh-config --policy=kconfig`, then `build` | ESP-IDF keeps the value already in `sdkconfig` ("Kconfig defaults policy: use sdkconfig"). Plain `reconfigure` will **not** apply the new default |
+| A value through menuconfig | nothing extra | `idf.py menuconfig` is interactive and meant for the user |
 
-`--policy=kconfig` only updates options still marked `# default:` in `sdkconfig`. Values set by the user are kept. Afterwards read the changed options in `sdkconfig`.
-
-**Watch out:** an option can be marked `# default:` with a value that differs from its current Kconfig default; the refresh then silently flips it. If that happens, restore the value and delete its `# default:` line so it counts as user-set, then `idf.py reconfigure`. An option the user set explicitly (no marker) keeps its value even when the default changes; change it by hand.
-
-`sdkconfig` and `sdkconfig.old` are generated and **not tracked** (`runit-esp/.gitignore`): a setting the firmware needs goes in `sdkconfig.defaults` (with a comment on why), which `sdkconfig` is made from; after changing it run `idf.py reconfigure` (a value already in `sdkconfig` stays until `refresh-config --policy=kconfig` or `fullclean`).
-
-Symptoms that you forgot to reconfigure: `'CONFIG_XXX' undeclared` for a newly added option, or the build still using an old default value.
+`--policy=kconfig` only updates options still marked `# default:` in `sdkconfig`; values set by the user are kept. The two `sdkconfig.<target>` are **in git**, so everyone builds the same configuration: commit them when a build changes them. A setting the firmware needs goes in `sdkconfig.defaults` (both targets) or `sdkconfig.defaults.<target>` (with a comment on why), then `idf.py reconfigure` for each target (`idf.ps1 -Target ... reconfigure`); a value already in a `sdkconfig.<target>` stays until `refresh-config --policy=kconfig` or it is edited. `sdkconfig.<target>.old` is not tracked.
 
 ## 4. Known build noise (not errors)
 
@@ -90,7 +100,7 @@ Symptoms that you forgot to reconfigure: `'CONFIG_XXX' undeclared` for a newly a
 
 ## 5. VS Code: the ESP-IDF extension and clangd (per machine)
 
-**The ESP-IDF extension** takes a workspace folder as its project. Open `runit.code-workspace` (in `_SOFTWARE`): its folders are the repo `_SOFTWARE`, the extension's project, and `runit-esp` beside it (the firmware's folder, for browsing; the extension's project stays `_SOFTWARE`). `_SOFTWARE/CMakeLists.txt` builds the firmware of `runit-esp/` into `_SOFTWARE/build` (gitignored, beside `runit-esp/build` of `build.ps1`); both `CMakeLists.txt` include `runit-esp/runit.cmake`, which sets the components, `runit-esp/sdkconfig` and its defaults from its own folder, and adds `runit-esp/main` when the project is `_SOFTWARE`. The extension's settings (`idf.currentSetup`, `idf.sdkconfigFilePath`, `idf.port`, `idf.flashType`) are in `runit.code-workspace`, with `idf.extensionActivationMode: always`: the extension activates by itself only when a folder's own `CMakeLists.txt` includes `project.cmake`, and ours include it through `runit.cmake`. CMake Tools stays idle there (no kit, no configure on open or edit): the ESP-IDF extension configures and builds.
+**The ESP-IDF extension** takes a workspace folder as its project. Open `runit.code-workspace` (in `_SOFTWARE`): its folders are the repo `_SOFTWARE`, the extension's project, and `runit-esp` beside it (the firmware's folder, for browsing; the extension's project stays `_SOFTWARE`). `_SOFTWARE/CMakeLists.txt` builds the firmware of `runit-esp/` into `_SOFTWARE/build` (gitignored, beside `runit-esp/build` of `build.ps1`); both `CMakeLists.txt` include `runit-esp/runit.cmake`, which sets the components, `runit-esp/sdkconfig.esp32s3` and its defaults from its own folder, adds `runit-esp/main` when the project is `_SOFTWARE`, and makes the runIT options' headers in the build folder (§3). The extension's SDK configuration editor shows ESP-IDF's options only. The extension's settings (`idf.currentSetup`, `idf.sdkconfigFilePath`, `idf.port`, `idf.flashType`) are in `runit.code-workspace`, with `idf.extensionActivationMode: always`: the extension activates by itself only when a folder's own `CMakeLists.txt` includes `project.cmake`, and ours include it through `runit.cmake`. CMake Tools stays idle there (no kit, no configure on open or edit): the ESP-IDF extension configures and builds.
 
 **clangd** settings are window-wide, so in the workspace only `runit.code-workspace` sets them (a folder's `.vscode/settings.json` is ignored there): `clangd.path` (the EIM's esp-clangd) and `clangd.arguments` with `--query-driver=C:/Espressif/tools/**`. The compile commands come from `runit-esp/.clangd` (`CompilationDatabase: build`). `_SOFTWARE/.clangd`, which clangd merges into every folder under it, removes the GCC flags clangd does not know (`-f*`, `-m*`: `-mlongcalls` and the like) from those commands. Opening `runit-esp` alone instead, put the same two settings in its `.vscode/settings.json`. Check a file from the shell: `clangd.exe --query-driver="C:/Espressif/tools/**" --check=<file>` in `runit-esp` (`All checks completed, 0 errors`).
 
@@ -121,7 +131,7 @@ All suites run on the board over the command link, with the IDF venv Python (`C:
 
 **`vm_suite.py`** drives GPIO 12 of device 0 (`VM_SUITE_PIN` changes it) and only reads the INA3221; it never starts a motor, servo or regulator block, and clears the retained values it made. Most tests step the VM one pass at a time (scan mode, ONCE) and read the result from the telemetry of that pass, so they don't depend on timing; the time blocks use wide margins and watch only objects that change rarely (an object that changes every pass floods the link).
 
-**One build for every board.** `sdkconfig` is for 8 MB of flash, so the same image runs on an N8R8 and an N16R8 (the PCB, a devkit): `idf.py -p <PORT> flash`. A devkit in the app is a board profile (`runit-app/profiles/esp32s3-devkit.runit-board.json`) chosen in its Board profile tab.
+**One build for every board.** `sdkconfig.esp32s3` is for 8 MB of flash, so the same image runs on an N8R8 and an N16R8 (the PCB, a devkit): `idf.py -p <PORT> flash`. A devkit in the app is a board profile (`runit-app/profiles/esp32s3-devkit.runit-board.json`) chosen in its Board profile tab.
 
 **Two boards on a cable.** Both run the same build. The link is a UART device (`device_esp32s3_uart`, FRAMED) bridged by `provider_uart`, with a session attached over it: all of it frames of the board's record (SYS_BOARD.MD, SYS_SESSION.MD). The root flashing the child and OTA through the root are not moved into the rework yet. Not run on hardware yet; `tree_tests.py` and `remote_tests.py` belong to the former session and do not run.
 

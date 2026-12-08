@@ -1,5 +1,6 @@
 #pragma once
 #include "board_time.h"
+#include "kconfig/vm_core.h"
 #include "vm_errors.h"
 #include "errors.h"
 
@@ -18,6 +19,9 @@
  *
  * Written only by the supervisor (vm_exec.c) and, for the factor, the SPEED op; blocks only read.
  */
+
+/** @brief The period of a pass in the normal mode, ms (CONFIG_VM_EXEC_PASS_HZ): a pass starts every this many. */
+#define VM_CLOCK_PASS_MS (1000u / CONFIG_VM_EXEC_PASS_HZ)
 
 /** @brief Largest slow-motion factor (vm_clock_set_slowdown). */
 #define VM_CLOCK_SLOWDOWN_MAX 1000
@@ -52,7 +56,7 @@ void vm_clock_pass_start(uint64_t now_us, bool stepped);
 /**
  * @brief Slow-motion for debugging: the program runs @p factor times slower.
  *
- * The pause between passes grows @p factor times (a pass every ~10 ms becomes one every 10 ms x factor)
+ * The period of a pass grows @p factor times (a pass every VM_CLOCK_PASS_MS becomes one every VM_CLOCK_PASS_MS x factor)
  * and program time runs @p factor times slower, so a 500 ms timer still spans the same number of
  * passes. 1 = normal speed. Applies at once, survives a program load, and is back to 1 at boot.
  * @return ERR_RANGE when @p factor is outside 1..VM_CLOCK_SLOWDOWN_MAX.
@@ -65,7 +69,7 @@ uint16_t vm_clock_slowdown(void);
 /** @brief Largest step per stepped pass, ms. */
 #define VM_CLOCK_STEP_MS_MAX 60000
 
-/** @brief Program time a stepped pass adds, ms: 0 stands time still while stepping. Default 10 (a pass at full speed). @return ERR_RANGE past VM_CLOCK_STEP_MS_MAX. */
+/** @brief Program time a stepped pass adds, ms: 0 stands time still while stepping. Default VM_CLOCK_PASS_MS (a pass at full speed). @return ERR_RANGE past VM_CLOCK_STEP_MS_MAX. */
 MUST_USE err_h vm_clock_set_step_ms(uint16_t ms);
 
 /** @brief Current step per stepped pass, ms. */

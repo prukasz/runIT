@@ -335,6 +335,8 @@ export const screenProblems = (s: ProjectScreens): string[] => {
   for (const o of s.objects) {
     if (o.kind === 'label' && textBytes(o.text ?? '') > limits.text) problems.push(`${o.name}: its text is longer than ${limits.text} bytes.`)
     if (hasRange(o.kind) && rangeOf(o).min >= rangeOf(o).max) problems.push(`${o.name}: its range's min is not below its max.`)
+    // One program sets a template: all its values are this board's program's or all the main board's.
+    if (new Set(o.textTemplate?.slots.map((slot) => slot.source.main === true)).size > 1) problems.push(`${o.name}: its text shows values of this board's program and of the main board's: one program sets it.`)
   }
   return problems
 }
@@ -537,8 +539,8 @@ export const lvglLook = (width: number) => {
     arc: { color: PRIMARY, track: GREY, width: dpx(15), start: 135, sweep: 270 },
     // `led`: its colour (the primary) darkened by its brightness, a glow of its colour.
     led: { color: PRIMARY, glow: dpx(15), spread: dpx(5) },
-    // A card (as a container) with `pad_small` and `chart_bg`: 3 grey lines across, 5 down.
-    chart: { pad: dpx(size === 'large' ? 14 : size === 'medium' ? 12 : 10), line: GREY, rows: 3, columns: 5 },
+    // A card (as a container) with `pad_small` and `chart_bg`: 3 grey lines across, 5 down; `chart_series`: the series' line, the primary, `LV_DPX(3)` wide; `chart_indic`: a dot `LV_DPX(8)` across at each point.
+    chart: { pad: dpx(size === 'large' ? 14 : size === 'medium' ? 12 : 10), line: GREY, rows: 3, columns: 5, color: PRIMARY, lineWidth: dpx(3), point: dpx(8) },
   }
 }
 

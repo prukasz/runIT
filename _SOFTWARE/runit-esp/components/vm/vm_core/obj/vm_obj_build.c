@@ -58,6 +58,7 @@ void vm_obj_init(vm_obj_h o, const vm_obj_head_t* head, const char* name) {
   o->head.f._unused = 0;
   o->head.f.tagged = head->d.name_size ? 1 : 0;
   o->head.f.dynamic = 0;
+  o->head.f.every_write = 0;
   // usr_protected stays as uploaded: the program marks block-owned objects, a user variable a block drives stays unmarked.
   // dynamic is never taken from the wire.
 

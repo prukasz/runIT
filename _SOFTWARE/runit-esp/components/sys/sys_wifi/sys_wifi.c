@@ -24,9 +24,9 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "kconfig/sys_wifi.h"
 #include "lwip/netdb.h"
 #include "lwip/sockets.h"
-#include "sdkconfig.h"
 
 #define TAG "sys_wifi"
 

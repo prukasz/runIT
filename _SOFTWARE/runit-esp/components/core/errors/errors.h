@@ -11,7 +11,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
-#include "sdkconfig.h"
 
 #ifndef MUST_USE
 #define MUST_USE __attribute__((warn_unused_result))

@@ -5,11 +5,15 @@ import type { Catalog, CompileResult, Project, ValueKind, ValueType, Variable } 
 import { blockName, blockPinName, pinsOf } from '../code/blocks'
 import { VARIABLE_DRAG_TYPE } from '../code/VariablesExplorer'
 import { pathOf } from '../code/variables'
+import type { ProjectFile } from '../project/projectFile'
+import { MAIN_KEY } from './mainTwin'
 import type { ProjectScreens, ScreenKind, ScreenObject } from './screens'
 
 /*
  * VM-to-screen bindings & text templates, pure:
- *   - ScreenSource: a VM variable (scalar, string, or static element idx of an array), a block output pin, or a block's When done.
+ *   - ScreenSource: a VM variable (scalar, string, or static element idx of an array), a block output pin, or a block's When done,
+ *     of the program of the screens' own board or (`main`, on another board's screens) of the main board's: that one sets the
+ *     widget, by a binding with this board's id (`BoundScreens`).
  *   - PropertyBinding: direct binding of one ScreenSource to any single-value widget property (X, Y, WIDTH, HEIGHT, VALUE, POINTS,
  *     colours, FONT, TEXT) in `latest` or `every` mode.
  *   - TextTemplate: formatted label text (`{0}`, `{1}` slots in project JSON -> compiled on wire to 0xFF markers + packed
@@ -50,11 +54,25 @@ export const BIND_PROP_ENUM: Readonly<Record<BindProp, string>> = {
   font: 'FONT',
 }
 
-/** What a widget property or template slot reads from the running VM program. */
-export type ScreenSource =
+/**
+ * What a widget property or template slot reads from a running VM program: the program of the screens' board, or with `main` (on
+ * another board's screens only) the main board's.
+ */
+export type ScreenSource = (
   | { readonly kind: 'variable'; readonly id: string; readonly idx?: number }
   | { readonly kind: 'output'; readonly block: string; readonly pin: number }
   | { readonly kind: 'done'; readonly block: string }
+) & { readonly main?: true }
+
+/** The main board's program as another board's screens read it: the program and the main board's name. */
+export interface MainProgram {
+  readonly program: Project
+  readonly name: string
+}
+
+/** The program `source` reads: the screens' own (`own`), else the main board's; undefined when that one is not known. */
+const programOf = (own: Project, source: ScreenSource, main: MainProgram | undefined): Project | undefined =>
+  source.main ? main?.program : own
 
 /** Direct binding of one VM source to a single-value widget property. */
 export interface PropertyBinding {
@@ -123,7 +141,7 @@ export interface ScreenBindingCall {
 
 const VM_SCREEN = 'VM_SCREEN'
 
-/** The board's binding & template limits from `vm_screen_adapter/Kconfig`. */
+/** The board's binding & template limits from `vm_screen_adapter/Kconfig.runit`. */
 export const bindingLimits = () => ({
   binds: bundledLimit('VM_SCREEN_BINDS_MAX'),
   templates: bundledLimit('VM_SCREEN_TEMPLATES_MAX'),
@@ -137,21 +155,30 @@ export const defaultBindMode = (kind: ScreenKind, prop: BindProp): BindMode =>
 
 /** Stable string key for a `ScreenSource`. */
 export const sourceKey = (s: ScreenSource): string =>
-  s.kind === 'variable' ? `v:${s.id}:${s.idx ?? 0}` : s.kind === 'output' ? `o:${s.block}:${s.pin}` : `d:${s.block}`
+  `${s.main ? 'm' : ''}${s.kind === 'variable' ? `v:${s.id}:${s.idx ?? 0}` : s.kind === 'output' ? `o:${s.block}:${s.pin}` : `d:${s.block}`}`
 
 export const sameSource = (a: ScreenSource | undefined, b: ScreenSource | undefined): boolean =>
   a !== undefined && b !== undefined && sourceKey(a) === sourceKey(b)
 
-/** Telemetry key for a `ScreenSource` (`LiveView`). */
+/** Telemetry key for a `ScreenSource` (`LiveView`): one of the main board's program is its key there under `MAIN_KEY` (mainTwin.ts). */
 export const sourceLiveKey = (s: ScreenSource): string =>
-  s.kind === 'variable' ? variableKey(s.id) : s.kind === 'output' ? outputKey(s.block, s.pin) : doneKey(s.block)
+  `${s.main ? MAIN_KEY : ''}${s.kind === 'variable' ? variableKey(s.id) : s.kind === 'output' ? outputKey(s.block, s.pin) : doneKey(s.block)}`
 
 /** Maps a block pin's `ValueKind` to the `ValueType` the board creates for its owned output object. */
 const pinValueType = (kind: ValueKind): ValueType =>
   kind === 'float' || kind === 'any' ? 'f32' : kind === 'int' ? 'i32' : 'bool'
 
-/** Every bindable VM source in `program`: scalar/string variables (and array elements) + block outputs and When done. */
-export const listScreenSources = (program: Project, catalog: Catalog): ScreenSourceInfo[] => {
+/**
+ * Every bindable VM source in `program`: scalar/string variables (and array elements) + block outputs and When done; then, with
+ * `main`, the main board's program's, each marked `main` and its label under the main board's name.
+ */
+export const listScreenSources = (program: Project, catalog: Catalog, main?: MainProgram): ScreenSourceInfo[] => [
+  ...programSources(program, catalog, false),
+  ...(main ? programSources(main.program, catalog, true).map((i) => ({ ...i, label: `${main.name}: ${i.label}`, liveKey: sourceLiveKey(i.source) })) : []),
+]
+
+const programSources = (program: Project, catalog: Catalog, fromMain: boolean): ScreenSourceInfo[] => {
+  const mark = fromMain ? { main: true as const } : {}
   const out: ScreenSourceInfo[] = []
   const walk = (list: readonly Variable[], prefix: string) => {
     for (const v of list) {
@@ -160,11 +187,11 @@ export const listScreenSources = (program: Project, catalog: Catalog): ScreenSou
         walk(v.children, full)
       } else if (v.kind === 'value') {
         if (v.type === 'str' || v.count <= 1) {
-          const source: ScreenSource = { kind: 'variable', id: v.id }
+          const source: ScreenSource = { kind: 'variable', id: v.id, ...mark }
           out.push({ source, key: sourceKey(source), name: v.name, label: full, type: v.type, liveKey: variableKey(v.id) })
         } else {
           for (let i = 0; i < v.count; i++) {
-            const source: ScreenSource = { kind: 'variable', id: v.id, idx: i }
+            const source: ScreenSource = { kind: 'variable', id: v.id, idx: i, ...mark }
             out.push({ source, key: sourceKey(source), name: `${v.name}[${i}]`, label: `${full}[${i}]`, type: v.type, liveKey: variableKey(v.id) })
           }
         }
@@ -177,7 +204,7 @@ export const listScreenSources = (program: Project, catalog: Catalog): ScreenSou
     const pins = pinsOf(catalog, block)
     for (const p of pins?.outputs ?? []) {
       const pinLabel = blockPinName(catalog, block, p.index)
-      const source: ScreenSource = { kind: 'output', block: block.id, pin: p.index }
+      const source: ScreenSource = { kind: 'output', block: block.id, pin: p.index, ...mark }
       out.push({
         source,
         key: sourceKey(source),
@@ -188,7 +215,7 @@ export const listScreenSources = (program: Project, catalog: Catalog): ScreenSou
       })
     }
     const doneLabel = blockPinName(catalog, block, 'eno')
-    const doneSource: ScreenSource = { kind: 'done', block: block.id }
+    const doneSource: ScreenSource = { kind: 'done', block: block.id, ...mark }
     out.push({
       source: doneSource,
       key: sourceKey(doneSource),
@@ -201,8 +228,15 @@ export const listScreenSources = (program: Project, catalog: Catalog): ScreenSou
   return out
 }
 
-/** Human-readable name for a `ScreenSource` (`sensor.temp`, `gains[2]`, `PID.Out`). */
-export const screenSourceLabel = (program: Project, catalog: Catalog, source: ScreenSource): string => {
+/** Human-readable name for a `ScreenSource` (`sensor.temp`, `gains[2]`, `PID.Out`; the main board's under its name: `Main board: sensor.temp`). */
+export const screenSourceLabel = (own: Project, catalog: Catalog, source: ScreenSource, main?: MainProgram): string => {
+  const program = programOf(own, source, main)
+  if (!program) return 'a value of the main board'
+  const label = sourceLabelIn(program, catalog, source)
+  return source.main ? `${main!.name}: ${label}` : label
+}
+
+const sourceLabelIn = (program: Project, catalog: Catalog, source: ScreenSource): string => {
   if (source.kind === 'variable') {
     const base = pathOf(program.variables, source.id) ?? 'missing variable'
     const found = locate(program.variables, source.id)?.variable
@@ -218,8 +252,10 @@ export const screenSourceLabel = (program: Project, catalog: Catalog, source: Sc
   return `${bName}.${pName}`
 }
 
-/** The `ValueType` of a `ScreenSource`, or undefined when the target no longer exists. */
-export const screenSourceType = (program: Project, catalog: Catalog, source: ScreenSource): ValueType | undefined => {
+/** The `ValueType` of a `ScreenSource`, or undefined when the target no longer exists (or the main board's program is not known). */
+export const screenSourceType = (own: Project, catalog: Catalog, source: ScreenSource, main?: MainProgram): ValueType | undefined => {
+  const program = programOf(own, source, main)
+  if (!program) return undefined
   if (source.kind === 'variable') {
     const found = locate(program.variables, source.id)?.variable
     return found?.kind === 'value' ? found.type : undefined
@@ -239,7 +275,7 @@ export const defaultSlotDecimals = (type: ValueType | undefined): number => (typ
 export const setDragSource = (dt: DataTransfer, source: ScreenSource, label: string) => {
   dt.setData(SCREEN_SOURCE_DRAG_TYPE, JSON.stringify(source))
   dt.setData('text/plain', label)
-  if (source.kind === 'variable') dt.setData(VARIABLE_DRAG_TYPE, source.id)
+  if (source.kind === 'variable' && !source.main) dt.setData(VARIABLE_DRAG_TYPE, source.id)
 }
 
 export const hasDragSource = (dt: DataTransfer): boolean =>
@@ -290,6 +326,7 @@ export const previewTemplateParts = (
   program: Project,
   catalog: Catalog,
   liveText?: (key: string) => string | undefined,
+  main?: MainProgram,
 ): PreviewPart[] => {
   const parts: PreviewPart[] = []
   let at = 0
@@ -301,7 +338,7 @@ export const previewTemplateParts = (
     const live = slot ? liveText?.(sourceLiveKey(slot.source)) : undefined
     if (!slot) parts.push({ text: '?' })
     else if (live !== undefined) parts.push({ text: slot.format === 'time' || slot.format === 'duration' ? formatSlotSeconds(Number(live), slot.format) : live })
-    else parts.push({ text: screenSourceLabel(program, catalog, slot.source), name: true })
+    else parts.push({ text: screenSourceLabel(program, catalog, slot.source, main), name: true })
   }
   if (at < template.text.length) parts.push({ text: template.text.slice(at) })
   return parts
@@ -318,8 +355,32 @@ export const hasBindings = (o: ScreenObject): boolean =>
 
 /* ---- compilation to VM_SCREEN wire frames ---- */
 
-/** The screens are this board's own (`CMD_SRC_SELF`): the firmware takes another board's too. */
-const selfBoard = (): number => bundledEnumValue('cmd_src', 'CMD_SRC_SELF')
+/**
+ * Screens a program sets: its own board's (`board` absent: `CMD_SRC_SELF`, the sources of its own program) or, for the main board's
+ * program, another board's (`board` its id: only the sources marked `main`; the rest are that board's own program's).
+ */
+export interface BoundScreens {
+  readonly screens: ProjectScreens | undefined
+  readonly board?: number
+}
+
+/** The screens `project`'s program sets: its own, and on the main board each other board's (`boards`: their `main` sources). */
+export const programScreens = (project: ProjectFile): BoundScreens[] => [
+  { screens: project.screens },
+  ...(project.boards ?? []).map((b) => ({ screens: b.project?.screens, board: b.id })),
+]
+
+/** `source` as its own program names it: without the mark of the main board's. */
+export const unmarked = (source: ScreenSource): ScreenSource => {
+  if (!source.main) return source
+  const { main: _main, ...rest } = source
+  return rest
+}
+
+const boardValue = (board: number | undefined): number => board ?? bundledEnumValue('cmd_src', 'CMD_SRC_SELF')
+
+/** Whether `source` is set by the program of `target`: the own one's unmarked sources, the main board's on another board's screens. */
+const setBy = (target: BoundScreens, source: ScreenSource): boolean => (target.board !== undefined) === (source.main === true)
 
 const modeValue = (mode: BindMode): number =>
   bundledEnumValue('vm_screen_mode_e', mode === 'every' ? 'VM_SCREEN_MODE_EVERY' : 'VM_SCREEN_MODE_LATEST')
@@ -377,51 +438,59 @@ export const compileTemplatePayload = (
   return { slot_n: slotCount, data: [...slotBytes, ...textBytes] }
 }
 
-/** Builds all `VM_SCREEN` (`BIND` and `BIND_TEMPLATE`) service calls for `screens` against a compiled `result`. */
+/**
+ * Builds all `VM_SCREEN` (`BIND` and `BIND_TEMPLATE`) service calls of a program compiled as `result` for the screens it sets
+ * (`targets`, `BoundScreens`): a template only when all its slots are that program's (`screenProblems` says when they are not).
+ */
 export const screenBindingCalls = (
-  screens: ProjectScreens | undefined,
+  targets: readonly BoundScreens[],
   result: CompileResult,
   program?: Project,
   catalog?: Catalog,
 ): ScreenBindingCall[] => {
-  if (!screens || !result.ok) return []
+  if (!result.ok) return []
   const calls: ScreenBindingCall[] = []
-  for (const o of screens.objects) {
-    if (o.kind === 'label' && o.textTemplate && o.textTemplate.slots.length > 0) {
-      const compiled = compileTemplatePayload(o.textTemplate, result, program, catalog)
-      if (compiled) {
+  for (const target of targets) {
+    if (!target.screens) continue
+    const board = boardValue(target.board)
+    for (const o of target.screens.objects) {
+      const template = o.kind === 'label' && o.textTemplate && o.textTemplate.slots.length > 0 ? o.textTemplate : undefined
+      if (template && template.slots.every((slot) => setBy(target, slot.source))) {
+        const compiled = compileTemplatePayload({ ...template, slots: template.slots.map((slot) => ({ ...slot, source: unmarked(slot.source) })) }, result, program, catalog)
+        if (compiled) {
+          calls.push({
+            service: VM_SCREEN,
+            command: 'BIND_TEMPLATE',
+            args: {
+              board,
+              widget_id: o.id,
+              mode: modeValue(template.mode ?? 'latest'),
+              slot_n: compiled.slot_n,
+              data: compiled.data,
+            },
+          })
+        }
+      }
+      if (!o.bindings) continue
+      for (const [rawProp, binding] of Object.entries(o.bindings)) {
+        if (!binding || !setBy(target, binding.source)) continue
+        const prop = rawProp as BindProp
+        if (prop === 'text' && template) continue
+        const ref = resolveSourceRef(result, unmarked(binding.source))
+        if (!ref) continue
         calls.push({
           service: VM_SCREEN,
-          command: 'BIND_TEMPLATE',
+          command: 'BIND',
           args: {
-            board: selfBoard(),
+            obj_id: ref.obj_id,
+            idx: ref.idx,
+            board,
             widget_id: o.id,
-            mode: modeValue(o.textTemplate.mode ?? 'latest'),
-            slot_n: compiled.slot_n,
-            data: compiled.data,
+            prop: propValue(prop),
+            mode: modeValue(binding.mode ?? defaultBindMode(o.kind, prop)),
           },
         })
       }
-    }
-    if (!o.bindings) continue
-    for (const [rawProp, binding] of Object.entries(o.bindings)) {
-      if (!binding) continue
-      const prop = rawProp as BindProp
-      if (prop === 'text' && o.kind === 'label' && o.textTemplate && o.textTemplate.slots.length > 0) continue
-      const ref = resolveSourceRef(result, binding.source)
-      if (!ref) continue
-      calls.push({
-        service: VM_SCREEN,
-        command: 'BIND',
-        args: {
-          obj_id: ref.obj_id,
-          idx: ref.idx,
-          board: selfBoard(),
-          widget_id: o.id,
-          prop: propValue(prop),
-          mode: modeValue(binding.mode ?? defaultBindMode(o.kind, prop)),
-        },
-      })
     }
   }
   return calls
@@ -430,7 +499,7 @@ export const screenBindingCalls = (
 /** Encoded wire frames for all screen bindings (`VM_SCREEN` `BIND` / `BIND_TEMPLATE`), sent after `VM OPEN`. */
 export const screenBindingFrames = (
   serviceCatalog: ServiceCatalog,
-  screens: ProjectScreens | undefined,
+  screens: readonly BoundScreens[],
   result: CompileResult,
   program?: Project,
   blockCatalog?: Catalog,
@@ -448,6 +517,11 @@ const isMode = (v: unknown): v is BindMode => v === 'latest' || v === 'every'
 export const readSource = (data: unknown): ScreenSource | undefined => {
   if (typeof data !== 'object' || data === null) return undefined
   const r = data as Record<string, unknown>
+  const source = readOwnSource(r)
+  return source && r.main === true ? { ...source, main: true } : source
+}
+
+const readOwnSource = (r: Record<string, unknown>): ScreenSource | undefined => {
   if (r.kind === 'variable' && typeof r.id === 'string' && r.id.length > 0) {
     const idx = Number.isInteger(r.idx) && (r.idx as number) >= 0 ? (r.idx as number) : undefined
     return idx !== undefined && idx > 0 ? { kind: 'variable', id: r.id, idx } : { kind: 'variable', id: r.id }
@@ -495,5 +569,5 @@ export const readTextTemplate = (data: unknown): TextTemplate | undefined => {
 }
 
 /** Signature string of all screen bindings (so `useVm` detects when bindings changed while a program is running). */
-export const screenBindingsKey = (screens: ProjectScreens | undefined): string =>
-  screens ? JSON.stringify(screens.objects.map((o) => [o.id, o.bindings, o.textTemplate])) : ''
+export const screenBindingsKey = (targets: readonly BoundScreens[]): string =>
+  JSON.stringify(targets.map((t) => [t.board, (t.screens?.objects ?? []).map((o) => [o.id, o.bindings, o.textTemplate])]))

@@ -8,7 +8,7 @@ Component `runit-esp/components/sys/sys_system/`. The board's system commands (r
 | `sys_system_events.h` | The events table (`SYS_EVENTS`: SAFE, SAFE_LEFT) and `SYS_SAFE_FILTER` |
 | `router/sys_system_router.h` / `.c` | The remote interface: `MODULE_ID_SYS`, the frames, `SYS_OPERATIONS`; registers itself |
 | `router/contract_sys.json` | The router's descriptor |
-| `Kconfig` | The dead-man at boot, the time broadcast's period |
+| `Kconfig.runit` | The dead-man at boot, the time broadcast's period |
 
 ## The safe state
 

@@ -1,5 +1,6 @@
 #include "sys_watch_router.h"
 
+#include "kconfig/sys_watch.h"
 #include "router_queue.h"
 #include "sys_watch_internal.h"
 

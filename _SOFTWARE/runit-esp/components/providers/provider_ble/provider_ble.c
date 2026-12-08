@@ -8,8 +8,8 @@
 #include <string.h>
 
 #include "errors.h"
+#include "kconfig/provider_ble.h"
 #include "provider_ble.h"
-#include "sdkconfig.h"
 #include "sys_ble.h"
 #include "sys_data_provider_driver.h"
 

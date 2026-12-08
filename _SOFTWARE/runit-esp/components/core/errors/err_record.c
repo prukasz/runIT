@@ -8,6 +8,7 @@
 #include <string.h>
 #include "board_time.h"
 #include "err_internal.h"
+#include "kconfig/errors.h"
 
 #define RECORD_INTERNAL_HDR (1u + ERR_RECORD_STAMP_BYTES)                     // src, stamp
 #define RECORD_COMMAND_HDR  (RECORD_INTERNAL_HDR + sizeof(err_record_cmd_t))  // ... the command header

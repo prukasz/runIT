@@ -8,7 +8,7 @@
 
 #include <string.h>
 
-#include "sdkconfig.h"
+#include "kconfig/sys_data_provider.h"
 #include "sys_data_provider_internal.h"
 
 // Op codes: MODULE_ID_PROVIDER in the high byte; never renumber.

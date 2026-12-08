@@ -3,6 +3,7 @@
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_continuous.h"
 #include "esp_gpio.h"
+#include "kconfig/device_esp_gpio.h"
 #include "sdkconfig.h"
 #include "soc/soc_caps.h"
 #include "sys_event.h"

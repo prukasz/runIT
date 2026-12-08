@@ -15,7 +15,7 @@ The store holds the kinds of record told apart by the class in the ID: the user'
 | `sys_actions_id.h`, `errors/sys_actions_errors.h` | `MODULE_ID_DECLARE(MODULE_ID_ACTIONS, 0x..)` (`sys_actions_id.h`), `ERR_SYS_ACTIONS_MAP`; `errors_sys_actions.json` the messages |
 | `router/sys_actions_router.h` / `.c` | The remote interface (root key `MODULE_ID_ACTIONS`): the frames, then `ACTIONS_OPERATIONS`; registers itself |
 | `router/contract_actions.json` | The router's descriptor |
-| `Kconfig` | Partition, largest record, nesting depth |
+| `Kconfig.runit` | Partition, largest record, nesting depth |
 
 ## Model
 

@@ -16,6 +16,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
+#include "kconfig/sys_mqtt.h"
 #include "sys_data_provider_driver.h"
 #include "sys_mqtt_provider.h"
 

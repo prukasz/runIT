@@ -5,6 +5,7 @@
 #include "err_record.h"
 #include "errors_id.h"
 #include "esp_log.h"
+#include "kconfig/sys_log.h"
 #include "sdkconfig.h"
 #include "sys_log_router.h"
 

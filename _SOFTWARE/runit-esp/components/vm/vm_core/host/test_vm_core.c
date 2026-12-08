@@ -2,6 +2,7 @@
  * per episode, program time, telemetry, retained values, runtime writes, the safe state and the fault latch. The
  * blocks are the test's own (COPY, FAIL, CLOCK): the core knows no block. */
 #include "host_assert.h"
+#include "kconfig/vm_core.h"
 #include "nvs_store.h"
 #include "sys_actions.h"
 #include "sys_system.h"
@@ -207,7 +208,7 @@ static void test_a_side_the_op_lacks_and_an_unknown_op_are_refused(void) {
 
 /* ---- Run modes ---- */
 
-static void test_normal_mode_runs_a_pass_a_tick_pause_holds_resume_goes_on(void) {
+static void test_normal_mode_runs_a_pass_a_period_pause_holds_resume_goes_on(void) {
   vmh_prog_t p;
   uint16_t a, b;
   prog_copy(&p, &a, &b);
@@ -216,13 +217,13 @@ static void test_normal_mode_runs_a_pass_a_tick_pause_holds_resume_goes_on(void)
   host_ms(VMH_NOTICE_MS);
   uint32_t c = vm_exec_pass_count();
   TEST_ASSERT_TRUE(c > 0);
-  host_ms(5);
+  host_ms(5u * VM_CLOCK_PASS_MS);
   TEST_ASSERT_EQUAL_UINT32(c + 5u, vm_exec_pass_count());
 
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_PAUSE));
   host_ms(VMH_NOTICE_MS);
   c = vm_exec_pass_count();
-  host_ms(50);
+  host_ms(5u * VM_CLOCK_PASS_MS);
   TEST_ASSERT_EQUAL_UINT32(c, vm_exec_pass_count());
 
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_RESUME));
@@ -240,8 +241,8 @@ static void test_slow_motion_stretches_the_passes(void) {
   TEST_ASSERT_NULL(vmh_exec(VM_EXEC_NORMAL_MODE));
   host_ms(VMH_NOTICE_MS);
   const uint32_t c = vm_exec_pass_count();
-  host_ms(40);
-  TEST_ASSERT_EQUAL_UINT32(c + 10u, vm_exec_pass_count());  // one pass every 4 ticks
+  host_ms(40u * VM_CLOCK_PASS_MS);
+  TEST_ASSERT_EQUAL_UINT32(c + 10u, vm_exec_pass_count());  // one pass every 4 periods
 }
 
 static void test_block_mode_runs_one_block_per_next(void) {
@@ -460,6 +461,22 @@ static void test_a_value_is_changed_in_the_window_it_differs_in_and_not_by_the_s
   TEST_ASSERT_FALSE(vm_obj_changed_since(ob, from));
 }
 
+static void test_an_every_write_object_is_changed_by_the_same_value_again(void) {
+  vmh_prog_t p;
+  uint16_t a, b;
+  prog_copy(&p, &a, &b);
+  vmh_start_scan(&p);
+  const vm_obj_h oa = vm_obj_get_by_id(a), ob = vm_obj_get_by_id(b);
+  vmh_pass();
+  ob->head.f.every_write = 1u;
+
+  const vm_pass_t from = g_vm_pass;
+  vmh_pass();
+  TEST_ASSERT_TRUE(vm_obj_changed_since(ob, from));   // 3 again, copied: a write
+  TEST_ASSERT_FALSE(vm_obj_changed_since(oa, from));  // not written
+  TEST_ASSERT_EQUAL_FLOAT(vmh_get_f(a, 0), vmh_get_f(b, 0));
+}
+
 static void test_eno_is_changed_only_when_it_turns(void) {
   vmh_prog_t p;
   vmh_init(&p);
@@ -676,7 +693,7 @@ int main(void) {
   RUN_TEST(test_a_load_op_while_running_is_refused_and_the_program_stays);
   RUN_TEST(test_a_step_over_the_limit_changes_no_speed);
   RUN_TEST(test_a_side_the_op_lacks_and_an_unknown_op_are_refused);
-  RUN_TEST(test_normal_mode_runs_a_pass_a_tick_pause_holds_resume_goes_on);
+  RUN_TEST(test_normal_mode_runs_a_pass_a_period_pause_holds_resume_goes_on);
   RUN_TEST(test_slow_motion_stretches_the_passes);
   RUN_TEST(test_block_mode_runs_one_block_per_next);
   RUN_TEST(test_enables_any_and_all);
@@ -688,6 +705,7 @@ int main(void) {
   RUN_TEST(test_a_name_step_finds_a_child_through_a_ptr_cell);
   RUN_TEST(test_a_protected_object_refuses_a_runtime_write);
   RUN_TEST(test_a_value_is_changed_in_the_window_it_differs_in_and_not_by_the_same_value_again);
+  RUN_TEST(test_an_every_write_object_is_changed_by_the_same_value_again);
   RUN_TEST(test_eno_is_changed_only_when_it_turns);
   RUN_TEST(test_a_modules_hooks_sample_each_pass_and_reset_with_the_program);
   RUN_TEST(test_telemetry_sends_a_subscribed_object_once_then_only_its_changes);

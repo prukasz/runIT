@@ -12,7 +12,7 @@
 #include <string.h>
 
 #include "data_matrix.h"
-#include "sdkconfig.h"
+#include "kconfig/sys_data_provider.h"
 #include "sys_data_provider_driver.h"
 #include "sys_data_provider_events.h"
 #include "sys_data_provider_internal.h"

@@ -7,7 +7,7 @@
 
 #include <assert.h>
 #include "err_internal.h"
-#include "sdkconfig.h"
+#include "kconfig/errors.h"
 
 #define BLOCKS     CONFIG_ERRORS_POOL_BLOCKS
 #define BLOCK_SIZE CONFIG_ERRORS_POOL_BLOCK_SIZE

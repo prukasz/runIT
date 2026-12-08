@@ -24,7 +24,7 @@ Inside `sys_device/`:
 | `call/` | Private: a call (interceptor, device, caller), the task's nesting, the sweep |
 | `remote/` | Private: devices of another board |
 | `errors/`, `events/` | The error tags and messages, the events the registry publishes |
-| `Kconfig` | Types, interceptors, the lock timeout, the room for held events |
+| `Kconfig.runit` | Types, interceptors, the lock timeout, the room for held events |
 
 ## IDs, ops, contracts
 

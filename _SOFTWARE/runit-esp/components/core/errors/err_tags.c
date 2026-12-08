@@ -6,6 +6,7 @@
 
 #include <assert.h>
 #include "err_internal.h"
+#include "kconfig/errors.h"
 
 // Filled by the ERR_MODULE_DEFINE constructors before app_main, read-only after
 static struct {

@@ -10,6 +10,7 @@
 
 #include "driver/spi_master.h"
 #include "esp_attr.h"
+#include "kconfig/device_esp_spi.h"
 #include "sdkconfig.h"
 #include "soc/soc_caps.h"
 #include "sys_device_driver.h"
@@ -267,7 +268,7 @@ static void fill_trans(esp_spi_t *c, trans_t *t, const spi_xfer_t *x)
         t->t.tx_buffer = c->bounce_tx;
         t->t.rx_buffer = c->bounce_rx;
     }
-#if defined(CONFIG_SPIRAM) && defined(SPI_TRANS_DMA_USE_PSRAM) && !CONFIG_IDF_TARGET_ESP32
+#if defined(CONFIG_SPIRAM) && defined(SPI_TRANS_DMA_USE_PSRAM) && !defined(CONFIG_IDF_TARGET_ESP32)
     t->t.flags = SPI_TRANS_DMA_USE_PSRAM; /* aligned PSRAM buffers go zero-copy */
 #endif
 }

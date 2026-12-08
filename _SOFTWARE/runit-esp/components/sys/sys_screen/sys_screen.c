@@ -6,7 +6,7 @@
  */
 #include <stdbool.h>
 
-#include "sdkconfig.h"
+#include "kconfig/sys_screen.h"
 #include "sys_event.h"
 #include "sys_render.h"
 #include "sys_screen.h"
@@ -18,6 +18,8 @@ ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
 /** @brief The table (ID n is index n - 1): the engine's object (NULL: free) and its sys_screen_type_e */
 static void *s_objs[CONFIG_SYS_SCREEN_OBJECTS_MAX];
 static uint8_t s_types[CONFIG_SYS_SCREEN_OBJECTS_MAX];
+/** @brief The screen on the display (SYS_SCREEN_ID_NONE: the display's own blank one) */
+static uint8_t s_shown;
 
 /** @brief Releases the render lock taken by RENDER_GUARD when the guard leaves its scope */
 static void render_guard_release(bool *taken)
@@ -159,6 +161,15 @@ err_h sys_screen_show(uint8_t id)
     ERR_CHECK(id_used(id), ERR_SCREEN_NO_OBJECT, .id = id);
     ERR_CHECK(is_screen(id), ERR_SCREEN_NOT_A_SCREEN, .id = id);
     sys_screen_driver.show(s_objs[id - 1u]);
+    s_shown = id;
+    return NULL;
+}
+
+err_h sys_screen_shown(sys_screen_id_t *out)
+{
+    ERR_CHECK(out != NULL, ERR_NULL_PTR);
+    RENDER_GUARD();
+    out->id = s_shown;
     return NULL;
 }
 
@@ -166,5 +177,8 @@ void sys_screen_engine_deleted(uint8_t id)
 {
     if (id_in_range(id)) {
         s_objs[id - 1u] = NULL;
+    }
+    if (id == s_shown) {
+        s_shown = SYS_SCREEN_ID_NONE;
     }
 }

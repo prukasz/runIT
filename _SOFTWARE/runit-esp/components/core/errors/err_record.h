@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include "cmd_types.h"
 #include "errors.h"
+#include "kconfig/errors.h"
 
 #ifdef __cplusplus
 extern "C" {

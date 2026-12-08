@@ -11,7 +11,7 @@
 #include "board_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "sdkconfig.h"
+#include "kconfig/sys_power_manager.h"
 #include "sys_device_events.h"
 #include "sys_device_hooks.h"
 #include "sys_power_monitor_contract.h"

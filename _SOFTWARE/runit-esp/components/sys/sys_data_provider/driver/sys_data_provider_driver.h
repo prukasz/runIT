@@ -4,7 +4,7 @@
 
 #include "cmd.h"
 #include "data_matrix.h"
-#include "sdkconfig.h"
+#include "kconfig/sys_data_provider.h"
 #include "sys_data_provider.h"
 #include "utils.h"
 

@@ -2,6 +2,8 @@
 # The change check (tools/check_change.py): the paths the docs name exist, and staged code comes with its docs and tests
 # staged or reviewed (`python tools/check_change.py --ack`). Installed by `git config core.hooksPath _SOFTWARE/tools/git-hooks`.
 cd "$(git rev-parse --show-toplevel)/_SOFTWARE" || exit 0
+# In a linked worktree git hands the hook GIT_DIR: with it set, git would take _SOFTWARE for the top of the work tree.
+unset GIT_DIR GIT_WORK_TREE
 if [ -x .venv/Scripts/python.exe ]; then PY=.venv/Scripts/python.exe
 elif [ -x .venv/bin/python ]; then PY=.venv/bin/python
 else PY=python

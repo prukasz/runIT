@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "board_time.h"
+#include "kconfig/sys_event.h"
 #include "utils.h"
 
 ERR_MODULE_DEFINE(MODULE_ID_SYS_EVENT, ERR_SYS_EVENT_MAP)

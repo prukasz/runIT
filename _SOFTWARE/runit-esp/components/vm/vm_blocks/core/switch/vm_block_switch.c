@@ -1,5 +1,6 @@
 #include "vm_blocks.h"
 
+#include "kconfig/vm_core.h"
 /*
  *           -------------
  *  ->EN     |  SWITCH   | ->ENO

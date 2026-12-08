@@ -8,9 +8,10 @@
 
 #include "board_timer.h"
 #include "err_record.h"
+#include "kconfig/errors.h"
+#include "kconfig/router_queue.h"
 #include "router_queue.h"
 #include "router_queue_internal.h"
-#include "sdkconfig.h"
 
 #define WAIT_MARGIN_MS 50u   // a waited call's own limit past its timeout: the timer's tick and the answer's way
 

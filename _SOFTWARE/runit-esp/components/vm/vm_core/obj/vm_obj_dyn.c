@@ -1,4 +1,5 @@
 #include "vm_obj_dyn.h"
+#include "kconfig/vm_core.h"
 #include "vm_errors.h"
 #include "esp_heap_caps.h"
 #include "vm_obj_build.h"

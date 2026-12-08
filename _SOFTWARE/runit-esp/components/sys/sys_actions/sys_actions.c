@@ -5,9 +5,9 @@
 #include <string.h>
 
 #include "crc.h"
+#include "kconfig/sys_actions.h"
 #include "nvs_store.h"
 #include "router_queue.h"
-#include "sdkconfig.h"
 #include "sys_actions_router.h"
 #include "sys_device.h"
 #include "sys_system_router.h"

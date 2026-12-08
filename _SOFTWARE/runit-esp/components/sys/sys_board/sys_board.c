@@ -2,8 +2,8 @@
 
 #include <string.h>
 
+#include "kconfig/sys_actions.h"
 #include "router_queue.h"
-#include "sdkconfig.h"
 #include "sys_actions.h"
 #include "sys_actions_router.h"
 #include "sys_board_internal.h"

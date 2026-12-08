@@ -3,6 +3,7 @@
 #include "cmd.h"
 #include "data_matrix.h"
 #include "esp_log.h"
+#include "kconfig/vm_core.h"
 #include "vm_errors.h"
 #include "freertos/FreeRTOS.h"
 #include "vm_router.h"

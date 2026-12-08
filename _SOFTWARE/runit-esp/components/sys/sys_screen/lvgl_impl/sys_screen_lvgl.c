@@ -10,7 +10,6 @@
 #include <string.h>
 
 #include "lvgl.h"
-#include "sdkconfig.h"
 
 #include "sys_screen.h"
 #include "sys_screen_interface.h"

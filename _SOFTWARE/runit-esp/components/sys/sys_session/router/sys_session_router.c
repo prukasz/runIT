@@ -1,7 +1,7 @@
 #include "sys_session_router.h"
 
 #include "board_id.h"
-#include "sdkconfig.h"
+#include "kconfig/sys_session.h"
 #include "sys_session_internal.h"
 
 ROUTER_READ(SESSION, OP_ID) {

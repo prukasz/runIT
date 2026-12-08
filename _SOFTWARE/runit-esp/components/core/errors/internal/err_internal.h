@@ -8,7 +8,7 @@
  */
 
 #include "errors.h"
-#include "sdkconfig.h"
+#include "kconfig/errors.h"
 
 #ifdef __cplusplus
 extern "C" {

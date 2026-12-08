@@ -10,8 +10,8 @@
 
 #include "board_id_port.h"
 #include "cmd.h"
+#include "kconfig/board_id.h"
 #include "nvs_store.h"
-#include "sdkconfig.h"
 
 #define PARTITION "nvs"
 #define NAMESPACE "board_id"

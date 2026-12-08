@@ -5,9 +5,11 @@ import type { Catalog, Project } from '@engine'
 import { ActionRow, Button, PageShell, ScreenNote } from '@ui/components'
 import { useLive } from '../run/live'
 import { previewTemplateParts } from './screenBindings'
+import type { MainProgram } from './screenBindings'
 import type { PreviewPart } from './screenBindings'
-import { canHold, childrenOf, darken, defaultSize, isWidgetKind, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange, WIDGET_DRAG_TYPE, WIDGETS } from './screens'
-import type { ScreenObject, WidgetKind } from './screens'
+import { twinScreens } from './twin'
+import { CHART_POINTS, canHold, childrenOf, darken, defaultSize, isWidgetKind, LED_BRIGHT, lvglLook, rangeOf, rotationLabel, screenFonts, screenLimits, textBytes, valueRange, WIDGET_DRAG_TYPE, WIDGETS } from './screens'
+import type { ProjectScreens, ScreenObject, WidgetKind } from './screens'
 import type { ScreensState } from './useScreens'
 import './Screens.css'
 
@@ -154,13 +156,47 @@ function ChartGrid({ look }: { look: Look }) {
   )
 }
 
+/**
+ * A chart's points as `lv_chart` draws its line in shift mode: `count` places across its content box, the newest at the right,
+ * each value at its height in the range (clamped to the box); the places with no value yet are empty. Each point is a dot of the
+ * series' colour (`chart_indic`), none when the places are as many as the box's px across or more (LVGL's crowded mode).
+ */
+function ChartLine({ object, points, look, width }: { object: ScreenObject; points: readonly number[]; look: Look; width: number | undefined }) {
+  const count = Math.max(1, object.points ?? CHART_POINTS, points.length)
+  const { min, max } = rangeOf(object)
+  const first = count - points.length
+  const x = (i: number) => (count === 1 ? 50 : ((first + i) * 100) / (count - 1))
+  const y = (v: number) => 100 - fraction(v, min, max) * 100
+  const color = object.indicatorColor ?? look.chart.color
+  const box = { left: look.chart.pad, top: look.chart.pad, width: `calc(100% - ${2 * look.chart.pad}px)`, height: `calc(100% - ${2 * look.chart.pad}px)` }
+  const inner = width === undefined ? undefined : width - 2 * (look.chart.pad + look.container.border)
+  const dots = inner === undefined || count < inner
+  return (
+    <>
+      <svg className="lv-chart-line" style={box} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <polyline points={points.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={color} strokeWidth={look.chart.lineWidth} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      </svg>
+      {dots && (
+        <svg className="lv-chart-line" style={box} aria-hidden="true">
+          {points.map((v, i) => <circle key={i} cx={`${x(i)}%`} cy={`${y(v)}%`} r={look.chart.point / 2} fill={color} />)}
+        </svg>
+      )}
+    </>
+  )
+}
+
 /** One widget drawn as LVGL's default theme draws it, at its place in its parent's content box; a container holds its own. */
-function Widget({ object, state, look, typing, program, catalog, onGrab, onOpenDetails, onType, onText, onTypingDone }: {
+function Widget({ object, state, tree, charts, look, typing, program, main, catalog, onGrab, onOpenDetails, onType, onText, onTypingDone }: {
   object: ScreenObject
   state: ScreensState
+  /** The objects drawn: the design (with a gesture's preview), or the twin's. */
+  tree: ProjectScreens
+  /** The twin's charts: each one's points; absent, the design (a chart's points are the program's). */
+  charts?: ReadonlyMap<number, readonly number[]>
   look: Look
   typing: Typing | undefined
   program?: Project
+  main?: MainProgram
   catalog?: Catalog
   onGrab: (event: PointerEvent<HTMLElement>, object: ScreenObject, mode: Drag['mode']) => void
   onOpenDetails: () => void
@@ -169,8 +205,8 @@ function Widget({ object, state, look, typing, program, catalog, onGrab, onOpenD
   onTypingDone: () => void
 }) {
   const live = useLive()
-  const labelPreview = object.kind === 'label' && object.textTemplate && program && catalog
-    ? previewTemplateParts(object.textTemplate, program, catalog, live.text)
+  const labelPreview = !charts && object.kind === 'label' && object.textTemplate && program && catalog
+    ? previewTemplateParts(object.textTemplate, program, catalog, live.text, main)
     : undefined
   const own = defaultSize(object.kind)
   const x = object.x ?? 0
@@ -197,7 +233,7 @@ function Widget({ object, state, look, typing, program, catalog, onGrab, onOpenD
           ? ledStyle(object, look)
           : object.kind !== 'arc' && object.bgColor ? { background: object.bgColor } : {}
   const textStyle: CSSProperties = { ...(object.kind !== 'container' && object.textColor ? { color: object.textColor } : {}), ...fontStyle(object.font) }
-  const props = { state, look, typing, program, catalog, onGrab, onOpenDetails, onType, onText, onTypingDone }
+  const props = { state, tree, ...(charts ? { charts } : {}), look, typing, program, ...(main ? { main } : {}), catalog, onGrab, onOpenDetails, onType, onText, onTypingDone }
   const { min, max } = valueRange(object)
   const pct = fraction(object.value ?? min, min, max) * 100
   const barIndicStyle: CSSProperties = barHor
@@ -215,10 +251,11 @@ function Widget({ object, state, look, typing, program, catalog, onGrab, onOpenD
       {object.kind === 'bar' && <div className="lv-bar-indicator" style={barIndicStyle} />}
       {object.kind === 'arc' && <ArcDrawing object={object} w={w ?? 0} h={h ?? 0} look={look} />}
       {object.kind === 'chart' && <ChartGrid look={look} />}
+      {object.kind === 'chart' && charts?.get(object.id) && <ChartLine object={object} points={charts.get(object.id)!} look={look} width={w} />}
       {object.kind === 'container' && (
         // LVGL clips what a container holds to the container's inner box (inside its border), with its rounded corners.
         <div className="lv-content" data-holder={object.id} style={{ inset: box.pad, clipPath: `inset(-${box.pad}px round ${Math.max(0, radius - border)}px)` }}>
-          {childrenOf(state.drawn, object.id).map((o) => <Widget key={o.id} object={o} {...props} />)}
+          {childrenOf(tree, object.id).map((o) => <Widget key={o.id} object={o} {...props} />)}
         </div>
       )}
       {selected && <div className="screens-handle" title="Drag to resize" onPointerDown={(event) => onGrab(event, object, 'size')} />}
@@ -244,7 +281,7 @@ export function WidgetSample({ kind, state }: { kind: WidgetKind; state: Screens
   return (
     <span className="widget-sample" style={{ width: SAMPLE.w, height: SAMPLE.h, background: look.screen.background, color: look.screen.color }} aria-hidden="true">
       <span className="widget-sample-body" style={{ width: w, height: h, transform: `scale(${scale})`, left: (SAMPLE.w - w * scale) / 2, top: (SAMPLE.h - h * scale) / 2 }}>
-        <Widget object={object} state={state} look={look} typing={undefined} onGrab={none} onOpenDetails={none} onType={none} onText={none} onTypingDone={none} />
+        <Widget object={object} state={state} tree={state.drawn} look={look} typing={undefined} onGrab={none} onOpenDetails={none} onType={none} onText={none} onTypingDone={none} />
       </span>
     </span>
   )
@@ -256,8 +293,9 @@ export function WidgetSample({ kind, state }: { kind: WidgetKind; state: Screens
  * it (every step drawn and, while live, sent to the board; one undo step, made when the pointer is let go), the arrows move the selected widget by a px (Shift: 10), Delete removes it; a double-click opens
  * its details (a label's too). A selected label takes what is typed (a key, Enter or F2 starts it), on the canvas.
  */
-export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDetails }: { state: ScreensState; program?: Project; catalog?: Catalog; onOpenDisplay: () => void; onOpenDetails: () => void }) {
+export function ScreenCanvas({ state, program, main, catalog, onOpenDisplay, onOpenDetails }: { state: ScreensState; program?: Project; main?: MainProgram; catalog?: Catalog; onOpenDisplay: () => void; onOpenDetails: () => void }) {
   const stage = useRef<HTMLDivElement>(null)
+  const live = useLive()
   const [room, setRoom] = useState({ w: 0, h: 0 })
   const [drag, setDrag] = useState<Drag | undefined>()
   const [typing, setTyping] = useState<Typing | undefined>()
@@ -305,6 +343,13 @@ export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDet
     )
   }
   const shown = state.shown
+  if (state.twinOn && !shown) {
+    return (
+      <PageShell>
+        <ScreenNote>{state.boardShown === undefined ? 'Asking the board which screen its display shows…' : state.boardShown === 0 ? "The board's display shows none of the screens." : "The board's display shows a screen this project does not have: write the project to the board."}</ScreenNote>
+      </PageShell>
+    )
+  }
   if (!shown) {
     return (
       <PageShell>
@@ -315,8 +360,12 @@ export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDet
   }
 
   const look = lvglLook(size.w)
-  // The screen shown as drawn: with a gesture's preview (its colours being picked).
-  const surface = state.drawn.objects.find((o) => o.id === shown.id) ?? shown
+  // The twin draws the program's values in the design; else the design with a gesture's preview (its colours being picked).
+  const twin = state.twinOn && live.screen && program && catalog ? twinScreens(state.screens, shown.id, live.screen, program, catalog, main) : undefined
+  const tree = twin?.screens ?? (state.twinOn ? state.screens : state.drawn)
+  // Without the program's values the twin draws the design as the editor does (a template's values by their names).
+  const charts = twin?.charts
+  const surface = tree.objects.find((o) => o.id === shown.id) ?? shown
   const type = (object: ScreenObject, start: string) => {
     state.select(object.id)
     if (start !== (object.text ?? '')) state.update(object.id, { text: start }, `text:${object.id}`)
@@ -325,7 +374,7 @@ export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDet
   const typed = (object: ScreenObject, text: string) => state.update(object.id, { text }, `text:${object.id}`)
   const typingDone = () => { setTyping(undefined); stage.current?.focus() }
   const grab = (event: PointerEvent<HTMLElement>, object: ScreenObject, mode: Drag['mode']) => {
-    if (event.button !== 0) return
+    if (event.button !== 0 || state.twinOn) return
     event.stopPropagation()
     event.preventDefault()
     stage.current?.focus()
@@ -344,6 +393,7 @@ export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDet
     state.newWidget(kind, { parent: Number(holder.dataset.holder), x: Math.round((event.clientX - box.left) / zoom), y: Math.round((event.clientY - box.top) / zoom) })
   }
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (state.twinOn) return
     if (event.key === 'Escape' && state.armed) { event.preventDefault(); state.arm(undefined); return }
     const o = state.selected
     if (!o) return
@@ -363,22 +413,22 @@ export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDet
 
   return (
     // ui-raw: the stage is a drawing surface, not a control; it takes the keys of the selected widget.
-    <div className={`screens-stage ${state.armed ? 'is-placing' : ''}`.trim()} ref={stage} tabIndex={0} onKeyDown={onKey} onPointerDown={() => state.select(shown.id)}>
+    <div className={`screens-stage ${state.armed && !state.twinOn ? 'is-placing' : ''} ${state.twinOn ? 'is-twin' : ''}`.trim()} ref={stage} tabIndex={0} onKeyDown={onKey} onPointerDown={() => { if (!state.twinOn) state.select(shown.id) }}>
       <div className="screens-frame" style={{ width: size.w * zoom, height: size.h * zoom }}>
         <div
-          className={`screens-surface ${state.selectedId === shown.id ? 'is-selected' : ''}`.trim()}
+          className={`screens-surface ${state.selectedId === shown.id && !state.twinOn ? 'is-selected' : ''}`.trim()}
           style={{ width: size.w, height: size.h, transform: `scale(${zoom})`, background: surface.bgColor ?? look.screen.background, color: surface.textColor ?? look.screen.color, fontSize: look.font.size, lineHeight: `${look.font.lineHeight}px`, ...fontStyle(surface.font), ['--zoom' as string]: zoom }}
           data-holder={shown.id}
           onDoubleClick={onOpenDetails}
           onPointerDownCapture={(event) => {
-            if (!state.armed || event.button !== 0) return
+            if (!state.armed || state.twinOn || event.button !== 0) return
             event.stopPropagation()
             event.preventDefault()
             put(event, state.armed)
             stage.current?.focus()
           }}
           onDragOver={(event) => {
-            if (!event.dataTransfer.types.includes(WIDGET_DRAG_TYPE)) return
+            if (state.twinOn || !event.dataTransfer.types.includes(WIDGET_DRAG_TYPE)) return
             event.preventDefault()
             event.dataTransfer.dropEffect = 'copy'
           }}
@@ -390,10 +440,10 @@ export function ScreenCanvas({ state, program, catalog, onOpenDisplay, onOpenDet
             stage.current?.focus()
           }}
         >
-          {childrenOf(state.drawn, shown.id).map((o) => <Widget key={o.id} object={o} state={state} look={look} typing={typing} program={program} catalog={catalog} onGrab={grab} onOpenDetails={onOpenDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
+          {childrenOf(tree, shown.id).map((o) => <Widget key={o.id} object={o} state={state} tree={tree} {...(charts ? { charts } : {})} look={look} typing={typing} program={program} {...(main ? { main } : {})} catalog={catalog} onGrab={grab} onOpenDetails={onOpenDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
         </div>
       </div>
-      <div className="screens-caption">{shown.name} · {state.display.name} · {size.w} × {size.h} px · {rotationLabel(state.rotation)} · {Math.round(zoom * 100)}%</div>
+      <div className="screens-caption">{state.twinOn ? `On the board: ${shown.name}${live.screen ? '' : ' (as designed: the app does not know the program the board runs)'}` : shown.name} · {state.display.name} · {size.w} × {size.h} px · {rotationLabel(state.rotation)} · {Math.round(zoom * 100)}%</div>
     </div>
   )
 }

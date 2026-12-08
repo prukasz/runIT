@@ -5,6 +5,7 @@
 #include "err_log.h"
 #include "err_record.h"
 #include "err_sink.h"
+#include "kconfig/errors.h"
 #include "unity.h"
 #include "host_assert.h"
 #include "errors.h"

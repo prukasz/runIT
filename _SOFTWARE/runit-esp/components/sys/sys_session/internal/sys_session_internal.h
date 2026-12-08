@@ -7,7 +7,7 @@ Internal interface between sys_session.c and router/. Not on the component's pub
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "sdkconfig.h"
+#include "kconfig/sys_session.h"
 #include "sys_session.h"
 #include "sys_session_router.h"
 

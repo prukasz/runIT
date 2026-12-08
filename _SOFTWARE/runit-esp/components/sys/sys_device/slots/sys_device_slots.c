@@ -6,7 +6,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "sdkconfig.h"
+#include "kconfig/sys_device.h"
 #include "utils.h"
 
 _Static_assert(SYS_DEVICE_COUNT <= 64, "a dependency mask has one bit per slot");

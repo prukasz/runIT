@@ -11,7 +11,9 @@ its tests reviewed (the repo's git pre-commit hook).
   python tools/check_change.py --pre-commit
                                         the git pre-commit hook (tools/git-hooks/pre-commit): fails while a doc names a
                                         missing path, while an added doc line breaks a --content rule, while an
-                                        added unit-test line sleeps or waits on the clock, or while a staged
+                                        added unit-test line sleeps or waits on the clock, while a staged firmware
+                                        file names a runIT option (a Kconfig.runit's) without including its
+                                        component's kconfig/<component>.h, or while a staged
                                         unit has none of its docs staged, or none of its tests where it has a place for
                                         them, and no --ack for it
 
@@ -200,6 +202,33 @@ def content_problems(lines):
     return [f"  {doc}:{n}: {problem}" for doc, n, text in lines for problem in line_problems(text)]
 
 
+# A firmware file that names an option of a runIT component (its Kconfig.runit) includes that component's
+# kconfig/<component>.h (runit-esp/tools/runit_config.py): without it `#if CONFIG_X` reads 0 and builds.
+FIRMWARE_CODE = re.compile(r"^runit-esp/(components|main)/(?!.*/host/).*\.[ch]$")
+COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\\n])*\"", re.S)
+
+
+def option_owners():
+    """{CONFIG_NAME: the folder of the component whose Kconfig.runit has it}."""
+    out = {}
+    for k in glob.glob(os.path.join(ROOT, "runit-esp", "components", "**", "Kconfig.runit"), recursive=True):
+        comp = os.path.basename(os.path.dirname(k))
+        for name in re.findall(r"^\s*config\s+(\w+)", open(k, encoding="utf-8").read(), re.M):
+            out["CONFIG_" + name] = comp
+    return out
+
+
+def missing_option_includes(paths):
+    owners, out = option_owners(), []
+    for path in filter(FIRMWARE_CODE.search, paths):
+        text = git("show", f":{path}")
+        code = COMMENT.sub("", text)
+        for comp in sorted({owners[s] for s in re.findall(r"\bCONFIG_\w+", code) if s in owners}):
+            if f'#include "kconfig/{comp}.h"' not in text:
+                out.append(f"  {path}: kconfig/{comp}.h")
+    return out
+
+
 # ---- the docs of a change --------------------------------------------------------------------------------------------
 
 def tests_of(unit):
@@ -303,6 +332,10 @@ def pre_commit():
         message.append("A unit test sleeps, waits on the clock or makes a thread (FIRST, CLAUDE.md): run the firmware's "
                        "tasks with host_idle / host_ms (HOST_TESTS.MD), use fake timers in an app test:\n"
                        + "\n".join(sleeps))
+    options = missing_option_includes(staged())
+    if options:
+        message.append("A firmware file names a runIT option without its component's header (an `#if` on it would "
+                       "read 0): add the #include:\n" + "\n".join(options))
     pending = unreviewed(staged())
     if pending:
         lines = []

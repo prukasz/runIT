@@ -74,7 +74,7 @@ typedef enum sys_screen_font_e {
 /** @brief No object: a screen's parent */
 #define SYS_SCREEN_ID_NONE 0u
 
-/** @brief SCREEN_OP_REMOVE and SCREEN_OP_SHOW args: an object's ID */
+/** @brief SCREEN_OP_REMOVE and SCREEN_OP_SHOW args, SCREEN_OP_SHOWN's answer: an object's ID */
 typedef struct {
     uint8_t id; /**< 1 .. CONFIG_SYS_SCREEN_OBJECTS_MAX */
 } __attribute__((packed)) sys_screen_id_t;
@@ -140,3 +140,11 @@ MUST_USE err_h sys_screen_set(uint8_t id, uint8_t prop, const void *data, uint32
  * @return ERR_SCREEN_ID_OUT_OF_RANGE{id, max}, ERR_SCREEN_NO_OBJECT{id}, ERR_SCREEN_NOT_A_SCREEN{id}, or NULL
  */
 MUST_USE err_h sys_screen_show(uint8_t id);
+
+/**
+ * @brief The screen on the display: the last one shown while it exists, else SYS_SCREEN_ID_NONE (none shown yet, or
+ * the one shown removed: the display's own blank screen is back).
+ * @param out Its ID
+ * @return ERR_NULL_PTR, or NULL
+ */
+MUST_USE err_h sys_screen_shown(sys_screen_id_t *out);

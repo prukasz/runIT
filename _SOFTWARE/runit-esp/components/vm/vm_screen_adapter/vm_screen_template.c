@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "sdkconfig.h"
+#include "kconfig/vm_screen_adapter.h"
 #include "vm_obj.h"
 #include "vm_obj_access_core.h"
 #include "vm_screen_errors.h"
@@ -66,6 +66,13 @@ bool vm_screen_template_changed(uint8_t idx, uint32_t from) {
 bool vm_screen_value_changed(uint16_t obj_id, uint32_t from) {
   vm_obj_h obj = vm_obj_lookup_by_id(obj_id);
   return obj != NULL && vm_obj_changed_since(obj, from);
+}
+
+void vm_screen_value_every_write(uint16_t obj_id) {
+  vm_obj_h obj = vm_obj_lookup_by_id(obj_id);
+  if (obj != NULL) {
+    obj->head.f.every_write = 1u;
+  }
 }
 
 const uint8_t *vm_screen_value(uint16_t obj_id, uint16_t idx, uint8_t *type, uint8_t *len) {

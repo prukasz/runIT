@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #include "errors.h"
-#include "sdkconfig.h"
+#include "kconfig/sys_event.h"
 #include "sys_event_errors.h"
 #include "sys_event_modules.h"
 

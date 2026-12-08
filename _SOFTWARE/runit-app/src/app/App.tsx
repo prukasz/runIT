@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Wifi, WifiOff, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Wifi, WifiOff, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, MonitorPlay } from 'lucide-react'
 import { bundledServiceCatalog, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, ToggleChip, useErrorToast } from '@ui/components'
@@ -19,7 +19,7 @@ import { useBoardView, useProject } from './project/useProject'
 import type { ProjectState } from './project/useProject'
 import { isTextInputTarget } from './project/undoTimeline'
 import { useUndoTimeline } from './project/useUndoTimeline'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { DevicesExplorer } from './devices/DevicesExplorer'
 import { DevicesScreen } from './devices/DevicesScreen'
 import { DeviceLifecycleButtons, DeviceTestPanel, PinPanel } from './devices/DeviceTestPanel'
@@ -91,7 +91,10 @@ import { WidgetPalette } from './screens/WidgetPalette'
 import { ScreenCanvas } from './screens/ScreenCanvas'
 import { ScreenDataExplorer } from './screens/ScreenDataExplorer'
 import { ScreenDetails } from './screens/ScreenDetails'
-import type { ScreenSource } from './screens/screenBindings'
+import { programScreens } from './screens/screenBindings'
+import type { MainProgram, ScreenSource } from './screens/screenBindings'
+import { MainTwin, withMain } from './screens/mainTwin'
+import type { TwinRequest } from './useVm'
 
 /** The screens, as tabs along the top of the left panel (the Console's on the right). */
 const VIEWS = [
@@ -284,7 +287,9 @@ function AppContent() {
     ...views.map(({ remote, board }) => ({ id: board.id, name: board.name, ready: direct === board.id ? main.state === 'connected' : !!remote?.slavePeer?.open && remote.state === 'connected' })),
   ]
   const openRemoteDevice = useCallback((board: number, device: number) => { setPendingRemoteDevice({ board, device }); setPerspective(board) }, [setPerspective])
-  const common = { choices, onPerspective: setPerspective, onOpenRemoteDevice: openRemoteDevice, onConsumeInitialDevice: () => setPendingRemoteDevice(undefined), main, runs, onWritten, onPowerRuns, auto, onAuto: setAuto }
+  // Another board's twin shows the main board's values through it (mainTwin.ts).
+  const mainTwin = useMemo(() => new MainTwin(), [])
+  const common = { mainTwin, choices, onPerspective: setPerspective, onOpenRemoteDevice: openRemoteDevice, onConsumeInitialDevice: () => setPendingRemoteDevice(undefined), main, runs, onWritten, onPowerRuns, auto, onAuto: setAuto }
   return (
     <>
       <Workspace key="main" perspective="main" project={project} remotes={remotes} linked={linked} {...(direct === undefined ? {} : { direct })} foreign={found?.open !== undefined || found?.missing === true} powerRuns={read?.power === true} conn={direct === undefined ? { link: main.link, state: masterState } : idle} active={perspective === 'main'} {...common} />
@@ -304,16 +309,23 @@ function AppContent() {
 type WorkspaceProps = Parameters<typeof Workspace>[0]
 
 /** Another board's workspace: its part of the project (`useBoardView`, with its own undo) over its own link. */
-function BoardWorkspace({ id, whole, ...rest }: Omit<WorkspaceProps, 'perspective' | 'project'> & { id: number; whole: ProjectState }) {
+function BoardWorkspace({ id, whole, ...rest }: Omit<WorkspaceProps, 'perspective' | 'project' | 'mainProgram'> & { id: number; whole: ProjectState }) {
   const project = useBoardView(whole, id)
-  return <Workspace perspective={id} project={project} {...rest} />
+  // Its screens may show the main board's values: the main board's program and its name.
+  const mainName = rest.choices.find((c) => c.id === 'main')?.name ?? 'Main board'
+  const mainProgram = useMemo<MainProgram>(() => ({ program: whole.project.program, name: mainName }), [whole.project.program, mainName])
+  return <Workspace perspective={id} project={project} mainProgram={mainProgram} {...rest} />
 }
 
 /** The screens over one board: the main one, or (`perspective` a board's id) another board of the project, by that board's own link. */
-function Workspace({ perspective, project, remotes, linked, direct, foreign = false, powerRuns = true, onWritten, onPowerRuns, remote, conn, choices, active, onPerspective, onOpenRemoteDevice, onRemoteWritten, initialDevice, onConsumeInitialDevice, main, runs, auto, onAuto }: {
+function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linked, direct, foreign = false, powerRuns = true, onWritten, onPowerRuns, remote, conn, choices, active, onPerspective, onOpenRemoteDevice, onRemoteWritten, initialDevice, onConsumeInitialDevice, main, runs, auto, onAuto }: {
   perspective: Perspective
   /** The project as this board's view sees it: the whole one, or (another board) that board's part of it. */
   project: ProjectState
+  /** Another board's: the main board's program, whose values its screens may show. */
+  mainProgram?: MainProgram
+  /** The main board's values on another board's twin: that board asks, the main board's view shows them. */
+  mainTwin: MainTwin
   /** On the main board: its links to the other boards, and those boards as last read. */
   remotes?: RemotesState
   linked?: ReadonlyMap<string, LinkedBoard>
@@ -391,7 +403,32 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
     () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live),
     [code.engine.catalog, project.project.program, devices.devices, devices.live],
   )
-  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, project.project.screens)
+  const screens = useScreens(project, devices, showError, view === 'Screens', link, devices.writtenProgram)
+  // The screens the program sets: this board's and, on the main board, the main board's values on the other boards' screens.
+  const boundScreens = useMemo(() => programScreens(project.project), [project.project.screens, project.project.boards])
+  // On the main board, what another board's twin asks of this program joins this board's own twin (undefined: neither).
+  const asked = useSyncExternalStore(mainTwin.onAsk, mainTwin.asked)
+  const askedOfMain = behind ? undefined : asked
+  const twinRequest = useMemo<TwinRequest | undefined>(() => {
+    const own = screens.twinRequest
+    if (!askedOfMain) return own
+    const trails = new Map(own?.trails)
+    for (const [key, most] of askedOfMain.trails) trails.set(key, Math.max(most, trails.get(key) ?? 0))
+    const written = own?.written ?? devices.writtenProgram
+    return { sources: [...(own?.sources ?? []), ...askedOfMain.sources], trails, ...(written ? { written } : {}) }
+  }, [screens.twinRequest, askedOfMain, devices.writtenProgram])
+  const vm = useVm(link, state, project.project.program, runSettings.holdMs, showError, validateProgram, boundScreens, twinRequest)
+  useEffect(() => {
+    if (!behind) mainTwin.show(askedOfMain ? vm.live.screen : undefined)
+  }, [behind, mainTwin, askedOfMain, vm.live.screen])
+  useEffect(() => {
+    if (!behind || !active) return
+    mainTwin.ask(screens.mainTwinAsk)
+    return () => mainTwin.ask(undefined)
+  }, [behind, active, mainTwin, screens.mainTwinAsk])
+  const mainScreen = useSyncExternalStore(mainTwin.onShown, mainTwin.shown)
+  const live = useMemo(() => (behind && mainScreen && screens.mainTwinAsk ? { ...vm.live, screen: withMain(vm.live.screen, mainScreen) } : vm.live),
+    [behind, mainScreen, screens.mainTwinAsk, vm.live])
   // The other boards' devices are in the project by themselves, as aliases on this board (a section each in Devices): those of each
   // board's profile and part of the project, made with the board away or not, and those last read from it.
   const boardsKnown = !behind ? JSON.stringify((boardsOf ?? []).map((b) => [b.id, b.name, boardDevicesOf(b, remoteContext?.find((r) => r.boardId === b.id)?.devices)])) : undefined
@@ -419,7 +456,6 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
   // The board profile mode's Devices: the same Devices state over the board's profile alone.
   const boardEditor = useDevices({ link, linkState: state, project: boardProfile, profile: boardProfile, scope: 'board', onError: showError })
   const blocks = useBlocks(project, code.engine, devices)
-  const screens = useScreens(project, devices, showError)
   const [codePalette, setCodePalette] = usePersistedChoice<CodePalette>('runit.code.palette', CODE_PALETTES.map(([key]) => key), 'variables')
   const [screenPalette, setScreenPalette] = usePersistedChoice<ScreenPalette>('runit.screens.palette', SCREEN_PALETTES.map(([key]) => key), 'widgets')
   const [pickedScreenSource, setPickedScreenSource] = useState<ScreenSource | undefined>()
@@ -764,7 +800,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
 
   return (
     <ConsoleContext.Provider value={{ console: board, jumps }}>
-    <LiveContext.Provider value={vm.live}>
+    <LiveContext.Provider value={live}>
     <WorkspaceShell hidden={!active} className={`theme-${theme} ${panels.resizing ? 'is-resizing' : ''} ${behind ? 'is-remote' : ''} ${profileMode ? 'is-profile' : ''}`}>
       <ExplorerPanel open={panels.leftOpen} width={panels.left}>
         <div className="side-panel-header left-strip">
@@ -800,7 +836,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                     <div className="code-palette-switch"><SegmentedSwitch label="The left panel lists" value={screenPalette} options={SCREEN_PALETTES} onChange={setScreenPalette} /></div>
                     <div className="code-left-list">
                       {screenPalette === 'vm'
-                        ? <ScreenDataExplorer code={code} program={project.project.program} catalog={code.engine.catalog} picked={pickedScreenSource} onPick={setPickedScreenSource} />
+                        ? <ScreenDataExplorer code={code} program={project.project.program} {...(mainProgram ? { main: mainProgram } : {})} catalog={code.engine.catalog} picked={pickedScreenSource} onPick={setPickedScreenSource} />
                         : screenPalette === 'widgets' ? <WidgetPalette state={screens} /> : <ScreensExplorer state={screens} />}
                     </div>
                   </div>
@@ -888,6 +924,10 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                     title={!screens.canLive ? (state !== 'connected' ? 'Connect the board first' : 'Turn the screen on in Project, Display first') : screens.live ? 'Live on the board (press to stop sending)' : 'Show the design on the board live'} disabled={!screens.canLive && !screens.live} onClick={screens.toggleLive}>
                     <Cast aria-hidden="true" />
                   </button>
+                  <button className={screens.twin ? 'selected' : undefined} aria-label="Mirror the board's display" aria-pressed={screens.twin} data-help="Shows what the board's display shows, read only: the screen the board has on it and the program's values in its widgets (asked for only while this view is open). Live, which sends the design to the board, turns it off."
+                    title={!screens.canLive && !screens.twin ? (state !== 'connected' ? 'Connect the board first' : 'Turn the screen on in Project, Display first') : screens.twin ? "Mirroring the board's display (press to edit the design again)" : "Mirror the board's display: its screen and the program's values"} disabled={!screens.canLive && !screens.twin} onClick={screens.toggleTwin}>
+                    <MonitorPlay aria-hidden="true" />
+                  </button>
                   <button aria-label="Edit the selected object" data-help="Opens the details of the selected screen or widget in the right panel, or hides them; a double-click on it does the same." title="Edit: show or hide the details of the selection (double-click it)"
                     className={panels.rightOpen && !covered && detailsKey !== undefined ? 'selected' : undefined} aria-pressed={panels.rightOpen && !covered && detailsKey !== undefined} disabled={detailsKey === undefined} onClick={() => toggleDetails()}>
                     <Pencil aria-hidden="true" />
@@ -898,7 +938,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                   </button>
                   <span className="screens-tabs" role="tablist" aria-label="Screens" data-help="The project's screens: a click shows one on the canvas.">
                     {screensOf(screens.screens).map((s) => (
-                      <ToggleChip key={s.id} role="tab" aria-selected={screens.shown?.id === s.id} selected={screens.shown?.id === s.id} title={`Show ${s.name}`} onClick={() => screens.select(s.id)}>{s.name}</ToggleChip>
+                      <ToggleChip key={s.id} role="tab" aria-selected={screens.shown?.id === s.id} selected={screens.shown?.id === s.id} disabled={screens.twinOn} title={screens.twinOn ? 'The board picks the screen while its display is mirrored' : `Show ${s.name}`} onClick={() => screens.select(s.id)}>{s.name}</ToggleChip>
                     ))}
                   </span>
                 </>
@@ -926,7 +966,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
             : view === 'Code' && mode === 'details'
             ? (codePalette === 'blocks' ? <BlocksList blocks={blocks} /> : <VariablesEditor code={pickVariable} />)
             : view === 'Screens'
-            ? <ScreenCanvas state={screens} program={project.project.program} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onOpenDetails={openDetails} />
+            ? <ScreenCanvas state={screens} program={project.project.program} {...(mainProgram ? { main: mainProgram } : {})} catalog={code.engine.catalog} onOpenDisplay={() => openTab(DISPLAY_TAB)} onOpenDetails={openDetails} />
             : view === 'Code'
             ? <CanvasSurface blocks={blocks} picked={pickedPath} onPickedUsed={() => code.select(undefined)} onToggleDetails={toggleDetails} />
             : view === 'Project' && projectTab === APP_TAB
@@ -1016,7 +1056,7 @@ function Workspace({ perspective, project, remotes, linked, direct, foreign = fa
                 : <DeviceTestPanel key={`${profileMode ? 'board' : 'app'}:${testDevice.id}`} device={testDevice} state={ed} />)}
               {!covered && codeBlock !== undefined && <BlockDetails key={codeBlock} blocks={blocks} code={code} />}
               {!covered && codeVariable !== undefined && <VariableDetails code={code} />}
-              {!covered && screenObject !== undefined && <ScreenDetails state={screens} program={project.project.program} catalog={code.engine.catalog} picked={pickedScreenSource} />}
+              {!covered && screenObject !== undefined && <ScreenDetails state={screens} program={project.project.program} {...(mainProgram ? { main: mainProgram } : {})} catalog={code.engine.catalog} picked={pickedScreenSource} />}
               {debugOpen && !connectionOpen && <DebugPanel settings={runSettings} canStart={vm.canWatch} stale={vm.stale} running={vm.running} stepping={vm.stepping} watching={vm.live.mode === 'debug'} {...(vm.progress ? { progress: vm.progress } : {})}
                 {...(state !== 'connected' ? { why: 'Connect the board to debug the program.' } : {})}
                 onStart={() => void vm.run('debug', runSettings.slow, runSettings.stepping, runSettings.stepMs)} onStepping={(how) => void vm.control(how === 'continuous' ? 'normal' : how === 'loop' ? 'scan' : 'block')}

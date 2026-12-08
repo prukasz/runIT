@@ -11,7 +11,7 @@ The console is marked `STATE_WIRED | STATE_FRAMED | STATE_UP` (plus `STATE_SYSTE
 | `provider_console.h` | The CREATE cfg `provider_console_cfg_t` (1 B: `rx_flags`) |
 | `provider_console.c` | Self-registers `SYS_DATA_PROVIDER_TYPE_CONSOLE`, installs UART0 + USB-Serial-JTAG console drivers in `console_create()`, runs static RX/TX tasks on the line of `sys_uart_codec.h` |
 | `CMakeLists.txt` | Uses `components/providers/provider.cmake` (`runit_provider()`) with `PRIV_REQUIRES cmd errors sys_data_provider sys_uart_contract utils esp_driver_uart esp_driver_usb_serial_jtag` |
-| `Kconfig` | Console RX/TX tasks, TX queue, driver RX buffer, send wait (`CONFIG_PROVIDER_CONSOLE_*`) |
+| `Kconfig.runit` | Console RX/TX tasks, TX queue, driver RX buffer, send wait (`CONFIG_PROVIDER_CONSOLE_*`) |
 | `AGENTS.md` | Rules for changing this folder |
 
 ## Lifecycle and line format

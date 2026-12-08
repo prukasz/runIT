@@ -1,7 +1,7 @@
 """Publishes the limits the board enforces as one JSON: runit-app/generated/common/limits.json.
 
-A limit is a Kconfig option marked with a comment directly above its `config` line. The value is the one the firmware is
-built with (sdkconfig); the description is the first paragraph of the option's `help`.
+A limit is an option of a runIT component (its Kconfig.runit) marked with a comment directly above its `config` line. The
+value is the one the firmware is built with (runit.config); the description is the first paragraph of the option's `help`.
 
   #@limit @alias Inputs per block @unit pins
   config VM_BLOCK_MAX_IN
@@ -22,7 +22,7 @@ Usage: python templates/generate_limits.py [--check]
 import re
 
 from _common import COMPONENTS_DIR, GENERATED, SKIP_DIRS, fail, publish, read, rel
-from generate_enums import parse_tags, sdkconfig
+from generate_enums import config_values, parse_tags
 
 OUT = GENERATED / "common" / "limits.json"
 SCHEMA_VERSION = 1
@@ -34,7 +34,7 @@ NEXT_ENTRY_RE = re.compile(r"^\s*(config|menuconfig|menu|endmenu|choice|endchoic
 
 
 def kconfigs():
-    return sorted(p for p in COMPONENTS_DIR.rglob("Kconfig*") if p.is_file() and not SKIP_DIRS & set(p.relative_to(COMPONENTS_DIR).parts))
+    return sorted(p for p in COMPONENTS_DIR.rglob("Kconfig.runit") if p.is_file() and not SKIP_DIRS & set(p.relative_to(COMPONENTS_DIR).parts))
 
 
 def help_text(lines, start):
@@ -61,7 +61,7 @@ def help_text(lines, start):
 
 def scan():
     """{NAME: limit} of every `#@limit` option under runit-esp/components/."""
-    values = sdkconfig()
+    values = config_values()
     limits = {}
     for path in kconfigs():
         lines = read(path).split("\n")
@@ -78,7 +78,7 @@ def scan():
             if not tags.get("alias"):
                 fail(f"{where}: `#@limit` needs an @alias (the name a user sees)")
             if f"CONFIG_{name}" not in values:
-                fail(f"{where}: CONFIG_{name} is not in sdkconfig: configure the firmware once (idf.py reconfigure)")
+                fail(f"{where}: CONFIG_{name} is not in runit.config: build the firmware once (build.ps1)")
             if name in limits:
                 fail(f"{where}: {name} is published twice (also in {limits[name]['source_file']})")
             description = help_text(lines, number + 1)

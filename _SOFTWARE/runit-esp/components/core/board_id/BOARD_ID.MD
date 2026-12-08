@@ -9,7 +9,7 @@ Component `components/core/board_id/` (in `core`: the id is the header's `src`, 
 | `board_id.h` / `board_id.c` | `board_id_init`, `board_id`, `board_id_save`, `board_id_pending`, `board_id_apply`, `board_boot_id`, `board_build_id` |
 | `internal/board_id_port.h` | What it takes from the chip: `board_id_port_random`, `board_id_port_build` |
 | `esp/board_id_esp.c` | ESP-IDF's `esp_random` and the app's description (the first 4 bytes of its ELF SHA-256) |
-| `Kconfig` | `CONFIG_BOARD_ID_DEFAULT` |
+| `Kconfig.runit` | `CONFIG_BOARD_ID_DEFAULT` |
 
 ## The identity
 

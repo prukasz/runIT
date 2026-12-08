@@ -22,7 +22,7 @@ Component `components/core/router_queue/`. It runs the commands of this board: i
 | `router_queue.c` | `router_inject`, the port (its frames in, the answers out to ports), the urgent and work tasks (started by a constructor, before `app_main`), the answers to the callbacks, the report of a failed command, origin, `router_run_urgent`, `router_init` |
 | `router_request.c` | This board's calls: their slots, the answers that end them, their timer, the wait |
 | `internal/router_queue_internal.h` | Between the two: the port, an answer for a call, the calls' start |
-| `Kconfig` | Queues, task prio and stack |
+| `Kconfig.runit` | Queues, task prio and stack |
 | `AGENTS.md` | Rules for changing this folder |
 
 ## A command

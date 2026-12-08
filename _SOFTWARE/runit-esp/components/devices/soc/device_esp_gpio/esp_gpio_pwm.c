@@ -1,7 +1,7 @@
 /* PWM of the ESP's pins on LEDC: the channel and timer pools (esp_gpio.h, "PWM"). */
 #include "driver/ledc.h"
 #include "esp_gpio.h"
-#include "sdkconfig.h"
+#include "kconfig/device_esp_gpio.h"
 
 #define PWM_MODE LEDC_LOW_SPEED_MODE
 

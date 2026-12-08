@@ -12,7 +12,7 @@ Component `runit-esp/components/sys/wireless/sys_ble/`. NimBLE as a concurrent p
 | `router/sys_ble_router.h` / `.c` | The remote interface (root key `MODULE_ID_BLE`): the frames and flags, then `BLE_OPERATIONS`; registers itself |
 | `router/contract_ble.json` | The router's descriptor |
 | `sys_ble_id.h`, `errors/` | `MODULE_ID_DECLARE(MODULE_ID_BLE, 0x..)` (`sys_ble_id.h`), `ERR_SYS_BLE_MAP`, `errors_sys_ble.json` |
-| `Kconfig` | The name, the BLE task, the time a client has to write after it connects, the apply delay |
+| `Kconfig.runit` | The name, the BLE task, the time a client has to write after it connects, the apply delay |
 
 ## Boot
 
