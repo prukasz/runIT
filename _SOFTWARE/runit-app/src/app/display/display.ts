@@ -11,6 +11,10 @@ import type { ProjectFile } from '../project/projectFile'
 /** The display type the screen is made of. */
 const DISPLAY_TYPE = 'spi_lcd'
 
+/** The board's own displays: another board's display in the project (a remote device) is that board's page's, never this one's. */
+export const boardDisplays = (devices: readonly DeviceInfo[]): DeviceInfo[] =>
+  devices.filter((d) => d.board === undefined && d.type?.contracts.includes('DISPLAY'))
+
 /** The SPI bus a screen goes on: the first there is. */
 export const spiBus = (devices: readonly DeviceInfo[]): DeviceInfo | undefined =>
   devices.find((d) => d.board === undefined && d.type?.contracts.includes('SPI'))

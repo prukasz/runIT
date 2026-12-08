@@ -7,7 +7,7 @@ import { ActionRow, Badge, Button, Card, CardStack, ChoiceField, DisclosureSecti
 import type { Choice } from '@ui/components'
 import type { ProjectFile } from '../project/projectFile'
 import { FieldsForm } from '../devices/FieldsForm'
-import { spiBus, withScreen } from './display'
+import { boardDisplays, spiBus, withScreen } from './display'
 import { displayOrientation, effectiveRotation, EMPTY_SCREENS, isRotation, setScreenRotation } from '../screens/screens'
 import type { ScreenRotation } from '../screens/screens'
 import { DEVICE_COMMANDS, baseConfig, showAnswer } from '../devices/devices'
@@ -178,7 +178,7 @@ export function DisplayScreen({ devices, owner, profileMode = false, locked = fa
   locked?: boolean
 }) {
   const { showError } = useErrorToast()
-  const displays = devices.devices.filter((d) => d.type?.contracts?.includes('DISPLAY'))
+  const displays = boardDisplays(devices.devices)
 
   const [displayId, setDisplayId] = useState<number | undefined>(() => displays[0]?.id)
   const pool = writeField(devices.services.catalog.service('RENDER'), 'INSTALL', 'heap_bytes')

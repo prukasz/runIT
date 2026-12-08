@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledEnums, bundledServiceCatalog } from '../../src/backend'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
-import { withScreen } from '../../src/app/display/display'
+import { boardDisplays, withScreen } from '../../src/app/display/display'
 import { emptyProject } from '../../src/app/project/projectFile'
 import { deviceList, showAnswer } from '../../src/app/devices/devices'
 import type { DeviceInfo } from '../../src/app/devices/devices'
@@ -20,6 +20,14 @@ describe('turning the screen on', () => {
   it('makes no bus: without one nothing changes', () => {
     const project = emptyProject()
     expect(withScreen(project, [], board, catalog)).toBe(project)
+  })
+})
+
+describe("the board's displays", () => {
+  it("leaves out another board's display in the project", () => {
+    const own = { id: 3, type: { contracts: ['DISPLAY'] } } as unknown as DeviceInfo
+    const remote = { id: 16, board: 3, remoteId: 2, type: { contracts: ['DISPLAY'] } } as unknown as DeviceInfo
+    expect(boardDisplays([remote, own])).toEqual([own])
   })
 })
 
