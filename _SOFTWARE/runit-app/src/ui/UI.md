@@ -41,7 +41,7 @@ Every screen tab (Project, the board profile's page, Boards, Connections, Power,
 
 - **`PageShell`**: standard scrollable container with unified padding (`20px 24px 32px`), unified column width (`max-width: 820px`), and a top `PanelHeader` whose actions align flush-right. A page the left panel already names has no `title` (no label twice) and no row above its content, so switching tabs moves nothing: a page-wide action or note goes in the app's top bar, an action of one thing on its card.
 - **`Card` + `CardStack`**: all settings groups sit inside `Card`s stacked with `CardStack`:
-  - `title` + optional amber `icon` on the left, card-level `actions` on the right of the title row.
+  - `title` + optional amber `icon` on the left, card-level `actions` on the right of the title row. A title that is a field (`EditableField`, `ListableField`) takes the row's free width, up to 600px.
   - `subhead` directly under the title row (rendered as `<div className="ui-card-subhead">`, safe for text or `EditableField`).
   - `help` for longer explanations (surfaced via `HelpOverlay` instead of walls of text in the layout).
 - **`ActionRow`**: standard horizontal flex row (`gap: 8px`) for buttons or inline control pairs (`inline` removes top margin). Never invent per-screen `.foo-actions` or `.bar-row` CSS duplicates.
