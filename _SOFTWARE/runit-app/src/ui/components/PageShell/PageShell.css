@@ -1,12 +1,11 @@
 .ui-page-shell {
   height: 100%;
   overflow: auto;
-  padding: 20px 24px 32px;
+  padding: 20px 20px 32px;
 }
 
 .ui-page-inner {
   width: 100%;
-  max-width: 820px;
 }
 
 .ui-page-inner > .panel-header > .ui-action-row,
