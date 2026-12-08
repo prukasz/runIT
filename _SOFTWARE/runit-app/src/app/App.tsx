@@ -953,7 +953,12 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
                   </span>
                 </>
               )}
-              {behind && <span className="remote-mark" title="Everything here is this board, linked to the main one and reached through it">{shownName}</span>}
+              {behind && (
+                <button className="remote-mark" aria-label={`Showing board ${shownName}: back to the main board`} data-help="This view is a board linked to the main one: everything here is that board's, reached through the main board. A click goes back to the main board."
+                  title={`Everything here is ${shownName}, linked to the main board and reached through it: click to go back to the main board`} onClick={() => onPerspective('main')}>
+                  <ArrowLeftRight aria-hidden="true" /><span>Board</span><b>{shownName}</b>
+                </button>
+              )}
               {profileMode && <span className="profile-mark" title="What the board is, apart from the project: Write writes the profile">Board profile</span>}
               <span className="toolbar-spacer" />
               {ed.busy && <span className="bar-note" role="status">{ed.busy.step}… {ed.busy.done}/{ed.busy.total}</span>}
