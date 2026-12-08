@@ -3,8 +3,8 @@ import { Link2, Minus, Plus, X } from 'lucide-react'
 import { draftForVariable, flattenVariables, toPath, variantOf } from '@engine'
 import type { BlockInstance, BlockType, Field, FieldValue, ObjectPath, Source } from '@engine'
 import { onboardActions } from '@backend'
-import { Button, Card, CardStack, ChoiceField, FieldError, FormRow, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead } from '@ui/components'
-import type { Choice } from '@ui/components'
+import { Button, Card, CardStack, ChoiceField, FieldError, FormRow, LinkPicker, NumberField, PanelHeader, SegmentedSwitch, Switch, TextField, TypeLead } from '@ui/components'
+import type { Choice, LinkChoice } from '@ui/components'
 import { ErrorsCard } from '../console/ErrorView'
 import { devicePins, pinChoiceLabel, pinHint } from '../devices/devices'
 import { blockDiagnostics, connect, disconnect, groupCount, isBlockTarget, pinsOf, sourceLabel, withGroupCount } from './blocks'
@@ -113,6 +113,8 @@ const settingFields = (type: BlockType, block: BlockInstance): Field[] => {
 export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: CodeState }) {
   const block = blocks.selected
   const [active, setActive] = useState<PinTarget>()
+  // The link picker open on a setting's link button: the pin it wires, the button, the pin's name.
+  const [linking, setLinking] = useState<{ target: PinTarget; anchor: HTMLElement; title: string }>()
   const pinsRef = useRef<HTMLDivElement>(null)
   useEffect(() => setActive(undefined), [block?.id])
   // The pin editor belongs to the pin being filled: a press elsewhere closes it (the variables' tree excepted: a variable is picked there).
@@ -156,6 +158,9 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
   const fields = settingFields(type, block)
   // The variables a name typed in the formula can find: every one but the folders, by its own name and its path.
   const formulaVariables: FormulaVariable[] = language ? flattenVariables(tree).filter((v) => v.kind !== 'folder').map((v) => ({ id: v.id, name: v.name, label: pathOf(tree, v.id) ?? v.name })) : []
+  // What the link picker offers: every variable but the folders, by its path (a key is the variable's id).
+  const linkChoices: LinkChoice[] = linking ? flattenVariables(tree).filter((v) => v.kind !== 'folder')
+    .map((v) => ({ key: v.id, label: pathOf(tree, v.id) ?? v.name, group: 'Variables', ...(v.kind === 'value' ? { type: v.type } : {}) })) : []
   // The setting a pin stands for while unwired: a field with an input (a device command's argument), or a pin the block lists that
   // overrides one (Set's source, the Value).
   const standsFor = (pin: { readonly field?: string; readonly overrides?: string }) => pin.field ?? pin.overrides
@@ -303,7 +308,11 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
                         <FieldInput field={setting} block={block} blocks={blocks} onChange={(v) => setValue(setting.id, v)} />
                       </span>
                       <Button size="icon-sm" aria-label={`Read ${p.pin.alias} from a variable`} title={chosen ? `Read it from ${chosenName}` : 'Read it from a variable instead'}
-                        onClick={() => { if (chosen) setPin(target, { kind: 'variable', path: chosen }); else setActive(open ? undefined : target) }}>
+                        aria-expanded={linking?.target.side === 'in' && linking.target.index === p.index}
+                        onClick={(event) => {
+                          if (chosen) setPin(target, { kind: 'variable', path: chosen })
+                          else setLinking(linking?.target.side === 'in' && linking.target.index === p.index ? undefined : { target, anchor: event.currentTarget, title: `Read ${p.pin.alias} from` })
+                        }}>
                         <Link2 aria-hidden="true" />
                       </Button>
                       <FieldError>{[fieldProblem(setting.id), pinProblem('in', p.index)].filter(Boolean).join(' ')}</FieldError>
@@ -380,6 +389,16 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
           </FormRow>
         </Card>
       </CardStack>
+      {linking && (
+        <LinkPicker anchor={linking.anchor} title={linking.title} choices={linkChoices} empty="No matching variables."
+          onPick={(c) => {
+            const draft = draftForVariable(tree, c.key)
+            const path = draft && toPath(draft)
+            if (path) setPin(linking.target, { kind: 'variable', path })
+            setLinking(undefined)
+          }}
+          onClose={() => setLinking(undefined)} />
+      )}
     </div>
   )
 }

@@ -22,6 +22,8 @@
 <link rel="stylesheet" href="../src/ui/components/ColorField/ColorField.css">
 <link rel="stylesheet" href="../src/ui/components/Button/Button.css">
 <link rel="stylesheet" href="../src/ui/components/ReferenceField/ReferenceField.css">
+<link rel="stylesheet" href="../src/ui/components/PaletteSearch/PaletteSearch.css">
+<link rel="stylesheet" href="../src/ui/components/LinkPicker/LinkPicker.css">
 <link rel="stylesheet" href="../src/ui/components/DeviceTile/DeviceTile.css">
 <link rel="stylesheet" href="../src/ui/components/ErrorEntry/ErrorEntry.css">
 <link rel="stylesheet" href="../src/ui/components/LogLine/LogLine.css">
@@ -31,6 +33,7 @@
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="i-toggle" viewBox="0 0 24 24"><rect width="20" height="12" x="2" y="6" rx="6"/><circle cx="16" cy="12" r="2"/></symbol>
@@ -148,6 +151,21 @@
   <h2>4 · Reference field</h2>
   <p class="note">Names another thing; the detail (blue) is the pin or block pin. <b>Click = jump to it.</b> What the board's errors point at is the same pill (<code>target</code> of a ref).</p>
   <div class="grid" id="refs"></div>
+
+  <!-- ====================================================================== -->
+  <h2>4b · Link picker</h2>
+  <p class="note">What every link button opens (<code>LinkPicker</code>): fixed beside the button, below it or above when there is more room, inside the window. Variables by their path, each block's outputs under the block's name, each heading on a tile a shade apart (a block's folds at first over two outputs). A search matches a name or its heading (Enter takes the best match), each name whole with its type. Esc, × or a press outside closes it.</p>
+  <div class="link-picker" role="dialog" aria-label="Bind X" style="position: relative; width: 340px; max-height: 320px;">
+    <div class="link-picker-head"><span class="link-picker-title">Bind X</span><button type="button" class="link-picker-close" aria-label="Close"><svg><use href="#i-x"/></svg></button></div>
+    <div class="palette-search link-picker-search"><input class="form-field-control" placeholder="Search" aria-label="Search"></div>
+    <div class="option-menu link-picker-list" role="listbox">
+      <div class="link-picker-section"><div class="link-picker-group">Variables</div>
+      <button type="button" role="option" class="option-menu-option link-picker-option"><span class="link-picker-label">counter</span><span class="type-badge-group"><span class="badge is-number is-mono">f32</span></span></button></div>
+      <div class="link-picker-section"><div class="link-picker-group">Expression 1</div>
+      <button type="button" role="option" class="option-menu-option link-picker-option"><span class="link-picker-label">Result</span><span class="type-badge-group"><span class="badge is-number is-mono">f32</span></span></button>
+      <button type="button" role="option" class="option-menu-option link-picker-option"><span class="link-picker-label">When done</span><span class="type-badge-group"><span class="badge is-boolean is-mono">bool</span></span></button></div>
+    </div>
+  </div>
 
   <!-- ====================================================================== -->
   <h2>5 · Item tile: variants and states</h2>
@@ -289,7 +307,7 @@ function dropdown(root, options, { value = '', placeholder = 'Choose…', state 
   root.className = `adorned-field-wrap listable-field-wrap dd ${locked ? 'is-blocked' : 'is-editable'}${state === 'error' ? ' is-error' : ''}`
   root.innerHTML = `<button type="button" class="form-field-control form-select-control listable-field-select dd-trigger" aria-haspopup="listbox" aria-expanded="false"${locked ? ' disabled' : ''}></button><span class="field-adornment-slot">${I(locked ? 'lock' : 'chevron', `field-adornment-icon ${locked ? 'is-blocked' : 'is-editable'}`)}</span>`
   const trigger = root.querySelector('.dd-trigger')
-  const paint = () => { const c = current(); trigger.innerHTML = c ? `${esc(c.group ? c.group + ' · ' : '')}${esc(c.label)}` : `<span class="dd-placeholder">${esc(placeholder)}</span>` }
+  const paint = () => { const c = current(); trigger.innerHTML = `<span class="dd-value">${c ? `${esc(c.group ? c.group + ' · ' : '')}${esc(c.label)}` : `<span class="dd-placeholder">${esc(placeholder)}</span>`}</span>` }
   const close = (focus = true) => { if (!menu) return; menu.remove(); menu = null; root.classList.remove('is-selected', 'is-open'); document.removeEventListener('mousedown', outside, true); if (focus) trigger.focus() }
   const outside = (e) => { if (!root.contains(e.target)) close(false) }
   const rows = () => { let html = '', group; options.forEach((o) => { if (o.group !== undefined && o.group !== group) { group = o.group; html += `<div class="dd-group">${esc(group)}</div>` } const sel = o.value === value; html += `<button type="button" role="option" class="option-menu-option dd-option" aria-selected="${sel}" data-value="${esc(o.value)}"${o.disabled ? ' disabled' : ''}><span class="dd-check">${sel ? I('check') : ''}</span><span class="dd-label">${esc(o.label)}</span>${o.hint ? `<span class="dd-hint">${esc(o.hint)}</span>` : ''}${o.badge ? `<span class="badge is-warning is-default">${esc(o.badge)}</span>` : ''}</button>` }); return html }

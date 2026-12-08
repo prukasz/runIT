@@ -7,6 +7,7 @@ select.listable-field-select.form-select-control { background-image: none !impor
 .dd { position: relative; min-width: 0; max-width: 100%; }
 .dd .dd-trigger { display: flex; align-items: center; justify-content: flex-start; text-align: left; cursor: pointer; font-size: var(--field-font-size, var(--text-md)); font-weight: var(--listable-font-weight, 600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 28px; appearance: none; }
 .dd .dd-trigger:disabled { cursor: not-allowed; }
+.dd-value { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-placeholder { color: var(--muted); font-weight: 500; }
 .dd-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 100%; max-height: 280px; overflow-y: auto; padding: 4px; }
 .dd-menu.is-up { top: auto; bottom: calc(100% + 4px); }

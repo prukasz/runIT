@@ -7,8 +7,8 @@ export function WorkspaceShell({ className = '', hidden = false, children }: { c
   return <main className={`shell ${className}`.trim()} hidden={hidden} style={hidden ? { display: 'none' } : undefined}>{children}</main>
 }
 
-export function ExplorerPanel({ open, width, children }: { open: boolean; width: number; children: ReactNode }) {
-  return <aside className={`side-panel left-panel ${open ? 'is-open' : ''}`} style={open ? { width } : undefined} aria-label="Explorer">{children}</aside>
+export function ExplorerPanel({ open, width, minWidth, children }: { open: boolean; width: number; minWidth: number; children: ReactNode }) {
+  return <aside className={`side-panel left-panel ${open ? 'is-open' : ''}`} style={open ? { width, minWidth } : undefined} aria-label="Explorer">{children}</aside>
 }
 
 /** The centre: a row of actions (`toolbar`) over the screen itself. */

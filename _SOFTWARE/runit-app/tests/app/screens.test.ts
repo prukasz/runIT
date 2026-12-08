@@ -393,6 +393,14 @@ describe('VM bindings and text templates', () => {
     expect(sources.some((s) => s.source.kind === 'done' && s.source.block === 'periodic1')).toBe(true)
   })
 
+  it("names a block's output and its When done after the block, a variable after none", () => {
+    const sources = listScreenSources(vmProgram(), createEngine().catalog)
+    const done = sources.find((s) => s.source.kind === 'done' && s.source.block === 'periodic1')
+    expect(done?.block).toBeDefined()
+    expect(done?.label).toBe(`${done?.block}.${done?.name}`)
+    expect(sources.find((s) => s.label === 'temp')?.block).toBeUndefined()
+  })
+
   it('shows seconds in a time slot as the board does: a time of day or a duration', () => {
     expect(formatSlotSeconds(1700000000 + 7200, 'time')).toBe('00:13:20')
     expect(formatSlotSeconds(-1, 'time')).toBe('23:59:59')

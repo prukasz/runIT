@@ -147,7 +147,8 @@ export function ListableField({
     <div ref={root} className={`adorned-field-wrap listable-field-wrap dd ${status}${open ? ' is-open' : ''}${error ? ' is-error' : ''} ${className}`.trim()} style={style}>
       <button ref={trigger} type="button" id={id} title={title} aria-label={ariaLabel} disabled={disabled} aria-haspopup="listbox" aria-expanded={open}
         className="form-field-control form-select-control listable-field-select dd-trigger" onClick={() => (open ? close() : setOpen(true))}>
-        {current ? `${current.group && showGroup ? `${current.group} · ` : ''}${current.label}` : <span className="dd-placeholder">{placeholder}</span>}
+        {/* Its own box: a flex box's text is not cut with an ellipsis, it ran under the arrow. */}
+        <span className="dd-value">{current ? `${current.group && showGroup ? `${current.group} · ` : ''}${current.label}` : <span className="dd-placeholder">{placeholder}</span>}</span>
       </button>
       {showIcon && (
         <span className="field-adornment-slot" title={iconTitle ?? (disabled ? 'Locked' : 'Choose')}>

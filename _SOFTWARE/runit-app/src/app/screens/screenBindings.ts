@@ -127,6 +127,8 @@ export interface ScreenSourceInfo {
   readonly name: string
   /** Full path/qualified name (e.g. `sensor.temp`, `PID.Result`). */
   readonly label: string
+  /** The block's name, for a block's output or its When done. */
+  readonly block?: string
   readonly type?: ValueType
   /** Key into `LiveView` (`variableKey`, `outputKey`, `doneKey`). */
   readonly liveKey: string
@@ -210,6 +212,7 @@ const programSources = (program: Project, catalog: Catalog, fromMain: boolean): 
         key: sourceKey(source),
         name: pinLabel,
         label: `${bName}.${pinLabel}`,
+        block: bName,
         type: pinValueType(p.pin.value),
         liveKey: outputKey(block.id, p.index),
       })
@@ -221,6 +224,7 @@ const programSources = (program: Project, catalog: Catalog, fromMain: boolean): 
       key: sourceKey(doneSource),
       name: doneLabel,
       label: `${bName}.${doneLabel}`,
+      block: bName,
       type: 'bool',
       liveKey: doneKey(block.id),
     })

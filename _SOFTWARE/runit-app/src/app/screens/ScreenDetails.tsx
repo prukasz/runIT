@@ -1,22 +1,21 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link2, Unlink, X } from 'lucide-react'
 import type { Catalog, Project } from '@engine'
 import {
-  Badge, Button, Card, CardStack, ChoiceField, ColorField, EditableField, FormGrid, FormRow,
-  MenuOption, NumberField, OptionMenu, PaletteSearch, PanelHeader, Slider, Switch, ToggleChip, TypeBadge,
-  matchesSearch,
+  Badge, Button, Card, CardStack, ChoiceField, ColorField, EditableField, FormGrid, FormRow, LinkPicker,
+  NumberField, Slider, Switch, ToggleChip,
 } from '@ui/components'
+import type { LinkChoice } from '@ui/components'
 import { useLive } from '../run/live'
 import {
   defaultBindMode, hasDragSource, listScreenSources, readDragSource, screenSourceLabel, sourceLiveKey,
 } from './screenBindings'
-import type { BindMode, BindProp, MainProgram, PropertyBinding, ScreenSource } from './screenBindings'
+import type { BindMode, BindProp, MainProgram, PropertyBinding, ScreenSource, ScreenSourceInfo } from './screenBindings'
 import {
   CHART_POINTS, CHART_POINTS_MAX, RADIUS_ROUND, defaultSize, effectiveBackground, hasPoints, hasRange, hasShape, hasValue,
   inheritedText, kindLabel, lookOf, lvglLook, rangeOf, screenFonts, startScreen, valueRange,
 } from './screens'
 import type { LookProp, ScreenKind, ScreenObject } from './screens'
-import { KIND_ICONS } from './ScreensExplorer'
 import { TemplateEditor } from './TemplateEditor'
 import type { ScreensState } from './useScreens'
 import './Screens.css'
@@ -52,9 +51,23 @@ const setBinding = (state: ScreensState, o: ScreenObject, prop: BindProp, bindin
   state.update(o.id, { bindings: Object.keys(next).length > 0 ? next : undefined })
 }
 
+/** The link picker's heading of the program's variables: it never folds. */
+const VARIABLES = 'Variables'
+
+/**
+ * The link picker's rows: the variables by their path under Variables, each block's outputs and When done by their own names
+ * under the block's; the main board's under its name.
+ */
+const sourceChoices = (sources: readonly ScreenSourceInfo[], main: MainProgram | undefined): (LinkChoice & { readonly source: ScreenSource })[] =>
+  sources.map((s) => {
+    const owner = s.block ?? VARIABLES
+    const label = s.block ? s.name : s.source.main && main ? s.label.slice(main.name.length + 2) : s.label
+    return { key: s.key, label, group: s.source.main && main ? `${main.name}: ${owner}` : owner, ...(s.type ? { type: s.type } : {}), source: s.source }
+  })
+
 /**
  * Wraps a single-value property row so it can either edit its static creation value OR bind to a VM variable / block
- * output (via drag-and-drop, one-click bind of the source picked in the VM tree, or a searchable dropdown).
+ * output (via drag-and-drop, one-click bind of the source picked in the VM tree, or the link picker).
  */
 function BindableRow({ o, prop, label, hint, state, ctx, children }: {
   o: ScreenObject
@@ -66,22 +79,17 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
   children: React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
   const [over, setOver] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const live = useLive()
   const binding = o.bindings?.[prop]
   const mode: BindMode = binding?.mode ?? defaultBindMode(o.kind, prop)
-  const sources = useMemo(() => (open ? listScreenSources(ctx.program, ctx.catalog, ctx.main) : []), [open, ctx.program, ctx.catalog, ctx.main])
-  const filtered = useMemo(
-    () => (query.trim() ? sources.filter((s) => matchesSearch(s.label, query) || matchesSearch(s.name, query)) : sources),
-    [sources, query],
-  )
+  const choices = useMemo(() => (open ? sourceChoices(listScreenSources(ctx.program, ctx.catalog, ctx.main), ctx.main) : []), [open, ctx.program, ctx.catalog, ctx.main])
 
   const bindTo = (source: ScreenSource) => {
     const def = defaultBindMode(o.kind, prop)
     setBinding(state, o, prop, def === 'latest' ? { source } : { source, mode: def })
     setOpen(false)
-    setQuery('')
   }
 
   const toggleMode = () => {
@@ -145,8 +153,10 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
           <div className="bind-static-wrap">
             <div className="bind-static-control">{children}</div>
             <button
+              ref={trigger}
               type="button"
-              className={`bind-trigger ${ctx.picked ? 'has-picked' : ''}`}
+              className={`bind-trigger ${ctx.picked ? 'has-picked' : ''} ${open ? 'is-open' : ''}`}
+              aria-expanded={open}
               aria-label={pickedLabel ? `Bind ${label} to ${pickedLabel}` : `Bind ${label} to a VM variable`}
               title={pickedLabel ? `Bind ${label} to ${pickedLabel} (or drop any variable)` : `Bind ${label} to a VM variable or block output`}
               onClick={() => {
@@ -158,19 +168,10 @@ function BindableRow({ o, prop, label, hint, state, ctx, children }: {
             </button>
           </div>
         )}
-        {open && !binding && (
-          <div className="bind-picker" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false) }}>
-            <PaletteSearch value={query} onChange={setQuery} placeholder="Pick variable or block output" label={`Pick VM source for ${label}`} />
-            <OptionMenu className="bind-picker-menu" aria-label={`VM sources for ${label}`} onCancel={() => setOpen(false)}>
-              {filtered.slice(0, 12).map((s) => (
-                <MenuOption key={s.key} onChoose={() => bindTo(s.source)}>
-                  <span className="bind-option-label">{s.label}</span>
-                  {s.type && <TypeBadge type={s.type} />}
-                </MenuOption>
-              ))}
-              {filtered.length === 0 && <span className="screens-hint">No matching VM variables or block outputs.</span>}
-            </OptionMenu>
-          </div>
+        {open && !binding && trigger.current && (
+          <LinkPicker anchor={trigger.current} title={`Bind ${label}`} choices={choices} empty="No matching variables or block outputs."
+            folds={(group) => group !== VARIABLES && group !== `${ctx.main?.name}: ${VARIABLES}`}
+            onPick={(c) => bindTo(c.source)} onClose={() => setOpen(false)} />
         )}
       </div>
     </FormRow>
@@ -310,32 +311,20 @@ export function ScreenDetails({ state, program, main, catalog, picked }: {
 }) {
   const o = state.selected
   if (!o) return null
-  const Icon = KIND_ICONS[o.kind]
   const own = defaultSize(o.kind)
   const isStart = o.kind === 'screen' && startScreen(state.screens)?.id === o.id
   const ctx: BindContext = { program, ...(main ? { main } : {}), catalog, picked }
   const bindCount = Object.keys(o.bindings ?? {}).length + (o.textTemplate?.slots.length ? 1 : 0)
   return (
     <div className="screens-details">
-      <PanelHeader icon={<Icon aria-hidden="true" />} title={o.name}>
-        {bindCount > 0 && (
-          <Button
-            size="sm"
-            title="Clear all VM bindings on this object"
-            onClick={() => state.update(o.id, { bindings: undefined, textTemplate: undefined })}
-          >
+      <CardStack>
+        {/* No header over the cards: the first card's title is the object's name (edited in place, its kind beside it). Unbind all sits in its corner. */}
+        <Card title={<EditableField aria-label="Name" value={o.name} maxLength={48} tag={kindLabel(o.kind)} onChange={(name) => name.trim() && state.update(o.id, { name }, `name:${o.id}`)} />} actions={bindCount > 0 ? (
+          <Button size="sm" title="Clear all VM bindings on this object" onClick={() => state.update(o.id, { bindings: undefined, textTemplate: undefined })}>
             <Unlink aria-hidden="true" />
             Unbind ({bindCount})
           </Button>
-        )}
-      </PanelHeader>
-      <CardStack>
-        <Card title={kindLabel(o.kind)}>
-          <FormGrid>
-            <FormRow label="Name">
-              <EditableField aria-label="Name" value={o.name} onChange={(name) => name.trim() && state.update(o.id, { name }, `name:${o.id}`)} />
-            </FormRow>
-          </FormGrid>
+        ) : undefined}>
           {o.kind === 'label' && (
             <FormRow label="Text">
               <TemplateEditor

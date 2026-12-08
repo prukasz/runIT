@@ -1,4 +1,4 @@
-/* The widths of the two side panels. A panel is never narrower than MIN_PANEL (the right one than its header's buttons, `barWidth`), never wider than its maximum, and leaves the centre
+/* The widths of the two side panels. A panel is never narrower than MIN_PANEL (nor than its header's buttons, `barWidth`), never wider than its maximum, and leaves the centre
  * column MIN_CENTER wide (its action bar's buttons); a collapsed panel is the icon bar (COLLAPSED_WIDTH). Pure, so a test can hold the rules. */
 
 /** A bar button (Layout.css `--bar-button`, 44) with `--bar-inset` (8) on both sides and the 1px borders. */

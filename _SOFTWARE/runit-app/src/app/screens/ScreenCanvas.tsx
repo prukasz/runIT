@@ -443,7 +443,7 @@ export function ScreenCanvas({ state, program, main, catalog, onOpenDisplay, onO
           {childrenOf(tree, shown.id).map((o) => <Widget key={o.id} object={o} state={state} tree={tree} {...(charts ? { charts } : {})} look={look} typing={typing} program={program} {...(main ? { main } : {})} catalog={catalog} onGrab={grab} onOpenDetails={onOpenDetails} onType={type} onText={typed} onTypingDone={typingDone} />)}
         </div>
       </div>
-      <div className="screens-caption">{state.twinOn ? `On the board: ${shown.name}${live.screen ? '' : ' (as designed: the app does not know the program the board runs)'}` : shown.name} · {state.display.name} · {size.w} × {size.h} px · {rotationLabel(state.rotation)} · {Math.round(zoom * 100)}%</div>
+      <div className="screens-caption">{state.twinOn ? `On the board: ${shown.name}${live.screen ? '' : ' (as designed: the app does not know the program the board runs)'}` : shown.name} · {state.display.name} · {size.w} × {size.h} px · {rotationLabel(state.rotation)}</div>
     </div>
   )
 }

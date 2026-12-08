@@ -73,7 +73,7 @@
 .bind-static-control { flex: 1 1 auto; min-width: 0; }
 .bind-trigger { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--divider); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .bind-trigger svg { width: 13px; height: 13px; }
-.bind-trigger:hover { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.bind-trigger:hover, .bind-trigger.is-open { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .bind-trigger.has-picked { border-style: dashed; border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .bind-chip { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 6px 2px 8px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--divider)); border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, var(--background)); }
 .bind-chip-icon { flex: none; width: 13px; height: 13px; color: var(--accent); }
@@ -81,9 +81,6 @@
 .bind-chip-clear { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
 .bind-chip-clear svg { width: 13px; height: 13px; }
 .bind-chip-clear:hover { color: var(--color-red); background: color-mix(in srgb, var(--color-red) 14%, transparent); }
-.bind-picker { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--divider); border-radius: 8px; background: var(--panel); box-shadow: 0 6px 18px var(--shadow); }
-.bind-picker-menu { max-height: 200px; overflow: auto; }
-.bind-option-label { flex: 1 1 auto; min-width: 0; overflow: hidden; font: var(--text-sm) var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
 .bind-mode-group { display: inline-flex; gap: 4px; }
 
 /* Label text template editor (Expressions-style chips) */

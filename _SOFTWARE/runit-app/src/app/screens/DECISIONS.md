@@ -12,3 +12,4 @@
 - A label's template takes values of one program only (`screenProblems`) — one adapter renders it; a template split over two boards was refused.
 - The other board's twin gets the main board's values from the main board's view (`MainTwin`, one store per app): the slave's view asks, the main board's `useVm` subscribes them with its own twin's and shows what comes — that board's telemetry has none of them, and the main board's link is open already; a second reader of the main board's stream or a forward through the slave was refused (two subscription lists for one board).
 
+- A value's link button opens `LinkPicker`, the UI kit's one window for every link button, fixed beside the button over the page — an inline list inside the narrow right panel cut the names and overlapped the next field; a picker of its own per screen was refused.

@@ -37,7 +37,6 @@ export function WidgetPalette({ state }: { state: ScreensState }) {
           )
         })}
       </div>
-      <p className="screens-hint">Click a widget, then the screen, or drag it there; into a container it goes inside.</p>
     </div>
   )
 }

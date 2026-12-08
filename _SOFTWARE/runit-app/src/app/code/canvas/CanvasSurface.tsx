@@ -501,15 +501,16 @@ export function CanvasSurface({ blocks, picked, onPickedUsed, onBackgroundClick,
   const armedShape = armedType && blockShape(ctx, newBlock('', armedType.id, blocks.armed?.variant ? { variant: blocks.armed.variant } : {}))
   const armedAt = pointed && snapPoint({ x: pointed.x - GRAB.x, y: pointed.y - GRAB.y })
 
-  // The link windows: what the first block sends (each output, and When done), and where in the second it can go.
+  // The link windows: what the first block sends (its When done, first and so chosen at first, then each output), and where in
+  // the second it can go.
   const linkFrom = link ? byId(link.from) : undefined
   const linkTo = link ? byId(link.to) : undefined
   const sourcesOf = (block: BlockInstance): SourceChoice[] => [
+    { key: 'eno', label: blockPinName(ctx.catalog, block, 'eno'), value: 'flow', detail: ctx.catalog.get(block.type)?.eno?.description ?? 'True while the block acted' },
     ...(pinsOf(ctx.catalog, block)?.outputs ?? []).map((p) => ({
       key: `q${p.index}`, label: p.pin.alias, value: p.pin.value,
       detail: block.outputs[p.index] ? `also writes ${label({ kind: 'variable', path: block.outputs[p.index]!.path })}` : p.pin.description ?? 'An output of the block',
     })),
-    { key: 'eno', label: blockPinName(ctx.catalog, block, 'eno'), value: 'flow', detail: ctx.catalog.get(block.type)?.eno?.description ?? 'True while the block acted' },
   ]
   const linkSources = linkFrom ? sourcesOf(linkFrom) : []
   const chosen = link ? Math.min(link.source, Math.max(0, linkSources.length - 1)) : 0

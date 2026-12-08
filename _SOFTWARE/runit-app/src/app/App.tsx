@@ -134,10 +134,13 @@ function ViewButton({ name, selected, unread = 0, onSelect }: { name: ViewName; 
 }
 
 /** The left panel's tabs; in the board profile mode there is no program and no screens, so no Code and no Screens. */
+/** The views the left panel's tabs offer: the board profile mode has no program, so no Code or Screens. */
+const leftViews = (profile: boolean) => LEFT_VIEWS.filter(({ name }) => !profile || (name !== 'Code' && name !== 'Screens'))
+
 function ViewTabs({ view, onView, profile }: { view: ViewName; onView: (view: ViewName) => void; profile: boolean }) {
   return (
     <div className="view-menu" role="tablist" aria-label="Current view">
-      {LEFT_VIEWS.filter(({ name }) => !profile || (name !== 'Code' && name !== 'Screens')).map(({ name }) => <ViewButton key={name} name={name} selected={view === name} onSelect={() => onView(name)} />)}
+      {leftViews(profile).map(({ name }) => <ViewButton key={name} name={name} selected={view === name} onSelect={() => onView(name)} />)}
     </div>
   )
 }
@@ -798,7 +801,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
     <ConsoleContext.Provider value={{ console: board, jumps }}>
     <LiveContext.Provider value={live}>
     <WorkspaceShell hidden={!active} className={`theme-${theme} ${panels.resizing ? 'is-resizing' : ''} ${behind ? 'is-remote' : ''} ${profileMode ? 'is-profile' : ''}`}>
-      <ExplorerPanel open={panels.leftOpen} width={panels.left}>
+      <ExplorerPanel open={panels.leftOpen} width={panels.left} minWidth={barWidth(leftViews(profileMode).length + 1)}>
         <div className="side-panel-header left-strip">
           {panels.leftOpen && <ViewTabs view={leftView} onView={showView} profile={profileMode} />}
           <PanelToggle label={panels.leftOpen ? 'Collapse left panel' : 'Expand left panel'} onToggle={() => panels.setLeftOpen(!panels.leftOpen)}
@@ -915,9 +918,6 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
                   <Trash2 aria-hidden="true" />
                 </button>
               )}
-              {view === 'Screens' && (
-                <>
-                  <button aria-label="Rotate display" data-help="Rotates the display by 90° clockwise for this project (0°, 90°, 180°, 270°). Saved with the project and applied on Write and Live."
               {view === 'Console' && (() => {
                 const shown = consoleShown(board, jumps, consoleShow, consoleSubject)
                 return (
@@ -927,6 +927,9 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
                   </button>
                 )
               })()}
+              {view === 'Screens' && (
+                <>
+                  <button aria-label="Rotate display" data-help="Rotates the display by 90° clockwise for this project (0°, 90°, 180°, 270°). Saved with the project and applied on Write and Live."
                     title={!screens.display ? 'Turn the screen on in Project, Display first' : `Rotate display 90° (now ${rotationLabel(screens.rotation)})`} disabled={!screens.display} onClick={screens.rotate}>
                     <RotateCw aria-hidden="true" />
                   </button>
