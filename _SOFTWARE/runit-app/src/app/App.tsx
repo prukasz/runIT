@@ -359,7 +359,15 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
   const panels = usePanels()
   const runSettings = useRunSettings()
   const code = useCode(project)
-  const [view, setView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Code', 'Screens', 'Console'], 'Project')
+  // The left panel's view (`leftView`, its tabs) and the centre's (`view`): what a link opens in another view (a Project page: an
+  // interface, the display, a settings tab; a device, a pin, a block, a variable) shows in the centre alone (`centre`), the left panel
+  // stays as it was; any click in it, or a view chosen, brings the centre back to the left panel's view.
+  const [leftView, setLeftView] = usePersistedChoice<ViewName>('runit.shell.view', ['Project', 'Devices', 'Code', 'Screens', 'Console'], 'Project')
+  const [centre, setCentre] = useState<ViewName | undefined>()
+  const view: ViewName = centre ?? leftView
+  const setView = useCallback((next: ViewName) => { setCentre(undefined); setLeftView(next) }, [setLeftView])
+  /** `next` in the centre, the left panel kept in its view. */
+  const showCentre = useCallback((next: ViewName) => setCentre(next === leftView ? undefined : next), [leftView])
   const [codeMode, setCodeMode] = usePersistedChoice<ScreenMode>('runit.code.mode', SCREEN_MODES, 'details')
   const [connectionOpen, setConnectionOpen] = useState(false)
   // The bug button's panel (debug) takes the right panel the way the connection does; one covers the other.
@@ -431,9 +439,9 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
   useEffect(() => {
     if (boardsKnown !== undefined) editReported((p) => withBoardAliases(p, devices.services.catalog, devices.board, contextRef.current) ?? p)
   }, [boardsKnown, editReported, devices.services.catalog, devices.board])
-  /** The Devices view on `selection`, the Project view on `tab`. */
-  const openDevice = useCallback((selection: DeviceSelection) => { setView('Devices'); devices.select(selection) }, [setView, devices.select])
-  const openTab = (tab: string) => { setView('Project'); setProjectTab(tab) }
+  /** The Devices view on `selection`, a Project tab: in the centre, the left panel kept in its view (`showCentre`). */
+  const openDevice = useCallback((selection: DeviceSelection) => { showCentre('Devices'); devices.select(selection) }, [showCentre, devices.select])
+  const openTab = (tab: string) => { showCentre('Project'); setProjectTab(tab) }
   // Opened from a device of this board on the main board: that device, at once.
   useEffect(() => {
     if (initialDevice === undefined) return
@@ -543,13 +551,13 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
       const found = board.interpreter.target(ref) as { kind?: string; variable?: string } | undefined
       if (found?.kind === 'variable' && found.variable !== undefined && findVariable(code.tree, found.variable)) {
         const id = found.variable
-        return { kind: 'other', name: pathOf(code.tree, id) ?? id, open: () => { setProfileMode(false); setView('Code'); pickVariable.select(id) } }
+        return { kind: 'other', name: pathOf(code.tree, id) ?? id, open: () => { setProfileMode(false); showCentre('Code'); pickVariable.select(id) } }
       }
       // A block of the program: the Code view, with it selected.
       const block = found as { kind?: string; block?: string } | undefined
       if (block?.kind === 'block' && block.block !== undefined && blocks.program.blocks.some((b) => b.id === block.block)) {
         const id = block.block
-        return { kind: 'other', name: blocks.nameOf(id), open: () => { setProfileMode(false); setView('Code'); blocks.select(id) } }
+        return { kind: 'other', name: blocks.nameOf(id), open: () => { setProfileMode(false); showCentre('Code'); blocks.select(id) } }
       }
       const remoteTarget = (boardId: number, devId: number) => {
         const boardEntry = project.project.boards?.find((b) => b.id === boardId)
@@ -585,7 +593,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
         const d = device(ref.scope.id)
         if (!d) return undefined
         return ref.kind === 'pin'
-          ? { kind: 'device', name: d.name, detail: devices.pinName(d.id, ref.id), open: () => { setView('Devices'); devices.selectPin(d.id, ref.id) } }
+          ? { kind: 'device', name: d.name, detail: devices.pinName(d.id, ref.id), open: () => { showCentre('Devices'); devices.selectPin(d.id, ref.id) } }
           : { kind: 'device', name: d.name, detail: `Channel ${ref.id}`, open: () => { openDevice({ kind: 'device', id: d.id }) } }
       }
       if (ref.kind === 'router_key') {
@@ -783,7 +791,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
   )
   // The Console's tab, on the right beside Run: its red dot blinks while an error is not read.
   const consoleButton = (
-    <ViewButton name="Console" selected={view === 'Console'} unread={board.unread()} onSelect={() => { setView('Console'); panels.setLeftOpen(true) }} />
+    <ViewButton name="Console" selected={leftView === 'Console'} unread={board.unread()} onSelect={() => { setView('Console'); panels.setLeftOpen(true) }} />
   )
 
   return (
@@ -792,7 +800,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
     <WorkspaceShell hidden={!active} className={`theme-${theme} ${panels.resizing ? 'is-resizing' : ''} ${behind ? 'is-remote' : ''} ${profileMode ? 'is-profile' : ''}`}>
       <ExplorerPanel open={panels.leftOpen} width={panels.left}>
         <div className="side-panel-header left-strip">
-          {panels.leftOpen && <ViewTabs view={view} onView={showView} profile={profileMode} />}
+          {panels.leftOpen && <ViewTabs view={leftView} onView={showView} profile={profileMode} />}
           <PanelToggle label={panels.leftOpen ? 'Collapse left panel' : 'Expand left panel'} onToggle={() => panels.setLeftOpen(!panels.leftOpen)}
             onDrag={(x) => { if (!panels.leftOpen) panels.setLeftOpen(true); panels.dragLeft(x) }} onStart={() => panels.setResizing(true)} onEnd={() => panels.setResizing(false)}>
             <PanelLeft aria-hidden="true" />
@@ -800,8 +808,8 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
         </div>
         {panels.leftOpen
           ? (
-            <div className="side-panel-body">
-              {view === 'Project'
+            <div className="side-panel-body" onPointerDownCapture={() => setCentre(undefined)}>
+              {leftView === 'Project'
                 ? (
                   <>
                     <div className="project-cards">
@@ -811,14 +819,14 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
                     <ProjectTabs sections={settingTabs} state={boardSettings} free={interfaceFree} tab={projectTab} onTab={setProjectTab} profile={profileMode} />
                   </>
                 )
-                : view === 'Code'
+                : leftView === 'Code'
                 ? (
                   <div className="code-left">
                     <div className="code-palette-switch"><SegmentedSwitch label="The left panel lists" value={codePalette} options={CODE_PALETTES} onChange={setCodePalette} /></div>
                     <div className="code-left-list">{codePalette === 'blocks' ? <BlockPalette blocks={blocks} /> : <VariablesExplorer code={code} />}</div>
                   </div>
                 )
-                : view === 'Screens'
+                : leftView === 'Screens'
                 ? (
                   <div className="code-left">
                     <div className="code-palette-switch"><SegmentedSwitch label="The left panel lists" value={screenPalette} options={SCREEN_PALETTES} onChange={setScreenPalette} /></div>
@@ -829,9 +837,9 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
                     </div>
                   </div>
                 )
-                : view === 'Devices' && profileMode
+                : leftView === 'Devices' && profileMode
                 ? <DevicesExplorer key="board-profile" state={boardEditor} onOpenInterface={(kind) => { boardEditor.select(undefined); openInterface(kind) }} onOpenDisplay={() => { boardEditor.select(undefined); openTab(DISPLAY_TAB) }} />
-                : view === 'Devices'
+                : leftView === 'Devices'
                 ? <DevicesExplorer state={devices} onOpenRemoteDevice={openRemoteDevice} onOpenInterface={openInterface} onOpenDisplay={() => { openTab(DISPLAY_TAB) }} />
                 : (
                   <div className="code-left">
@@ -841,7 +849,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
                 )}
             </div>
           )
-          : <div className="side-panel-icons"><ViewTabs view={view} onView={(next) => { showView(next); panels.setLeftOpen(true) }} profile={profileMode} /></div>}
+          : <div className="side-panel-icons"><ViewTabs view={leftView} onView={(next) => { showView(next); panels.setLeftOpen(true) }} profile={profileMode} /></div>}
       </ExplorerPanel>
 
       {panels.leftOpen && (
