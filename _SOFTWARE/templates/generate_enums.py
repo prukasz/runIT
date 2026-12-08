@@ -18,7 +18,7 @@ Markers:
 
 Every member needs `@alias` (the name a user sees; nothing is derived from a C identifier or a plain comment) and may have
 `@description`. Text in the comment outside a tag is an error. A value is a literal, an expression of earlier members,
-`#define`s (also function-like ones), or a `CONFIG_*` option read from sdkconfig or runit.config (the runIT
+`#define`s (also function-like ones), or a `CONFIG_*` option read from sdkconfig.esp32s3 or runit.config (the runIT
 components' options). `*_CNT` / `*_COUNT` sentinels are left out.
 `@wire-size <bytes>` and `@mem-size <bytes>` pass through as `wire_size` / `mem_size`.
 
@@ -34,7 +34,7 @@ from functools import lru_cache
 from _common import ESP, GENERATED, fail, publish, read, rel, sources
 
 OUT = GENERATED / "common" / "enums.json"
-CONFIG_FILES = (ESP / "sdkconfig", ESP / "runit.config")  # ESP-IDF's options, the runIT components'
+CONFIG_FILES = (ESP / "sdkconfig.esp32s3", ESP / "runit.config")  # ESP-IDF's options, the runIT components'
 SCHEMA_VERSION = 1
 
 ENUM_RE = re.compile(r"^//#ref-enum(?P<rest>[^\n]*)\n\s*typedef\s+enum(?:\s+\w+)?\s*\{(?P<body>.*?)\}\s*(?P<name>\w+)\s*;", re.DOTALL | re.MULTILINE)
@@ -70,7 +70,7 @@ def parse_tags(text, allowed, context):
 
 @lru_cache(maxsize=None)
 def config_values():
-    """{CONFIG_NAME: value} of the numeric options in sdkconfig and runit.config (both made by a firmware build)."""
+    """{CONFIG_NAME: value} of the numeric options in sdkconfig.esp32s3 and runit.config."""
     values = {}
     for path in CONFIG_FILES:
         if not path.exists():
@@ -139,7 +139,7 @@ def evaluate(expr, names, context, depth=0):
             return str(config_values()[word])
         if word in plain:
             return str(evaluate(plain[word], names, f"{context} ({word})", depth + 1))
-        fail(f"{context}: `{word}` in `{expr}` is neither an earlier member, a #define nor a CONFIG_ option set in sdkconfig or runit.config")
+        fail(f"{context}: `{word}` in `{expr}` is neither an earlier member, a #define nor a CONFIG_ option set in sdkconfig.esp32s3 or runit.config")
 
     text = re.sub(r"\b([A-Za-z_]\w*)\b", value_of, re.sub(r"(?<=[0-9a-fA-F])[uUlL]+\b", "", expand_macros(expr, context)))
     if not re.fullmatch(r"[0-9a-fA-FxX<>|&+()\s*/-]+", text.strip()):

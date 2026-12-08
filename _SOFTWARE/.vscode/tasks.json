@@ -1,0 +1,91 @@
+{
+  // The firmware's tasks run runit-esp/idf.ps1, which finds ESP-IDF v6.1 on the machine (runit-esp build.md §2):
+  // nothing here names a path of one machine. powershell.exe with -ExecutionPolicy Bypass runs it on any Windows.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "runIT: app",
+      "detail": "Aplikacja desktopowa (Electron) na serwerze Vite, z hot reload",
+      "type": "shell",
+      "command": "npm run app",
+      "options": {
+        "cwd": "${workspaceFolder}/runit-app",
+        "statusbar": {
+          "hide": false,
+          "label": "$(play) runIT app",
+          "detail": "Start the runIT desktop app (Electron on the Vite dev server, hot reload)"
+        }
+      },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "runOptions": { "instanceLimit": 1 }
+    },
+    {
+      "label": "runIT: build flash monitor ESP32-S3",
+      "detail": "Build the firmware for the ESP32-S3 (runit-esp/build), flash it and open the monitor (exit: Ctrl+])",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/runit-esp/idf.ps1",
+               "-Target", "esp32s3", "-Port", "${input:port}", "build", "flash", "monitor"],
+      "options": {
+        "statusbar": { "hide": false, "label": "$(zap) S3", "detail": "Build, flash and monitor the ESP32-S3" }
+      },
+      "problemMatcher": ["$gcc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "focus": true, "clear": true },
+      "runOptions": { "instanceLimit": 1 }
+    },
+    {
+      "label": "runIT: build flash monitor ESP32 (WROOM-32)",
+      "detail": "Build the firmware for the classic ESP32 (runit-esp/build_esp32), flash it and open the monitor (exit: Ctrl+])",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/runit-esp/idf.ps1",
+               "-Target", "esp32", "-Port", "${input:port}", "build", "flash", "monitor"],
+      "options": {
+        "statusbar": { "hide": false, "label": "$(zap) ESP32", "detail": "Build, flash and monitor the ESP32 (WROOM-32)" }
+      },
+      "problemMatcher": ["$gcc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "focus": true, "clear": true },
+      "runOptions": { "instanceLimit": 1 }
+    },
+    {
+      "label": "runIT: build ESP32-S3",
+      "detail": "Build the firmware for the ESP32-S3 (runit-esp/build)",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/runit-esp/idf.ps1",
+               "-Target", "esp32s3", "build"],
+      "options": {
+        "statusbar": { "hide": false, "label": "$(tools) build S3", "detail": "Build the firmware for the ESP32-S3" }
+      },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "runOptions": { "instanceLimit": 1 }
+    },
+    {
+      "label": "runIT: build ESP32 (WROOM-32)",
+      "detail": "Build the firmware for the classic ESP32 (runit-esp/build_esp32)",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/runit-esp/idf.ps1",
+               "-Target", "esp32", "build"],
+      "options": {
+        "statusbar": { "hide": false, "label": "$(tools) build ESP32", "detail": "Build the firmware for the ESP32 (WROOM-32)" }
+      },
+      "group": "build",
+      "problemMatcher": ["$gcc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "runOptions": { "instanceLimit": 1 }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "port",
+      "type": "promptString",
+      "description": "The board's serial port (COM5), or auto: idf.py finds it",
+      "default": "auto"
+    }
+  ]
+}

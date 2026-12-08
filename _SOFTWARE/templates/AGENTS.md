@@ -102,7 +102,7 @@ typedef enum {
 - `@alias` is required on the marker and on every member. It is the name a user sees. Nothing is derived from a C identifier or from a plain comment, and text outside a tag is an error.
 - `@description` is optional. `@wire-size <bytes>` and `@mem-size <bytes>` pass through as `wire_size` / `mem_size`. `@duplicates` on `//#ref-defines` allows distinct constants to share a numeric value (for example `SYS_IO_PIN_NONE_DEVICE` and `SYS_IO_PIN_NONE_INDEX`).
 - `MODULE_ID_DECLARE(MODULE_ID_<NAME>, value)` (`core/utils/module_id.h`; written in each module's `<module>_id.h`) lines with `//@alias ...` are scanned automatically and published as the `module_id` defines group (`prefix: "MODULE_ID_"`).
-- A value is a literal, an expression of earlier members, a `#define`, or a `CONFIG_*` option read from `sdkconfig` or `runit.config` (the runIT components' options). `*_CNT` and `*_COUNT` sentinels are left out.
+- A value is a literal, an expression of earlier members, a `#define`, or a `CONFIG_*` option read from `sdkconfig.esp32s3` or `runit.config` (the runIT components' options). `*_CNT` and `*_COUNT` sentinels are left out.
 - A member name belongs to exactly one published group; `symbols` maps it back to that group.
 
 A device preset with `gpio` (a pins device's descriptor id) is for that chip's pins: the app offers it only on a board that has them.
@@ -122,7 +122,7 @@ config VM_BLOCK_MAX_IN
         Maximum number of input accessors allowed for a single VM execution block.
 ```
 
-`generate_limits.py` writes `runit-app/generated/common/limits.json` with the value the firmware is built with (`runit-esp/runit.config`, written by the firmware's build) and the first paragraph of the `help` as the description. `@alias` is required, `@unit` optional; nothing unmarked is published (task priorities and stack sizes are not limits a program can hit). Change the value (`python tools/runit_config.py menuconfig` in `runit-esp`, then a build) and run `sh templates/sync.sh`. The app reads the file; what it derives (the payload of a frame is `CMD_FRAME_MAX`, group `cmd_frame` of `enums.json`, less `CMD_HEAD` and `[key][dir][op]` of a VM command) is its own arithmetic, checked against the C by its tests.
+`generate_limits.py` writes `runit-app/generated/common/limits.json` with the value the firmware is built with (`runit-esp/runit.config`, in git) and the first paragraph of the `help` as the description. `@alias` is required, `@unit` optional; nothing unmarked is published (task priorities and stack sizes are not limits a program can hit). Change the value (`python tools/runit_config.py menuconfig` in `runit-esp`, then a build) and run `sh templates/sync.sh`. The app reads the file; what it derives (the payload of a frame is `CMD_FRAME_MAX`, group `cmd_frame` of `enums.json`, less `CMD_HEAD` and `[key][dir][op]` of a VM command) is its own arithmetic, checked against the C by its tests.
 
 ## Core versus scanned
 

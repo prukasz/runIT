@@ -5,7 +5,7 @@
     python tools/runit_config.py menuconfig      # edit runit.config (interactive)
 
 Runs with ESP-IDF's Python (its esp_kconfiglib and menuconfig). The tree is Kconfig.runit beside this folder, which
-sources each component's Kconfig.runit; the values are in runit.config (sdkconfig's format, not in git), made with the
+sources each component's Kconfig.runit; the values are in runit.config (sdkconfig's format, in git), made with the
 Kconfig defaults when it is missing. A value marked `# default:` follows its Kconfig default when that changes; a value
 the user set stays. `gen` writes one header per component, named after its folder, with its options only, and rewrites
 a file only when its text changes: a changed option rebuilds only the files that include its component's header.

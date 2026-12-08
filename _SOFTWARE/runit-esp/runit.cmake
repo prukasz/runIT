@@ -4,10 +4,11 @@ endif()
 
 # The firmware's project setup, included by runit-esp/CMakeLists.txt and by _SOFTWARE/CMakeLists.txt (the ESP-IDF
 # extension building the _SOFTWARE folder of runit.code-workspace, into _SOFTWARE/build). Paths are taken from this
-# file's folder, so both builds use runit-esp/sdkconfig and the same components.
+# file's folder, so both builds use runit-esp/sdkconfig.esp32s3 (in git; idf.ps1 gives the ESP32's, sdkconfig.esp32) and the
+# same components.
 set(RUNIT_ESP "${CMAKE_CURRENT_LIST_DIR}")
 if(NOT SDKCONFIG)
-    set(SDKCONFIG "${RUNIT_ESP}/sdkconfig")
+    set(SDKCONFIG "${RUNIT_ESP}/sdkconfig.esp32s3")
 endif()
 if(NOT SDKCONFIG_DEFAULTS)
     set(SDKCONFIG_DEFAULTS "${RUNIT_ESP}/sdkconfig.defaults")

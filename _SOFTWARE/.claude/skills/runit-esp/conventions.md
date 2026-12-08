@@ -43,7 +43,7 @@ How the macros work:
 
 - **Internal constants** of one file (register addresses, bit masks, protocol offsets, internal limits) are `#define`d at the top of that `.c` file. They go in a header only when another component needs them.
 - **Tunables** (buffer sizes, queue depths, stack sizes, task priorities / cores, timeouts, counts, IDs, anything a user may want to change) go in the owning component's `Kconfig.runit` under its menu (never a `Kconfig`: that is ESP-IDF's `sdkconfig.h`, which every file includes), used as `CONFIG_<COMPONENT>_<NAME>` from `#include "kconfig/<component>.h"`, in every file that names one ([build.md](build.md) §3). A limit the app should know is marked `#@limit` (published by `templates/sync.sh`).
-- A changed option of a `Kconfig.runit` needs only a build. ESP-IDF's own settings go in `runit-esp/sdkconfig.defaults` (then `idf.py reconfigure`); `sdkconfig` and `runit.config` are generated and not tracked.
+- A changed option of a `Kconfig.runit` needs only a build. ESP-IDF's own settings go in `runit-esp/sdkconfig.defaults*` (then `idf.py reconfigure` for each target); the resulting `sdkconfig.esp32s3` and `sdkconfig.esp32` are in git, as is `runit.config`.
 - **No fallback `#ifndef X` / `#define X` pairs** for values that come from Kconfig or another header: a missing value must fail the build. Include guards are `#pragma once`.
 - A bool of a `Kconfig.runit` is `1` or `0`, always defined: `#if CONFIG_X` or `if (CONFIG_X)`, never `#ifdef`. An ESP-IDF bool off is not defined: `#ifdef`, `defined(CONFIG_X)` or `IS_ENABLED(CONFIG_X)`.
 

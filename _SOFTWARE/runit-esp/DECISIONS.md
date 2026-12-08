@@ -6,4 +6,7 @@
 - A header is rewritten only when its text changes, and the build's generating step names the headers as byproducts — Ninja then rebuilds only the files whose header changed.
 - A bool of `Kconfig.runit` is `1` or `0`, always defined — `#if CONFIG_X` and `if (CONFIG_X)` read it as the host tests' configs do.
 - A missing `#include "kconfig/<component>.h"` is caught by the pre-commit check (`tools/check_change.py`) — `-Werror=undef` on the components fails in ESP-IDF's own headers.
-- `runit.config` is not tracked, like `sdkconfig` — the shipped values are the Kconfig defaults; a board's own values stay on its machine.
+- `idf.ps1` finds ESP-IDF itself and the VS Code tasks run it with `powershell.exe -ExecutionPolicy Bypass` — another machine needs no path edited and no execution policy changed (refused: the ESP-IDF extension's build-flash-monitor, one target per workspace setting).
+- `.vscode/tasks.json` is in git, the rest of `.vscode/` not — the tasks are the project's, the settings each person's.
+- One build folder and one `sdkconfig.<target>` per target (`build/` and `sdkconfig.esp32s3`, `build_esp32/` and `sdkconfig.esp32`), both sdkconfigs in git — everyone builds each chip with the same configuration, and switching targets rebuilds nothing (refused: one sdkconfig made locally from the defaults).
+- `runit.config` is in git, like the two sdkconfigs — everyone builds the same options (refused: the Kconfig defaults alone, each machine's values its own).
