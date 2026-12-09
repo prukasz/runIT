@@ -472,6 +472,10 @@ describe('a board written with a project', () => {
     const own = { ...emptyProject('Mine'), devices: [{ id: 41, type: 'servo', name: 'Mine', config: {} }] }
     const kept = rememberBoard({ ...here, boards: [{ id: 5, name: 'Hand', project: own }] }, 'uart:1', { id: 5, tag: { project: 'q' }, part: main }, 'p1')!
     expect(kept.boards![0]!.project!.name).toBe('Mine')
+    // A part with only screens is made here too: going back to the main board reads the board again and keeps it.
+    const screensOnly = { ...emptyProject('Display'), screens: { objects: [{ id: 1, kind: 'screen' as const, name: 'Screen 1' }] } }
+    const shown = rememberBoard({ ...here, boards: [{ id: 5, name: 'Hand', project: screensOnly }] }, 'uart:1', { id: 5, tag: { project: 'q' }, part: main }, 'p1')
+    expect(shown?.boards![0]!.project).toBe(screensOnly)
   })
 })
 

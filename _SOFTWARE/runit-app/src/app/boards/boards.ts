@@ -179,8 +179,9 @@ export const partOf = (project: ProjectFile, board?: number): ProjectFile => {
   return { ...own, devices, pinAliases: project.pinAliases.filter((a) => devices.some((d) => d.id === a.device)) }
 }
 
-/** Whether a board's part holds nothing yet: no device, no block, no variable. */
-const emptyPart = (part: ProjectFile | undefined): boolean => !part || (part.devices.length === 0 && part.program.blocks.length === 0 && part.program.variables.length === 0)
+/** Whether a board's part holds nothing yet: no device, no block, no variable, no action, no screen. */
+const emptyPart = (part: ProjectFile | undefined): boolean =>
+  !part || (part.devices.length === 0 && part.program.blocks.length === 0 && part.program.variables.length === 0 && part.actions.length === 0 && !part.screens?.objects.length)
 
 /**
  * Remembers the board detected on link `key` in `project`: the board that link had, else the board its tag names (`detected.tag`,
