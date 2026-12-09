@@ -65,6 +65,15 @@
               "size": 32,
               "offset": 68,
               "description": "Configured MQTT client ID, NUL-padded"
+            },
+            {
+              "id": "enabled",
+              "label": "Enabled",
+              "type": "boolean",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 100,
+              "description": "Wanted: from CONNECT to DISCONNECT; off at boot until the boot record's CONNECT"
             }
           ]
         }
@@ -203,7 +212,7 @@
       "op": 3,
       "symbol": "MQTT_OP_CONNECT",
       "label": "Connect MQTT",
-      "description": "Enables and immediately triggers the Wi-Fi -> TCP -> MQTT connection cycle.",
+      "description": "Enables the link: it connects (TCP, MQTT) whenever Wi-Fi is connected and reconnects after a loss, until DISCONNECT. Off at boot.",
       "tags": [
         "app"
       ],

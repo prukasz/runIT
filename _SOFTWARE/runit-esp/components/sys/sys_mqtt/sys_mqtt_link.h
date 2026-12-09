@@ -33,8 +33,9 @@ extern "C" {
 typedef void (*sys_mqtt_link_rx_t)(void *ctx, const uint8_t *data, uint32_t len);
 
 /**
- * @brief Starts the link, once, over its TCP socket (sys_tcp.h): its client (the board's name its id) and the worker, which
- * connects as soon as Wi-Fi is connected (sys_wifi_connect is the app's or the boot's, never the link's).
+ * @brief Starts the link, once, over its TCP socket (sys_tcp.h): its client (the board's name its id) and the worker. It
+ * stays offline until sys_mqtt_link_connect (the app's or the boot record's), then connects as soon as Wi-Fi is
+ * connected (sys_wifi_connect is the app's or the boot's, never the link's).
  * @return ERR_MQTT_BAD_ARG for a bad argument or a second init, ERR_MQTT_NO_MEM when the worker is not made.
  */
 err_h sys_mqtt_link_init(const char *broker_host, uint16_t broker_port);
@@ -62,6 +63,9 @@ MUST_USE err_h sys_mqtt_link_get_session(sys_mqtt_client_state_t *out_state, cha
 
 /** @brief Whether the MQTT session is up. */
 bool sys_mqtt_link_is_online(void);
+
+/** @brief Whether the link is wanted: from sys_mqtt_link_connect to sys_mqtt_link_disconnect. */
+bool sys_mqtt_link_is_enabled(void);
 
 /**
  * @brief Opens channel `id`: `pub` the topic it publishes on, `sub` the filter it hears ("" = none; not both). `sub`

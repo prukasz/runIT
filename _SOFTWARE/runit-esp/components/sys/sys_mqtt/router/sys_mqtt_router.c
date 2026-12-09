@@ -13,6 +13,7 @@ ROUTER_READ(MQTT, OP_STATUS)
   sys_mqtt_client_state_t state = SYS_MQTT_STATE_DISCONNECTED;
   ERR_TRY(sys_mqtt_link_get_session(&state, st.client_id, sizeof(st.client_id)));
   st.client_state = (uint8_t)state;
+  st.enabled = sys_mqtt_link_is_enabled() ? 1u : 0u;
 
   return cmd_reply(out, &st, sizeof(st));
 }

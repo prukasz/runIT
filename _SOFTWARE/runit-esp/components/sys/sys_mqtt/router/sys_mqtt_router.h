@@ -12,16 +12,17 @@ extern "C" {
 /* Ops under the root key MODULE_ID_MQTT = 0x39, packed, little-endian; contract_mqtt.json names them.
  * Never renumber. The router registers itself (ROUTER_MODULE_REGISTER). */
 
-/** @brief STATUS answer (100 B): current MQTT mediator and client session state. */
+/** @brief STATUS answer (101 B): current MQTT mediator and client session state, and whether it is wanted. */
 typedef struct __attribute__((packed)) {
   uint8_t online;                                  /**< 1 = Wi-Fi + TCP + MQTT session active */
   uint8_t client_state;                            /**< sys_mqtt_client_state_t */
   uint16_t broker_port;                            /**< Configured TCP broker port */
   char broker_host[SYS_MQTT_LINK_HOST_MAX];        /**< Configured broker host/IP, NUL-padded */
   char client_id[SYS_MQTT_CLIENT_ID_MAX];          /**< Configured MQTT client ID, NUL-padded */
+  uint8_t enabled;                                 /**< 1 = wanted: from CONNECT to DISCONNECT (off at boot) */
 } sys_mqtt_status_t;
 
-_Static_assert(sizeof(sys_mqtt_status_t) == 100u, "sys_mqtt_status_t wire size");
+_Static_assert(sizeof(sys_mqtt_status_t) == 101u, "sys_mqtt_status_t wire size");
 
 /** @brief CONFIG mirror (164 B): broker endpoint, its credentials, and keep-alive interval. The client ID is the board's name. */
 typedef struct __attribute__((packed)) {

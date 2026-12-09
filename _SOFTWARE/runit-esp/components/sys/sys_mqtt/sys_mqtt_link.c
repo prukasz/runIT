@@ -453,7 +453,7 @@ err_h sys_mqtt_link_init(const char *broker_host, uint16_t broker_port)
     ERR_TRY(sys_mqtt_client_init(&s_mgr.mqtt, &s_tcp_ops, &s_sock, name));
     strcpy(s_mgr.broker_host, broker_host);
     s_mgr.broker_port = broker_port;
-    s_mgr.connect_enabled = true;
+    s_mgr.connect_enabled = false; /* until sys_mqtt_link_connect */
 
     /* Set before the worker exists: it loops while this holds and may run before xTaskCreate returns. */
     s_mgr.initialized = true;
@@ -533,6 +533,11 @@ err_h sys_mqtt_link_get_session(sys_mqtt_client_state_t *out_state, char *id_buf
 bool sys_mqtt_link_is_online(void)
 {
     return s_mgr.initialized && s_mgr.is_online;
+}
+
+bool sys_mqtt_link_is_enabled(void)
+{
+    return s_mgr.initialized && s_mgr.connect_enabled;
 }
 
 err_h sys_mqtt_link_open(uint8_t id, const char *pub, const char *sub, sys_mqtt_link_rx_t rx, void *ctx)

@@ -28,7 +28,8 @@ menu "MQTT (sys_mqtt)"
         string "Default MQTT broker host or IPv4"
         default "192.168.1.100"
         help
-            Initial MQTT broker hostname or IPv4 address used at boot (changeable at runtime via MQTT CONFIG).
+            The broker the link holds at boot (changeable at runtime via MQTT CONFIG). The link does not connect to it
+            until MQTT CONNECT (the app or the boot record).
 
     config SYS_MQTT_DEFAULT_BROKER_PORT
         int "Default MQTT broker TCP port"

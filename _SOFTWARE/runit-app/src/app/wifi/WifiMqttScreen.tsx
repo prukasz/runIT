@@ -13,11 +13,12 @@ import {
   storeRecord,
 } from '@backend'
 import type { RunitLink, ServiceCatalog } from '@backend'
-import { ActionRow, Badge, Button, Card, CardStack, errorText, FormGrid, FormRow, NumberField, PageShell, ScreenNote, TextField, ToggleChip, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, errorText, FormGrid, FormRow, NumberField, PageShell, ScreenNote, Switch, TextField, ToggleChip, useErrorToast } from '@ui/components'
 import type { BadgeTone } from '@ui/components'
 import type { useLink } from '../connection/useLink'
 import type { ProjectWifi } from '../project/projectFile'
 import { wifiErrorText } from './wifiError'
+import { mqttBadge, mqttBoardOps } from './mqttStatus'
 import { scanWifi, signalText } from './wifiScan'
 import type { WifiNetwork } from './wifiScan'
 
@@ -40,6 +41,7 @@ interface WifiStatus {
 }
 
 interface MqttBoardStatus {
+  readonly enabled: boolean
   readonly online: boolean
   readonly clientState: number
   readonly clientStateLabel: string
@@ -58,13 +60,6 @@ const wifiTone = (st: WifiStatus | undefined): BadgeTone => {
   if (!st) return 'neutral'
   if (st.state === 2) return 'success'
   if (st.state === 1) return st.lastError !== 0 ? 'danger' : 'warning'
-  return 'neutral'
-}
-
-const mqttTone = (st: MqttBoardStatus | undefined): BadgeTone => {
-  if (!st) return 'neutral'
-  if (st.online) return 'success'
-  if (st.clientState === 1 || st.clientState === 2) return 'warning'
   return 'neutral'
 }
 
@@ -130,6 +125,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
         currentSessionTopic = undefined
       }
       const nextMqtt: MqttBoardStatus = {
+        enabled: Boolean(m.enabled),
         online: Boolean(m.online),
         clientState: cState,
         clientStateLabel: enumLabel('sys_mqtt_client_state_t', cState, `State ${cState}`),
@@ -214,44 +210,49 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
     return `Saved Wi-Fi credentials for "${cleanSsid}" to board boot storage.`
   })
 
-  /** The board's MQTT client takes the project's broker and login; its topics it makes of its own address. */
-  const boardMqttFrames = () => {
+  /**
+   * The board's MQTT client takes the project's broker and login (its topics it makes of its own address), and CONNECT
+   * when it is to be on: off, it holds the broker and never tries it.
+   */
+  const boardMqttFrames = (enabled: boolean) => {
     const host = broker.host.trim()
     if (!host) throw new Error('Enter an MQTT broker host first.')
-    return [
-      serviceCall(catalog, 'MQTT', 'CONFIG', {
+    return mqttBoardOps(enabled).map((op) => serviceCall(catalog, 'MQTT', op, op === 'CONFIG'
+      ? {
         broker_host: host,
         broker_port: broker.port,
         username: broker.username,
         password: broker.username ? broker.password : '',
         keepalive_sec: keepAlive,
-      }, 'write').request,
-      serviceCall(catalog, 'MQTT', 'CONNECT', undefined, 'write').request,
-    ]
+      }
+      : undefined, 'write').request)
   }
 
-  const boardMqttConnect = () => runAction('Configuring MQTT on board…', async () => {
-    const requests = boardMqttFrames()
+  const mqttEnabled = mqttStatus?.enabled ?? false
+
+  const boardMqttEnable = (enabled: boolean) => runAction(enabled ? 'Enabling MQTT on board…' : 'Disabling MQTT on board…', async () => {
+    const requests = enabled ? boardMqttFrames(true) : [serviceCall(catalog, 'MQTT', 'DISCONNECT', undefined, 'write').request]
     for (const req of requests) {
       await link.request(req, { label: 'MQTT board setup', timeoutMs: 4000 })
     }
     await readBoard()
-    return `Board MQTT configured for ${broker.host.trim()}:${broker.port}.`
+    return enabled ? `Board MQTT enabled: it connects to ${broker.host.trim()}:${broker.port} whenever Wi-Fi is up.` : 'Board MQTT disabled.'
   })
 
-  const boardMqttDisconnect = () => runAction('Disconnecting board MQTT…', async () => {
-    const services = new Services(link, catalog)
-    await services.call('MQTT', 'DISCONNECT', undefined, { side: 'write', timeoutMs: 3000 })
+  const boardMqttApply = () => runAction('Sending the broker to the board…', async () => {
+    for (const req of boardMqttFrames(mqttEnabled)) {
+      await link.request(req, { label: 'MQTT board setup', timeoutMs: 4000 })
+    }
     await readBoard()
-    return 'Board MQTT client disconnected.'
+    return `Board MQTT broker set to ${broker.host.trim()}:${broker.port}.`
   })
 
   const boardMqttSaveBoot = () => runAction('Saving MQTT boot config…', async () => {
     const recordId = catalog.service('MQTT').recordId
     if (recordId === undefined) throw new Error('MQTT service has no boot record ID.')
-    const frames = boardMqttFrames().map((req) => requestFrame(req))
+    const frames = boardMqttFrames(mqttEnabled).map((req) => requestFrame(req))
     await storeRecord(link, catalog, recordId, frames)
-    return 'Saved the MQTT broker to board boot storage.'
+    return mqttEnabled ? 'Saved the MQTT broker to board boot storage, enabled at boot.' : 'Saved the MQTT broker to board boot storage, disabled at boot.'
   })
 
   const appConnectBroker = () => runAction('Connecting app to MQTT broker…', async () => {
@@ -359,14 +360,22 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
           subhead={connected
             ? (
               <span className="wifi-status-row">
-                <Badge tone={mqttTone(mqttStatus)}>{mqttStatus?.online ? 'board online' : mqttStatus?.clientStateLabel ?? 'board offline'}</Badge>
+                <Badge tone={mqttBadge(mqttStatus).tone}>{mqttBadge(mqttStatus).text}</Badge>
                 {mqttStatus?.brokerHost && <span className="wifi-mono">{mqttStatus.brokerHost}:{mqttStatus.brokerPort}</span>}
                 {mqttStatus?.clientId && <span>Client: {mqttStatus.clientId}</span>}
                 {mqttStatus?.sessionTopic && <span className="wifi-mono">{mqttStatus.sessionTopic}</span>}
               </span>
             )
             : 'The broker is kept in the project: the app and the board use it. Connect to the board to send it.'}
-          help="The broker and its login are kept in the project. Apply & Connect gives them to the board's MQTT client: its client id is the board's name, its topics are made of its Bluetooth address."
+          actions={
+            <Switch
+              label={mqttEnabled ? 'Enabled' : 'Disabled'}
+              checked={mqttEnabled}
+              disabled={!connected || isBusy || (!mqttEnabled && !broker.host.trim())}
+              onChange={(on) => void boardMqttEnable(on)}
+            />
+          }
+          help="The broker and its login are kept in the project. The board's MQTT client is off until enabled here (or by its boot record): then it connects to the broker whenever Wi-Fi is up, its client id the board's name, its topics made of its Bluetooth address. Apply sends a changed broker; Save for boot stores it with the switch's state."
         >
           <FormGrid>
             <FormRow label="Broker host">
@@ -429,13 +438,10 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
           </FormGrid>
 
           <ActionRow>
-            <Button variant="primary" size="sm" disabled={!connected || isBusy || !broker.host.trim()} onClick={() => void boardMqttConnect()}>
-              <Radio aria-hidden="true" />Apply &amp; Connect MQTT
+            <Button variant="primary" size="sm" disabled={!connected || isBusy || !broker.host.trim()} onClick={() => void boardMqttApply()} title="Send the broker and its login to the board">
+              <Radio aria-hidden="true" />Apply
             </Button>
-            <Button size="sm" disabled={!connected || isBusy} onClick={() => void boardMqttDisconnect()}>
-              <Unplug aria-hidden="true" />Disconnect
-            </Button>
-            <Button size="sm" disabled={!connected || isBusy || !broker.host.trim()} onClick={() => void boardMqttSaveBoot()} title="Store the MQTT broker in the board's boot record">
+            <Button size="sm" disabled={!connected || isBusy || !broker.host.trim()} onClick={() => void boardMqttSaveBoot()} title="Store the MQTT broker in the board's boot record, enabled or not as the switch says">
               <Save aria-hidden="true" />Save for boot
             </Button>
           </ActionRow>
