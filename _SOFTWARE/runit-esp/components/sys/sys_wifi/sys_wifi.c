@@ -39,10 +39,10 @@ static struct {
     bool scanning;                       /**< From sys_wifi_scan to the scan's end (its SCAN_DONE, or apply's stop) */
     sys_wifi_ap_t aps[SYS_WIFI_SCAN_MAX]; /**< The last scan's networks, strongest first */
     size_t ap_count;
-} s_wifi;
+} s_wifi U_PSRAM_BSS;
 
 /** @brief The networks of the scan being read out; the event loop's only (scan_done). */
-static sys_wifi_ap_t s_found[SYS_WIFI_SCAN_MAX];
+static U_PSRAM_BSS sys_wifi_ap_t s_found[SYS_WIFI_SCAN_MAX];
 
 /** @brief Joins again after a drop or a refused try while wanted (once, CONFIG_SYS_WIFI_RETRY_MS later). */
 static board_timer_t s_retry;

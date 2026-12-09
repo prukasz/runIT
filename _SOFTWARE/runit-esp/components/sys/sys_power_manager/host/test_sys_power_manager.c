@@ -241,6 +241,26 @@ static void test_stopped_until_layout_auto_start_and_stop(void) {
   err_free(e);
 }
 
+/* Stopped, the config and the PD setting read as the defaults, whatever the last run set. */
+static void test_stopped_reads_the_default_config(void) {
+  const sys_power_layout_t lay = base_layout();
+  TEST_ASSERT_NULL(sys_power_manager_set_layout(&lay));
+  const sys_power_manager_cfg_t cfg = {.mode = SYS_POWER_BUDGET_DISABLED, .soft_margin_pct = 5};
+  TEST_ASSERT_NULL(sys_power_manager_set_config(&cfg));
+  const sys_power_pd_t pd9 = {.mode = SYS_POWER_PD_VOLTAGE, .voltage_mV = 9000};
+  TEST_ASSERT_NULL(sys_power_manager_set_pd(&pd9));
+  TEST_ASSERT_NULL(sys_power_manager_stop());
+
+  sys_power_manager_cfg_t got;
+  TEST_ASSERT_NULL(sys_power_manager_get_config(&got));
+  TEST_ASSERT_EQUAL_UINT8(SYS_POWER_BUDGET_STRICT, got.mode);
+  TEST_ASSERT_EQUAL_UINT8(20, got.soft_margin_pct);
+  sys_power_pd_t pd;
+  TEST_ASSERT_NULL(sys_power_manager_get_pd(&pd));
+  TEST_ASSERT_EQUAL_UINT8(SYS_POWER_PD_OFF, pd.mode);
+  TEST_ASSERT_EQUAL_UINT32(0, pd.voltage_mV);
+}
+
 static void test_runtime_rail_add_remove_and_auto_remove(void) {
   create_mock(DEV_RAIL1);
   const sys_power_layout_t lay = base_layout();
@@ -703,6 +723,7 @@ int main(void) {
 
   UNITY_BEGIN();
   RUN_TEST(test_stopped_until_layout_auto_start_and_stop);
+  RUN_TEST(test_stopped_reads_the_default_config);
   RUN_TEST(test_runtime_rail_add_remove_and_auto_remove);
   RUN_TEST(test_three_budget_modes_and_interceptor_clamping);
   RUN_TEST(test_voltage_clamps_when_below_min_mA_and_auto_rails_split_pool);

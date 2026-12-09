@@ -1510,8 +1510,7 @@ CONFIG_RMT_OBJ_CACHE_SAFE=y
 #
 # ESP-Driver:SPI Configurations
 #
-# default:
-CONFIG_SPI_MASTER_ISR_IN_IRAM=y
+# CONFIG_SPI_MASTER_ISR_IN_IRAM is not set
 # default:
 # CONFIG_SPI_SLAVE_IN_IRAM is not set
 # default:
@@ -1547,8 +1546,6 @@ CONFIG_SPI_SLAVE_ISR_IN_IRAM=y
 #
 # ESP-Driver:UART Configurations
 #
-# default:
-# CONFIG_UART_ISR_IN_IRAM is not set
 # end of ESP-Driver:UART Configurations
 
 #
@@ -1867,8 +1864,6 @@ CONFIG_ESP_BROWNOUT_USE_INTR=y
 # end of Power Supplier
 
 # default:
-CONFIG_ESP_SPI_BUS_LOCK_ISR_FUNCS_IN_IRAM=y
-# default:
 CONFIG_ESP_INTR_IN_IRAM=y
 # end of Hardware Settings
 
@@ -2136,8 +2131,7 @@ CONFIG_SPIRAM_SPIWP_SD3_PIN=7
 #
 # default:
 # CONFIG_RINGBUF_IN_IRAM is not set
-# default:
-# CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH is not set
+CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y
 # end of ESP Ringbuf
 
 #

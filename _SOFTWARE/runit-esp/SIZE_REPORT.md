@@ -2,7 +2,7 @@
 
 Źródło: `build/runIT.map` (ESP32-S3, `sdkconfig.esp32s3`, build z 2026-12-09 15:08), `esp_idf_size` (per archiwum i per plik) oraz własny parser mapy (per symbol). Liczby w KiB (1 KiB = 1024 B). „Flash” = wszystko, co siedzi w obrazie (kod, rodata, inicjalizatory `.data`, kod IRAM). „RAM” = statyczny wewnętrzny RAM (`.bss` + `.data` + kod w IRAM/DIRAM). Alokacje w czasie pracy (heap) opisuje §5 osobno.
 
-§1–§5 i §7 opisują build sprzed wyłączenia nieużywanych opcji Wi-Fi i BLE; ich wynik, zmierzony na obu targetach, podaje §0.
+§1–§5 i §7 opisują build sprzed wyłączenia nieużywanych opcji Wi-Fi i BLE i sprzed przeniesienia tablic do PSRAM; wynik obu zmian, zmierzony na obu targetach, podaje §0.
 
 ## 0. Po wyłączeniu nieużywanych opcji Wi-Fi i BLE
 
@@ -28,6 +28,22 @@ Największe spadki na S3 (KiB, flash razem / wewnętrzny RAM):
 | `libbt.a` (NimBLE) | −2.7 | – | prywatność, DTM, serwisy przykładowe |
 | stringi (`esp_stdio`) | −2.4 | – | |
 | `libesp_netif.a` | −1.2 | – | IPv6, DHCP serwer |
+
+### 0.1 Tablice w PSRAM
+
+`CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` włączone też na S3, więc `U_PSRAM_BSS` działa na obu targetach. Oznaczone są stan i ustawienia modułów, dotykane tylko przez taski i poza gorącymi ścieżkami: `s_cl` (sys_watch_client), `s_track` (vm_sub), `s_watch`, `s_mgr` (sys_mqtt_link), rekordy błędów `sys_log` (wydzielone z `s_log`, którego blokada i opcje zostają w wewnętrznym RAM), `s_pol` (sys_device_policy), `s_state` (sys_session), `s_retain` (vm_retain), `s_templates` (vm_screen_template), `s_wifi` i `s_found` (sys_wifi), `s_pm` (sys_power_manager: wartości domyślne daje start), `s_objs` (sys_screen), `s_binds` (vm_screen_adapter). Ta sama opcja przenosi `.bss` bibliotek Wi-Fi, lwIP i WPA z ESP-IDF.
+
+| | ESP32-S3 | ESP32 (WROVER) |
+|---|--:|--:|
+| Wewnętrzny RAM danych | DIRAM 221.7 KiB, **−39.8 KiB** (66.4 %, zostaje 112.1 KiB) | DRAM 72.5 KiB, **−8.9 KiB** (59.6 %, zostaje 49.2 KiB) |
+| PSRAM `.bss` | 39.9 KiB (runIT 27.0, Wi-Fi / lwIP / WPA 12.9) | 42.0 KiB, +8.9 |
+| Obraz aplikacji | 1606.3 KiB, −3.2 (inicjalizator `s_log` i `s_pm`) | 1555.1 KiB, −3.4 |
+
+Zostają w wewnętrznym RAM: tablice z semaforami statycznymi, `portMUX` lub operacjami atomowymi (`s_slots` sys_device, sys_data_provider i data_matrix, `s_blocks` err_pool, `s_event`) i gorące tablice VM (`g_vm_dyn`, `s_frames`, `s_list`).
+
+### 0.2 Przerwania SPI i ringbuf we flash
+
+Żadne przerwanie runIT nie jest IRAM (GPIO, UART i SPI instalowane bez `ESP_INTR_FLAG_IRAM`), więc `SPI_MASTER_ISR_IN_IRAM=n` i `RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y` nie zmieniają zachowania. S3: DIRAM **−10.6 KiB** (zostaje 122.7 KiB), flash +11.2 KiB.
 
 ## 1. Podsumowanie
 
@@ -215,12 +231,12 @@ Urządzenia nie mają statycznego RAM (kontekst instancji to `calloc` w `sys_dev
 | Symbol | B | Moduł | Uwagi |
 |---|--:|---|---|
 | `s_slots` | 8704 | sys_device (sys_device_slots.c) | największa tablica runIT |
-| `s_cl` | 6456 | sys_watch (sys_watch_client.c) | `U_PSRAM_BSS`, na S3 w wewn. RAM |
-| `s_track` | 4612 | vm_core (vm_sub.c) | `U_PSRAM_BSS`, na S3 w wewn. RAM |
-| `s_watch` | 4560 | sys_watch | `U_PSRAM_BSS`, na S3 w wewn. RAM |
+| `s_cl` | 6456 | sys_watch (sys_watch_client.c) | `U_PSRAM_BSS`, w PSRAM po §0.1 |
+| `s_track` | 4612 | vm_core (vm_sub.c) | `U_PSRAM_BSS`, w PSRAM po §0.1 |
+| `s_watch` | 4560 | sys_watch | `U_PSRAM_BSS`, w PSRAM po §0.1 |
 | `_router_work_rb_storage` | 4096 | router_queue | ring buffer |
 | `s_log` | 3232 | sys_log | **`.data`** — kosztuje też 3.2 KiB flash na inicjalizator |
-| `s_mgr` | 2888 | sys_mqtt (sys_mqtt_link.c) | `U_PSRAM_BSS`, na S3 w wewn. RAM |
+| `s_mgr` | 2888 | sys_mqtt (sys_mqtt_link.c) | `U_PSRAM_BSS`, w PSRAM po §0.1 |
 | `s_slots` | 2688 | sys_data_provider | |
 | `s_gpio` | 2368 | device_esp_gpio | **`.data`** |
 | `s_console` | 1608 | provider_console | |
@@ -300,11 +316,9 @@ Wartości „zmierzone” pochodzą z mapy; „szacunek” wymaga przebudowania,
 
 | # | Zmiana | Oszczędność | Koszt / ryzyko |
 |---|---|--:|---|
-| 1 | Włączyć `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY` w `sdkconfig.esp32s3` (jak w `sdkconfig.esp32`): `U_PSRAM_BSS` zacznie działać na S3 | **18.1 KiB** (zmierzone: `s_cl`, `s_track`, `s_watch`, `s_mgr`) | wolniejszy dostęp (PSRAM przez cache); te tablice dotykają tylko taski |
-| 2 | Zmierzyć high-water-mark 14 statycznych stosów (`uxTaskGetStackHighWaterMark`) i przyciąć | 64 KiB w puli; realnie **10–25 KiB** (szacunek) | potrzebny pomiar na płytce w najgorszym scenariuszu |
-| 3 | Kolejni kandydaci na `U_PSRAM_BSS`: `sys_device s_slots` 8.5 KiB, `sys_data_provider s_slots` 2.6 KiB, `data_matrix s_slots` 1.5 KiB, `router_work_rb_storage` 4 KiB (jeśli żadne ISR ich nie dotyka i nie zawierają obiektów FreeRTOS) | do **16.6 KiB** | trzeba sprawdzić dostęp z ISR / statyczne obiekty RTOS |
-| 4 | `CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH`, `CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH`, `RINGBUF_PLACE_*_INTO_FLASH`, `LOG_IN_IRAM=n` | **~15–18 KiB** (zmierzone rozmiary archiwów w IRAM) | wolniejsze; malloc/log z ISR przy wyłączonym cache niedozwolone |
-| 5 | `s_log` (sys_log, 3.2 KiB), `s_gpio` (esp_gpio, 2.3 KiB), `s_cl` (ble_central, 1 KiB) z `.data` do `.bss` (inicjalizacja w kodzie) lub `const` dla części stałej | RAM bez zmian, **6.5 KiB flash** | mała zmiana kodu |
+| 1 | Zmierzyć high-water-mark 14 statycznych stosów (`uxTaskGetStackHighWaterMark`) i przyciąć | 64 KiB w puli; realnie **10–25 KiB** (szacunek) | potrzebny pomiar na płytce w najgorszym scenariuszu |
+| 2 | `CONFIG_HEAP_PLACE_FUNCTION_INTO_FLASH`, `CONFIG_FREERTOS_PLACE_FUNCTIONS_INTO_FLASH`, `RINGBUF_PLACE_*_INTO_FLASH`, `LOG_IN_IRAM=n` | **~15–18 KiB** (zmierzone rozmiary archiwów w IRAM) | wolniejsze; malloc/log z ISR przy wyłączonym cache niedozwolone |
+| 3 | `s_gpio` (esp_gpio, 2.3 KiB), `s_cl` (ble_central, 1 KiB) z `.data` do `.bss` (inicjalizacja w kodzie) lub `const` dla części stałej | RAM bez zmian, **3.3 KiB flash** | mała zmiana kodu |
 
 ### Flash
 

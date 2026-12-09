@@ -47,7 +47,7 @@ static struct {
   const sys_session_sub_t* subs[2];  // the rows of a slave's session, of a master's
   uint8_t sub_count[2];
   bool id_due;  // a new board id was saved: the next tick takes it
-} s_state;
+} s_state U_PSRAM_BSS;
 
 #define FOR_EACH_SESSION(s) for (session_t* s = s_state.sessions; s < s_state.sessions + CONFIG_SYS_SESSION_MAX; s++)
 

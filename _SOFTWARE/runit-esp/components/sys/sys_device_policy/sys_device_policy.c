@@ -27,7 +27,7 @@ static struct {
     bool present;  // the device exists (CREATED, not yet REMOVED)
     uint8_t gen;   // the generation of that device (its CREATED): a REMOVED of another one is not its
   } e[SYS_DEVICE_COUNT];
-} s_pol;  // zero at the start (.bss)
+} s_pol U_PSRAM_BSS;  // zero at the start
 
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 

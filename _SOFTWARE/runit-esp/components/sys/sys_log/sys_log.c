@@ -10,6 +10,7 @@
 #include "kconfig/sys_log.h"
 #include "sdkconfig.h"
 #include "sys_log_router.h"
+#include "utils.h"
 
 #define ANSI_ESC  '\x1b'
 #define LEVEL_MAX CONFIG_LOG_MAXIMUM_LEVEL
@@ -20,16 +21,12 @@ _Static_assert(CONFIG_LOG_DEFAULT_LEVEL <= LEVEL_MAX, "the default log level is 
 _Static_assert(ERR_RECORD_MAX <= CMD_DATA_MAX, "an error record must fit a frame");
 
 static struct {
-  portMUX_TYPE lock;  // protects history and part
+  portMUX_TYPE lock;  // protects s_history, history_next, history_count and part
   union {
     sys_log_cfg_t cfg;
     uint32_t cfg_word;  // the three options at once: read and written with atomics only, every log line reads them
   };
   vprintf_like_t console;  // what ESP_LOG wrote to before the hook
-  struct {
-    uint8_t bytes[ERR_RECORD_MAX];
-    uint8_t len;
-  } history[CONFIG_SYS_LOG_ERRORS_KEPT];
   uint32_t history_next;
   uint32_t history_count;
   struct {
@@ -41,6 +38,13 @@ static struct {
     .lock = portMUX_INITIALIZER_UNLOCKED,
     .cfg = {.level = CONFIG_LOG_DEFAULT_LEVEL, .mirror_serial = 0, .trace_errors = 1},
 };
+
+// The last error records, the oldest overwritten; under s_log.lock. Kept apart from s_log, whose lock and initialized
+// options stay in internal RAM, so that the records go to PSRAM.
+static struct {
+  uint8_t bytes[ERR_RECORD_MAX];
+  uint8_t len;
+} s_history[CONFIG_SYS_LOG_ERRORS_KEPT] U_PSRAM_BSS;
 
 // Removes ANSI colour sequences (ESC [ ... letter) and trailing CR/LF in place.
 static size_t clean_line(char* s, size_t len) {
@@ -181,8 +185,8 @@ void sys_log_report(err_h chain, const cmd_req_t* cmd) {
     return;
   }
   portENTER_CRITICAL(&s_log.lock);
-  memcpy(s_log.history[s_log.history_next].bytes, record, len);
-  s_log.history[s_log.history_next].len = (uint8_t)len;
+  memcpy(s_history[s_log.history_next].bytes, record, len);
+  s_history[s_log.history_next].len = (uint8_t)len;
   s_log.history_next = (s_log.history_next + 1u) % CONFIG_SYS_LOG_ERRORS_KEPT;
   if (s_log.history_count < CONFIG_SYS_LOG_ERRORS_KEPT) {
     s_log.history_count++;
@@ -200,8 +204,8 @@ uint32_t sys_log_error_get(uint32_t index, uint8_t* out, uint32_t* total) {
   if (index < s_log.history_count) {
     const uint32_t n = CONFIG_SYS_LOG_ERRORS_KEPT;
     const uint32_t at = (s_log.history_next + n - s_log.history_count + index) % n;  // index 0 = oldest
-    len = s_log.history[at].len;
-    memcpy(out, s_log.history[at].bytes, len);
+    len = s_history[at].len;
+    memcpy(out, s_history[at].bytes, len);
   }
   portEXIT_CRITICAL(&s_log.lock);
   return len;

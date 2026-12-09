@@ -7,6 +7,7 @@
 #include "kconfig/vm_screen_adapter.h"
 #include "vm_obj.h"
 #include "vm_obj_access_core.h"
+#include "utils.h"
 #include "vm_screen_errors.h"
 
 _Static_assert(CONFIG_VM_SCREEN_TEMPLATES_MAX <= UINT8_MAX, "template index fits in u8");
@@ -19,7 +20,7 @@ typedef struct {
   uint8_t text[CONFIG_VM_SCREEN_TEMPLATE_TEXT_MAX];
 } template_entry_t;
 
-static template_entry_t s_templates[CONFIG_VM_SCREEN_TEMPLATES_MAX];
+static U_PSRAM_BSS template_entry_t s_templates[CONFIG_VM_SCREEN_TEMPLATES_MAX];
 static uint32_t s_templates_n;
 
 void vm_screen_template_clear(void) {

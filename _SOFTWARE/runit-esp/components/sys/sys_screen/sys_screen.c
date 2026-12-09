@@ -12,11 +12,12 @@
 #include "sys_screen.h"
 #include "sys_screen_interface.h"
 #include "sys_screen_props.h"
+#include "utils.h"
 
 ERR_MODULE_DEFINE(MODULE_ID_SCREEN, ERR_SYS_SCREEN_MAP)
 
 /** @brief The table (ID n is index n - 1): the engine's object (NULL: free) and its sys_screen_type_e */
-static void *s_objs[CONFIG_SYS_SCREEN_OBJECTS_MAX];
+static U_PSRAM_BSS void *s_objs[CONFIG_SYS_SCREEN_OBJECTS_MAX];
 static uint8_t s_types[CONFIG_SYS_SCREEN_OBJECTS_MAX];
 /** @brief The screen on the display (SYS_SCREEN_ID_NONE: the display's own blank one) */
 static uint8_t s_shown;

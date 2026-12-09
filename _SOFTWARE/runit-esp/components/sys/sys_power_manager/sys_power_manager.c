@@ -92,7 +92,7 @@ static struct {
   bool input_error_reported;
   struct { uint32_t mV, mA; TickType_t at; } pd_req;  // the last USB-PD request sent, and when
   struct { bool ovp, low, critical, over; } latched;
-} s_pm = {.cfg = k_default_cfg, .pd = k_default_pd};
+} s_pm U_PSRAM_BSS;  // set by the start (start_manager), zeroed by the stop: stopped, the getters answer the defaults
 
 U_RECURSIVE_MUTEX_DEFINE(sys_pwrm_mutex);
 
@@ -730,7 +730,7 @@ err_h sys_power_manager_set_config(const sys_power_manager_cfg_t* cfg) {
 
 err_h sys_power_manager_get_config(sys_power_manager_cfg_t* out) {
   U_RMUTEX_GUARD(sys_pwrm_mutex);
-  *out = s_pm.cfg;
+  *out = s_pm.running ? s_pm.cfg : k_default_cfg;
   return NULL;
 }
 
@@ -750,7 +750,7 @@ err_h sys_power_manager_set_pd(const sys_power_pd_t* pd) {
 
 err_h sys_power_manager_get_pd(sys_power_pd_t* out) {
   U_RMUTEX_GUARD(sys_pwrm_mutex);
-  *out = s_pm.pd;
+  *out = s_pm.running ? s_pm.pd : k_default_pd;
   return NULL;
 }
 
@@ -901,8 +901,6 @@ err_h sys_power_manager_stop(void) {
     if (s_pm.subs[i] != 0) err_free(sys_event_unsubscribe(s_pm.subs[i]));
   }
   memset(&s_pm, 0, sizeof(s_pm));
-  s_pm.cfg = k_default_cfg;
-  s_pm.pd = k_default_pd;
   return NULL;
 }
 

@@ -63,3 +63,7 @@ CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
 # CONFIG_ESP_WIFI_NVS_ENABLED is not set
 # CONFIG_LWIP_IPV6 is not set
 # CONFIG_LWIP_DHCPS is not set
+# No interrupt of runIT is an IRAM one (GPIO, UART and SPI are installed without ESP_INTR_FLAG_IRAM): the SPI
+# driver's ISR and the ring buffers' ISR functions run with the cache on and stay in flash, leaving internal RAM free.
+# CONFIG_SPI_MASTER_ISR_IN_IRAM is not set
+CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y

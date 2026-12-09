@@ -36,7 +36,7 @@ static struct {
   uint64_t next_ms;
   bool retry;      // the lock was busy (a flash write): capture on the next pass
   vm_pass_t from;  // the window open at the last capture: a retentive object changed since is captured again
-} s_retain;
+} s_retain U_PSRAM_BSS;
 
 // `n` bytes into the record at `*off`; true when they differ from what was there.
 static bool put(uint32_t* off, const void* src, uint32_t n) {

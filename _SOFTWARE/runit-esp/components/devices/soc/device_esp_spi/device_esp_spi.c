@@ -75,8 +75,8 @@ static int gpio_of(sys_io_pin_t p)
     return p.device == SYS_IO_PIN_NONE_DEVICE ? -1 : (int)p.pin;
 }
 
-/* ISR: callbacki układu z transakcji (w IRAM, zgodnie z CONFIG_SPI_MASTER_ISR_IN_IRAM). */
-static void IRAM_ATTR pre_isr(spi_transaction_t *t)
+/* ISR: callbacki układu z transakcji (we flash: przerwanie SPI nie jest IRAM, działa przy włączonym cache). */
+static void pre_isr(spi_transaction_t *t)
 {
     const trans_t *x = t->user;
     if (x != NULL && x->pre != NULL) {
@@ -84,7 +84,7 @@ static void IRAM_ATTR pre_isr(spi_transaction_t *t)
     }
 }
 
-static void IRAM_ATTR post_isr(spi_transaction_t *t)
+static void post_isr(spi_transaction_t *t)
 {
     const trans_t *x = t->user;
     if (x != NULL && x->done != NULL) {

@@ -12,6 +12,7 @@
 #include "sys_event.h"
 #include "sys_session.h"
 #include "sys_session_events.h"
+#include "utils.h"
 #include "vm_exec.h"
 #include "vm_obj.h"
 
@@ -37,7 +38,7 @@ typedef struct {
 
 /* All under the mutex: bound on the router's task, sampled on the VM's, answered on a router task, dropped under the
    program barrier. */
-static bind_t s_binds[CONFIG_VM_SCREEN_BINDS_MAX];
+static U_PSRAM_BSS bind_t s_binds[CONFIG_VM_SCREEN_BINDS_MAX];
 static uint32_t s_binds_n;
 static uint32_t s_unseen_pass;  // the first VM pass whose changes the sample has not seen yet
 static uint32_t s_calls;        // SETs on their way, of every binding; a reset keeps it: every call is answered

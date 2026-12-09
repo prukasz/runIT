@@ -30,7 +30,7 @@ How the macros work:
 - Start tasks in the component's init behind a guard, `if (h == NULL) U_TASK_START(...)`: starting a task twice re-initializes the running task's TCB.
 - Stack sizes, priorities and depths come from the component's `Kconfig.runit` (`CONFIG_<COMPONENT>_*`), not literals (§2).
 
-A large zeroed static table (a few KB) that only tasks touch is `U_PSRAM_BSS` (`static U_PSRAM_BSS T s_x;`): on the ESP32 it goes to PSRAM (`SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, build.md §2), where the internal heap left before the scheduler starts must hold the tasks the constructors make; on the ESP32-S3 (the option off) and the host it stays where it was. Never for a table an ISR reads, one with a static FreeRTOS object inside (`StaticSemaphore_t`, a stack: a handle is fine) or one with an initializer.
+A zeroed static table or struct that only tasks touch and that is off the hot paths (a module's state, settings, lists, buffers) is `U_PSRAM_BSS` (`static U_PSRAM_BSS T s_x;`): on both targets it goes to PSRAM (`SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, build.md §2), so internal RAM is kept for stacks, DMA and the drivers (on the ESP32 the internal heap left before the scheduler starts must hold the tasks the constructors make); on the host it stays where it was. Never for a table an ISR reads, one read or written with atomics, one with a static FreeRTOS object or a `portMUX_TYPE` inside (`StaticSemaphore_t`, a stack: a handle is fine) or one with an initializer: such fields stay in a struct of their own in internal RAM and the rest goes to PSRAM (`sys_log`'s records), defaults are set by the module's start (`sys_power_manager`).
 
 ### Open `utils.h` fixes
 
