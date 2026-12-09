@@ -1,0 +1,51 @@
+#pragma once
+
+#include <stdint.h>
+
+#include "router_table.h"
+#include "sys_wifi.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Ops under the root key MODULE_ID_WIFI = 0x38, packed, little-endian; contract_wifi.json names them.
+ * Never renumber. The router registers itself (ROUTER_MODULE_REGISTER). */
+
+/** @brief STATUS answer (55 B): current Wi-Fi state, DHCP status, last error, IPv4 and SSID. */
+typedef struct __attribute__((packed)) {
+  uint8_t state;                    /**< sys_wifi_state_t */
+  uint8_t ip_acquired;              /**< 1 = IPv4 address obtained via DHCP */
+  int32_t last_error;               /**< Last driver or socket error code */
+  char ip[SYS_WIFI_IP_MAX];         /**< IPv4 string, NUL-padded */
+  char ssid[SYS_WIFI_SSID_MAX];     /**< Configured SSID, NUL-padded */
+} sys_wifi_status_t;
+
+_Static_assert(sizeof(sys_wifi_status_t) == 55u, "sys_wifi_status_t wire size");
+
+/** @brief CONFIG mirror (98 B): Wi-Fi credentials; read returns SSID with password zeroed. */
+typedef struct __attribute__((packed)) {
+  char ssid[SYS_WIFI_SSID_MAX];         /**< Wi-Fi SSID, NUL-terminated (1..32 chars) */
+  char password[SYS_WIFI_PASSWORD_MAX]; /**< Wi-Fi password, NUL-terminated (0..64 chars) */
+} sys_wifi_config_t;
+
+_Static_assert(sizeof(sys_wifi_config_t) == 98u, "sys_wifi_config_t wire size");
+
+/**
+ * @brief Wi-Fi router command table: X(P, OP_NAME, op code, key_t, value_t, flags) (cmd_table.h).
+ * Sides: STATUS R, CONFIG R/W (mirror), CONNECT W, DISCONNECT W.
+ */
+#define WIFI_OPERATIONS(X, P)                                          \
+  X(P, OP_STATUS,     0x01, cmd_none_t, sys_wifi_status_t, 0)          \
+  X(P, OP_CONFIG,     0x02, cmd_none_t, sys_wifi_config_t, 0)          \
+  X(P, OP_CONNECT,    0x03, cmd_none_t, cmd_none_t,        0)          \
+  X(P, OP_DISCONNECT, 0x04, cmd_none_t, cmd_none_t,        0)
+
+CMD_TABLE_DECLARE(WIFI)
+
+/** @brief Wi-Fi configuration and status router under MODULE_ID_WIFI. */
+ROUTER_MODULE_DECLARE(sys_wifi_router);
+
+#ifdef __cplusplus
+}
+#endif

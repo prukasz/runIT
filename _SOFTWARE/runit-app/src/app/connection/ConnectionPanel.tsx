@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { BluetoothOff, ChevronDown, ChevronUp, Loader2, Plug, Unplug } from 'lucide-react'
-import type { LinkState } from '@backend'
+import { mqttSessionTopic } from '@backend'
+import type { LinkState, TransportKind } from '@backend'
 import type { Perspective } from '../remote/remote'
-import { Button, ChoiceField, Switch } from '@ui/components'
+import { Badge, Button, ChoiceField, FormRow, NumberField, SegmentedSwitch, Switch, TextField } from '@ui/components'
 import type { useLink } from './useLink'
 
 /** The link on its way up or up: the state a board's row names (`status`), and the one connection button: its colour and icon say
@@ -12,6 +13,11 @@ const LINK_VIEW: Partial<Record<LinkState, { status: string; label: string; tone
   reconnecting: { status: 'Reconnecting…', label: 'Cancel', tone: 'is-lost', Icon: Loader2 },
   connected: { status: 'Connected', label: 'Disconnect', tone: 'is-ok', Icon: Unplug },
 }
+
+const TRANSPORT_OPTIONS: readonly (readonly [TransportKind, string])[] = [
+  ['ble', 'Bluetooth'],
+  ['mqtt', 'MQTT'],
+]
 
 /** A board linked to the main one, as its row shows it. */
 export interface LinkedRow {
@@ -49,9 +55,9 @@ function BoardRow({ status, tone, name, detail, detailTitle, active, onShow }: {
   )
 }
 
-/** The right panel when the connection button is open: the board the app connects to and the boards linked to it, each a row (its
- *  state, its name, its address folded under it), the one connection button, the boards nearby to pick from (desktop app), forgetting
- *  the board and connecting automatically. */
+/** The right panel when the connection button is open: the transport (Bluetooth or MQTT), the board the app connects to and the boards
+ *  linked to it, each a row (its state, its name, its address or topic folded under it), the one connection button, then for Bluetooth the
+ *  boards nearby to pick from (desktop app), forgetting the board and connecting automatically, for MQTT the broker and the board's name. */
 export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, auto, onAuto }: {
   /** The app's own connection (useLink). */
   main: ReturnType<typeof useLink>
@@ -63,7 +69,7 @@ export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, aut
   auto: boolean
   onAuto: (on: boolean) => void
 }) {
-  const { state, board, searching, bluetoothOff, reason, available, scan } = main
+  const { state, board, searching, bluetoothOff, reason, available, scan, transport, mqtt } = main
   const many = linked.length > 0
   const up = state === 'connected' || state === 'reconnecting'
   // With the computer's Bluetooth off nothing is looked for (only whether it is on again): nothing to stop.
@@ -72,11 +78,20 @@ export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, aut
     : down ? undefined
     : searching && !up ? { status: scan?.length ? 'Pick a board' : 'Looking for the board…', label: 'Stop looking', tone: 'is-warn', Icon: Loader2 }
     : LINK_VIEW[state]
+  const ble = transport === 'ble'
+  const brokerConnected = mqtt.status.state === 'connected'
+  const brokerConnecting = mqtt.status.state === 'connecting'
+  const brokerLocked = brokerConnected || brokerConnecting
+  const sessionTopic = mqttSessionTopic(mqtt.config.boardName)
+  const mainName = ble ? board?.name ?? 'no board' : mqtt.config.boardName
+  const mainDetail = ble ? board?.address : sessionTopic
   return (
     <div className="connection-panel">
+      <SegmentedSwitch label="Connection transport" options={TRANSPORT_OPTIONS} value={transport} onChange={(next) => void main.setTransport(next)} />
       <div className="connection-boards">
-        <BoardRow status={view?.status ?? 'Not connected'} {...(view ? { tone: view.tone } : {})} name={board?.name ?? 'no board'}
-          {...(board?.address ? { detail: board.address } : {})} detailTitle="The board's Bluetooth address: the desktop app finds it by this"
+        <BoardRow status={view?.status ?? 'Not connected'} {...(view ? { tone: view.tone } : {})} name={mainName}
+          {...(mainDetail ? { detail: mainDetail } : {})}
+          detailTitle={ble ? "The board's Bluetooth address: the desktop app finds it by this" : 'MQTT topic carrying the board session'}
           {...(many ? { active: shown === 'main', ...(onShow ? { onShow: () => onShow('main') } : {}) } : {})} />
         {linked.map((r) => {
           const v = LINK_VIEW[r.state]
@@ -85,7 +100,7 @@ export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, aut
             active={id !== undefined && shown === id} {...(id !== undefined && onShow ? { onShow: () => onShow(id) } : {})} />
         })}
       </div>
-      {!available && <p className="connection-error">This browser has no Web Bluetooth. Use Chrome or Edge.</p>}
+      {ble && !available && <p className="connection-error">This browser has no Web Bluetooth. Use Chrome or Edge.</p>}
       {reason && state !== 'connected' && <p className={searching ? undefined : 'connection-error'}>{reason}</p>}
       <div className="connection-actions">
         <Button block className={`connection-state ${view?.tone ?? ''}`} disabled={!available || bluetoothOff}
@@ -94,15 +109,63 @@ export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, aut
           {view?.label ?? 'Connect'}
         </Button>
       </div>
-      {scan && (
-        <ChoiceField<string> value={undefined} placeholder={scan.length ? 'Pick a board' : 'Looking for boards…'}
-          choices={scan.map((found) => ({ value: found.id, label: found.name || found.id }))}
-          onChange={(id) => { if (id) main.choose(id) }} />
+      {ble ? (
+        <>
+          {scan && (
+            <ChoiceField<string> value={undefined} placeholder={scan.length ? 'Pick a board' : 'Looking for boards…'}
+              choices={scan.map((found) => ({ value: found.id, label: found.name || found.id }))}
+              onChange={(id) => { if (id) main.choose(id) }} />
+          )}
+          <div className="connection-actions">
+            <Button block disabled={!available || !board} onClick={() => void main.forget()}>Forget device</Button>
+          </div>
+          <Switch checked={auto} onChange={onAuto} label="Connect automatically" />
+        </>
+      ) : (
+        <>
+          <div className="connection-board">
+            <span className="connection-board-label">MQTT broker</span>
+            <Badge tone={brokerConnected ? 'success' : brokerConnecting ? 'warning' : 'neutral'}>
+              {brokerConnected ? 'connected' : brokerConnecting ? 'connecting…' : 'offline'}
+            </Badge>
+          </div>
+          {mqtt.hasTcp ? (
+            <div className="connection-mqtt-fields">
+              <FormRow label="Broker host">
+                <TextField value={mqtt.config.host} placeholder="127.0.0.1" disabled={brokerLocked} onChange={(e) => mqtt.setConfig({ host: e.target.value })} />
+              </FormRow>
+              <FormRow label="Port">
+                <NumberField value={mqtt.config.port} min={1} max={65535} integer disabled={brokerLocked} onCommit={(port) => mqtt.setConfig({ port })} />
+              </FormRow>
+            </div>
+          ) : (
+            <div className="connection-mqtt-fields">
+              <FormRow label="WebSocket URL">
+                <TextField value={mqtt.config.wsUrl} placeholder="ws://localhost:9001" disabled={brokerLocked} onChange={(e) => mqtt.setConfig({ wsUrl: e.target.value })} />
+              </FormRow>
+              <p>Browsers connect via MQTT over WebSocket. Use the desktop app for TCP port 1883.</p>
+            </div>
+          )}
+          <div className="connection-broker-actions">
+            {brokerConnected ? (
+              <Button block size="sm" onClick={() => void mqtt.disconnectBroker()}>
+                <Unplug aria-hidden="true" />Disconnect broker
+              </Button>
+            ) : (
+              <Button block size="sm" disabled={brokerConnecting} onClick={() => void mqtt.connectBroker().catch(() => undefined)}>
+                <Plug aria-hidden="true" />{brokerConnecting ? 'Connecting broker…' : 'Connect broker'}
+              </Button>
+            )}
+          </div>
+          {mqtt.status.error && !brokerConnected && <p className="connection-error">{mqtt.status.error}</p>}
+          <div className="connection-mqtt-fields">
+            <FormRow label="Board name">
+              <TextField value={mqtt.config.boardName} placeholder="runit" disabled={up || state === 'connecting'}
+                onChange={(e) => mqtt.setConfig({ boardName: e.target.value })} />
+            </FormRow>
+          </div>
+        </>
       )}
-      <div className="connection-actions">
-        <Button block disabled={!available || !board} onClick={() => void main.forget()}>Forget device</Button>
-      </div>
-      <Switch checked={auto} onChange={onAuto} label="Connect automatically" />
     </div>
   )
 }

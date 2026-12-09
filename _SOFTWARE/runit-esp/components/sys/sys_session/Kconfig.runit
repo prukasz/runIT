@@ -2,7 +2,7 @@ menu "sys_session"
 
     config SYS_SESSION_MAX
         int "Sessions"
-        default 4
+        default 8
         range 1 16
         help
           Sessions: providers with a peer on them, a board or a client.

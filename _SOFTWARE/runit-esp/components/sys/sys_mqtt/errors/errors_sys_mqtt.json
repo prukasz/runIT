@@ -1,0 +1,58 @@
+{
+  "$schema": "../../../../../templates/error-texts.schema.json",
+  "module": "MODULE_ID_MQTT",
+  "errors": {
+    "ERR_MQTT_BAD_ARG": {
+      "message": "Invalid MQTT argument or parameter",
+      "hint": "Check pointers, topic names, and payload lengths."
+    },
+    "ERR_MQTT_NOT_CONNECTED": {
+      "message": "MQTT client is not connected to broker",
+      "hint": "Wait for Wi-Fi and MQTT session establishment before sending."
+    },
+    "ERR_MQTT_CONNECT_FAIL": {
+      "message": "MQTT broker rejected connection with code {return_code}",
+      "hint": "Check client ID, credentials, and broker access permissions."
+    },
+    "ERR_MQTT_TIMEOUT": {
+      "message": "MQTT operation timed out after {timeout_ms} ms",
+      "hint": "Check network latency and Keep-Alive settings."
+    },
+    "ERR_MQTT_BUFFER_FULL": {
+      "message": "MQTT buffer full: needed {needed_len} bytes but only {buffer_len} bytes available",
+      "hint": "Reduce payload size or wait for previous packets to leave."
+    },
+    "ERR_MQTT_SUB_FAIL": {
+      "message": "Broker rejected subscription for packet {msg_id} (code {return_code})",
+      "hint": "Check topic permissions (ACL) on the broker."
+    },
+    "ERR_MQTT_PROTOCOL": {
+      "message": "MQTT protocol violation or malformed packet (type {packet_type})",
+      "hint": "Ensure server adheres to MQTT 3.1.1 specification."
+    },
+    "ERR_MQTT_TRANSPORT": {
+      "message": "MQTT transport send or receive failed with code {code}",
+      "hint": "Verify underlying TCP socket / Wi-Fi connection."
+    },
+    "ERR_MQTT_MUTEX_TIMEOUT": {
+      "message": "Could not acquire MQTT TX mutex within {wait_ms} ms",
+      "hint": "Another task may be holding the transmission socket."
+    },
+    "ERR_MQTT_NO_MEM": {
+      "message": "Failed to allocate memory for MQTT mutex or ringbuffer",
+      "hint": "Check FreeRTOS heap availability."
+    },
+    "ERR_MQTT_PROVIDER_FULL": {
+      "message": "All MQTT provider slots are in use (limit: {count})",
+      "hint": "Destroy an unused MQTT provider before creating a new one."
+    },
+    "ERR_MQTT_PROVIDER_EXISTS": {
+      "message": "MQTT provider {id} already exists",
+      "hint": "Choose a different provider ID."
+    },
+    "ERR_MQTT_TOPIC_TOO_LONG": {
+      "message": "Topic length {len} exceeds limit of {max_len} bytes",
+      "hint": "Use a shorter topic string."
+    }
+  }
+}

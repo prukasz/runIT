@@ -7,6 +7,15 @@ export interface ScanResult {
   readonly name: string
 }
 
+export interface DesktopMqttBridge {
+  connect(host: string, port: number): Promise<number>
+  write(id: number, data: Uint8Array): Promise<void>
+  close(id: number): void
+  onData(handler: (id: number, data: Uint8Array) => void): () => void
+  onClosed(handler: (id: number) => void): () => void
+  onError(handler: (id: number, message: string) => void): () => void
+}
+
 export interface Desktop {
   /** The board to pick as soon as the scan sees it; `null`: the scan goes to `onDevices` for the user to choose. */
   want(id: string | null): void
@@ -22,6 +31,8 @@ export interface Desktop {
   onDevices(handler: (devices: readonly ScanResult[]) => void): () => void
   /** The window is closing: `handler` runs first (the window waits for it, a short while at most). */
   onLeaving(handler: () => Promise<void>): () => void
+  /** Raw TCP socket bridge for MQTT brokers in the desktop app. */
+  readonly mqtt?: DesktopMqttBridge
 }
 
 const scope = globalThis as { runitDesktop?: Desktop; __runitGesture?: () => void }

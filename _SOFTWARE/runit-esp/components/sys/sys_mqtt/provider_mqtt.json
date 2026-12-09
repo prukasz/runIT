@@ -1,0 +1,75 @@
+{
+  "$schema": "../../../../templates/provider.schema.json",
+  "schemaVersion": 1,
+  "kind": "provider-definition",
+  "id": "mqtt",
+  "alias": "MQTT topic channel",
+  "description": "One MQTT pub/sub topic pair as a data matrix provider. Framed mode carries runIT session frames (app session or board-to-board session via SESSION ATTACH); raw mode carries arbitrary payloads (logs, telemetry, user topics).",
+  "type": "SYS_DATA_PROVIDER_TYPE_MQTT",
+  "config": {
+    "struct": "sys_mqtt_provider_cfg_t",
+    "size": 130,
+    "fields": [
+      {
+        "id": "pub_topic",
+        "label": "Publish topic",
+        "type": "string",
+        "raw_type": "string",
+        "size": 64,
+        "offset": 0,
+        "default": "",
+        "description": "Outgoing TX MQTT topic (NUL-terminated; empty disables TX)"
+      },
+      {
+        "id": "sub_topic",
+        "label": "Subscribe topic",
+        "type": "string",
+        "raw_type": "string",
+        "size": 64,
+        "offset": 64,
+        "default": "",
+        "description": "Incoming RX MQTT topic (NUL-terminated; empty disables RX)"
+      },
+      {
+        "id": "flags",
+        "label": "Flags",
+        "type": "bitmask",
+        "raw_type": "u8",
+        "size": 1,
+        "offset": 128,
+        "description": "provider_mqtt_flag: PROVIDER_MQTT_FRAMED carries session frames (app or board-to-board); 0 = raw bytes",
+        "bits": [
+          {
+            "bit": 0,
+            "label": "Framed"
+          }
+        ],
+        "default": 0
+      },
+      {
+        "id": "rx_flags",
+        "label": "RX flags",
+        "type": "bitmask",
+        "raw_type": "u8",
+        "size": 1,
+        "offset": 129,
+        "description": "cmd_send_flag of each received message sent out of the port (CMD_SEND_NOWAIT recommended)",
+        "bits": [
+          {
+            "bit": 0,
+            "label": "Urgent"
+          },
+          {
+            "bit": 1,
+            "label": "Spare"
+          },
+          {
+            "bit": 2,
+            "label": "No wait"
+          }
+        ],
+        "default": 4
+      }
+    ]
+  }
+}

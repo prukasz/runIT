@@ -1,0 +1,64 @@
+menu "MQTT (sys_mqtt)"
+
+    config SYS_MQTT_PROVIDERS_MAX
+        int "Maximum MQTT topic providers"
+        default 8
+        range 1 16
+        help
+            Maximum concurrent MQTT providers (4 system providers plus runtime board-to-board and raw topic channels).
+
+    config SYS_MQTT_TX_RB_SIZE
+        int "MQTT normal TX ring buffer size (bytes)"
+        default 4096
+        range 1024 16384
+        help
+            Shared NOSPLIT ring buffer capacity for normal-priority MQTT outgoing frames.
+
+    config SYS_MQTT_URGENT_RB_SIZE
+        int "MQTT urgent TX ring buffer size (bytes)"
+        default 2048
+        range 1024 8192
+        help
+            Shared NOSPLIT ring buffer capacity for urgent MQTT outgoing frames (sent before normal TX).
+
+    config SYS_MQTT_DEFAULT_BROKER_HOST
+        string "Default MQTT broker host or IPv4"
+        default "192.168.1.100"
+        help
+            Initial MQTT broker hostname or IPv4 address used at boot (changeable at runtime via MQTT CONFIG).
+
+    config SYS_MQTT_DEFAULT_BROKER_PORT
+        int "Default MQTT broker TCP port"
+        default 1883
+        range 1 65535
+        help
+            Initial MQTT broker TCP port (standard unencrypted MQTT port is 1883).
+
+    config SYS_MQTT_DEFAULT_CLIENT_ID
+        string "Default MQTT client ID"
+        default "runit-esp"
+        help
+            Default MQTT client identifier (max 31 chars; changeable at runtime via MQTT CONFIG).
+
+    config SYS_MQTT_WORKER_STACK_SIZE
+        int "MQTT worker task stack size (bytes)"
+        default 4096
+        range 2048 16384
+        help
+            Stack size in bytes for the FreeRTOS mqtt_worker task.
+
+    config SYS_MQTT_WORKER_TASK_PRIO
+        int "MQTT worker task priority"
+        default 5
+        range 1 20
+        help
+            FreeRTOS priority of the mqtt_worker task.
+
+    config SYS_MQTT_RECONNECT_BACKOFF_MS
+        int "MQTT reconnect backoff delay (ms)"
+        default 5000
+        range 500 60000
+        help
+            Delay before retrying Wi-Fi, TCP, or MQTT connection after a link failure.
+
+endmenu

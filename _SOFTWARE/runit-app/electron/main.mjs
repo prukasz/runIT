@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, session } from 'electron'
+import net from 'node:net'
 import { fileURLToPath } from 'node:url'
 
 /*
@@ -77,6 +78,61 @@ const createWindow = () => {
   ipcMain.handle('ble:gesture', async (event) => {
     if (own(event)) await window.webContents.executeJavaScript('globalThis.__runitGesture?.()', true)
   })
+  // Raw TCP socket bridge for MQTT brokers (browsers only have WebSocket; the desktop app talks directly to port 1883).
+  const mqttSockets = new Map()
+  let nextMqttId = 1
+  const sendToWindow = (channel, ...args) => { if (!window.isDestroyed()) window.webContents.send(channel, ...args) }
+  ipcMain.handle('mqtt:connect', (event, host, port) => {
+    if (!own(event)) return Promise.reject(new Error('Invalid sender'))
+    if (typeof host !== 'string' || !host.trim()) return Promise.reject(new Error('Broker host is required'))
+    if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return Promise.reject(new Error('Broker port must be 1..65535'))
+    return new Promise((resolve, reject) => {
+      const id = nextMqttId++
+      let settled = false
+      const socket = net.createConnection({ host: host.trim(), port })
+      socket.setNoDelay(true)
+      const timer = setTimeout(() => {
+        if (settled) return
+        settled = true
+        socket.destroy()
+        reject(new Error(`Timed out connecting to ${host.trim()}:${port}`))
+      }, 10_000)
+      socket.once('connect', () => {
+        clearTimeout(timer)
+        settled = true
+        mqttSockets.set(id, socket)
+        socket.on('data', (chunk) => sendToWindow('mqtt:data', id, new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength)))
+        socket.on('error', (err) => sendToWindow('mqtt:error', id, err.message))
+        socket.on('close', () => {
+          mqttSockets.delete(id)
+          sendToWindow('mqtt:closed', id)
+        })
+        resolve(id)
+      })
+      socket.once('error', (err) => {
+        clearTimeout(timer)
+        if (!settled) {
+          settled = true
+          reject(err)
+        }
+      })
+    })
+  })
+  ipcMain.handle('mqtt:write', (event, id, data) => {
+    if (!own(event)) return Promise.reject(new Error('Invalid sender'))
+    const socket = mqttSockets.get(id)
+    if (!socket || socket.destroyed) return Promise.reject(new Error('MQTT socket is closed'))
+    return new Promise((resolve, reject) => {
+      socket.write(Buffer.from(data), (err) => (err ? reject(err) : resolve()))
+    })
+  })
+  ipcMain.on('mqtt:close', (event, id) => {
+    if (!own(event)) return
+    const socket = mqttSockets.get(id)
+    if (!socket) return
+    mqttSockets.delete(id)
+    socket.destroy()
+  })
   // Closing the window lets the page say goodbye to the board first (SYS BYE, then the link dropped: the board drops it
   // too and advertises at once); a page that does not answer in time is closed anyway.
   let leaving = false
@@ -90,12 +146,17 @@ const createWindow = () => {
     window.webContents.send('app:leaving')
   })
   window.on('closed', () => {
+    for (const socket of mqttSockets.values()) socket.destroy()
+    mqttSockets.clear()
     ipcMain.removeAllListeners('app:left')
     ipcMain.removeAllListeners('ble:want')
     ipcMain.removeAllListeners('ble:select')
     ipcMain.removeHandler('ble:gesture')
     ipcMain.removeHandler('zoom:get')
     ipcMain.removeAllListeners('zoom:set')
+    ipcMain.removeHandler('mqtt:connect')
+    ipcMain.removeHandler('mqtt:write')
+    ipcMain.removeAllListeners('mqtt:close')
   })
 
   // `npm run app` serves the page with Vite; the packaged app loads the built page.

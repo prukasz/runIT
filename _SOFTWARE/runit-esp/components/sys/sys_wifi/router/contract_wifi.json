@@ -1,0 +1,150 @@
+{
+  "$schema": "../../../../../templates/contract.schema.json",
+  "schemaVersion": 3,
+  "kind": "service-definition",
+  "scope": "system",
+  "id": "WIFI",
+  "router_key": 56,
+  "alias": "Wi-Fi (STA configuration and status)",
+  "description": "Configures Wi-Fi station credentials, connects or disconnects the AP link, and reads IPv4 status.",
+  "category": "system",
+  "record": "SYS_ACTIONS_ID_WIFI",
+  "commands": [
+    {
+      "id": "STATUS",
+      "op": 1,
+      "symbol": "WIFI_OP_STATUS",
+      "label": "Read Wi-Fi status",
+      "description": "Returns the Wi-Fi state machine state, DHCP IPv4 flag, last driver/socket error, IPv4 address, and configured SSID.",
+      "read": {
+        "returns": {
+          "struct": "sys_wifi_status_t",
+          "fields": [
+            {
+              "id": "state",
+              "label": "State",
+              "type": "enum",
+              "enum": "sys_wifi_state_t",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 0,
+              "description": "Current Wi-Fi connection state"
+            },
+            {
+              "id": "ip_acquired",
+              "label": "IP acquired",
+              "type": "boolean",
+              "raw_type": "u8",
+              "size": 1,
+              "offset": 1,
+              "description": "1 = IPv4 address acquired via DHCP"
+            },
+            {
+              "id": "last_error",
+              "label": "Last error",
+              "type": "integer",
+              "raw_type": "i32",
+              "size": 4,
+              "offset": 2,
+              "description": "Last ESP-IDF driver or lwIP socket error code"
+            },
+            {
+              "id": "ip",
+              "label": "IPv4 address",
+              "type": "string",
+              "raw_type": "string",
+              "size": 16,
+              "offset": 6,
+              "description": "Assigned IPv4 address, NUL-padded"
+            },
+            {
+              "id": "ssid",
+              "label": "SSID",
+              "type": "string",
+              "raw_type": "string",
+              "size": 33,
+              "offset": 22,
+              "description": "Configured Wi-Fi SSID, NUL-padded"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "CONFIG",
+      "op": 2,
+      "symbol": "WIFI_OP_CONFIG",
+      "label": "Wi-Fi credentials",
+      "description": "Sets or reads Wi-Fi station credentials (read returns SSID with an empty password field).",
+      "tags": ["app"],
+      "read": {
+        "returns": {
+          "struct": "sys_wifi_config_t",
+          "fields": [
+            {
+              "id": "ssid",
+              "label": "SSID",
+              "type": "string",
+              "raw_type": "string",
+              "size": 33,
+              "offset": 0,
+              "description": "Wi-Fi network SSID (1..32 chars, NUL-terminated)"
+            },
+            {
+              "id": "password",
+              "label": "Password",
+              "type": "string",
+              "raw_type": "string",
+              "size": 65,
+              "offset": 33,
+              "description": "Wi-Fi password (empty on read)"
+            }
+          ]
+        }
+      },
+      "write": {
+        "args": {
+          "struct": "sys_wifi_config_t",
+          "fields": [
+            {
+              "id": "ssid",
+              "label": "SSID",
+              "type": "string",
+              "raw_type": "string",
+              "size": 33,
+              "offset": 0,
+              "description": "Wi-Fi network SSID (1..32 chars, NUL-terminated)"
+            },
+            {
+              "id": "password",
+              "label": "Password",
+              "type": "string",
+              "raw_type": "string",
+              "size": 65,
+              "offset": 33,
+              "description": "Wi-Fi network password (0..64 chars, NUL-terminated; empty for open networks)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "CONNECT",
+      "op": 3,
+      "symbol": "WIFI_OP_CONNECT",
+      "label": "Connect Wi-Fi",
+      "description": "Connects to the configured access point and waits for DHCP IPv4.",
+      "tags": ["app"],
+      "write": {}
+    },
+    {
+      "id": "DISCONNECT",
+      "op": 4,
+      "symbol": "WIFI_OP_DISCONNECT",
+      "label": "Disconnect Wi-Fi",
+      "description": "Disconnects from the access point and closes any open TCP socket.",
+      "tags": ["app"],
+      "write": {}
+    }
+  ]
+}
