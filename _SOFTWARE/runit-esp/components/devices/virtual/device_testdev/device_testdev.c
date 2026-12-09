@@ -24,7 +24,12 @@
  *   EVENT    ON_EVENT counts the events it is given and keeps the last (OP_HEARD); OP_LISTEN subscribes it.
  * SUSPEND is the safe state of a real device: outputs low, PWM and DAC 0, bridges coasting, the regulator off, the
  * supply off. RESUME restores nothing. RESET returns every setting to its default.
+ * Linked only with CONFIG_DEVICE_TESTDEV (runit.config): off, the file is empty and the type is not in the image.
  */
+#include "kconfig/device_testdev.h"
+
+#if CONFIG_DEVICE_TESTDEV
+
 #include <string.h>
 
 #include "esp_log.h"
@@ -1124,3 +1129,5 @@ static const sys_device_op_t k_ops[] = {
 };
 
 SYS_DEVICE_TYPE_DEFINE(TESTDEV, testdev_cfg_t, create, suspend, resume, k_ops)
+
+#endif /* CONFIG_DEVICE_TESTDEV */

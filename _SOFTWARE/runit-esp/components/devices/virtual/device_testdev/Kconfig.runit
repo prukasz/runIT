@@ -1,0 +1,11 @@
+menu "device_testdev"
+
+    config DEVICE_TESTDEV
+        bool "Link the test device (testdev)"
+        default y
+        help
+          The test device: every contract, no hardware, for the tests on a board (tools/test_*.py,
+          session_client.py --smoke, ble_client.py --smoke) and the app's hardware suite. Off, its type is
+          not in the image and creating one is refused as an unknown type.
+
+endmenu

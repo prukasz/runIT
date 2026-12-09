@@ -1,0 +1,85 @@
+menu "sys_render (LVGL)"
+
+    config SYS_RENDER_REFRESH_HZ_MIN
+        int "Slowest refresh rate INSTALL takes (Hz)"
+        default 1
+        range 1 255
+        help
+          The min of refresh_hz in contract_render.json follows it.
+
+    config SYS_RENDER_REFRESH_HZ_MAX
+        int "Fastest refresh rate INSTALL takes (Hz)"
+        default 60
+        range 1 255
+        help
+          The max of refresh_hz in contract_render.json follows it.
+
+    config SYS_RENDER_HEAP_BYTES_MIN
+        int "Smallest LVGL pool INSTALL takes (B)"
+        default 32768
+        range 8192 1048576
+        help
+          LVGL's own heap (LV_MEM_SIZE in lvgl_impl/lv_conf.h) is built on this many bytes of the pool; the rest of
+          the pool is added as a second one. The min of heap_bytes in contract_render.json follows it.
+
+    config SYS_RENDER_HEAP_BYTES_MAX
+        int "Largest LVGL pool INSTALL takes (B)"
+        default 204800
+        range 8192 4194304
+        help
+          Sizes the index of LVGL's allocator (LV_MEM_POOL_EXPAND_SIZE = this - SYS_RENDER_HEAP_BYTES_MIN). The max
+          of heap_bytes in contract_render.json follows it.
+
+    config SYS_RENDER_POOL_RESERVE_BYTES
+        int "Pool kept free for what LVGL allocates by itself (B)"
+        default 2048
+        range 0 65536
+        help
+          sys_render_pool_check refuses an object that would leave less than this free.
+
+    config SYS_RENDER_FLUSH_TIMEOUT_MS
+        int "Longest wait for the end of a FLUSH (ms)"
+        default 200
+        range 10 5000
+
+    config SYS_RENDER_BUF_LINES
+        int "Rows of the panel in one draw buffer"
+        default 20
+        range 1 480
+        help
+          Whole rows of the panel's native width, before the display's flush_max limits them.
+
+    config SYS_RENDER_BUF_COUNT
+        int "Draw buffers (2: double buffering)"
+        default 2
+        range 1 2
+
+    config SYS_RENDER_TASK_STACK
+        int "Render task stack (B)"
+        default 8192
+        range 4096 32768
+        help
+          LVGL's software renderer and the label layout need about 4.4 KB.
+
+    config SYS_RENDER_TASK_PRIORITY
+        int "Render task priority"
+        default 5
+        range 1 24
+        help
+          Equal to router work and console RX, so console polling does not preempt a frame in progress.
+
+    config SYS_RENDER_TASK_CORE
+        int "Core of the render task (dual-core chips)"
+        default 1
+        range 0 1
+        help
+          Core 1 keeps BLE, esp_timer and SPI interrupts on core 0 from preempting the rendering.
+
+    config SYS_RENDER_TASK_SLEEP_MAX_MS
+        int "Longest sleep of the render task while running (ms)"
+        default 100
+        range 10 1000
+        help
+          sys_render_unlock wakes it at once on a change of a widget.
+
+endmenu

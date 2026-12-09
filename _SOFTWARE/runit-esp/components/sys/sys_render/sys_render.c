@@ -11,7 +11,7 @@
 #include "board_time.h"
 #include "sys_device.h"
 #include "sys_device_events.h"
-#include "sys_render/config/sys_render_config.h"
+#include "kconfig/sys_render.h"
 #include "sys_render/internal/sys_render_internal.h"
 #include "sys_render/sys_render.h"
 #include "sys_render/sys_render_buff_interface.h"
@@ -60,7 +60,7 @@ typedef struct {
     uint8_t rotation;                /**< sys_display_orientation_e */
     bool engine_up;                  /**< The engine's init worked: deinit is due */
     void *pool;                      /**< The engine's pool */
-    void *buf[SYS_RENDER_BUF_COUNT]; /**< The draw buffers */
+    void *buf[CONFIG_SYS_RENDER_BUF_COUNT]; /**< The draw buffers */
     void *display;                   /**< The engine's display */
     uint16_t sub[SUB_COUNT];         /**< Handles of the subscriptions */
     uint8_t subs;                    /**< How many subscriptions were made */
@@ -85,7 +85,7 @@ U_RECURSIVE_MUTEX_DEFINE(s_lock);
 /* The end of the flush in flight: given by the display's done (ISR), taken by wait */
 U_BINARY_SEM_DEFINE(s_flush_done);
 /* The render task (not in TDD): started by the first install, runs sys_render_task_step */
-U_TASK_DEFINE(s_task, SYS_RENDER_TASK_STACK);
+U_TASK_DEFINE(s_task, CONFIG_SYS_RENDER_TASK_STACK);
 
 static void finish_flush(bool reset_on_timeout);
 static void start_task(void);
@@ -113,7 +113,7 @@ static void release(void)
     if (s.engine_up) {
         sys_render_driver.deinit();
     }
-    for (uint32_t i = 0; i < SYS_RENDER_BUF_COUNT; i++) {
+    for (uint32_t i = 0; i < CONFIG_SYS_RENDER_BUF_COUNT; i++) {
         board_mem_free(s.buf[i]);
     }
     board_mem_free(s.pool);
@@ -140,12 +140,12 @@ static void set_state(sys_render_state_e state)
 
 static err_h check_install_args(const sys_render_install_t *in)
 {
-    ERR_CHECK_IN_RANGE(in->refresh_hz, SYS_RENDER_REFRESH_HZ_MIN, SYS_RENDER_REFRESH_HZ_MAX,
+    ERR_CHECK_IN_RANGE(in->refresh_hz, CONFIG_SYS_RENDER_REFRESH_HZ_MIN, CONFIG_SYS_RENDER_REFRESH_HZ_MAX,
                        ERR_RENDER_REFRESH_HZ_OUT_OF_RANGE, .refresh_hz = in->refresh_hz,
-                       .min = SYS_RENDER_REFRESH_HZ_MIN, .max = SYS_RENDER_REFRESH_HZ_MAX);
-    ERR_CHECK_IN_RANGE(in->heap_bytes, SYS_RENDER_HEAP_BYTES_MIN, SYS_RENDER_HEAP_BYTES_MAX,
+                       .min = CONFIG_SYS_RENDER_REFRESH_HZ_MIN, .max = CONFIG_SYS_RENDER_REFRESH_HZ_MAX);
+    ERR_CHECK_IN_RANGE(in->heap_bytes, CONFIG_SYS_RENDER_HEAP_BYTES_MIN, CONFIG_SYS_RENDER_HEAP_BYTES_MAX,
                        ERR_RENDER_HEAP_BYTES_OUT_OF_RANGE, .heap_bytes = in->heap_bytes,
-                       .min = SYS_RENDER_HEAP_BYTES_MIN, .max = SYS_RENDER_HEAP_BYTES_MAX);
+                       .min = CONFIG_SYS_RENDER_HEAP_BYTES_MIN, .max = CONFIG_SYS_RENDER_HEAP_BYTES_MAX);
     return NULL;
 }
 
@@ -179,7 +179,7 @@ static err_h read_panel(uint8_t id, panel_t *panel)
     ERR_CHECK(geometry.flush_max >= row, ERR_RENDER_ROW_EXCEEDS_FLUSH_MAX, .id = id,
               .flush_max = geometry.flush_max, .row = row);
     uint32_t lines = geometry.flush_max / row;
-    lines = lines < SYS_RENDER_BUF_LINES ? lines : SYS_RENDER_BUF_LINES;
+    lines = lines < CONFIG_SYS_RENDER_BUF_LINES ? lines : CONFIG_SYS_RENDER_BUF_LINES;
     panel->buf_bytes = row * lines;
     return NULL;
 }
@@ -237,11 +237,11 @@ static void finish_flush(bool reset_on_timeout)
         return;
     }
     s.flush_pending = false;
-    if (xSemaphoreTake(s_flush_done, pdMS_TO_TICKS(SYS_RENDER_FLUSH_TIMEOUT_MS)) == pdTRUE) {
+    if (xSemaphoreTake(s_flush_done, pdMS_TO_TICKS(CONFIG_SYS_RENDER_FLUSH_TIMEOUT_MS)) == pdTRUE) {
         return;
     }
     err_report(ERR_NEW(ERR_DISPLAY_FLUSH_TIMEOUT, .id = s.install.display,
-                       .timeout_ms = SYS_RENDER_FLUSH_TIMEOUT_MS));
+                       .timeout_ms = CONFIG_SYS_RENDER_FLUSH_TIMEOUT_MS));
     if (reset_on_timeout) {
         err_report(SYS_DEVICE_SET(s.install.display, CONTRACT_SYS_DEVICE, OP_RESET));
         s.redraw = true;
@@ -269,7 +269,7 @@ static err_h acquire(const sys_render_install_t *in, const panel_t *panel)
     }
     s.engine_up = true;
 
-    for (uint32_t i = 0; i < SYS_RENDER_BUF_COUNT; i++) {
+    for (uint32_t i = 0; i < CONFIG_SYS_RENDER_BUF_COUNT; i++) {
         s.buf[i] = take(panel->buf_bytes, RENDER_BUF_CAPS, RENDER_BUF_FALLBACK);
         if (s.buf[i] == NULL) {
             return alloc_failed(panel->buf_bytes, RENDER_BUF_CAPS);
@@ -400,7 +400,7 @@ err_h sys_render_install(const sys_render_install_t *install)
     start_task();
 #ifdef ESP_PLATFORM
     if (s_task == NULL) {
-        return alloc_failed(SYS_RENDER_TASK_STACK, BOARD_MEM_INTERNAL);
+        return alloc_failed(CONFIG_SYS_RENDER_TASK_STACK, BOARD_MEM_INTERNAL);
     }
 #endif
     s.install = *install;
@@ -507,9 +507,9 @@ err_h sys_render_pool_check(uint32_t need)
     U_RMUTEX_GUARD(s_lock);
     ERR_CHECK(s.state != SYS_RENDER_STATE_EMPTY, ERR_RENDER_NOT_INSTALLED);
     const uint32_t largest = sys_render_driver.pool_free_biggest();
-    ERR_CHECK((uint64_t)largest >= (uint64_t)need + SYS_RENDER_POOL_RESERVE_BYTES,
+    ERR_CHECK((uint64_t)largest >= (uint64_t)need + CONFIG_SYS_RENDER_POOL_RESERVE_BYTES,
               ERR_RENDER_POOL_BELOW_RESERVE, .free = largest, .need = need,
-              .reserve = SYS_RENDER_POOL_RESERVE_BYTES);
+              .reserve = CONFIG_SYS_RENDER_POOL_RESERVE_BYTES);
     return NULL;
 }
 
@@ -552,7 +552,7 @@ uint32_t sys_render_task_step(void)
         sys_render_driver.invalidate_screen();
         next_ms = 0;
     }
-    return next_ms < SYS_RENDER_TASK_SLEEP_MAX_MS ? next_ms : SYS_RENDER_TASK_SLEEP_MAX_MS;
+    return next_ms < CONFIG_SYS_RENDER_TASK_SLEEP_MAX_MS ? next_ms : CONFIG_SYS_RENDER_TASK_SLEEP_MAX_MS;
 }
 
 /* ---- the render task (not in TDD: DESIGN §5) ---- */
@@ -576,10 +576,10 @@ static void start_task(void)
     if (s_task == NULL) {
 #if defined(ESP_PLATFORM) && defined(CONFIG_FREERTOS_NUMBER_OF_CORES) && (CONFIG_FREERTOS_NUMBER_OF_CORES > 1)
         /* Pin to Core 1 so BLE/esp_timer/SPI interrupts on Core 0 never preempt LVGL rendering. */
-        U_TASK_START_ON_CORE(s_task, render_task, NULL, SYS_RENDER_TASK_PRIORITY,
-                             SYS_RENDER_TASK_CORE);
+        U_TASK_START_ON_CORE(s_task, render_task, NULL, CONFIG_SYS_RENDER_TASK_PRIORITY,
+                             CONFIG_SYS_RENDER_TASK_CORE);
 #else
-        U_TASK_START(s_task, render_task, NULL, SYS_RENDER_TASK_PRIORITY);
+        U_TASK_START(s_task, render_task, NULL, CONFIG_SYS_RENDER_TASK_PRIORITY);
 #endif
     }
 }

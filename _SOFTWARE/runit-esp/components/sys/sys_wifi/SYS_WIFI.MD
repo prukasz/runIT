@@ -47,6 +47,8 @@ The board's Wi-Fi station: one per board, a singleton with no handle. It holds t
 
 `CONFIG_SYS_WIFI_DEFAULT_SSID` / `_PASSWORD` (a built-in network, joined at boot; empty: none), `CONFIG_SYS_WIFI_RETRY_MS` (the rejoin period).
 
+ESP-IDF's Wi-Fi is built for a station only (`sdkconfig.defaults`): no SoftAP or DHCP server, no Enterprise, no OWE, no SAE-PK, no IPv6 (sys_tcp is IPv4), no Wi-Fi NVS (the driver's settings are in RAM, `WIFI_STORAGE_RAM`). WPA2 and WPA3-SAE (with H2E) networks are joined.
+
 ## Errors (`MODULE_ID_WIFI`)
 
 `ERR_WIFI_BAD_ARG` (a length out of range), `ERR_WIFI_BAD_STATE` (connect with no network set), `ERR_WIFI_NO_MEM` (the station's network interface not created at the driver's first use), `ERR_WIFI_HW` (a driver call failed: init, the driver not starting, which leaves the station unwanted, or a scan not starting), `ERR_WIFI_BUF_TOO_SMALL` (`sys_wifi_get_ip` / `_get_ssid`).

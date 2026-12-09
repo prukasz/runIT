@@ -80,6 +80,7 @@ Two configurations, each with its own tree and values:
 - A value marked `# default:` in `runit.config` follows its Kconfig default (the policy `kconfig`); a value without the marker is the user's and stays. Edited by hand, a value needs its `# default:` line deleted, or the next build puts the default back; menuconfig does this itself.
 - A bool is `1` or `0`, always defined: test it with `#if CONFIG_X` or `if (CONFIG_X)`, never `#ifdef`.
 - A file that names an option includes `kconfig/<component>.h` of the component that owns it (the option's own or another's: `vm_blocks` includes `kconfig/vm_core.h`). A missing include would leave `#if CONFIG_X` reading 0, so the pre-commit check (`tools/check_change.py`) refuses a staged firmware file that names an option without it.
+- The options reach C only, not a component's CMake (the headers are made after the components are processed): a switch that drops code wraps the file in `#if CONFIG_X` (`device_testdev`). LVGL's `lv_conf.h` reads `kconfig/sys_render.h` (its pool sizes): `runit.cmake` gives the LVGL component the headers' folder.
 - `runit.config` is in git, so everyone builds the same options: commit it when menuconfig or a changed Kconfig default changes it.
 
 **ESP-IDF's options.** Editing an ESP-IDF `Kconfig` or `sdkconfig.defaults` does not reconfigure on `idf.py build`:

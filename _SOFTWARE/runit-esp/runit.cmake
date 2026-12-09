@@ -76,5 +76,12 @@ function(runit_config_setup)
             target_include_directories(${lib} PRIVATE ${out})
         endif()
     endforeach()
+
+    # LVGL reads sys_render's lvgl_impl/lv_conf.h, which takes its pool's size from kconfig/sys_render.h.
+    if("lvgl__lvgl" IN_LIST comps)
+        idf_component_get_property(lvgl_lib lvgl__lvgl COMPONENT_LIB)
+        add_dependencies(${lvgl_lib} runit_config)
+        target_include_directories(${lvgl_lib} PRIVATE ${out})
+    endif()
 endfunction()
 cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL runit_config_setup)

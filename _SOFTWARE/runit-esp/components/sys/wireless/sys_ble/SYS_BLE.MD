@@ -67,6 +67,8 @@ Changes are **staged** and applied by APPLY on the BLE task: at once with no cli
 - `sys_ble_disconnect()` ends the connection from the board's side (`ble_gap_terminate`, the remote user ended it), whoever asks: `app/runit` for the app that left or went silent (RUNIT.MD "The app's BLE link"). Advertising restarts with the disconnect.
 - Advertising carries the service `sys_ble_start` was given (`app/runit`'s runIT service) next to the name, so a client can filter by it. The name is the board's (`board_name`, BOARD_ID.MD): the stack sets it as the GAP name at start and again when the sessions publish `SESSION_EV_IDENTITY` (a new name was taken), restarting the advertising; Bluetooth keeps no name of its own. No pairing: `CONFIG_BT_NIMBLE_SECURITY_ENABLE` is off.
 
+- NimBLE is built for what the module uses (`sdkconfig.defaults`): the four roles, GATT server and client, advertising and scanning on the 1M PHY. No Bluetooth 5 features (extended advertising, 2M / Coded PHY), no host privacy, no controller encryption, no direct test mode, none of NimBLE's sample services.
+
 ## Remote (`sys_ble_router`, root key `MODULE_ID_BLE`)
 
 The GATT table is read-only here (changed by `provider_ble`); central scanning is started and read here.
@@ -103,7 +105,7 @@ Errors on the host or BLE task (a sync, a frame dropped, advertising) have no ca
 
 ## Tests
 
-On a board, from the PC's Python with bleak (`pip install bleak`): `python runit-esp/tools/ble_client.py` opens a session as client 0xF1 on the runIT service and runs PING and PEERS; `--smoke` adds a testdev pin's MODE and LEVEL (no pin of the board) and a PERIODIC watch whose entries it reads from the raw telemetry characteristic `0xFFE4` (a BLE session does not carry the watches); `--hold N` keeps a watch N seconds and counts the entries by owner. With `session_client.py` on the console at the same time, PEERS shows both sessions open and each client sees the other's writes and watch entries. Run by hand on a board: the matrix's LIST over BLE, `DISCONNECT` / `CONNECT` of `WATCH` to the telemetry provider (the entries stop and come back on `0xFFE4`), refused links and commands (the ERROR answers, the records as PUSH frames of `ERRORS` on the session), the log lines on `0xFFE3` (each a `[hdr PUSH]` packet: the 5 header bytes, then the text), the events on the session after STOP and SAFE_LEAVE.
+On a board, from the PC's Python with bleak (`pip install bleak`): `python runit-esp/tools/ble_client.py` opens a session as client 0xF1 on the runIT service and runs PING and PEERS; `--smoke` adds a testdev pin's MODE and LEVEL (no pin of the board; the firmware built with `CONFIG_DEVICE_TESTDEV`) and a PERIODIC watch whose entries it reads from the raw telemetry characteristic `0xFFE4` (a BLE session does not carry the watches); `--hold N` keeps a watch N seconds and counts the entries by owner. With `session_client.py` on the console at the same time, PEERS shows both sessions open and each client sees the other's writes and watch entries. Run by hand on a board: the matrix's LIST over BLE, `DISCONNECT` / `CONNECT` of `WATCH` to the telemetry provider (the entries stop and come back on `0xFFE4`), refused links and commands (the ERROR answers, the records as PUSH frames of `ERRORS` on the session), the log lines on `0xFFE3` (each a `[hdr PUSH]` packet: the 5 header bytes, then the text), the events on the session after STOP and SAFE_LEAVE.
 
 ## Open
 

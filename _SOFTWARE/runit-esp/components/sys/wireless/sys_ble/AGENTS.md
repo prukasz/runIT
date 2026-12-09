@@ -10,4 +10,4 @@ Spec: `SYS_BLE.MD` (this folder).
 - The registry lock (`g_ble_lock`) is released around NimBLE calls that wait on the host (add / delete a service, notify): the GATT callbacks take it while the host is locked. Hooks are called outside it.
 - The BLE task sends the TX items and applies the staged changes (the one place that syncs); the host task runs the GAP and GATT callbacks, the RX and the framing's joining. Keep that split. Hooks run on the host task and must not block.
 - Errors on the host or BLE task go to `err_report`: they have no caller.
-- No central role, no pairing, no MTU request from the board (SYS_BLE.MD "Connection"): adding one is a change of `sdkconfig.defaults` and SYS_BLE.MD together.
+- No pairing, no MTU request from the board, no Bluetooth 5 features (SYS_BLE.MD "Connection"): adding one is a change of `sdkconfig.defaults` and SYS_BLE.MD together.

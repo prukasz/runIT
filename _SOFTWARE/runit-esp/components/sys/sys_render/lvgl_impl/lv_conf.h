@@ -26,12 +26,13 @@
 /* ---- Memory: one pool, given by sys_render (set_pool) ----
  * lv_init builds LVGL's TLSF heap on the first LV_MEM_SIZE bytes of the pool (LV_MEM_POOL_ALLOC),
  * the driver adds the rest as a second pool. LV_MEM_SIZE + LV_MEM_POOL_EXPAND_SIZE is the largest
- * pool (it sizes TLSF's index): SYS_RENDER_HEAP_BYTES_MAX. */
+ * pool (it sizes TLSF's index): CONFIG_SYS_RENDER_HEAP_BYTES_MAX. Both are sys_render's options (Kconfig.runit). */
+#include "kconfig/sys_render.h"
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_BUILTIN
 #define LV_USE_STDLIB_STRING LV_STDLIB_CLIB
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_BUILTIN
-#define LV_MEM_SIZE (32u * 1024u)                           /* = SYS_RENDER_HEAP_BYTES_MIN */
-#define LV_MEM_POOL_EXPAND_SIZE (200u * 1024u - LV_MEM_SIZE) /* = _MAX - LV_MEM_SIZE */
+#define LV_MEM_SIZE CONFIG_SYS_RENDER_HEAP_BYTES_MIN
+#define LV_MEM_POOL_EXPAND_SIZE (CONFIG_SYS_RENDER_HEAP_BYTES_MAX - CONFIG_SYS_RENDER_HEAP_BYTES_MIN)
 #define LV_MEM_POOL_INCLUDE "sys_render_lvgl_hooks.h"
 #define LV_MEM_POOL_ALLOC(size) sys_render_lvgl_pool_take(size)
 

@@ -29,3 +29,37 @@ CONFIG_BT_NIMBLE_DYNAMIC_SERVICE=y
 CONFIG_BT_NIMBLE_LOG_LEVEL_ERROR=y
 # Wi-Fi + BLE coexistence (sys_wifi + sys_ble sharing the 2.4 GHz radio).
 CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
+# BLE features the firmware does not use (sys_ble: legacy advertising, no pairing, its own GATT services only): no
+# Bluetooth 5 (extended advertising, 2M / Coded PHY), no host privacy, no direct test mode, no controller encryption,
+# none of NimBLE's sample GATT services.
+# CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT is not set
+# CONFIG_BT_NIMBLE_HS_PVCY is not set
+# CONFIG_BT_NIMBLE_DTM_MODE_TEST is not set
+# CONFIG_BT_CTRL_DTM_ENABLE is not set
+# CONFIG_BT_CTRL_BLE_SECURITY_ENABLE is not set
+# CONFIG_BT_NIMBLE_PROX_SERVICE is not set
+# CONFIG_BT_NIMBLE_ANS_SERVICE is not set
+# CONFIG_BT_NIMBLE_CTS_SERVICE is not set
+# CONFIG_BT_NIMBLE_HTP_SERVICE is not set
+# CONFIG_BT_NIMBLE_IPSS_SERVICE is not set
+# CONFIG_BT_NIMBLE_TPS_SERVICE is not set
+# CONFIG_BT_NIMBLE_IAS_SERVICE is not set
+# CONFIG_BT_NIMBLE_LLS_SERVICE is not set
+# CONFIG_BT_NIMBLE_SPS_SERVICE is not set
+# CONFIG_BT_NIMBLE_HR_SERVICE is not set
+# CONFIG_BT_NIMBLE_BAS_SERVICE is not set
+# CONFIG_BT_NIMBLE_DIS_SERVICE is not set
+# Wi-Fi is a station only (sys_wifi), its settings in RAM (WIFI_STORAGE_RAM), over IPv4 (sys_tcp): no SoftAP or DHCP
+# server, no Enterprise (EAP / its TLS client), no OWE, no SAE-PK, no GMAC, no IPv6, no Wi-Fi NVS. WPA3-SAE (with H2E)
+# stays, for networks that are WPA3 only.
+# CONFIG_ESP_WIFI_SOFTAP_SUPPORT is not set
+# CONFIG_ESP_WIFI_SOFTAP_SAE_SUPPORT is not set
+# CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_SOFTAP is not set
+# CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA is not set
+# CONFIG_ESP_WIFI_ENABLE_SAE_PK is not set
+# CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT is not set
+# CONFIG_ESP_WIFI_MBEDTLS_TLS_CLIENT is not set
+# CONFIG_ESP_WIFI_GMAC_SUPPORT is not set
+# CONFIG_ESP_WIFI_NVS_ENABLED is not set
+# CONFIG_LWIP_IPV6 is not set
+# CONFIG_LWIP_DHCPS is not set

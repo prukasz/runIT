@@ -44,8 +44,8 @@ typedef struct {
     uint8_t display;     /**< Display device (contract DISPLAY) */
     uint8_t touch;       /**< Touch device (contract TOUCH) */
     uint32_t heap_bytes; /**< The engine's one pool (objects, styles, caches):
-                              SYS_RENDER_HEAP_BYTES_MIN .. _MAX */
-    uint8_t refresh_hz;  /**< Frames a second at most: SYS_RENDER_REFRESH_HZ_MIN .. _MAX */
+                              CONFIG_SYS_RENDER_HEAP_BYTES_MIN .. _MAX */
+    uint8_t refresh_hz;  /**< Frames a second at most: CONFIG_SYS_RENDER_REFRESH_HZ_MIN .. _MAX */
 } __attribute__((packed)) sys_render_install_t;
 
 /** @brief set_rotation args and answer */
@@ -131,7 +131,7 @@ MUST_USE err_h sys_render_get_state(uint8_t *out);
 
 /**
  * @brief Before anything that makes the engine allocate: whether `need` bytes fit in the engine's
- * pool (its largest free block) and leave SYS_RENDER_POOL_RESERVE_BYTES free.
+ * pool (its largest free block) and leave CONFIG_SYS_RENDER_POOL_RESERVE_BYTES free.
  * @param[in] need Bytes the caller is about to make the engine allocate
  * @return ERR_RENDER_NOT_INSTALLED when empty, ERR_RENDER_POOL_BELOW_RESERVE{free, need, reserve}
  */
