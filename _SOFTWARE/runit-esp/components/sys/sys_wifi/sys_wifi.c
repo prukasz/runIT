@@ -4,7 +4,7 @@
  *
  * Hermetyzuje sterownik ESP-IDF Wi-Fi (`esp_wifi`, `esp_netif`, `esp_event`) oraz
  * warstwę gniazd TCP lwIP (`lwip/sockets.h`, `lwip/netdb.h`), udostępniając interfejs
- * zdefiniowany w `sys_wifi.h` i zachowując pełną zgodność z `sys_mqtt_provider` oraz
+ * zdefiniowany w `sys_wifi.h` i zachowując pełną zgodność z `sys_mqtt_link` oraz
  * `sys_mqtt_client` (`sys_mqtt_transport_ops_t`).
  */
 #include "sys_wifi.h"

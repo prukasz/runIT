@@ -8,7 +8,7 @@ import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } fr
  * `BlePlatform` implementation over MQTT (`MqttClient`), so `RunitLink`, `Services`, `Watches`, `ErrorLog` and every screen
  * work identically over MQTT as they do over BLE.
  *
- * Topic convention (matching firmware `runit_ids.h` and `sys_mqtt_provider.c`; `{mac}` is the board's Bluetooth address, 12
+ * Topic convention (matching firmware `runit_ids.h` and `sys_mqtt_link.c`; `{mac}` is the board's Bluetooth address, 12
  * lower-case hex digits, so a board's topics hold no name that can be changed or clash):
  *   - Session (bidirectional, whole runIT frames): `runit/session/{mac}/{sid}`, `{sid}` random per connection of the app: the
  *     board listens on `runit/session/{mac}/+` and answers on the sub-topic the request came from, so two apps never meet
@@ -16,7 +16,7 @@ import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } fr
  *   - Raw telemetry (board -> app):                `runit/telemetry/{mac}`
  *   - Board-to-board bridge:                       `runit/bridge/{mac}`
  *
- * Because `RunitLink` speaks BLE-fragmented packets on `defs.gatt.session` while `sys_mqtt_provider` publishes whole runIT
+ * Because `RunitLink` speaks BLE-fragmented packets on `defs.gatt.session` while `provider_mqtt` publishes whole runIT
  * frames directly on MQTT, `MqttPlatform` reassembles outgoing fragments before PUBLISH and fragments incoming PUBLISHes
  * before handing them to `handlers.onPacket`. Self-echo is dropped by comparing `cmd_hdr_t.src` (byte 1) against the client's
  * source ID (`0xF0..0xFC`).
@@ -60,13 +60,13 @@ export const MQTT_PROVIDER_IDS = {
   bridge: 0x0b,
 } as const
 
-/** MQTT provider own-op codes matching `sys_mqtt_provider.h` (`MQTT_PROV_OP_*`). */
+/** MQTT provider own-op codes matching `provider_mqtt.h` (`PROVIDER_MQTT_OP_*`). */
 export const MQTT_PROVIDER_OPS = {
   pubTopic: 0xff01,
   subTopic: 0xff02,
 } as const
 
-/** `SYS_MQTT_PROVIDER_TOPIC_MAX`: NUL-padded fixed topic field width on the wire. */
+/** `PROVIDER_MQTT_TOPIC_MAX` (`provider_mqtt_topic_t`): NUL-padded fixed topic field width on the wire. */
 export const MQTT_TOPIC_WIRE_SIZE = 64
 
 export interface MqttPlatformOptions {

@@ -3,8 +3,8 @@ import type { Request } from './frame'
 import { MQTT_PROVIDER_OPS, MQTT_TOPIC_WIRE_SIZE } from '../transport/mqttPlatform'
 
 /*
- * Wire helpers for `SYS_DATA_PROVIDER_TYPE_MQTT` own-ops (`MQTT_PROV_OP_PUB_TOPIC = 0xFF01`,
- * `MQTT_PROV_OP_SUB_TOPIC = 0xFF02`, `sys_mqtt_topic_t` = 64-byte NUL-padded UTF-8 string).
+ * Wire helpers for `SYS_DATA_PROVIDER_TYPE_MQTT` own-ops (`PROVIDER_MQTT_OP_PUB_TOPIC = 0xFF01`,
+ * `PROVIDER_MQTT_OP_SUB_TOPIC = 0xFF02`, `provider_mqtt_topic_t` = 64-byte NUL-padded UTF-8 string).
  */
 
 const textEncoder = new TextEncoder()

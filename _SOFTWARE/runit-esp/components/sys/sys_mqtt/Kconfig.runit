@@ -12,14 +12,16 @@ menu "MQTT (sys_mqtt)"
         default 4096
         range 1024 16384
         help
-            Shared NOSPLIT ring buffer capacity for normal-priority MQTT outgoing frames.
+            Shared NOSPLIT ring buffer capacity for normal-priority MQTT outgoing frames (each takes its length + 1,
+            rounded to 4, + 8 bytes). Made from the heap when the link is first online. Multiple of 4.
 
     config SYS_MQTT_URGENT_RB_SIZE
         int "MQTT urgent TX ring buffer size (bytes)"
         default 2048
         range 1024 8192
         help
-            Shared NOSPLIT ring buffer capacity for urgent MQTT outgoing frames (sent before normal TX).
+            Shared NOSPLIT ring buffer capacity for urgent MQTT outgoing frames (sent before normal TX). Made from the
+            heap when the link is first online. Multiple of 4.
 
     config SYS_MQTT_DEFAULT_BROKER_HOST
         string "Default MQTT broker host or IPv4"
@@ -39,7 +41,7 @@ menu "MQTT (sys_mqtt)"
         default 4096
         range 2048 16384
         help
-            Stack size in bytes for the FreeRTOS mqtt_worker task.
+            Stack size in bytes for the FreeRTOS mqtt_worker task, made from the heap by sys_mqtt_link_init.
 
     config SYS_MQTT_WORKER_TASK_PRIO
         int "MQTT worker task priority"
@@ -54,5 +56,13 @@ menu "MQTT (sys_mqtt)"
         range 500 60000
         help
             Delay before retrying Wi-Fi, TCP, or MQTT connection after a link failure.
+
+    config SYS_MQTT_POLL_MS
+        int "MQTT worker poll period (ms)"
+        default 10
+        range 1 1000
+        help
+            How long the worker sleeps between two turns when nothing wakes it (a queued message, connect,
+            disconnect): how often it reads the socket and steps the connection.
 
 endmenu

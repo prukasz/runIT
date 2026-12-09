@@ -7,7 +7,7 @@
   "description": "One MQTT pub/sub topic pair as a data matrix provider. Framed mode carries runIT session frames (app session or board-to-board session via SESSION ATTACH); raw mode carries arbitrary payloads (logs, telemetry, user topics).",
   "type": "SYS_DATA_PROVIDER_TYPE_MQTT",
   "config": {
-    "struct": "sys_mqtt_provider_cfg_t",
+    "struct": "provider_mqtt_cfg_t",
     "size": 130,
     "fields": [
       {

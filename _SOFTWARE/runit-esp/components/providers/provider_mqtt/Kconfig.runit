@@ -1,0 +1,11 @@
+menu "provider_mqtt"
+
+    config PROVIDER_MQTT_SEND_WAIT_MS
+        int "Send wait (ms)"
+        default 100
+        range 1 5000
+        help
+          How long a packet without CMD_SEND_NOWAIT waits for room in the link's send queue; then, or at once with
+          NOWAIT, it is lost (ERR_BUSY).
+
+endmenu

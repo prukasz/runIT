@@ -1,6 +1,6 @@
 # Shared registration helper for self-registering provider drivers (components/providers/*).
-# Enforces no public REQUIRES, no cross-provider deps, and no public header but the CREATE config of the driver
-# (INCLUDE_DIRS: a header with that struct and nothing else),
+# Enforces no public REQUIRES, no cross-provider deps, and no public header but the CREATE config of the driver and the
+# frames of its own ops (INCLUDE_DIRS: a header with those and nothing else),
 # and WHOLE_ARCHIVE linking so __attribute__((constructor)) type registration always runs.
 # Must be a macro so idf_component_register() runs in the component CMakeLists.txt scope.
 macro(runit_provider)

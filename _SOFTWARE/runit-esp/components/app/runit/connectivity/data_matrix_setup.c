@@ -11,6 +11,7 @@
 #include "kconfig/sys_wifi.h"
 #include "provider_ble.h"
 #include "provider_console.h"
+#include "provider_mqtt.h"
 #include "router_id.h"
 #include "runit_ids.h"
 #include "sys_ble.h"
@@ -18,7 +19,7 @@
 #include "sys_device_remote_id.h"
 #include "sys_event_id.h"
 #include "sys_log_id.h"
-#include "sys_mqtt_provider.h"
+#include "sys_mqtt_link.h"
 #include "sys_session.h"
 #include "sys_session_events.h"
 #include "sys_watch_id.h"
@@ -43,10 +44,10 @@ static const provider_ble_cfg_t k_ble_logs = {
 static const provider_ble_cfg_t k_ble_telemetry = {
     .svc = RUNIT_BLE_SERVICE, .chr = RUNIT_BLE_TELEMETRY, .name = "telemetry"};
 // The MQTT providers' configs: their topics hold the board's MAC, so they are made at boot (mqtt_topics).
-static sys_mqtt_provider_cfg_t k_mqtt = {.flags = PROVIDER_MQTT_FRAMED, .rx_flags = CMD_SEND_NOWAIT};
-static sys_mqtt_provider_cfg_t k_mqtt_bridge = {.flags = PROVIDER_MQTT_FRAMED, .rx_flags = CMD_SEND_NOWAIT};
-static sys_mqtt_provider_cfg_t k_mqtt_logs = {.flags = 0u, .rx_flags = 0u};
-static sys_mqtt_provider_cfg_t k_mqtt_telemetry = {.flags = 0u, .rx_flags = 0u};
+static provider_mqtt_cfg_t k_mqtt = {.flags = PROVIDER_MQTT_FRAMED, .rx_flags = CMD_SEND_NOWAIT};
+static provider_mqtt_cfg_t k_mqtt_bridge = {.flags = PROVIDER_MQTT_FRAMED, .rx_flags = CMD_SEND_NOWAIT};
+static provider_mqtt_cfg_t k_mqtt_logs = {.flags = 0u, .rx_flags = 0u};
+static provider_mqtt_cfg_t k_mqtt_telemetry = {.flags = 0u, .rx_flags = 0u};
 
 // A provider of the board's own: its id, its type and the driver's CREATE config.
 typedef struct {
@@ -168,12 +169,13 @@ static err_h mqtt_topics(void) {
   ERR_TRY_ESP(esp_read_mac(mac, ESP_MAC_BT));
   char text[13];
   snprintf(text, sizeof(text), "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-  snprintf(k_mqtt.pub_topic, sizeof(k_mqtt.pub_topic), RUNIT_MQTT_TOPIC_SESSION, text);
-  snprintf(k_mqtt.sub_topic, sizeof(k_mqtt.sub_topic), RUNIT_MQTT_TOPIC_SESSION, text);
-  snprintf(k_mqtt_bridge.pub_topic, sizeof(k_mqtt_bridge.pub_topic), RUNIT_MQTT_TOPIC_BRIDGE, text);
-  snprintf(k_mqtt_bridge.sub_topic, sizeof(k_mqtt_bridge.sub_topic), RUNIT_MQTT_TOPIC_BRIDGE, text);
-  snprintf(k_mqtt_logs.pub_topic, sizeof(k_mqtt_logs.pub_topic), RUNIT_MQTT_TOPIC_LOGS, text);
-  snprintf(k_mqtt_telemetry.pub_topic, sizeof(k_mqtt_telemetry.pub_topic), RUNIT_MQTT_TOPIC_TELEMETRY, text);
+  snprintf(k_mqtt.pub_topic.topic, sizeof(k_mqtt.pub_topic.topic), RUNIT_MQTT_TOPIC_SESSION, text);
+  snprintf(k_mqtt.sub_topic.topic, sizeof(k_mqtt.sub_topic.topic), RUNIT_MQTT_TOPIC_SESSION, text);
+  snprintf(k_mqtt_bridge.pub_topic.topic, sizeof(k_mqtt_bridge.pub_topic.topic), RUNIT_MQTT_TOPIC_BRIDGE, text);
+  snprintf(k_mqtt_bridge.sub_topic.topic, sizeof(k_mqtt_bridge.sub_topic.topic), RUNIT_MQTT_TOPIC_BRIDGE, text);
+  snprintf(k_mqtt_logs.pub_topic.topic, sizeof(k_mqtt_logs.pub_topic.topic), RUNIT_MQTT_TOPIC_LOGS, text);
+  snprintf(k_mqtt_telemetry.pub_topic.topic, sizeof(k_mqtt_telemetry.pub_topic.topic), RUNIT_MQTT_TOPIC_TELEMETRY,
+           text);
   return NULL;
 }
 
@@ -188,10 +190,10 @@ err_h runit_data_matrix_setup(void) {
   }
   ERR_TRY(mqtt_topics());
   char name[BOARD_NAME_SIZE];
-  board_name(name);  // the client's id: the provider takes the board's name again at each connect
-  ERR_TRY(sys_mqtt_client_init(&s_mqtt, sys_mqtt_provider_get_transport_ops(), &s_wifi, name));
-  ERR_TRY(sys_mqtt_provider_init(&s_wifi, &s_mqtt, CONFIG_SYS_MQTT_DEFAULT_BROKER_HOST,
-                                 CONFIG_SYS_MQTT_DEFAULT_BROKER_PORT));
+  board_name(name);  // the client's id: the link takes the board's name again at each connect
+  ERR_TRY(sys_mqtt_client_init(&s_mqtt, sys_mqtt_link_transport_ops(), &s_wifi, name));
+  ERR_TRY(sys_mqtt_link_init(&s_wifi, &s_mqtt, CONFIG_SYS_MQTT_DEFAULT_BROKER_HOST,
+                             CONFIG_SYS_MQTT_DEFAULT_BROKER_PORT));
   ERR_TRY(sys_ble_service_create(RUNIT_BLE_SERVICE, true));  // the providers' characteristics join it
   for (uint32_t i = 0; i < ARRAY_LEN(k_providers); i++) {
     ERR_TRY(sys_data_provider_create_system(k_providers[i].id, k_providers[i].type, k_providers[i].cfg,
