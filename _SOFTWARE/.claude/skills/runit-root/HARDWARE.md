@@ -113,7 +113,7 @@ TCA INT (ESP GPIO 9) as the chip goes into reset or comes out of it: a burst of 
 | I2C 0 (internal) | SDA 15, SCL 16 — all onboard chips |
 | I2C 1 (user) | SDA 40, SCL 41 — external user sensors/devices |
 | BLE | Service `0xFFE0`: session `0xFFE1` (write and notify, framed: the interface), LOGS `0xFFE3` (notify: the log lines), TELEMETRY `0xFFE4` (notify: the watches' entries) |
-| Wi-Fi | Hardware-capable (ESP32-S3); firmware not implemented |
+| Wi-Fi | Station (`sys_wifi`, SYS_WIFI.MD): the network set by the app, kept joined; MQTT over it |
 
 ## 5. Firmware coverage gaps
 
@@ -125,7 +125,6 @@ TCA INT (ESP GPIO 9) as the chip goes into reset or comes out of it: a burst of 
 | TPS259474 eFuses ×2 | No firmware device |
 | ADS7128 digital mode | Hardware supports analog **and** digital inputs; the device is ADC-only |
 | PCA9685 CH 8–15 | Reserved for DRV8962 #2 — must not be exposed to users as free PWM |
-| Wi-Fi | Not implemented |
 
 ## 6. Confirmed by hardware owner (2026-09-22)
 

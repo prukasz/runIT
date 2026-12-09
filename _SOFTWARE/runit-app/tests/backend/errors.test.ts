@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bundledEnums, bundledServiceCatalog, CommandError, deviceRefs, ErrorInterpreter, ErrorLog, errorCatalog, errorIdKinds, espErrorNames, programRefs, refKey, RunitLink } from '@backend'
+import { bundledEnums, bundledServiceCatalog, CommandError, deviceRefs, ErrorInterpreter, ErrorLog, errorCatalog, errorIdKinds, espErrorNames, programRefs, refKey, RunitLink, wifiReasonNames } from '@backend'
 import type { ErrorReport } from '@backend'
 import type { Project } from '@engine/model'
 import { defs, elapse, FakeBoard, until } from './fakes'
@@ -124,6 +124,13 @@ describe('reading an error', () => {
     expect(esp(-1)).toMatch(/^A system call failed: ESP_FAIL \(/)
     expect(esp(0x7777)).toBe('A system call failed: ESP-IDF error 0x7777')
     expect(espErrorNames().size).toBeGreaterThan(100)
+  })
+
+  it("a Wi-Fi station's reason by ESP-IDF's description, from errors.json's wifi_reasons", () => {
+    const reasons = wifiReasonNames()
+    expect(reasons.get(15)).toBe('4-way handshake timeout')
+    expect(reasons.get(201)).toBe('No AP found')
+    expect(reasons.has(0)).toBe(false)
   })
 
   it('a message never shows a field as a bare number where errors.json gives it a kind or an enum', () => {

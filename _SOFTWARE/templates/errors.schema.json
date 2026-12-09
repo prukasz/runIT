@@ -10,6 +10,7 @@
     "severities",
     "id_kinds",
     "esp_errs",
+    "wifi_reasons",
     "modules"
   ],
   "properties": {
@@ -91,6 +92,30 @@
           "name": {
             "type": "string",
             "pattern": "^ESP_"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "wifi_reasons": {
+      "type": "array",
+      "description": "Przyczyny utraty sieci przez stację Wi-Fi (ostatni błąd w STATUS sys_wifi): wifi_err_reason_t z esp_wifi_types_generic.h ESP-IDF, którym buduje się firmware, po wartości.",
+      "items": {
+        "type": "object",
+        "required": [
+          "value",
+          "name"
+        ],
+        "properties": {
+          "value": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^WIFI_REASON_"
           },
           "description": {
             "type": "string"

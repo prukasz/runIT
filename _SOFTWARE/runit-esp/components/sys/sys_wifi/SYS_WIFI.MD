@@ -1,0 +1,47 @@
+# sys_wifi
+
+The board's Wi-Fi station: one per board, a singleton with no handle. It holds the network the board joins and keeps it joined while that is wanted. Sockets over it are `sys_tcp`'s (SYS_TCP.MD), each its user's (the MQTT link's). API: `sys_wifi.h`; commands: `router/sys_wifi_router.h` (`MODULE_ID_WIFI`, `contract_wifi.json`).
+
+## States
+
+`sys_wifi_state_t`, published to the app as a ref-enum:
+
+| State | Meaning |
+|---|---|
+| `SYS_WIFI_STATE_OFF` | Not wanted: the radio is stopped |
+| `SYS_WIFI_STATE_CONNECTING` | Wanted: joining the network, or waiting for its IPv4 address |
+| `SYS_WIFI_STATE_CONNECTED` | Joined, with an IPv4 address |
+
+`sys_wifi_is_connected` is the state CONNECTED. `sys_wifi_get_last_error` is the reason the network was last lost (`wifi_err_reason_t`, from the driver's disconnect event) or the driver's error when it refused to join; 0 once joined. The station's own leave, when it is stopped, is not recorded. The app reads it as text: a reason by ESP-IDF's description (`wifi_reasons` of errors.json, from `esp_wifi_types_generic.h`) with what to check for the common ones, a driver's error by its `esp_err_t` name (`runit-app/src/app/wifi/wifiError.ts`).
+
+## Wanted, not waited for
+
+- `sys_wifi_connect` marks the network wanted, starts the driver and returns at once (CONNECTING). It never waits for the IP: STATUS shows when the board is CONNECTED. Calling it again while wanted changes nothing. Without a network set it answers `ERR_WIFI_BAD_STATE`.
+- While wanted, the board rejoins by itself: after a drop or a refused try it tries again after `CONFIG_SYS_WIFI_RETRY_MS` (a `board_timer` run once, TIMER.MD), for as long as it is wanted.
+- `sys_wifi_disconnect` marks it unwanted and stops the radio (OFF). A socket over it is its owner's to close: the MQTT link sees the state leave CONNECTED and closes its own.
+- `sys_wifi_configure` sets the network (SSID 1..32 characters, password 0..64, "" = open). While wanted it joins the new network at once (the driver stopped and started again); else it is kept for the next connect.
+- Who wants it: the app (the WIFI commands, the boot record `SYS_ACTIONS_ID_WIFI` which runs CONFIG and CONNECT at boot) or a built-in network (`CONFIG_SYS_WIFI_DEFAULT_SSID`, joined at boot by `app/runit`). The MQTT link never connects or disconnects Wi-Fi: it waits for `sys_wifi_is_connected`.
+
+## Threads and locks
+
+- Callers of the API: the router's work task, the boot. `g_wifi_ctl` serialises configure / connect / disconnect, which stop and start the driver.
+- The default event loop runs the driver's events: STA_START joins when wanted; STA_DISCONNECTED moves a wanted station to CONNECTING, records the reason and starts the retry timer; GOT_IP makes it CONNECTED; LOST_IP moves CONNECTED back to CONNECTING.
+- The board timers' task runs the retry: it joins again when still wanted.
+- `g_wifi_lock` guards the state (network, IP, last error, state, wanted) and is held only to read or write it: never across a driver call.
+
+## Commands (`MODULE_ID_WIFI`)
+
+| Op | Sides | What |
+|---|---|---|
+| STATUS | R | `sys_wifi_status_t`: the state, the last error, the IPv4 address ("" when not connected), the SSID |
+| CONFIG | R / W | `sys_wifi_config_t`: the SSID and the password; read gives the SSID with the password empty |
+| CONNECT | W | `sys_wifi_connect`: returns at once |
+| DISCONNECT | W | `sys_wifi_disconnect` |
+
+## Options (`Kconfig.runit`)
+
+`CONFIG_SYS_WIFI_DEFAULT_SSID` / `_PASSWORD` (a built-in network, joined at boot; empty: none), `CONFIG_SYS_WIFI_RETRY_MS` (the rejoin period).
+
+## Errors (`MODULE_ID_WIFI`)
+
+`ERR_WIFI_BAD_ARG` (a length out of range), `ERR_WIFI_BAD_STATE` (connect with no network set), `ERR_WIFI_NO_MEM` (the station's network interface not created at init), `ERR_WIFI_HW` (a driver call failed: init, or the driver not starting, which leaves the station unwanted), `ERR_WIFI_BUF_TOO_SMALL` (`sys_wifi_get_ip` / `_get_ssid`).

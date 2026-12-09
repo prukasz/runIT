@@ -1,7 +1,7 @@
 /**
  * @file sys_mqtt_link.h
- * @brief The board's MQTT link (DESIGN.md): Wi-Fi, TCP and the MQTT session kept up by one worker task, the broker,
- * and channels: a pair of topics under a number, what comes in on one handed to its reader, what is sent on one
+ * @brief The board's MQTT link (DESIGN.md): TCP and the MQTT session kept up by one worker task while Wi-Fi is
+ * connected, the broker, and channels: a pair of topics under a number, what comes in on one handed to its reader, what is sent on one
  * queued and published by the worker. provider_mqtt makes a channel of each MQTT provider; sys_mqtt_link_publish sends
  * on any topic without one. The MQTT client is the link's: nothing else reaches it. The worker's stack is made by
  * init, the send queues when the link is first online: a board that never starts MQTT holds neither.
@@ -15,7 +15,6 @@
 
 #include "sys_mqtt_client.h"
 #include "sys_mqtt_errors.h"
-#include "sys_wifi.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,11 +33,11 @@ extern "C" {
 typedef void (*sys_mqtt_link_rx_t)(void *ctx, const uint8_t *data, uint32_t len);
 
 /**
- * @brief Starts the link, once, over `wifi`'s socket: its client (the board's name its id) and the worker, which
- * connects at once.
+ * @brief Starts the link, once, over its TCP socket (sys_tcp.h): its client (the board's name its id) and the worker, which
+ * connects as soon as Wi-Fi is connected (sys_wifi_connect is the app's or the boot's, never the link's).
  * @return ERR_MQTT_BAD_ARG for a bad argument or a second init, ERR_MQTT_NO_MEM when the worker is not made.
  */
-err_h sys_mqtt_link_init(sys_wifi_t *wifi, const char *broker_host, uint16_t broker_port);
+err_h sys_mqtt_link_init(const char *broker_host, uint16_t broker_port);
 
 /** @brief The broker the next connect goes to. */
 MUST_USE err_h sys_mqtt_link_set_broker(const char *broker_host, uint16_t broker_port);
@@ -46,7 +45,7 @@ MUST_USE err_h sys_mqtt_link_set_broker(const char *broker_host, uint16_t broker
 /** @brief The broker's host and port. */
 MUST_USE err_h sys_mqtt_link_get_broker(char *host_buf, size_t max_len, uint16_t *out_port);
 
-/** @brief Connects (Wi-Fi, TCP, MQTT) and reconnects after a loss. */
+/** @brief Connects (TCP, MQTT) whenever Wi-Fi is connected, and reconnects after a loss. */
 MUST_USE err_h sys_mqtt_link_connect(void);
 
 /** @brief Ends the session, closes the socket and stops reconnecting. */

@@ -31,8 +31,8 @@
       "hint": "Ensure server adheres to MQTT 3.1.1 specification."
     },
     "ERR_MQTT_TRANSPORT": {
-      "message": "MQTT transport send or receive failed with code {code}",
-      "hint": "Verify underlying TCP socket / Wi-Fi connection."
+      "message": "MQTT send or receive to the broker failed ({code})",
+      "hint": "The broker closed the connection or the Wi-Fi network dropped; the link connects again by itself."
     },
     "ERR_MQTT_MUTEX_TIMEOUT": {
       "message": "Could not acquire MQTT TX mutex within {wait_ms} ms",

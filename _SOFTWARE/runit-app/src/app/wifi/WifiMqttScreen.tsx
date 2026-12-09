@@ -17,6 +17,7 @@ import { ActionRow, Badge, Button, Card, CardStack, errorText, FormGrid, FormRow
 import type { BadgeTone } from '@ui/components'
 import type { useLink } from '../connection/useLink'
 import type { ProjectWifi } from '../project/projectFile'
+import { wifiErrorText } from './wifiError'
 
 /*
  * Project -> Wi-Fi & MQTT tab. The Wi-Fi network (this board's) and the MQTT broker with its login (the project's) are kept in the
@@ -31,7 +32,6 @@ const NO_WIFI: ProjectWifi = { ssid: '', password: '' }
 interface WifiStatus {
   readonly state: number
   readonly stateLabel: string
-  readonly ipAcquired: boolean
   readonly lastError: number
   readonly ip: string
   readonly ssid: string
@@ -54,9 +54,8 @@ const enumLabel = (group: string, value: number, fallback: string): string => {
 
 const wifiTone = (st: WifiStatus | undefined): BadgeTone => {
   if (!st) return 'neutral'
-  if (st.ipAcquired || st.state === 2) return 'success'
-  if (st.state === 1) return 'warning'
-  if (st.state === 4) return 'danger'
+  if (st.state === 2) return 'success'
+  if (st.state === 1) return st.lastError !== 0 ? 'danger' : 'warning'
   return 'neutral'
 }
 
@@ -107,7 +106,6 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
       const nextWifi: WifiStatus = {
         state: wState,
         stateLabel: enumLabel('sys_wifi_state_t', wState, `State ${wState}`),
-        ipAcquired: Boolean(w.ip_acquired),
         lastError: Number(w.last_error ?? 0),
         ip: String(w.ip ?? ''),
         ssid: String(w.ssid ?? ''),
@@ -175,7 +173,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
     const cleanSsid = ssid.trim()
     if (!cleanSsid) throw new Error('Enter a Wi-Fi SSID first.')
     await services.call('WIFI', 'CONFIG', { ssid: cleanSsid, password }, { side: 'write', timeoutMs: 3000 })
-    await services.call('WIFI', 'CONNECT', undefined, { side: 'write', timeoutMs: 5000 })
+    await services.call('WIFI', 'CONNECT', undefined, { side: 'write', timeoutMs: 3000 })
     await readBoard()
     return `Wi-Fi credentials sent and connection started for "${cleanSsid}".`
   })
@@ -255,6 +253,8 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
   const appBrokerLocked = appBrokerConnected || appBrokerConnecting
   const isBusy = busy !== undefined
 
+  const wifiError = wifiStatus && wifiErrorText(wifiStatus.lastError)
+
   return (
     <PageShell>
       <CardStack>
@@ -267,7 +267,8 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
                 <Badge tone={wifiTone(wifiStatus)}>{wifiStatus?.stateLabel ?? 'unknown'}</Badge>
                 {wifiStatus?.ip && <span className="wifi-mono">IP: {wifiStatus.ip}</span>}
                 {wifiStatus?.ssid && <span>SSID: {wifiStatus.ssid}</span>}
-                {wifiStatus && wifiStatus.lastError !== 0 && <Badge tone="danger">err {wifiStatus.lastError}</Badge>}
+                {wifiError && <Badge tone="danger" title={`Code ${wifiStatus?.lastError}`}>{wifiError.text}</Badge>}
+                {wifiError?.hint && <span>{wifiError.hint}</span>}
               </span>
             )
             : 'Connect to the board (e.g. via Bluetooth) to send it the Wi-Fi network.'}
@@ -276,7 +277,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
               <RefreshCw aria-hidden="true" />Refresh
             </Button>
           }
-          help="The network is kept in the project. Connect Wi-Fi sends it to the board (WIFI CONFIG) and joins the access point (WIFI CONNECT)."
+          help="The network is kept in the project. Connect Wi-Fi sends it to the board (WIFI CONFIG) and starts joining it (WIFI CONNECT); the board keeps it joined, rejoining after a drop, until Disconnect."
         >
           <FormGrid>
             <FormRow label="Network SSID">

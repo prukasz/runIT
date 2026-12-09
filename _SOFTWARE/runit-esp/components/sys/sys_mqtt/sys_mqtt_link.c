@@ -1,6 +1,6 @@
 /**
  * @file sys_mqtt_link.c
- * @brief The board's MQTT link (DESIGN.md): the worker keeps Wi-Fi, TCP and the MQTT session up, publishes what the
+ * @brief The board's MQTT link (DESIGN.md): the worker keeps TCP and the MQTT session up while Wi-Fi is connected, publishes what the
  * channels queue and hands what comes in to the channel whose topic it is. Only the lock is static: the worker's stack
  * is made by init, the send queues when the link is first online, so a board that never starts MQTT holds neither.
  */
@@ -11,9 +11,11 @@
 #include "board_time.h"
 #include "cmd.h"
 #include "kconfig/sys_mqtt.h"
+#include "sys_tcp.h"
+#include "sys_wifi.h"
 #include "utils.h"
 
-/* OFFLINE until the next try; CONNECTING: Wi-Fi up, socket open, CONNECT sent, waiting for the CONNACK. */
+/* OFFLINE until the next try with Wi-Fi connected; CONNECTING: socket open, CONNECT sent, waiting for the CONNACK. */
 typedef enum {
     SYS_MQTT_LINK_STATE_OFFLINE = 0,
     SYS_MQTT_LINK_STATE_CONNECTING,
@@ -35,7 +37,6 @@ typedef struct {
 } sys_mqtt_link_channel_t;
 
 typedef struct {
-    sys_wifi_t *wifi;
     sys_mqtt_client_t mqtt; /* the link's own: nothing else reaches it */
     char broker_host[SYS_MQTT_LINK_HOST_MAX];
     uint16_t broker_port;
@@ -54,23 +55,23 @@ U_MUTEX_DEFINE(g_mqtt_link_lock); /* the channels, the broker, is_online */
 
 static sys_mqtt_link_t s_mgr;
 
+/* The socket to the broker, the client's transport; the worker's only. */
+static sys_tcp_t s_sock = SYS_TCP_CLOSED;
+
+static int tcp_send(void *ctx, const uint8_t *data, size_t len)
+{
+    return sys_tcp_send(ctx, data, len);
+}
+
+static int tcp_receive(void *ctx, uint8_t *buf, size_t max_len)
+{
+    return sys_tcp_receive(ctx, buf, max_len);
+}
+
+static const sys_mqtt_transport_ops_t s_tcp_ops = { .send = tcp_send, .receive = tcp_receive };
+
 static void step(void);
 static void on_message(void *ctx, const char *topic, size_t topic_len, const uint8_t *payload, size_t payload_len);
-
-static int transport_send_adapter(void *ctx, const uint8_t *data, size_t len)
-{
-    return sys_wifi_send((sys_wifi_t *)ctx, data, len);
-}
-
-static int transport_receive_adapter(void *ctx, uint8_t *buf, size_t max_len)
-{
-    return sys_wifi_receive((sys_wifi_t *)ctx, buf, max_len);
-}
-
-static const sys_mqtt_transport_ops_t s_transport_ops = {
-    .send = transport_send_adapter,
-    .receive = transport_receive_adapter,
-};
 
 static void mqtt_worker_task(void *arg)
 {
@@ -228,7 +229,7 @@ static void set_connection_state(bool online)
 static void close_session(void)
 {
     set_connection_state(false);
-    err_free(sys_wifi_socket_close(s_mgr.wifi));
+    sys_tcp_close(&s_sock);
 }
 
 /* A failure: reported, the session closed, tried again after the backoff. */
@@ -325,11 +326,9 @@ static err_h subscribe_all_active(void)
     return NULL;
 }
 
-/* Wi-Fi (sys_wifi_connect waits for the IP, or fails after its timeout), the socket, then CONNECT. */
+/* The socket, then CONNECT. */
 static err_h open_session(void)
 {
-    ERR_TRY(sys_wifi_connect(s_mgr.wifi));
-
     char host[SYS_MQTT_LINK_HOST_MAX];
     uint16_t port = 0u;
     {
@@ -342,20 +341,14 @@ static err_h open_session(void)
     char name[BOARD_NAME_SIZE];
     board_name(name);
     ERR_TRY(sys_mqtt_client_set_client_id(&s_mgr.mqtt, name));
-    ERR_TRY(sys_wifi_socket_open(s_mgr.wifi, host, port));
+    ERR_TRY(sys_tcp_open(&s_sock, host, port, CONFIG_SYS_MQTT_CONNECT_TIMEOUT_MS));
     return sys_mqtt_client_connect(&s_mgr.mqtt);
 }
 
 static void step_offline(void)
 {
-    if (board_time_uptime_ms() < s_mgr.retry_at_ms) {
-        return;
-    }
-
-    char ssid[SYS_WIFI_SSID_MAX];
-    err_h ssid_err = sys_wifi_get_ssid(s_mgr.wifi, ssid, sizeof(ssid));
-    if (ssid_err != NULL) { /* no Wi-Fi set: nothing to connect to */
-        err_free(ssid_err);
+    /* Wi-Fi is wanted by the app or the boot, never by the link: it waits for it, with no timeout. */
+    if (board_time_uptime_ms() < s_mgr.retry_at_ms || !sys_wifi_is_connected()) {
         return;
     }
 
@@ -388,7 +381,7 @@ static void step_connecting(void)
 
 static void step_online(void)
 {
-    if (!sys_wifi_is_connected(s_mgr.wifi) || !sys_wifi_is_ip_acquired(s_mgr.wifi)) {
+    if (!sys_wifi_is_connected()) {
         retry_later(NULL);
         return;
     }
@@ -449,16 +442,15 @@ static void on_message(void *ctx, const char *topic, size_t topic_len, const uin
     }
 }
 
-err_h sys_mqtt_link_init(sys_wifi_t *wifi, const char *broker_host, uint16_t broker_port)
+err_h sys_mqtt_link_init(const char *broker_host, uint16_t broker_port)
 {
-    if (wifi == NULL || !broker_ok(broker_host, broker_port) || s_mgr.initialized) {
+    if (!broker_ok(broker_host, broker_port) || s_mgr.initialized) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
 
     char name[BOARD_NAME_SIZE];
     board_name(name); /* the client's id; taken again at each connect */
-    ERR_TRY(sys_mqtt_client_init(&s_mgr.mqtt, &s_transport_ops, wifi, name));
-    s_mgr.wifi = wifi;
+    ERR_TRY(sys_mqtt_client_init(&s_mgr.mqtt, &s_tcp_ops, &s_sock, name));
     strcpy(s_mgr.broker_host, broker_host);
     s_mgr.broker_port = broker_port;
     s_mgr.connect_enabled = true;

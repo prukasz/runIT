@@ -6,7 +6,7 @@
   "id": "WIFI",
   "router_key": 56,
   "alias": "Wi-Fi (STA configuration and status)",
-  "description": "Configures Wi-Fi station credentials, connects or disconnects the AP link, and reads IPv4 status.",
+  "description": "Configures the Wi-Fi station's network, wants it joined or left, and reads its status.",
   "category": "system",
   "record": "SYS_ACTIONS_ID_WIFI",
   "commands": [
@@ -15,7 +15,7 @@
       "op": 1,
       "symbol": "WIFI_OP_STATUS",
       "label": "Read Wi-Fi status",
-      "description": "Returns the Wi-Fi state machine state, DHCP IPv4 flag, last driver/socket error, IPv4 address, and configured SSID.",
+      "description": "Returns the Wi-Fi state (Off, Connecting, Connected), the reason of the last drop, the IPv4 address and the configured SSID.",
       "read": {
         "returns": {
           "struct": "sys_wifi_status_t",
@@ -31,22 +31,13 @@
               "description": "Current Wi-Fi connection state"
             },
             {
-              "id": "ip_acquired",
-              "label": "IP acquired",
-              "type": "boolean",
-              "raw_type": "u8",
-              "size": 1,
-              "offset": 1,
-              "description": "1 = IPv4 address acquired via DHCP"
-            },
-            {
               "id": "last_error",
               "label": "Last error",
               "type": "integer",
               "raw_type": "i32",
               "size": 4,
-              "offset": 2,
-              "description": "Last ESP-IDF driver or lwIP socket error code"
+              "offset": 1,
+              "description": "The reason the network was last lost (wifi_err_reason_t) or the driver's error; 0 once joined"
             },
             {
               "id": "ip",
@@ -54,8 +45,8 @@
               "type": "string",
               "raw_type": "string",
               "size": 16,
-              "offset": 6,
-              "description": "Assigned IPv4 address, NUL-padded"
+              "offset": 5,
+              "description": "Assigned IPv4 address, NUL-padded; empty when not connected"
             },
             {
               "id": "ssid",
@@ -63,7 +54,7 @@
               "type": "string",
               "raw_type": "string",
               "size": 33,
-              "offset": 22,
+              "offset": 21,
               "description": "Configured Wi-Fi SSID, NUL-padded"
             }
           ]
@@ -75,7 +66,7 @@
       "op": 2,
       "symbol": "WIFI_OP_CONFIG",
       "label": "Wi-Fi credentials",
-      "description": "Sets or reads Wi-Fi station credentials (read returns SSID with an empty password field).",
+      "description": "Sets or reads Wi-Fi station credentials (read returns SSID with an empty password field). While joined or joining, the board joins the new network at once.",
       "tags": ["app"],
       "read": {
         "returns": {
@@ -133,7 +124,7 @@
       "op": 3,
       "symbol": "WIFI_OP_CONNECT",
       "label": "Connect Wi-Fi",
-      "description": "Connects to the configured access point and waits for DHCP IPv4.",
+      "description": "Starts joining the configured network and returns at once; the board keeps it joined (rejoins after a drop) until DISCONNECT. STATUS shows when it is connected.",
       "tags": ["app"],
       "write": {}
     },
@@ -142,7 +133,7 @@
       "op": 4,
       "symbol": "WIFI_OP_DISCONNECT",
       "label": "Disconnect Wi-Fi",
-      "description": "Disconnects from the access point and closes any open TCP socket.",
+      "description": "Leaves the network and stops the radio; the board no longer rejoins it.",
       "tags": ["app"],
       "write": {}
     }

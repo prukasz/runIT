@@ -6,6 +6,8 @@ its map (templates/error-texts.schema.json): a message template per error and wh
 name does not say it. Enum groups named there are read from runit-app/generated/common/enums.json (generate_enums.py runs first).
 The names of the esp_err_t codes (`esp_errs`) are ESP-IDF's own table, components/esp_common/src/esp_err_to_name.c of the
 ESP-IDF the firmware builds with: IDF_PATH, else the `idf_path` of the firmware build (runit-esp/build/project_description.json).
+The reasons a Wi-Fi station loses its network (`wifi_reasons`, the last error of sys_wifi's STATUS) are ESP-IDF's
+wifi_err_reason_t, components/esp_wifi/include/esp_wifi_types_generic.h of the same ESP-IDF.
 
 Output: runit-esp/components/core/errors/errors.json (generated: do not edit), checked by templates/errors.schema.json
 
@@ -359,15 +361,20 @@ def scan():
 ESP_ERR_RE = re.compile(r"ERR_TBL_IT\((\w+)\),\s*/\*\s*(-?\d+)(?:\s+0x[0-9a-fA-F]+)?\s*(.*?)\s*\*/")
 
 
-def esp_errs():
-    """[{value, name, description}] of ESP-IDF's esp_err_to_name table, by value; a value named twice keeps its first name."""
+def idf_file(*parts):
+    """A file of the ESP-IDF the firmware builds with: IDF_PATH, else the firmware build's idf_path."""
     idf = os.environ.get("IDF_PATH")
     build = COMPONENTS_DIR.parent / "build" / "project_description.json"
     if not idf and build.exists():
         idf = json.loads(read(build)).get("idf_path")
     if not idf:
-        fail("ESP-IDF not found: set IDF_PATH, or build the firmware once (runit-esp/build.ps1), for the names of the esp_err_t codes")
-    table = Path(idf) / "components" / "esp_common" / "src" / "esp_err_to_name.c"
+        fail("ESP-IDF not found: set IDF_PATH, or build the firmware once (runit-esp/build.ps1), for the names of its codes")
+    return Path(idf).joinpath(*parts)
+
+
+def esp_errs():
+    """[{value, name, description}] of ESP-IDF's esp_err_to_name table, by value; a value named twice keeps its first name."""
+    table = idf_file("components", "esp_common", "src", "esp_err_to_name.c")
     if not table.exists():
         fail(f"{table} is missing: the names of the esp_err_t codes come from it")
     named = {}
@@ -375,6 +382,22 @@ def esp_errs():
         named.setdefault(int(value), {"value": int(value), "name": name, **({"description": description} if description else {})})
     if not named:
         fail(f"{table}: no ERR_TBL_IT entries")
+    return [named[v] for v in sorted(named)]
+
+
+WIFI_REASON_RE = re.compile(r"(WIFI_REASON_\w+)\s*=\s*(\d+)\s*,\s*/\*\*<\s*(.*?)\s*\*/")
+
+
+def wifi_reasons():
+    """[{value, name, description}] of ESP-IDF's wifi_err_reason_t, by value; a value named twice keeps its first name."""
+    header = idf_file("components", "esp_wifi", "include", "esp_wifi_types_generic.h")
+    if not header.exists():
+        fail(f"{header} is missing: the reasons a Wi-Fi station loses its network come from it")
+    named = {}
+    for name, value, description in WIFI_REASON_RE.findall(read(header)):
+        named.setdefault(int(value), {"value": int(value), "name": name, **({"description": description} if description else {})})
+    if not named:
+        fail(f"{header}: no WIFI_REASON_ entries")
     return [named[v] for v in sorted(named)]
 
 
@@ -386,6 +409,7 @@ def main():
         "severities": SEVERITIES,
         "id_kinds": ID_KIND_INFO,
         "esp_errs": esp_errs(),
+        "wifi_reasons": wifi_reasons(),
         "modules": scan(),
     }, "generate_errors.py")
 

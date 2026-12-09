@@ -34,7 +34,7 @@ A FreeRTOS-based application providing three main things.
 ### 2.2 Unified connectivity layer
 
 - Real-time over-the-air (OTA) data and code exchange carried by an **interface-agnostic byte-packet stream**.
-- Native support for **BLE** (main interface); **Wi-Fi coexistence** is planned (not yet implemented).
+- Native support for **BLE** (main interface) and a **Wi-Fi** station beside it (MQTT over the network).
 - Users can provide their own transports, e.g. LoRa or other sub-GHz radios.
 
 ### 2.3 High-level, purpose-built flow language (VM)

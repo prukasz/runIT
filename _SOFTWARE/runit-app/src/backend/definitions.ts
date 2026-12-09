@@ -249,6 +249,7 @@ export interface IdKindInfo {
 interface ErrorsFile {
   readonly id_kinds: Readonly<Record<string, IdKindInfo>>
   readonly esp_errs: readonly { readonly value: number; readonly name: string; readonly description?: string }[]
+  readonly wifi_reasons: readonly { readonly value: number; readonly name: string; readonly description?: string }[]
   readonly modules: readonly {
     readonly name: string
     readonly tags: readonly { readonly tag: number; readonly name: string; readonly severity: number; readonly description?: string; readonly message: string; readonly hint?: string; readonly context?: boolean; readonly fields: readonly ErrorField[] }[]
@@ -274,3 +275,7 @@ export const errorIdKinds = (file: ErrorsFile = bundledErrors()): ReadonlyMap<st
 /** The esp_err_t codes by value as a user reads them, `ESP_ERR_TIMEOUT (Operation timed out)` (`esp_errs` of errors.json: ESP-IDF's esp_err_to_name table). */
 export const espErrorNames = (file: ErrorsFile = bundledErrors()): ReadonlyMap<number, string> =>
   new Map(file.esp_errs.map((e) => [e.value, e.description ? `${e.name} (${e.description})` : e.name]))
+
+/** Why a Wi-Fi station lost its network, by ESP-IDF's wifi_err_reason_t value: its description, `No AP found` (`wifi_reasons` of errors.json). */
+export const wifiReasonNames = (file: ErrorsFile = bundledErrors()): ReadonlyMap<number, string> =>
+  new Map(file.wifi_reasons.map((r) => [r.value, r.description ?? r.name]))

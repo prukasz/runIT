@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../../../templates/error-texts.schema.json",
+  "module": "MODULE_ID_TCP",
+  "errors": {
+    "ERR_TCP_BAD_ARG": {
+      "message": "Invalid TCP socket argument",
+      "hint": "Pass a socket and a host."
+    },
+    "ERR_TCP_RESOLVE": {
+      "message": "TCP host name not resolved",
+      "hint": "Check the host name and that the Wi-Fi network has a DNS server."
+    },
+    "ERR_TCP_CONNECT": {
+      "message": "TCP connect failed (errno {err_no})",
+      "hint": "Check the host's address and port, and that it is reachable from the Wi-Fi network."
+    },
+    "ERR_TCP_TIMEOUT": {
+      "message": "TCP connect timed out after {timeout_ms} ms",
+      "hint": "Check that the host is up and reachable from the Wi-Fi network."
+    }
+  }
+}

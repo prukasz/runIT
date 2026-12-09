@@ -26,8 +26,6 @@
 #include "vm_id.h"
 #include "utils.h"
 
-static sys_wifi_t s_wifi;
-
 static const provider_console_cfg_t k_console = {.rx_flags = CMD_SEND_NOWAIT};
 // The characteristics of both providers are in the one runIT service, made below.
 static const provider_ble_cfg_t k_ble = {
@@ -181,13 +179,13 @@ static err_h mqtt_topics(void) {
 // characteristics are in the table. The modules' ports are registered by their modules before (runit.c).
 err_h runit_data_matrix_setup(void) {
   ERR_TRY(sys_session_set_boards(k_slave_subs, ARRAY_LEN(k_slave_subs), k_master_subs, ARRAY_LEN(k_master_subs)));
-  ERR_TRY(sys_wifi_init(&s_wifi));
-  sys_wifi_set_default(&s_wifi);
-  if (CONFIG_SYS_WIFI_DEFAULT_SSID[0] != '\0') {
-    ERR_TRY(sys_wifi_configure(&s_wifi, CONFIG_SYS_WIFI_DEFAULT_SSID, CONFIG_SYS_WIFI_DEFAULT_PASSWORD));
+  ERR_TRY(sys_wifi_init());
+  if (CONFIG_SYS_WIFI_DEFAULT_SSID[0] != '\0') {  // a built-in network, joined at boot
+    ERR_TRY(sys_wifi_configure(CONFIG_SYS_WIFI_DEFAULT_SSID, CONFIG_SYS_WIFI_DEFAULT_PASSWORD));
+    ERR_TRY(sys_wifi_connect());
   }
   ERR_TRY(mqtt_topics());
-  ERR_TRY(sys_mqtt_link_init(&s_wifi, CONFIG_SYS_MQTT_DEFAULT_BROKER_HOST, CONFIG_SYS_MQTT_DEFAULT_BROKER_PORT));
+  ERR_TRY(sys_mqtt_link_init(CONFIG_SYS_MQTT_DEFAULT_BROKER_HOST, CONFIG_SYS_MQTT_DEFAULT_BROKER_PORT));
   ERR_TRY(sys_ble_service_create(RUNIT_BLE_SERVICE, true));  // the providers' characteristics join it
   for (uint32_t i = 0; i < ARRAY_LEN(k_providers); i++) {
     ERR_TRY(sys_data_provider_create_system(k_providers[i].id, k_providers[i].type, k_providers[i].cfg,
