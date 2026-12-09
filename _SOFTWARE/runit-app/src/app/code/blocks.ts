@@ -430,6 +430,15 @@ export const groupCount = (type: BlockType, block: BlockInstance, side: 'inputs'
   return { count, min: group.min, max: group.max, alias: group.alias }
 }
 
+/** A new formula block's editor with its type's starting text (`editor_default`), its input group as many as that text reads. */
+export const withStartFormula = (type: BlockType, block: BlockInstance, language: ExpressionLanguage | undefined): BlockInstance => {
+  if (!type.editor || !type.opcodes) return block
+  const text = type.editorDefault ?? ''
+  const compiled = text && language ? language.compile(text, groupCount(type, block, 'inputs')?.max ?? 0) : undefined
+  const needed = compiled?.ok ? Math.max(-1, ...compiled.formula.inputs) + 1 : 0
+  return withGroupCount(type, { ...block, editor: { text } }, 'inputs', needed)
+}
+
 /** The block with its group grown or shrunk to `count`; what was wired past the new end goes. */
 export const withGroupCount = (type: BlockType, block: BlockInstance, side: 'inputs' | 'outputs', count: number): BlockInstance => {
   const now = groupCount(type, block, side)

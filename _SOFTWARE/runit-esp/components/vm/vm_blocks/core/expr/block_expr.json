@@ -11,6 +11,7 @@
   "integration": "core",
   "state_variable": true,
   "editor": "expression",
+  "editor_default": "in0",
   "opcodes": {
     "enum": "vm_expr_op_e",
     "constant": "f32"

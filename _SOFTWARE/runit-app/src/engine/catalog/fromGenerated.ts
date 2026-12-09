@@ -93,11 +93,11 @@ const rawType = (v: unknown): RawType | undefined => {
 
 const FIELD_TYPES: readonly string[] = ['enum', 'number', 'boolean', 'string', 'pin', 'device', 'accessor', 'action', 'event', 'screen']
 
-/** A field type from a block descriptor's vocabulary or a contract argument's (`choice`, `integer`, `bitmask`). */
+/** A field type from a block descriptor's vocabulary or a contract argument's (`choice`, `integer`, `bitmask`, `channel`). */
 const fieldType = (v: unknown): FieldType => {
   const text = str(v) ?? 'number'
   if (text === 'choice') return 'enum'
-  if (text === 'integer' || text === 'bitmask') return 'number'
+  if (text === 'integer' || text === 'bitmask' || text === 'channel') return 'number'
   return (FIELD_TYPES.includes(text) ? text : 'string') as FieldType
 }
 

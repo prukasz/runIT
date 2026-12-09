@@ -167,7 +167,7 @@ export interface BlockType {
   readonly body: readonly string[]
   /** For a core block: the editor that owns its formula or cases (`expression`, `switch-cases`). The engine's codec of that name encodes it. */
   readonly editor?: string
-  /** The text a new block's editor starts with (`editor_default` of the descriptor: if's `in0`); a new block starts empty without it. */
+  /** The text a new block's editor starts with (`editor_default` of the descriptor: if's and expr's `in0`); a new block starts empty without it. */
   readonly editorDefault?: string
   /** For a formula editor: the generated enum that holds the opcodes of the block's stack machine, and the type of its constants (`opcodes` of the descriptor). */
   readonly opcodes?: { readonly enum: string; readonly constant: 'f32' | 'u32' }

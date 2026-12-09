@@ -154,6 +154,11 @@ describe('blocks as the UI and the compiler read them', () => {
     expect(io.variants.find((v) => v.id === 'get_level')?.operation).toMatchObject({ command: 'LEVEL', dir: 0, value: 0x0100 }) // the read of the same command
   })
 
+  it("a contract's channel argument is a number field (its value a number, never text)", () => {
+    const channel = catalog.require('power_monitor').variants.find((v) => v.id === 'get_current')!.fields.find((f) => f.id === 'channel')
+    expect(channel).toMatchObject({ type: 'number', default: 0, rawType: 'u8' })
+  })
+
   it('a command that returns a struct gives one output per field', () => {
     expect(shapeOf(catalog.require('power_usb_pd'), 'get_limits').outputs).toHaveLength(2)
     expect(shapeOf(catalog.require('drv8962'), 'get_fault').outputs.length).toBeGreaterThanOrEqual(2)

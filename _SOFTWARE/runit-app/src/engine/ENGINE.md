@@ -24,7 +24,7 @@ A `Project` is `{ variables, blocks }`, plain data. The engine holds neither a p
 
 ## Expressions
 
-A built-in component, no UI. `engine.expression('expr')` is the formula language of that block (`undefined` for a block that is not a formula block). Which opcodes a block speaks is in its descriptor: `opcodes: { enum, constant }` names the published enum (`vm_expr_op_e` / `f32` for `expr` and `if`, `vm_bit_op_e` / `u32` for `expr_bit`); the opcode numbers, aliases and descriptions are read from that enum of `generated/common/enums.json`, so an opcode added in C reaches the block's language with no descriptor or engine change (the stack effect and the operator syntax of a new one are added in `expression/syntax.ts`). A block with `opcodes` gets the codec of its `editor` automatically; its `editor_default` (if: `in0`) is the text a new block starts with (`BlockType.editorDefault`).
+A built-in component, no UI. `engine.expression('expr')` is the formula language of that block (`undefined` for a block that is not a formula block). Which opcodes a block speaks is in its descriptor: `opcodes: { enum, constant }` names the published enum (`vm_expr_op_e` / `f32` for `expr` and `if`, `vm_bit_op_e` / `u32` for `expr_bit`); the opcode numbers, aliases and descriptions are read from that enum of `generated/common/enums.json`, so an opcode added in C reaches the block's language with no descriptor or engine change (the stack effect and the operator syntax of a new one are added in `expression/syntax.ts`). A block with `opcodes` gets the codec of its `editor` automatically; its `editor_default` (if and expr: `in0`) is the text a new block starts with (`BlockType.editorDefault`).
 
 ```ts
 const f = engine.expression('expr')!

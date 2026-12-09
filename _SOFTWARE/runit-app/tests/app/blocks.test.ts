@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createEngine, newBlock } from '@engine'
 import type { BlockInstance, Project, Variable } from '@engine'
-import { blockName, chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, formulaText, groupCount, headline, headlineText, newBlockId, pinsOf, pointerOptions, removeBlocks, sentBy, sourceLabel, wiresOf, withGroupCount } from '../../src/app/code/blocks'
+import { blockName, chipLabel, connect, connectWithFlow, copyBlocks, disconnect, fits, formulaText, groupCount, headline, headlineText, newBlockId, pinsOf, pointerOptions, removeBlocks, sentBy, sourceLabel, wiresOf, withGroupCount, withStartFormula } from '../../src/app/code/blocks'
 import type { BlockContext } from '../../src/app/code/blocks'
 import { scopesOf } from '../../src/app/code/canvas/scopes'
 import { bundledServiceCatalog } from '../../src/backend'
@@ -124,6 +124,12 @@ describe('blocks: wiring', () => {
     b = connect(b, { block: 'e1', side: 'in', index: 2 }, { kind: 'variable', path: { root: 'v1', steps: [] } })
     b = withGroupCount(type, b, 'inputs', 2)
     expect(b.inputs).toHaveLength(2)
+  })
+
+  it('a new expression starts as in0 with one input, so a wire can go to it at once', () => {
+    const b = withStartFormula(engine.catalog.get('expr')!, newBlock('e1', 'expr'), engine.expression('expr'))
+    expect(b.editor).toEqual({ text: 'in0' })
+    expect(groupCount(engine.catalog.get('expr')!, b, 'inputs')!.count).toBe(1)
   })
 })
 

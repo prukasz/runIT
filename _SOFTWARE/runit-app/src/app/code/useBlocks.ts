@@ -8,7 +8,7 @@ import type { DevicesState, LiveDevice } from '../devices/useDevices'
 import type { ProjectFile } from '../project/projectFile'
 import { EMPTY_SCREENS, screensOf } from '../screens/screens'
 import type { useProject } from '../project/useProject'
-import { blockName, copyBlocks, newBlockId, removeBlocks } from './blocks'
+import { blockName, copyBlocks, newBlockId, removeBlocks, withStartFormula } from './blocks'
 import type { BlockContext } from './blocks'
 import { blockRect, blockShape, chipFor, DEFAULT_VIEWPORT, freeSpot, GRID, newChipId, positionOf, screenToCanvas, snapPoint, withoutBlocks } from './canvas/layout'
 import type { CanvasLayout, Point, Viewport } from './canvas/layout'
@@ -245,11 +245,10 @@ export function useBlocks(project: ReturnType<typeof useProject>, engine: Engine
     if (!hasMatchingDevice(devices.devices, type)) return
     const id = newBlockId(program.blocks, type.id)
     const fitting = type.integration === 'core' ? [] : deviceChoicesFor(devices, type, placement.variant)
-    const block = newBlock(id, type.id, {
+    const block = withStartFormula(type, newBlock(id, type.id, {
       ...(placement.variant ? { variant: placement.variant } : {}),
       ...(type.integration !== 'core' ? { device: fitting.length === 1 ? fitting[0]!.id : null } : {}),
-      ...(type.editor && type.opcodes ? { editor: { text: type.editorDefault ?? '' } } : {}),
-    })
+    }), engine.expression(type.id))
     const size = blockShape(ctx, block)
     const view = viewport.current ?? DEFAULT_VIEWPORT
     const spot = at ?? freeSpot(screenToCanvas(view, { x: surfaceSize.current.width / 2 - size.width / 2, y: surfaceSize.current.height / 3 }), size, rects())
