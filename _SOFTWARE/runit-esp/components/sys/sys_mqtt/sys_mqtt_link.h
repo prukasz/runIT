@@ -2,8 +2,9 @@
  * @file sys_mqtt_link.h
  * @brief The board's MQTT link (DESIGN.md): Wi-Fi, TCP and the MQTT session kept up by one worker task, the broker,
  * and channels: a pair of topics under a number, what comes in on one handed to its reader, what is sent on one
- * queued and published by the worker. provider_mqtt makes a channel of each MQTT provider. The worker's stack is made
- * by init, the send queues when the link is first online: a board that never starts MQTT holds neither.
+ * queued and published by the worker. provider_mqtt makes a channel of each MQTT provider; sys_mqtt_link_publish sends
+ * on any topic without one. The MQTT client is the link's: nothing else reaches it. The worker's stack is made by
+ * init, the send queues when the link is first online: a board that never starts MQTT holds neither.
  */
 #ifndef SYS_MQTT_LINK_H
 #define SYS_MQTT_LINK_H
@@ -33,13 +34,11 @@ extern "C" {
 typedef void (*sys_mqtt_link_rx_t)(void *ctx, const uint8_t *data, uint32_t len);
 
 /**
- * @brief Starts the link, once: the client's transport and callback, the worker (which connects at once).
+ * @brief Starts the link, once, over `wifi`'s socket: its client (the board's name its id) and the worker, which
+ * connects at once.
  * @return ERR_MQTT_BAD_ARG for a bad argument or a second init, ERR_MQTT_NO_MEM when the worker is not made.
  */
-err_h sys_mqtt_link_init(sys_wifi_t *wifi, sys_mqtt_client_t *mqtt, const char *broker_host, uint16_t broker_port);
-
-/** @brief The transport the client is made with: sys_wifi's socket. */
-const sys_mqtt_transport_ops_t *sys_mqtt_link_transport_ops(void);
+err_h sys_mqtt_link_init(sys_wifi_t *wifi, const char *broker_host, uint16_t broker_port);
 
 /** @brief The broker the next connect goes to. */
 MUST_USE err_h sys_mqtt_link_set_broker(const char *broker_host, uint16_t broker_port);
@@ -53,17 +52,26 @@ MUST_USE err_h sys_mqtt_link_connect(void);
 /** @brief Ends the session, closes the socket and stops reconnecting. */
 MUST_USE err_h sys_mqtt_link_disconnect(void);
 
-/** @brief The link's client, NULL before init. */
-sys_mqtt_client_t *sys_mqtt_link_client(void);
+/** @brief The broker login the next connect gives ("" user: none) and the keepalive (0: none). */
+MUST_USE err_h sys_mqtt_link_set_login(const char *username, const char *password, uint16_t keepalive_sec);
+
+/** @brief The login's user name and the keepalive. */
+MUST_USE err_h sys_mqtt_link_get_login(char *user_buf, size_t max_len, uint16_t *out_keepalive_sec);
+
+/** @brief The client's state and id. */
+MUST_USE err_h sys_mqtt_link_get_session(sys_mqtt_client_state_t *out_state, char *id_buf, size_t max_len);
 
 /** @brief Whether the MQTT session is up. */
 bool sys_mqtt_link_is_online(void);
 
 /**
- * @brief Opens channel `id`: `pub` the topic it publishes on, `sub` the one it hears ("" = none; not both). A topic
- * ending in "/+" holds one level: a filter on the way in, on the way out the level of the last message in.
- * @return ERR_MQTT_BAD_ARG, ERR_MQTT_TOPIC_TOO_LONG, ERR_MQTT_PROVIDER_EXISTS, ERR_MQTT_PROVIDER_FULL, or the
- *         subscribe's error when online.
+ * @brief Opens channel `id`: `pub` the topic it publishes on, `sub` the filter it hears ("" = none; not both). `sub`
+ * is a filter ("+" a level, "#" the rest; sys_mqtt_topic.h); every channel it matches gets a message, a filter shared
+ * by channels is subscribed once and kept while one hears it. `pub` has no wildcard but for a last level "+", filled
+ * when a message is sent with the level the last "+" of `sub` took from the last message in.
+ * `id` is not open already (the registry's ids are unique); the calls below on it come only while it is open.
+ * @return ERR_MQTT_BAD_ARG, ERR_MQTT_TOPIC_TOO_LONG, ERR_MQTT_BAD_TOPIC, ERR_MQTT_PROVIDER_FULL, or the subscribe's
+ * error when online.
  */
 err_h sys_mqtt_link_open(uint8_t id, const char *pub, const char *sub, sys_mqtt_link_rx_t rx, void *ctx);
 
@@ -76,7 +84,14 @@ void sys_mqtt_link_close(uint8_t id);
  */
 err_h sys_mqtt_link_send(uint8_t id, const uint8_t *data, uint32_t len, uint8_t flags, uint32_t wait_ms);
 
-/** @brief Sets channel `id`'s publish (`pub`) or subscribe topic; the subscription follows when online. */
+/**
+ * @brief Queues a message on `topic`, no channel needed: as sys_mqtt_link_send, plus ERR_MQTT_BAD_ARG for an empty
+ * topic, ERR_MQTT_BAD_TOPIC for one with a wildcard, ERR_MQTT_TOPIC_TOO_LONG. Nothing comes in this way: receiving needs a channel.
+ */
+err_h sys_mqtt_link_publish(const char *topic, const uint8_t *data, uint32_t len, uint8_t flags, uint32_t wait_ms);
+
+/** @brief Sets channel `id`'s publish (`pub`) or subscribe topic, checked as by open; the subscription follows when
+ * online. */
 MUST_USE err_h sys_mqtt_link_set_topic(uint8_t id, bool pub, const char *topic);
 
 /** @brief Channel `id`'s publish (`pub`) or subscribe topic. */

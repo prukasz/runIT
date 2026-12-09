@@ -24,7 +24,8 @@
   X(M, ERR_MQTT_MUTEX_TIMEOUT,  9,  ERR_SEV_HIGH,   { uint32_t wait_ms; }) /* failed to acquire TX mutex */           \
   X(M, ERR_MQTT_NO_MEM,         10, ERR_SEV_HIGH,   {}) /* failed to create FreeRTOS mutex or ringbuffer */           \
   X(M, ERR_MQTT_PROVIDER_FULL,  11, ERR_SEV_MEDIUM, { uint8_t count; }) /* all provider slots are taken */            \
-  X(M, ERR_MQTT_PROVIDER_EXISTS,12, ERR_SEV_MEDIUM, { uint8_t id; }) /* provider with this id already exists */       \
-  X(M, ERR_MQTT_TOPIC_TOO_LONG, 13, ERR_SEV_MEDIUM, { uint16_t len; uint16_t max_len; })
+  X(M, ERR_MQTT_TOPIC_TOO_LONG, 13, ERR_SEV_MEDIUM, { uint16_t len; uint16_t max_len; })                              \
+  X(M, ERR_MQTT_BAD_TOPIC,      14, ERR_SEV_MEDIUM, {}) /* a wildcard where the topic cannot have one */              \
+  X(M, ERR_MQTT_RX_TOO_LONG,    15, ERR_SEV_MEDIUM, { uint32_t len; uint32_t max_len; }) /* packet in skipped */
 
 ERR_TAGS_DECLARE(MODULE_ID_MQTT, ERR_SYS_MQTT_MAP)

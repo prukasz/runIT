@@ -12,8 +12,9 @@ menu "MQTT (sys_mqtt)"
         default 4096
         range 1024 16384
         help
-            Shared NOSPLIT ring buffer capacity for normal-priority MQTT outgoing frames (each takes its length + 1,
-            rounded to 4, + 8 bytes). Made from the heap when the link is first online. Multiple of 4.
+            Shared NOSPLIT ring buffer capacity for normal-priority MQTT outgoing frames (each takes its topic, its
+            NUL and its length, rounded to 4, + 8 bytes). Made from the heap when the link is first online.
+            Multiple of 4.
 
     config SYS_MQTT_URGENT_RB_SIZE
         int "MQTT urgent TX ring buffer size (bytes)"

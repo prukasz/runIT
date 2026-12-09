@@ -527,15 +527,8 @@ static err_h handle_publish(sys_mqtt_client_t *self)
         }
     }
 
-    if (self->message_cb != NULL) {
-        char topic_buf[SYS_MQTT_CLIENT_BUFFER_SIZE];
-        size_t copy_len =
-            (topic_len < sizeof(topic_buf) - 1u) ? topic_len : (sizeof(topic_buf) - 1u);
-        if (topic != NULL && copy_len > 0u) {
-            memcpy(topic_buf, topic, copy_len);
-        }
-        topic_buf[copy_len] = '\0';
-        self->message_cb(self->user_ctx, topic_buf, payload, payload_len);
+    if (self->message_cb != NULL && topic_len > 0u) {
+        self->message_cb(self->user_ctx, topic, topic_len, payload, payload_len);
     }
     return NULL;
 }
@@ -644,11 +637,14 @@ static err_h parser_handle_length(sys_mqtt_client_t *self, uint8_t byte)
         return err;
     }
 
+    /* A packet longer than rx_buffer: reported and its bytes skipped; the session goes on. */
     if (rem_len > SYS_MQTT_CLIENT_BUFFER_SIZE - self->rx_consumed_len) {
-        uint32_t needed = (uint32_t)(self->rx_consumed_len + rem_len);
+        err_report(ERR_NEW(ERR_MQTT_RX_TOO_LONG, .len = (uint32_t)(self->rx_consumed_len + rem_len),
+                           .max_len = SYS_MQTT_CLIENT_BUFFER_SIZE));
         parser_reset(self);
-        return ERR_NEW(ERR_MQTT_BUFFER_FULL, .needed_len = needed,
-                       .buffer_len = SYS_MQTT_CLIENT_BUFFER_SIZE);
+        self->rx_remaining_len = rem_len;
+        self->parser_state = SYS_MQTT_PARSER_SKIP;
+        return NULL;
     }
 
     self->rx_remaining_len = rem_len;
@@ -694,11 +690,22 @@ err_h sys_mqtt_client_parser_feed(sys_mqtt_client_t *self, const uint8_t *data, 
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
 
-    for (size_t i = 0u; i < len; i++) {
+    size_t i = 0u;
+    while (i < len) {
+        if (self->parser_state == SYS_MQTT_PARSER_SKIP) {
+            size_t skip = (len - i < self->rx_remaining_len) ? len - i : self->rx_remaining_len;
+            self->rx_remaining_len -= skip;
+            i += skip;
+            if (self->rx_remaining_len == 0u) {
+                parser_reset(self);
+            }
+            continue;
+        }
         err_h err = parser_step(self, data[i]);
         if (err != NULL) {
             return err;
         }
+        i++;
     }
     return NULL;
 }

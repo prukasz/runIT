@@ -2,7 +2,6 @@
 
 #include <stdio.h>
 
-#include "board_id.h"
 #include "errors_id.h"
 #include "esp_mac.h"
 #include "kconfig/sys_mqtt.h"
@@ -28,7 +27,6 @@
 #include "utils.h"
 
 static sys_wifi_t s_wifi;
-static sys_mqtt_client_t s_mqtt;
 
 static const provider_console_cfg_t k_console = {.rx_flags = CMD_SEND_NOWAIT};
 // The characteristics of both providers are in the one runIT service, made below.
@@ -189,11 +187,7 @@ err_h runit_data_matrix_setup(void) {
     ERR_TRY(sys_wifi_configure(&s_wifi, CONFIG_SYS_WIFI_DEFAULT_SSID, CONFIG_SYS_WIFI_DEFAULT_PASSWORD));
   }
   ERR_TRY(mqtt_topics());
-  char name[BOARD_NAME_SIZE];
-  board_name(name);  // the client's id: the link takes the board's name again at each connect
-  ERR_TRY(sys_mqtt_client_init(&s_mqtt, sys_mqtt_link_transport_ops(), &s_wifi, name));
-  ERR_TRY(sys_mqtt_link_init(&s_wifi, &s_mqtt, CONFIG_SYS_MQTT_DEFAULT_BROKER_HOST,
-                             CONFIG_SYS_MQTT_DEFAULT_BROKER_PORT));
+  ERR_TRY(sys_mqtt_link_init(&s_wifi, CONFIG_SYS_MQTT_DEFAULT_BROKER_HOST, CONFIG_SYS_MQTT_DEFAULT_BROKER_PORT));
   ERR_TRY(sys_ble_service_create(RUNIT_BLE_SERVICE, true));  // the providers' characteristics join it
   for (uint32_t i = 0; i < ARRAY_LEN(k_providers); i++) {
     ERR_TRY(sys_data_provider_create_system(k_providers[i].id, k_providers[i].type, k_providers[i].cfg,

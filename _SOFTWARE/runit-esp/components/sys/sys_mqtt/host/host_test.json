@@ -1,9 +1,13 @@
 {
   "sources": [
-    "sys_mqtt_codec.c"
+    "sys_mqtt_codec.c",
+    "sys_mqtt_topic.c",
+    "sys_mqtt_client.c"
   ],
   "tests": [
-    "host/test_sys_mqtt_codec.c"
+    "host/test_sys_mqtt_codec.c",
+    "host/test_sys_mqtt_topic.c",
+    "host/test_sys_mqtt_client.c"
   ],
   "includes": [
     "errors"

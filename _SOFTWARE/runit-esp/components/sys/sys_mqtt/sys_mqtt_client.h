@@ -50,7 +50,8 @@ typedef enum sys_mqtt_client_state {
 typedef enum sys_mqtt_parser_state {
     SYS_MQTT_PARSER_READ_TYPE = 0, /**< Oczekiwanie na pierwszy bajt nagłówka stałego. */
     SYS_MQTT_PARSER_READ_LENGTH,   /**< Dekodowanie 1..4 bajtów Remaining Length. */
-    SYS_MQTT_PARSER_READ_PAYLOAD   /**< Akumulacja ładunku do skompletowania ramki. */
+    SYS_MQTT_PARSER_READ_PAYLOAD,  /**< Akumulacja ładunku do skompletowania ramki. */
+    SYS_MQTT_PARSER_SKIP           /**< Ramka dłuższa niż rx_buffer: rx_remaining_len bajtów pomijanych. */
 } sys_mqtt_parser_state_t;
 
 /**
@@ -64,8 +65,8 @@ typedef struct sys_mqtt_transport_ops {
 /** @brief Zapowiedź typu instancji klienta MQTT. */
 typedef struct sys_mqtt_client sys_mqtt_client_t;
 
-/** @brief Callback odbioru wiadomości PUBLISH. */
-typedef void (*sys_mqtt_message_callback_t)(void *ctx, const char *topic, const uint8_t *payload,
+/** @brief Callback odbioru wiadomości PUBLISH: temat (`topic_len` bajtów, bez NUL) i dane wprost z bufora odbioru. */
+typedef void (*sys_mqtt_message_callback_t)(void *ctx, const char *topic, size_t topic_len, const uint8_t *payload,
                                             size_t payload_len);
 
 /** @brief Callback potwierdzenia subskrypcji SUBACK. */
@@ -310,8 +311,8 @@ err_h sys_mqtt_client_unsubscribe(sys_mqtt_client_t *self, const char *topic, ui
  * @brief Wykonuje cykl obsługi sieci i Keep-Alive (odbieranie bajtów, parser, PINGREQ/timeout).
  * @param self Wskaźnik na instancję klienta MQTT.
  * @return NULL w przypadku sukcesu, ERR_MQTT_BAD_ARG, ERR_MQTT_NOT_CONNECTED,
- *         ERR_MQTT_TIMEOUT, ERR_MQTT_TRANSPORT, ERR_MQTT_PROTOCOL, ERR_MQTT_BUFFER_FULL
- *         lub błąd zwrócony przez dyspozytor pakietów.
+ *         ERR_MQTT_TIMEOUT, ERR_MQTT_TRANSPORT, ERR_MQTT_PROTOCOL
+ *         lub błąd zwrócony przez dyspozytor pakietów; ramka dłuższa niż bufor RX jak w parser_feed.
  */
 err_h sys_mqtt_client_yield(sys_mqtt_client_t *self);
 
@@ -320,8 +321,9 @@ err_h sys_mqtt_client_yield(sys_mqtt_client_t *self);
  * @param self Wskaźnik na instancję klienta MQTT.
  * @param data Wskaźnik na bufor odebranych bajtów (może być NULL tylko gdy @p len == 0).
  * @param len  Liczba bajtów w @p data.
- * @return NULL w przypadku sukcesu, ERR_MQTT_BAD_ARG, ERR_MQTT_PROTOCOL,
- *         ERR_MQTT_BUFFER_FULL lub błąd zwrócony przez sys_mqtt_client_dispatch_packet().
+ * @return NULL w przypadku sukcesu, ERR_MQTT_BAD_ARG, ERR_MQTT_PROTOCOL
+ *         lub błąd zwrócony przez sys_mqtt_client_dispatch_packet(). Ramka dłuższa niż bufor RX nie jest błędem
+ *         zwróconym: zgłoszona (err_report, ERR_MQTT_RX_TOO_LONG) i pominięta, sesja trwa dalej.
  */
 err_h sys_mqtt_client_parser_feed(sys_mqtt_client_t *self, const uint8_t *data, size_t len);
 

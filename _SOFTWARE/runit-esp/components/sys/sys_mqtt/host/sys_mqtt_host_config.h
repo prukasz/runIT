@@ -1,2 +1,2 @@
 #pragma once
-/* sys_mqtt's codec has no Kconfig options of its own. */
+/* sys_mqtt's codec, topics and client have no Kconfig options of their own. */

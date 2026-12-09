@@ -46,13 +46,17 @@
       "message": "All MQTT provider slots are in use (limit: {count})",
       "hint": "Destroy an unused MQTT provider before creating a new one."
     },
-    "ERR_MQTT_PROVIDER_EXISTS": {
-      "message": "MQTT provider {id} already exists",
-      "hint": "Choose a different provider ID."
-    },
     "ERR_MQTT_TOPIC_TOO_LONG": {
       "message": "Topic length {len} exceeds limit of {max_len} bytes",
       "hint": "Use a shorter topic string."
+    },
+    "ERR_MQTT_BAD_TOPIC": {
+      "message": "MQTT topic has a wildcard where it cannot have one",
+      "hint": "A subscribe topic takes '+' as a whole level and '#' as the whole last level; a publish topic only a last level '+'."
+    },
+    "ERR_MQTT_RX_TOO_LONG": {
+      "message": "MQTT packet received of {len} bytes, longer than the most of {max_len}: skipped",
+      "hint": "Publish shorter messages on the topics the board hears."
     }
   }
 }
