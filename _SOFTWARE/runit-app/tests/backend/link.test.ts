@@ -129,7 +129,7 @@ describe('requests', () => {
     const [ra, rb] = await within(Promise.all([link.request(ping(a)), link.request(ping(b))]))
     expect(ra).toEqual(a)
     expect(rb).toEqual(b)
-    await link.close()
+    await within(link.close()) // its NO_SESSION takes a while on the wire too
   })
 
   it('an urgent request goes before the queued ones and past a full window, with the published flag', async () => {
@@ -312,6 +312,15 @@ describe('a link that keeps itself up', () => {
     expect(seen.filter((s) => s.state === 'reconnecting').map((s) => s.attempt)).toContain(5)
     expect(board.opens).toBe(7)
     await link.close()
+  })
+
+  it('disconnect() ends the session on the board (NO_SESSION) before it closes the link: the client id is free at once', async () => {
+    const board = new FakeBoard()
+    const link = await linkTo(board)
+    await link.disconnect()
+    expect(board.noSessions).toBe(1)
+    expect(board.closes).toBe(1)
+    expect(link.state).toBe('idle')
   })
 
   it('disconnect() stops the reconnecting, and a request then fails not-connected', async () => {

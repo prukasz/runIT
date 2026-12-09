@@ -44,6 +44,8 @@ export class FakeBoard implements BlePlatform {
   bootId = 1
   /** PINGs received. */
   pings = 0
+  /** NO_SESSIONs received: the client ended its session. */
+  noSessions = 0
   /** A write fails with this error once, when set. */
   failNextWrite: Error | undefined
   /** Writes wait this long before they finish (a slow link). */
@@ -118,6 +120,7 @@ export class FakeBoard implements BlePlatform {
         this.clientHello = hello
         this.notify(this.hello())
       } else if (frame.data[0] === defs.control.ping) this.pings++
+      else if (frame.data[0] === defs.control.noSession) this.noSessions++
       return
     }
     if (frame.kind !== defs.kind.request) return

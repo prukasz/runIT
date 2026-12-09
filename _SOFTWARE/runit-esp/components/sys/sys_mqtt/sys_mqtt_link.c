@@ -58,7 +58,7 @@ typedef struct {
 
 U_MUTEX_DEFINE(g_mqtt_link_lock); /* the channels, the broker, is_online */
 
-static sys_mqtt_link_t s_mgr;
+static U_PSRAM_BSS sys_mqtt_link_t s_mgr;
 
 /* The socket to the broker, the client's transport; the worker's only. */
 static sys_tcp_t s_sock = SYS_TCP_CLOSED;
@@ -154,16 +154,15 @@ static sys_mqtt_link_channel_t *find_channel_locked(uint8_t id)
     return NULL;
 }
 
-/* A free channel; the registry's ids are unique, so `id` is never open already. */
-static err_h free_channel_locked(sys_mqtt_link_channel_t **out)
+/* A free channel, NULL when all are in use; the registry's ids are unique, so `id` is never open already. */
+static sys_mqtt_link_channel_t *free_channel_locked(void)
 {
     for (size_t i = 0u; i < CONFIG_SYS_MQTT_PROVIDERS_MAX; i++) {
         if (!s_mgr.channels[i].in_use) {
-            *out = &s_mgr.channels[i];
-            return NULL;
+            return &s_mgr.channels[i];
         }
     }
-    return ERR_NEW(ERR_MQTT_PROVIDER_FULL, .count = (uint8_t)CONFIG_SYS_MQTT_PROVIDERS_MAX);
+    return NULL;
 }
 
 /* The readers of every channel whose subscribe filter `topic` (`len` bytes, no NUL) matches, into `rx` / `ctx`, their
@@ -576,7 +575,8 @@ err_h sys_mqtt_link_open(uint8_t id, const char *pub, const char *sub, sys_mqtt_
     bool should_sub = false;
     {
         U_MUTEX_GUARD(g_mqtt_link_lock);
-        ERR_TRY(free_channel_locked(&ch));
+        ch = free_channel_locked();
+        ERR_CHECK(ch != NULL, ERR_MQTT_PROVIDER_FULL, .count = (uint8_t)CONFIG_SYS_MQTT_PROVIDERS_MAX);
         memset(ch, 0, sizeof(*ch));
         strcpy(ch->pub_topic, pub);
         strcpy(ch->sub_topic, sub);

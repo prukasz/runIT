@@ -26,7 +26,7 @@ export const DEADMAN_COMMANDS = { service: 'SYS', set: 'DEADMAN', timeout: 'time
  *     carries one whole frame per notification; the session's are fragmented (transport/framing.ts).
  *   - With the dead-man on, something goes to the board at least every third of its time (a PING when nothing else does). A
  *     NO_SESSION or a HELLO with a new boot id (the board restarted, or ended the session) fails the requests on the way and opens
- *     the session again.
+ *     the session again. `disconnect()` sends NO_SESSION first: the board ends the session at once and frees the client's id.
  *   - A link that drops by itself is reopened at once (the first attempt has no delay), the delays growing to a ceiling, until
  *     `disconnect()`. A request on the wire when it drops fails `link-lost` (it may have run); one given while the link comes back
  *     waits for it, up to `waitForLinkMs`.
@@ -118,6 +118,8 @@ export type LinkDiagnostic =
 
 /** A HELLO that gets no answer is sent again this often while the session opens. */
 const HELLO_RETRY_MS = 500
+/** `disconnect()` waits at most this long for its NO_SESSION to be written: a link that hangs still closes. */
+const BYE_WAIT_MS = 300
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -238,6 +240,12 @@ export class RunitLink {
   async disconnect(): Promise<void> {
     this.wanted = false
     const channel = this.channel
+    // The board ends this client's session now, not at its dead-man: until then it holds the client's id, and the same client
+    // on another link (MQTT after BLE, BLE after MQTT) is refused (ERR_SESSION_ID_TAKEN).
+    if (channel && this.sessionInfo) {
+      const bye = this.sendFrame(encodeControl(this.defs, this.clientId, this.defs.control.noSession)).catch(() => undefined)
+      await Promise.race([bye, sleep(BYE_WAIT_MS)])
+    }
     this.drop('not-connected', 'The link was disconnected.')
     this.rejectWaiters('The link was disconnected.')
     if (this.status.state !== 'closed') this.setStatus({ state: 'idle' })
