@@ -13,7 +13,7 @@ import type { BindProp, PropertyBinding, TextTemplate } from './screenBindings'
 
 /** The service of the screens (`contract_screen.json`) and of the render adapter. */
 const SCREEN = 'SCREEN'
-const RENDER = 'RENDER'
+export const RENDER = 'RENDER'
 
 /** What an object is: a screen, or a widget of `sys_screen_type_e` (its member is `SYS_SCREEN_TYPE_<KIND>`). */
 export type ScreenKind = 'screen' | WidgetKind

@@ -7,7 +7,7 @@ import { programDeviceDiagnostics } from '../code/useBlocks'
 import { bleProviders, gattProblems, gattRemoves } from '../settings/gatt'
 import { settingsRecords } from '../settings/settingsRecords'
 import { powerManagerSection, powerRecordId } from './boardProfile'
-import { screenDisplay, screenProblems, screensOf, screensSection } from '../screens/screens'
+import { RENDER, screenDisplay, screenProblems, screensOf, screensSection } from '../screens/screens'
 import { programScreens, screenBindingFrames } from '../screens/screenBindings'
 import { powerSettingsOf } from '../settings/settings'
 import { STEP_MS_BOARD } from '../useVm'
@@ -19,7 +19,8 @@ import type { BoardDescriptor } from './boardDescriptor'
 /*
  * The project's settings, devices, VM program (autorun at boot) and actions on the board (SYS_ACTIONS.MD):
  *
- *   write   the VM is reset first (stopping any running program before devices change) and the power manager stopped, then the devices the project made
+ *   write   the VM is reset first (stopping any running program before devices change), the power manager stopped and the render adapter
+ *           reset (the screens of the last Write gone: a project with no screens leaves none), then the devices the project made
  *           before go (the registry's REMOVE sweep leaves the board's own), then the project's power manager when it has one
  *           (`powerManagerSection`: its start, `SYS_ACTIONS_ID_POWER_LAYOUT`), the settings the project keeps as their
  *           records (settings/settingsRecords.ts), every device record (the board's devices with start commands, then the
@@ -173,6 +174,17 @@ const writeScreenProblems = (project: ProjectFile, catalog: ServiceCatalog, boar
   return screenProblems(project.screens)
 }
 
+/**
+ * The records of `ids` a Write removes because the project no longer keeps them (`kept`), so they do not come back at boot:
+ * a device, a setting (the system class: the power manager, the screens and the BLE link too), an old VM program chunk.
+ * The project's boot list and the board profile's records are never among them.
+ */
+export const staleRecords = (ids: readonly number[], kept: ReadonlySet<number>): number[] => ids.filter((id) => (
+  recordClass(id) === DEVICE_CLASS
+  || recordClass(id) === SETTINGS_CLASS
+  || (recordClass(id) === PROJECT_CLASS && id !== PROJECT_RECORD_ID)
+) && !kept.has(id))
+
 /** Writes the devices, the settings, the VM program (autorun at boot) and the actions to the board. Resolves with a line for the user. */
 export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, project: ProjectFile, tag: ProjectTag, onProgress?: (p: SyncProgress) => void): Promise<string> => {
   const defs = link.defs
@@ -189,6 +201,10 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
 
   // The power manager of the last Write stops: this project starts it again (its record runs below) or has none.
   await link.request(serviceCall(catalog, 'POWER_MANAGER', 'STOP', undefined, 'write').request, { label: 'POWER_MANAGER STOP' }).catch(() => undefined)
+
+  // The screens of the last Write go before their display: RENDER RESET removes every object (the project's screens record,
+  // when it has screens, starts them again below; a project with none leaves the display empty).
+  await link.request(serviceCall(catalog, RENDER, 'RESET', undefined, 'write').request, { label: 'RENDER RESET' }).catch(() => undefined)
 
   // The devices of the last Write go first: its CREATEs would find them there. The board's own stay (SYS_DEVICE_CREATE_SYSTEM).
   onProgress?.({ step: 'Devices', done: 0, total: sections.length })
@@ -216,12 +232,7 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   } else if (ids.includes(PROJECT_RECORD_ID)) {
     await removeRecord(link, catalog, PROJECT_RECORD_ID)
   }
-  // A record the project no longer keeps (a device, a setting, or an old VM program chunk) must not come back at boot.
-  const stale = ids.filter((id) => (
-    recordClass(id) === DEVICE_CLASS
-    || recordClass(id) === SETTINGS_CLASS
-    || (recordClass(id) === PROJECT_CLASS && id !== PROJECT_RECORD_ID)
-  ) && !kept.has(id))
+  const stale = staleRecords(ids, kept)
   for (const id of stale) await removeRecord(link, catalog, id)
 
   const totalRun = sections.length + program.sections.length
