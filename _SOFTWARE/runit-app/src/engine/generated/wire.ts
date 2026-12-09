@@ -6,6 +6,7 @@ export interface EnumMember {
   readonly name: string
   readonly value: number
   readonly alias?: string
+  readonly short?: string
   readonly description?: string
 }
 export interface EnumTable {

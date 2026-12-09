@@ -8,7 +8,7 @@ import { ErrorsCard } from '../console/ErrorView'
 import { useLive } from '../run/live'
 import type { CodeState } from './useCode'
 import { TargetPill, VariableLead, useVariableErrors } from './VariableRow'
-import { TYPE_LABEL, blockUses, folderChoices, initialText, isVariableTarget, maxCount, parseInitial, pathOf, retype, targetChoices } from './variables'
+import { TYPE_LABEL, blockUses, labelOf, folderChoices, initialText, isVariableTarget, maxCount, parseInitial, pathOf, retype, targetChoices } from './variables'
 import type { BlockUse } from './variables'
 import './Code.css'
 
@@ -86,7 +86,7 @@ export function VariablesEditor({ code }: { code: CodeState }) {
             )}
             {v.kind === 'value' && live.text(variableKey(v.id)) !== undefined && <Badge tone="success" className={`live-value ${live.changed(variableKey(v.id)) ? 'is-changed' : ''}`} title="What the board holds now">{live.text(variableKey(v.id))}</Badge>}
             {v.kind === 'reference' && <span className="code-entry-target"><TargetField variable={v} code={code} /></span>}
-            <span className="code-entry-delete"><TreeAction label={`Delete ${v.name}`} onClick={() => code.remove(v.id)} /></span>
+            <span className="code-entry-delete"><TreeAction label={`Delete ${labelOf(code.tree, v)}`} onClick={() => code.remove(v.id)} /></span>
           </div>
           {v.kind === 'value' && (
             <div className="code-entry-row is-value">

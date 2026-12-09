@@ -100,6 +100,7 @@ typedef enum {
 
 - `//#ref-streams <group> @alias <title> @prefix <P_>` goes directly above a module's `#define NAME_STREAMS(X, P)` table of the data matrix (`X(P, NAME, id, flags, "text")`): each row is a member `<prefix>NAME` with the id as its value and the text as its alias (the group is published as `defines`).
 - `@alias` is required on the marker and on every member. It is the name a user sees. Nothing is derived from a C identifier or from a plain comment, and text outside a tag is an error.
+- `@short` is optional on a member: the short form a block's header reads instead of the alias (`ms` for Milliseconds), published as `short`.
 - `@description` is optional. `@wire-size <bytes>` and `@mem-size <bytes>` pass through as `wire_size` / `mem_size`. `@duplicates` on `//#ref-defines` allows distinct constants to share a numeric value (for example `SYS_IO_PIN_NONE_DEVICE` and `SYS_IO_PIN_NONE_INDEX`).
 - `MODULE_ID_DECLARE(MODULE_ID_<NAME>, value)` (`core/utils/module_id.h`; written in each module's `<module>_id.h`) lines with `//@alias ...` are scanned automatically and published as the `module_id` defines group (`prefix: "MODULE_ID_"`).
 - A value is a literal, an expression of earlier members, a `#define`, or a `CONFIG_*` option read from `sdkconfig.esp32s3` or `runit.config` (the runIT components' options). `*_CNT` and `*_COUNT` sentinels are left out.

@@ -1,5 +1,5 @@
 import type { BlockInstance, ConcretePin, ObjectPath, ValueKind } from '@engine'
-import { deviceLine, formulaParts, formulaText, headline, headlineText, pinsOf, sourceLabel } from '../blocks'
+import { deviceLine, formulaParts, formulaText, headerShows, headline, headlineText, pinsOf, sourceLabel } from '../blocks'
 import type { BlockContext } from '../blocks'
 
 /*
@@ -62,7 +62,7 @@ export const zoomAt = (viewport: Viewport, factor: number, anchor: Point): Viewp
 
 /* ---- a block's size ---- */
 
-const MIN_WIDTH = 6 * GRID
+const MIN_WIDTH = 4 * GRID
 export const HEADER = 2 * GRID
 const ROW = 25
 /** Height of the formula line under an expression block's pins. */
@@ -132,18 +132,20 @@ export const pinViews = (ctx: BlockContext, block: BlockInstance): { readonly in
     ...(p.group && (p.group.spec.label === 'hidden' || wired(p.index)) ? { quiet: true } : {}),
   })
   // A pin the descriptor marks hidden is off the block until something is wired to it (the details and the link window list it).
-  const shown = (wired: (index: number) => boolean) => (p: ConcretePin) => !p.pin.hidden || wired(p.index)
+  // The only input of a block whose header shows its setting (Every's 100 Milliseconds) is off too: the header carries the value.
+  const headed = (p: ConcretePin) => pins?.inputs.length === 1 && p.pin.overrides !== undefined && headerShows(ctx, block, p.pin.id)
+  const shown = (wired: (index: number) => boolean, off: (p: ConcretePin) => boolean) => (p: ConcretePin) => wired(p.index) || !off(p)
   const wiredIn = (i: number) => !!block.inputs[i]
   const wiredOut = (i: number) => !!block.outputs[i] || ctx.project.blocks.some((b) => b.inputs.some((s) => s?.kind === 'output' && s.block === block.id && s.pin === i))
   return {
-    inputs: (pins?.inputs ?? []).filter(shown(wiredIn)).map(view(wiredIn)),
+    inputs: (pins?.inputs ?? []).filter(shown(wiredIn, (p) => !!p.pin.hidden || headed(p))).map(view(wiredIn)),
     // An output is named by the variable docked on it; a wire to another block names nothing, so the pin keeps its own name.
-    outputs: (pins?.outputs ?? []).filter(shown(wiredOut)).map(view((i) => !!block.outputs[i])),
+    outputs: (pins?.outputs ?? []).filter(shown(wiredOut, (p) => !!p.pin.hidden)).map(view((i) => !!block.outputs[i])),
   }
 }
 
 /** The widest a formula makes its block: a longer one wraps onto more lines under it. */
-const FORMULA_MAX_WIDTH = 2 * MIN_WIDTH
+const FORMULA_MAX_WIDTH = 12 * GRID
 /** One character of the formula (11px monospace), its chips' padding and border, the gaps between its pieces and lines, a line's height and the line's padding (Canvas.css). */
 const MONO_CHAR = 6.4
 const MONO_FONT = '500 11px ui-monospace, SFMono-Regular, Consolas, monospace'
@@ -190,10 +192,10 @@ const formulaLines = (pieces: readonly number[], width: number): number => {
 export const blockShape = (ctx: BlockContext, block: BlockInstance, measure: Measure = measureText): BlockShape => {
   const { inputs, outputs } = pinViews(ctx, block)
   const rows = Math.max(1, inputs.length, outputs.length)
-  // An expression block shows its formula under the pins (at most three widths of the smallest block; longer is cut), and its type in the header.
+  // An expression block shows its formula under the pins (at most twelve cells wide; longer is cut), and its type in the header.
   const formula = formulaText(ctx, block)
   const title = block.name?.trim() || (formula !== undefined ? ctx.catalog.get(block.type)?.alias ?? block.type : headlineText(headline(ctx, block, true)))
-  const header = measure(title, '600 12px', 6.8) + 24 + 8
+  const header = measure(title, '600 12px', 6.8) + 24 + 4
   const pieces = formula === undefined ? [] : formulaPieces(ctx, block, outputs[0]?.title ?? 'Result', measure)
   const formulaWidth = formula === undefined ? 0 : Math.min(FORMULA_MAX_WIDTH, pieces.reduce((sum, w) => sum + w, 0) + (pieces.length - 1) * FORMULA_GAP + FORMULA_PAD)
   // A device block names its device on a line under the pins.

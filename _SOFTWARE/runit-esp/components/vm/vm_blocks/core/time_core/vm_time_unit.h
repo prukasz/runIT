@@ -6,10 +6,10 @@
 
 //#ref-enum @alias Time Unit
 typedef enum {
-  VM_TIMER_UNIT_MS  = 0,  //@alias Milliseconds @description 1 ms
-  VM_TIMER_UNIT_SEC = 1,  //@alias Seconds @description 1,000 ms
-  VM_TIMER_UNIT_MIN = 2,  //@alias Minutes @description 60,000 ms
-  VM_TIMER_UNIT_HR  = 3,  //@alias Hours @description 3,600,000 ms
+  VM_TIMER_UNIT_MS  = 0,  //@alias Milliseconds @short ms @description 1 ms
+  VM_TIMER_UNIT_SEC = 1,  //@alias Seconds @short s @description 1,000 ms
+  VM_TIMER_UNIT_MIN = 2,  //@alias Minutes @short min @description 60,000 ms
+  VM_TIMER_UNIT_HR  = 3,  //@alias Hours @short h @description 3,600,000 ms
   VM_TIMER_UNIT_CNT = 4,
 } vm_timer_unit_e;
 

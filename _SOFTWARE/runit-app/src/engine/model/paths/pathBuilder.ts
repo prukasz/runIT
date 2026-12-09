@@ -143,7 +143,12 @@ export const draftForVariable = (tree: readonly Variable[], id: string): PathDra
   const where = locate(tree, id)
   if (!where) return undefined
   const chain = [...where.ancestors, where.variable]
-  return { root: chain[0]!.id, steps: chain.slice(1).map((v) => ({ kind: 'name', name: v.name })) }
+  // A child without a name is reached by its position.
+  const step = (parent: Variable, child: Variable): DraftStep => {
+    const index = parent.kind === 'folder' ? parent.children.indexOf(child) : 0
+    return child.name === '' ? { kind: 'index', index } : { kind: 'name', name: child.name }
+  }
+  return { root: chain[0]!.id, steps: chain.slice(1).map((v, i) => step(chain[i]!, v)) }
 }
 
 /* ---- editing: each returns a new draft ---- */
@@ -197,7 +202,7 @@ export const inspectDraft = (tree: readonly Variable[], draft: PathDraft): Draft
 /** A child of the folder (or the one a reference points to) the draft has reached. */
 export interface ChildOption {
   readonly variable: Variable
-  /** The step that picks it by name, and by position. */
+  /** The step that picks it by name (by position when it has none), and by position. */
   readonly byName: DraftStep
   readonly byIndex: DraftStep
 }
@@ -219,7 +224,7 @@ export const nextSteps = (tree: readonly Variable[], draft: PathDraft): NextStep
   return {
     kind: 'children',
     of: variable,
-    children: childrenOf(tree, variable).map((child, index) => ({ variable: child, byName: { kind: 'name', name: child.name }, byIndex: { kind: 'index', index } })),
+    children: childrenOf(tree, variable).map((child, index) => ({ variable: child, byName: child.name === '' ? { kind: 'index', index } : { kind: 'name', name: child.name }, byIndex: { kind: 'index', index } })),
     ...(dimensions ? { dimensions } : {}),
   }
 }

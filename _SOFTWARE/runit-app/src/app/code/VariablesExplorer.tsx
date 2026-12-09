@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import type { DragEvent } from 'react'
-import { FolderPlus, Link2, Plus } from 'lucide-react'
+import { Check, FolderPlus, Grid3x3, Link2, Plus, X } from 'lucide-react'
 import { NAME_MAX, variableKey } from '@engine'
 import type { Variable } from '@engine'
-import { Badge, Button, InlineRename, PaletteSearch, TreeAction, TreeChildren, TreeDisclosure, TreeSlab, matchesSearch } from '@ui/components'
+import { ActionRow, Badge, Button, Card, Dialog, FormRow, InlineRename, NumberField, PaletteSearch, SegmentedSwitch, Switch, TreeAction, TreeChildren, TreeDisclosure, TreeSlab, matchesSearch } from '@ui/components'
 import type { CodeState } from './useCode'
 import { TargetPill, VariableLead, useVariableErrors } from './VariableRow'
-import { dropPlace, FOLDER_DEPTH_MAX } from './variables'
+import { ARRAY_COLUMNS_MAX, ARRAY_PLANES_MAX, ARRAY_ROWS_MAX, dropPlace, FOLDER_DEPTH_MAX, labelOf } from './variables'
 import { useLive } from '../run/live'
 import './Code.css'
 
@@ -23,6 +23,35 @@ const modeAt = (event: DragEvent<HTMLDivElement>, folder: boolean): DropMode => 
   return y < 0.5 ? 'before' : 'after'
 }
 
+/** What an array is, asked before it is made: 2D or 3D, its sizes, whether its rows have names. */
+function ArrayQuestion({ fits, onMake, onCancel }: { fits: (dimensions: 2 | 3) => boolean; onMake: (sizes: readonly number[], named: boolean) => void; onCancel: () => void }) {
+  const [dimensions, setDimensions] = useState<'2' | '3'>('2')
+  const [planes, setPlanes] = useState(2)
+  const [rows, setRows] = useState(3)
+  const [columns, setColumns] = useState(3)
+  const [named, setNamed] = useState(false)
+  const three = dimensions === '3'
+  const dims = three ? 3 : 2
+  return (
+    <Dialog label="Add array">
+      <Card
+        title="Add array"
+        actions={(
+          <ActionRow inline>
+            <Button size="sm" variant="primary" disabled={!fits(dims)} title={fits(dims) ? undefined : `Folders go ${FOLDER_DEPTH_MAX} deep at most`} onClick={() => onMake(three ? [planes, rows, columns] : [rows, columns], named)}><Check aria-hidden="true" />Add</Button>
+            <Button size="sm" onClick={onCancel}><X aria-hidden="true" />Cancel</Button>
+          </ActionRow>
+        )}>
+        <SegmentedSwitch<'2' | '3'> label="Dimensions" value={dimensions} options={[['2', '2D'], ['3', '3D']]} onChange={setDimensions} />
+        {three && <FormRow label="Planes"><NumberField aria-label="Planes" integer min={1} max={ARRAY_PLANES_MAX} value={planes} onCommit={setPlanes} /></FormRow>}
+        <FormRow label="Rows"><NumberField aria-label="Rows" integer min={1} max={ARRAY_ROWS_MAX} value={rows} onCommit={setRows} /></FormRow>
+        <FormRow label="Columns"><NumberField aria-label="Columns" integer min={1} max={ARRAY_COLUMNS_MAX} value={columns} onCommit={setColumns} /></FormRow>
+        <Switch checked={named} label="Name elements" onChange={setNamed} />
+      </Card>
+    </Dialog>
+  )
+}
+
 /**
  * The left panel of the Code view: the project's variables as a tree. A click selects (the centre shows it), a double click
  * renames, a drag moves (into a folder, before or after a row; on the empty space under the rows: to the top level). Search
@@ -31,6 +60,7 @@ const modeAt = (event: DragEvent<HTMLDivElement>, folder: boolean): DropMode => 
 export function VariablesExplorer({ code }: { code: CodeState }) {
   const [query, setQuery] = useState('')
   const [renaming, setRenaming] = useState<string>()
+  const [asking, setAsking] = useState(false)
   const [dragged, setDragged] = useState<string>()
   const [drop, setDrop] = useState<{ id: string; mode: DropMode }>()
   const boardErrors = useVariableErrors()
@@ -53,7 +83,7 @@ export function VariablesExplorer({ code }: { code: CodeState }) {
       <div key={v.id}>
         <TreeSlab
           icon={<VariableLead variable={v} code={code} />}
-          label={v.name}
+          label={labelOf(code.tree, v)}
           labelEditor={renaming === v.id ? (
             <InlineRename value={v.name} label={`Name of ${v.name}`} maxLength={NAME_MAX} selectOnFocus
               onCommit={(text) => {
@@ -66,7 +96,7 @@ export function VariablesExplorer({ code }: { code: CodeState }) {
           badges={v.kind === 'value' && live.text(variableKey(v.id)) !== undefined ? <Badge size="compact" tone="success" className={`live-value ${live.changed(variableKey(v.id)) ? 'is-changed' : ''}`} title="What the board holds now">{live.text(variableKey(v.id))}</Badge> : undefined}
           refSlot={v.kind === 'reference' ? <TargetPill variable={v} code={code} /> : undefined}
           disclosure={folder ? <TreeDisclosure open={open} onToggle={() => code.toggle(v.id)} /> : undefined}
-          actions={<TreeAction label={`Delete ${v.name}`} onClick={() => code.remove(v.id)} />}
+          actions={<TreeAction label={`Delete ${labelOf(code.tree, v)}`} onClick={() => code.remove(v.id)} />}
           selected={code.selected?.variable.id === v.id}
           isFolder={folder}
           isReference={v.kind === 'reference'}
@@ -122,6 +152,7 @@ export function VariablesExplorer({ code }: { code: CodeState }) {
         <div className="code-explorer-adds">
           <Button title="Add a value" aria-label="Add a value" onClick={() => code.add('value')}><Plus aria-hidden="true" /></Button>
           <Button title={code.canAdd('folder') ? 'Add a folder' : `Folders go ${FOLDER_DEPTH_MAX} deep at most`} aria-label="Add a folder" disabled={!code.canAdd('folder')} onClick={() => code.add('folder')}><FolderPlus aria-hidden="true" /></Button>
+          <Button title={code.canAddArray(2) ? 'Add an array (2D or 3D)' : `Folders go ${FOLDER_DEPTH_MAX} deep at most`} aria-label="Add array" disabled={!code.canAddArray(2)} onClick={() => setAsking(true)}><Grid3x3 aria-hidden="true" /></Button>
           <Button title="Add a reference to another variable" aria-label="Add a reference" onClick={() => code.add('reference')}><Link2 aria-hidden="true" /></Button>
         </div>
       </div>
@@ -139,6 +170,7 @@ export function VariablesExplorer({ code }: { code: CodeState }) {
         {rows(code.tree)}
         {code.tree.length === 0 && <p className="code-hint">No variables yet.</p>}
       </div>
+      {asking && <ArrayQuestion fits={code.canAddArray} onMake={(sizes, named) => { code.addArray(sizes, named); setAsking(false) }} onCancel={() => setAsking(false)} />}
     </div>
   )
 }

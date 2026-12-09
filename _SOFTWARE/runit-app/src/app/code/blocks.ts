@@ -245,7 +245,7 @@ export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field)
   if (raw === 'any' || (field.any !== undefined && raw === field.any)) return 'any'
   if (field.type === 'enum') {
     const option = field.options?.find((o) => o.value === raw || String(o.value) === String(raw) || o.alias === raw)
-    return option?.alias ?? String(raw)
+    return option?.short ?? option?.alias ?? String(raw)
   }
   if (typeof raw === 'boolean') return raw ? 'on' : 'off'
   if (typeof raw !== 'number') return String(raw)
@@ -288,6 +288,12 @@ export const formulaText = (ctx: BlockContext, block: BlockInstance): string | u
   return out + text.slice(at)
 }
 
+/** The subtitle a header reads: a device block's is its operation's (`operation`), else the variant's own, else the type's. */
+const subtitleOf = (type: BlockType, block: BlockInstance, operation: boolean): string | undefined => {
+  const variant = variantFor(type, block)
+  return operation && type.integration !== 'core' ? type.header.subtitle ?? variant?.header?.subtitle : variant?.header?.subtitle ?? type.header.subtitle
+}
+
 /**
  * The header of a block: the descriptor's subtitle (`Every {period} {time_base}`, the variant's own when it has one) with each
  * `{…}` filled in: a field's value (or what its wire reads), a pin's source or target, the variant, the device, the formula.
@@ -298,7 +304,7 @@ export const headline = (ctx: BlockContext, block: BlockInstance, operation = fa
   const type = ctx.catalog.get(block.type)
   if (!type) return [{ text: `Unknown ${block.type}` }]
   const variant = variantFor(type, block)
-  const template = operation && type.integration !== 'core' ? type.header.subtitle ?? variant?.header?.subtitle : variant?.header?.subtitle ?? type.header.subtitle
+  const template = subtitleOf(type, block, operation)
   if (!template) return [{ text: variant ? `${variant.alias}` : type.alias }]
   const pins = concretePins(type, block)
   const fields = [...type.fields, ...(variant?.fields ?? [])]
@@ -337,6 +343,15 @@ export const headline = (ctx: BlockContext, block: BlockInstance, operation = fa
 }
 
 export const headlineText = (parts: readonly HeadPart[]): string => parts.map((p) => p.text).join('')
+
+/**
+ * Whether the header shows a pin's setting: the block has no name of its own (the canvas shows only the name then) and its subtitle
+ * has the pin's `{…}`, as Every's does. `pinViews` takes such a pin off a block that has no other input: the header carries its value.
+ */
+export const headerShows = (ctx: BlockContext, block: BlockInstance, pin: string): boolean => {
+  const type = ctx.catalog.get(block.type)
+  return !!type && !block.name?.trim() && (subtitleOf(type, block, true)?.includes(`{${pin}}`) ?? false)
+}
 
 /** The device line under a device block's pins on the canvas (its device's name), unless its header names the device already. */
 export const deviceLine = (ctx: BlockContext, block: BlockInstance): string | undefined => {

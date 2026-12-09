@@ -4,7 +4,7 @@ import type { ValueType, Variable } from '@engine'
 import type { ProjectFile } from '../project/projectFile'
 import type { useProject } from '../project/useProject'
 import { blockName } from './blocks'
-import { fitsIn, newVariable, newVariableId, STR_LENGTH } from './variables'
+import { arrayLevels, FOLDER_DEPTH_MAX, fitsIn, newArray, newVariable, newVariableId, STR_LENGTH } from './variables'
 import type { NewKind } from './variables'
 
 type Patch = Parameters<typeof updateVariable>[2]
@@ -45,6 +45,18 @@ export function useCode(project: ReturnType<typeof useProject>) {
     setSelectedId(variable.id)
   }
 
+  /** Whether an array of `dimensions` fits where `add` puts a variable (FOLDER_DEPTH_MAX). */
+  const canAddArray = (dimensions: 2 | 3) => (addParent ? (locate(tree, addParent.id)?.ancestors.length ?? 0) + 1 : 0) + arrayLevels(dimensions) <= FOLDER_DEPTH_MAX
+  /** A 2D or 3D array where `add` puts a variable; selected at once. */
+  const addArray = (sizes: readonly number[], named: boolean) => {
+    const parent = addParent
+    if (!canAddArray(sizes.length === 3 ? 3 : 2)) return
+    const array = newArray(tree, parent ? parent.children : tree, sizes, named)
+    setTree((t) => addVariable(t, parent?.id ?? null, array))
+    if (parent) setClosed((c) => new Set([...c].filter((f) => f !== parent.id)))
+    setSelectedId(array.id)
+  }
+
   const remove = (id: string) => {
     const gone = locate(tree, id)
     setTree((t) => removeVariable(t, id))
@@ -74,7 +86,7 @@ export function useCode(project: ReturnType<typeof useProject>) {
     return next
   })
 
-  return { engine, program, tree, blockLabel, selected, select, problems, closed, toggle, canAdd, add, create, remove, update, move }
+  return { engine, program, tree, blockLabel, selected, select, problems, closed, toggle, canAdd, canAddArray, add, addArray, create, remove, update, move }
 }
 
 export type CodeState = ReturnType<typeof useCode>

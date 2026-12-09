@@ -49,3 +49,5 @@
 /* A variable's value as the board holds it (run/live.ts); lit for the hold time after it changed. */
 .badge.live-value { max-width: 140px; overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; transition: background 250ms ease; }
 .badge.live-value.is-changed { background: color-mix(in srgb, var(--status-ok) 40%, transparent); }
+
+.dialog-box .segmented-switch { margin-bottom: 10px; }

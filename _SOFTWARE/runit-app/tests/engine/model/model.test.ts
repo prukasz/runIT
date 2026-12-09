@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   addVariable,
   checkVariables,
+  draftForVariable,
   flattenVariables,
   formatPath,
   layoutVariables,
   locate,
   moveVariable,
+  nextSteps,
   parseDraft,
   removeVariable,
   renameVariable,
@@ -70,11 +72,22 @@ describe('variables: checks', () => {
   })
 
   it('finds bad names: empty, over 15 bytes (not characters), control characters', () => {
-    expect(codes([value('a', '')])).toContain('bad-name')
+    expect(codes([value('a', '')])).toContain('bad-name') // at the top: no path can start at it
     expect(codes([value('a', 'x'.repeat(16))])).toContain('bad-name')
     expect(codes([value('a', 'żółć-żółć-żółć')])).toContain('bad-name') // 14 characters, more than 15 bytes
     expect(codes([value('a', 'a\u0007b')])).toContain('bad-name')
     expect(codes([value('a', 'drive-speed')])).toEqual([])
+  })
+
+  it('allows no name inside a folder (the rows of an array): they may repeat, are reached by position, and are never retained', () => {
+    const rows = (...patch: Partial<Extract<Variable, { kind: 'value' }>>[]): Variable[] => [{ kind: 'folder', id: 'f', name: 'f', children: patch.map((p, i) => ({ ...value(`r${i}`, ''), ...p }) as Variable) }]
+    expect(codes(rows({}, {}))).toEqual([])
+    expect(codes(rows({ retained: true }))).toEqual(['retained-unnamed'])
+    expect(codes([{ kind: 'folder', id: 'f', name: '', children: [] }])).toContain('bad-name')
+    const t = rows({ count: 4 }, { count: 4 })
+    expect(draftForVariable(t, 'r1')?.steps).toEqual([{ kind: 'index', index: 1 }])
+    const next = nextSteps(t, { root: 'f', steps: [] })
+    expect(next.kind === 'children' && next.children.map((c) => c.byName)).toEqual([{ kind: 'index', index: 0 }, { kind: 'index', index: 1 }])
   })
 
   it('finds repeated ids, too many initial values, a retained constant', () => {

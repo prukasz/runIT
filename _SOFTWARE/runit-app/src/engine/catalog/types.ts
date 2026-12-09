@@ -30,6 +30,8 @@ export interface Hint {
 export interface FieldOption {
   readonly value: FieldScalar
   readonly alias: string
+  /** The short form a block's header reads (`ms` for Milliseconds). */
+  readonly short?: string
   readonly description?: string
 }
 

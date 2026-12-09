@@ -129,6 +129,7 @@ describe('blocks as the UI and the compiler read them', () => {
     const unit = catalog.require('timer').fields.find((f) => f.id === 'time_base')
     expect(unit?.options?.length).toBeGreaterThan(1)
     expect(unit?.options?.every((o) => o.alias.length > 0)).toBe(true)
+    expect(unit?.options?.map((o) => o.short)).toEqual(['ms', 's', 'min', 'h']) // the enum's @short, passed on for a block's header
   })
 
   it('set: the source pin stands in for the constant while unwired', () => {

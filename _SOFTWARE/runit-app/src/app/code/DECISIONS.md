@@ -1,0 +1,7 @@
+# Code view — decisions
+
+- The only input of a block is off the canvas when its header shows the setting (Every, Timer, Run action, and the device operations that name their one pin or channel, e.g. IO pin's Get level) — the header carries the value once; the details still list the pin and a link wires it back. A flag per descriptor was refused: the header already names the setting.
+- A block keeps its input when its name replaces the header (the canvas shows only the name), when it has another input too, when the input is wired, or when its header does not name the setting — a device block's header names its operation and device, so a setting it leaves out (Servo's position) would be on no pin.
+- A 2D or 3D array is a folder of row values (3D: a folder of plane folders of rows), each row a 1D array of the columns — the engine has no matrix type, `dimensionsOf` already reads such a folder as `[rows, cols]` / `[planes, rows, cols]` and a path `array1.row2[3]` addresses a cell; a variable per cell was refused: rows × columns variables.
+- A block is at least four cells wide and its header keeps 4 px beside the text — the header is the narrowest part of a one-row block, and a wider minimum only added empty space.
+- A variable inside a folder may have an empty name (an array's unnamed rows), reached by position and never retained — the wire already carries a name of length 0, and rows named `row1`, `row2` were noise; an unnamed top-level variable was refused: no path can start at it.

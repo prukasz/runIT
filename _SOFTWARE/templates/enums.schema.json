@@ -42,6 +42,7 @@
         "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "description": "The C identifier." },
         "value": { "type": "integer" },
         "alias": { "type": "string", "minLength": 1, "description": "The name a user sees (@alias); never derived from the C identifier." },
+        "short": { "type": "string", "minLength": 1, "description": "The short form a block's header reads (@short): ms for Milliseconds." },
         "description": { "type": "string", "minLength": 1 },
         "wire_size": { "type": "integer", "minimum": 0, "description": "Bytes of one element on the wire (@wire-size)." },
         "mem_size": { "type": "integer", "minimum": 0, "description": "Bytes of one element in the board's memory (@mem-size)." }

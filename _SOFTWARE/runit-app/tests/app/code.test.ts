@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { checkVariables, createEngine, moveVariable } from '@engine'
+import { checkVariables, createEngine, dimensionsOf, draftForVariable, moveVariable, resolvePath } from '@engine'
 import type { ValueVariable, Variable } from '@engine'
 import { blk, num, project, read } from '../engine/helpers'
-import { blockUses, dropPlace, FOLDER_DEPTH_MAX, fitsIn, folderChoices, isVariableTarget, initialText, maxCount, newVariable, parseInitial, pathOf, retype, targetChoices } from '../../src/app/code/variables'
+import { arrayLevels, blockUses, dropPlace, FOLDER_DEPTH_MAX, fitsIn, folderChoices, isVariableTarget, initialText, labelOf, maxCount, newArray, newVariable, parseInitial, pathOf, retype, targetChoices } from '../../src/app/code/variables'
 
 const tree: Variable[] = [
   { kind: 'value', id: 'speed', name: 'speed', type: 'f32', count: 1 },
@@ -23,6 +23,43 @@ describe('Code view: variables', () => {
     expect(newVariable('folder', tree, tree).name).toBe('folder1')
     const next = [...tree, added, { ...newVariable('reference', [...tree, added], tree), target: 'speed' } as Variable]
     expect(checkVariables(next)).toEqual([])
+  })
+
+  it('a 2D array is a folder of rows, each a value of the columns, with ids and name free', () => {
+    const array = newArray(tree, tree, [2, 4])
+    expect(array).toMatchObject({ kind: 'folder', name: 'array1' })
+    const rows = array.kind === 'folder' ? array.children : []
+    expect(rows).toMatchObject([{ name: 'row1', type: 'f32', count: 4 }, { name: 'row2', type: 'f32', count: 4 }])
+    expect(checkVariables([...tree, array])).toEqual([])
+    expect(dimensionsOf([...tree, array], array)).toEqual([2, 4])
+    expect(newArray([...tree, array], [...tree, array], [1, 1]).name).toBe('array2')
+  })
+
+  it('a 3D array is a folder of planes, each a folder of rows', () => {
+    const array = newArray(tree, tree, [2, 3, 4])
+    const planes = array.kind === 'folder' ? array.children : []
+    expect(planes.map((p) => p.name)).toEqual(['plane1', 'plane2'])
+    expect(planes[1]).toMatchObject({ kind: 'folder', children: [{ name: 'row1', count: 4 }, { name: 'row2' }, { name: 'row3' }] })
+    expect(checkVariables([...tree, array])).toEqual([])
+    expect(dimensionsOf([...tree, array], array)).toEqual([2, 3, 4])
+    expect(arrayLevels(3)).toBe(2)
+    const bare = newArray(tree, tree, [2, 2, 2], false)
+    expect(checkVariables([...tree, bare])).toEqual([])
+    expect(dimensionsOf([...tree, bare], bare)).toEqual([2, 2, 2])
+  })
+
+  it('an array without names has unnamed rows: valid, read by position, never retained', () => {
+    const grid = newArray(tree, tree, [2, 3], false)
+    const rows = grid.kind === 'folder' ? grid.children : []
+    expect(rows.map((r) => r.name)).toEqual(['', ''])
+    const next = [...tree, grid]
+    expect(checkVariables(next)).toEqual([])
+    expect(labelOf(next, rows[1]!)).toBe('[1]')
+    expect(pathOf(next, rows[1]!.id)).toBe('array1[1]')
+    expect(draftForVariable(next, rows[1]!.id)?.steps).toEqual([{ kind: 'index', index: 1 }])
+    expect(resolvePath(next, { root: grid.id, steps: [{ kind: 'index', index: 1 }, { kind: 'index', index: 2 }] }).ok).toBe(true)
+    expect(checkVariables([{ ...tree[0]!, name: '' } as Variable]).map((p) => p.code)).toEqual(['bad-name'])
+    expect(checkVariables([{ ...grid, children: [{ ...rows[0]!, retained: true } as Variable] } as Variable]).map((p) => p.code)).toEqual(['retained-unnamed'])
   })
 
   it('reads the initial value as the type takes it, and gives it back as text', () => {

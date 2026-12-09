@@ -16,7 +16,10 @@ export type ValueType = (typeof VALUE_TYPES)[number]
 interface VariableBase {
   /** Stable id inside the project; unique across the whole tree. */
   readonly id: string
-  /** What the user calls it and what a path can name it by: 1..NAME_MAX bytes of UTF-8, unique among its siblings. */
+  /**
+   * What the user calls it and what a path can name it by: 1..NAME_MAX bytes of UTF-8, unique among its siblings. Empty: unnamed,
+   * allowed only inside a folder (an array's rows): a path reaches it by position, and it cannot be retained (values are kept by name).
+   */
   readonly name: string
   readonly description?: string
   /** The app watches it live (a SUBSCRIBE of its object while the program runs). Not part of the program: the compiler ignores it. */
@@ -184,18 +187,20 @@ export const checkVariables = (tree: readonly Variable[]): VariableProblem[] => 
   const siblings = (list: readonly Variable[]) => {
     const names = new Set<string>()
     for (const variable of list) {
-      if (names.has(variable.name)) add('duplicate-name', variable.id, `Another variable here is also called '${variable.name}'.`)
+      if (variable.name !== '' && names.has(variable.name)) add('duplicate-name', variable.id, `Another variable here is also called '${variable.name}'.`)
       names.add(variable.name)
       if (variable.kind === 'folder') siblings(variable.children)
     }
   }
   siblings(tree)
+  const unnamedAllowed = new Set(all.filter((v) => v.kind === 'folder').flatMap((f) => (f.kind === 'folder' ? f.children.map((c) => c.id) : [])))
 
   for (const variable of all) {
     if (seen.has(variable.id)) add('duplicate-id', variable.id, `The id '${variable.id}' is used twice.`)
     seen.add(variable.id)
-    const bad = nameProblem(variable.name)
+    const bad = variable.name === '' && unnamedAllowed.has(variable.id) ? undefined : nameProblem(variable.name)
     if (bad) add('bad-name', variable.id, bad)
+    if (variable.name === '' && variable.kind === 'value' && variable.retained) add('retained-unnamed', variable.id, 'A retained value needs a name: values are kept by name.')
 
     if (variable.kind === 'value') {
       if (!Number.isInteger(variable.count) || variable.count < 1) add('bad-count', variable.id, 'A value needs at least one element.')

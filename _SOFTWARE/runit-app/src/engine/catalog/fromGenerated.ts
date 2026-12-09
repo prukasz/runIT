@@ -121,7 +121,7 @@ const options = (raw: Json, enums: EnumTables): readonly FieldOption[] | undefin
   const named = str(raw.enum)
   const table = named ? enums[named] : undefined
   if (!table) return undefined
-  return table.members.map((m) => defined({ value: m.value, alias: m.alias ?? m.name, description: m.description }))
+  return table.members.map((m) => defined({ value: m.value, alias: m.alias ?? m.name, short: m.short, description: m.description }))
 }
 
 const accepts = (v: unknown): readonly FieldType[] => list(v).map(fieldType)

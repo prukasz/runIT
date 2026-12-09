@@ -49,6 +49,36 @@ export const newVariable = (kind: NewKind, tree: readonly Variable[], siblings: 
   return { kind, id, name: freeName(siblings, 'var'), type: 'f32', count: 1 }
 }
 
+/** Planes, rows and columns an array may have: a row is one value of that many elements, a plane a folder of rows, the array a folder of rows or planes. */
+export const ARRAY_PLANES_MAX = 16
+export const ARRAY_ROWS_MAX = 64
+export const ARRAY_COLUMNS_MAX = maxCount('f32')
+
+/** The folder levels an array of `dimensions` (2 or 3) takes: a folder of rows, or of planes of rows. */
+export const arrayLevels = (dimensions: 2 | 3): number => dimensions - 1
+
+/**
+ * A 2D or 3D array: a folder of `rows` values, each `columns` floats (`array1.row2[3]`); 3D: a folder of `planes` such folders
+ * (`array1.plane2.row1[3]`). Names `row1`, `plane1`, ... free, or none when `named` is off: then `array1[1][0][3]` by position.
+ * `sizes` are the counts from the outside in: [rows, columns] or [planes, rows, columns].
+ */
+export const newArray = (tree: readonly Variable[], siblings: readonly Variable[], sizes: readonly number[], named = true): Variable => {
+  const taken = new Set(flattenVariables(tree).map((v) => v.id))
+  const next = (): string => {
+    let n = 1
+    while (taken.has(`var${n}`)) n++
+    taken.add(`var${n}`)
+    return `var${n}`
+  }
+  const build = (rest: readonly number[], name: string): Variable => {
+    const id = next()
+    if (rest.length === 1) return { kind: 'value', id, name, type: 'f32', count: rest[0]! }
+    const label = rest.length === 2 ? 'row' : 'plane'
+    return { kind: 'folder', id, name, children: Array.from({ length: rest[0]! }, (_, i) => build(rest.slice(1), named ? `${label}${i + 1}` : '')) }
+  }
+  return build(sizes, freeName(siblings, 'array'))
+}
+
 /** The initial value as the user types it: the text itself, or the elements apart by commas. */
 export const initialText = (variable: ValueVariable): string => {
   const initial = variable.initial
@@ -96,10 +126,17 @@ export const retype = (variable: ValueVariable, type: ValueType): Partial<ValueV
   count: type === 'str' ? Math.max(variable.count, STR_LENGTH) : variable.type === 'str' ? 1 : variable.count,
 })
 
-/** The path a user reads (`angles.arm1`), the same as an accessor names it. */
+/** What a row reads as: its name, or its position among its siblings (`[1]`) while it has none. */
+export const labelOf = (tree: readonly Variable[], v: Variable): string => {
+  if (v.name !== '') return v.name
+  const parent = locate(tree, v.id)?.parent
+  return `[${parent ? parent.children.indexOf(v) : 0}]`
+}
+
+/** The path a user reads (`angles.arm1`, `grid1[2]` for a row without a name), the same as an accessor names it. */
 export const pathOf = (tree: readonly Variable[], id: string): string | undefined => {
   const location = locate(tree, id)
-  return location && [...location.ancestors, location.variable].map((v) => v.name).join('.')
+  return location && [...location.ancestors, location.variable].reduce((text, v, i) => (i === 0 ? v.name : v.name === '' ? `${text}${labelOf(tree, v)}` : `${text}.${v.name}`), '')
 }
 
 /** The folders `id` can move into: every folder but itself, those inside it and those it would nest too deep in (FOLDER_DEPTH_MAX). */

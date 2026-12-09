@@ -48,7 +48,7 @@ STREAM_ROW_RE = re.compile(r'X\(P,\s*(?P<name>\w+)\s*,\s*(?P<id>0x[0-9a-fA-F]+|\
 TAG_RE = re.compile(r"(?:^|(?<=\s))@([a-z][a-z0-9-]*)(?=\s|$)")
 CAST_RE = re.compile(r"\(\s*(?:u?int(?:8|16|32|64)_t|unsigned|int|size_t)\s*\)")
 CONFIG_RE = re.compile(r"^(CONFIG_\w+)=(0x[0-9a-fA-F]+|-?\d+)\s*$", re.MULTILINE)
-MEMBER_TAGS = {"alias", "description", "wire-size", "mem-size", "format", "stack-op"}  # format / stack-op belong to the VM block descriptor: accepted, not published
+MEMBER_TAGS = {"alias", "short", "description", "wire-size", "mem-size", "format", "stack-op"}  # format / stack-op belong to the VM block descriptor: accepted, not published
 HEAD_TAGS = {"alias", "prefix", "duplicates"}
 
 
@@ -157,6 +157,10 @@ def member(name, value, comment, context):
     if not tags.get("alias"):
         fail(f"{context}: needs `@alias <the name a user sees>`")
     out = {"name": name, "value": value, "alias": tags["alias"]}
+    if "short" in tags:
+        if not tags["short"]:
+            fail(f"{context}: @short is empty")
+        out["short"] = tags["short"]
     if "description" in tags:
         if not tags["description"]:
             fail(f"{context}: @description is empty")

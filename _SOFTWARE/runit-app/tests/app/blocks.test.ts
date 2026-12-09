@@ -182,14 +182,14 @@ describe('canvas layout', () => {
     expect(flowY({ x: 0, y: 100 }, short)).toBe(100 + short.height / 2)
   })
 
-  it('a block is on the grid, at least six cells wide, with a row for its formula', () => {
+  it('a block is on the grid, at least four cells wide, with a row for its formula', () => {
     const plain = newBlock('p1', 'periodic')
     const formula = newBlock('e1', 'expr', { editor: { text: 'in0 + 1' } })
     const ctx = context([plain, formula])
     const a = blockShape(ctx, plain, measure)
     const b = blockShape(ctx, formula, measure)
     expect(a.width % GRID).toBe(0)
-    expect(a.width).toBeGreaterThanOrEqual(6 * GRID)
+    expect(a.width).toBeGreaterThanOrEqual(4 * GRID)
     expect(b.formula).toBe(true)
     expect(b.height).toBe(HEADER + Math.max(1, b.inputs.length, b.outputs.length) * b.row + FORMULA_ROW)
   })
@@ -341,5 +341,36 @@ describe('a hidden pin on the canvas (counter: Load, At min)', () => {
     expect(titles([load])[0]).toEqual(['Up', 'Down', 'Reset', 'Load', 'Preset'])
     const reader = newBlock('s', 'set', { inputs: [{ kind: 'output', block: 'c', pin: 2 }] })
     expect(titles([newBlock('c', 'counter'), reader])[1]).toEqual(['Count', 'Reached', 'At min'])
+  })
+})
+
+describe('a constant the header shows is off the block (Every 100 Milliseconds)', () => {
+  const inputs = (block: BlockInstance) => pinViews(context([block]), block).inputs.map((p) => p.title)
+
+  it('the only input of a block whose header shows its value is off the block: the header carries the value', () => {
+    const every = newBlock('p1', 'periodic', { values: { period: 100 } })
+    expect(headlineText(headline(context([every]), every, true))).toMatch(/^Every 100 /)
+    expect(inputs(every)).toEqual([])
+    const units = [0, 1, 2, 3].map((time_base) => headlineText(headline(context([every]), newBlock('p2', 'periodic', { values: { period: 5, time_base } }), true)))
+    expect(units).toEqual(['Every 5 ms', 'Every 5 s', 'Every 5 min', 'Every 5 h'])
+    expect(inputs(newBlock('t1', 'timer', { values: { pt: 500 } }))).toEqual([])
+    expect(inputs(newBlock('a1', 'action', { values: { action_id: 10 } }))).toEqual([])
+  })
+
+  it('a block keeps its input when it is wired, when it has another input too, or when its name replaces the header', () => {
+    expect(inputs(newBlock('p1', 'periodic', { inputs: [{ kind: 'variable', path: { root: 'v1', steps: [] } }] }))).toEqual(['Period'])
+    expect(inputs(newBlock('p2', 'periodic', { name: 'Blink', values: { period: 100 } }))).toEqual(['Period'])
+    expect(inputs(newBlock('i1', 'increment', { values: { step: 1 } }))).toEqual(['Variable', 'By'])
+    expect(inputs(newBlock('l1', 'latch'))).toEqual(['Reset'])
+  })
+
+  it('a device operation keeps its input when its header does not name the setting (Servo: Move to a position)', () => {
+    expect(inputs(newBlock('s1', 'servo', { variant: 'position', device: 10, values: { value_x10: 500 } }))).toHaveLength(1)
+  })
+
+  it('a device operation whose header names its only setting is off the block too (IO pin: Get level #22)', () => {
+    const read = newBlock('io1', 'io', { variant: 'get_level', device: 1, values: { pin: 22 } })
+    expect(inputs(read)).toEqual([])
+    expect(headlineText(headline(context([read]), read, true))).toMatch(/#22 LED blue/)
   })
 })
