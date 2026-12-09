@@ -1,5 +1,7 @@
 #include "sys_log.h"
 
+#include <string.h>
+
 #include "data_matrix.h"
 #include "err_log.h"
 #include "err_record.h"
@@ -11,13 +13,14 @@
 
 #define ANSI_ESC  '\x1b'
 #define LEVEL_MAX CONFIG_LOG_MAXIMUM_LEVEL
+#define PART_MAX  32u  // the longest start of a line kept for its rest (the Wi-Fi driver's "I (t) wifi:")
 
 _Static_assert(sizeof(sys_log_cfg_t) <= sizeof(uint32_t), "the options must fit the word they are swapped as");
 _Static_assert(CONFIG_LOG_DEFAULT_LEVEL <= LEVEL_MAX, "the default log level is above the compile-time ceiling");
 _Static_assert(ERR_RECORD_MAX <= CMD_DATA_MAX, "an error record must fit a frame");
 
 static struct {
-  portMUX_TYPE lock;  // protects history
+  portMUX_TYPE lock;  // protects history and part
   union {
     sys_log_cfg_t cfg;
     uint32_t cfg_word;  // the three options at once: read and written with atomics only, every log line reads them
@@ -29,6 +32,11 @@ static struct {
   } history[CONFIG_SYS_LOG_ERRORS_KEPT];
   uint32_t history_next;
   uint32_t history_count;
+  struct {
+    TaskHandle_t task;  // whose line it starts
+    uint8_t len;
+    char text[PART_MAX];
+  } part;  // the start of a line written with no end, put before the rest its task writes next; under lock
 } s_log = {
     .lock = portMUX_INITIALIZER_UNLOCKED,
     .cfg = {.level = CONFIG_LOG_DEFAULT_LEVEL, .mirror_serial = 0, .trace_errors = 1},
@@ -85,6 +93,30 @@ static sys_log_cfg_t read_cfg(void) {
   return now.cfg;
 }
 
+// A line written in parts, its start with no end (the Wi-Fi driver writes "I (t) wifi:", then the message): a short
+// start is kept, and the rest the same task writes next comes after it, so the line goes out whole. Gives the line's
+// length now, 0 when it was kept.
+static size_t join_part(char* line, size_t len) {
+  const TaskHandle_t me = xTaskGetCurrentTaskHandle();
+  const bool start = line[len - 1u] != '\n' && len < PART_MAX;
+  portENTER_CRITICAL(&s_log.lock);
+  if (start) {
+    memcpy(s_log.part.text, line, len);
+    s_log.part.len = (uint8_t)len;
+    s_log.part.task = me;
+    len = 0;
+  } else if (s_log.part.task == me) {
+    if (s_log.part.len + len < CMD_DATA_MAX) {
+      memmove(&line[s_log.part.len], line, len);
+      memcpy(line, s_log.part.text, s_log.part.len);
+      len += s_log.part.len;
+    }
+    s_log.part.task = NULL;
+  }
+  portEXIT_CRITICAL(&s_log.lock);
+  return len;
+}
+
 static int log_vprintf(const char* fmt, va_list args) {
   const sys_log_cfg_t cfg = read_cfg();
   va_list copy;
@@ -99,7 +131,7 @@ static int log_vprintf(const char* fmt, va_list args) {
     char* line = (char*)packet + CMD_HEAD;
     const int n = vsnprintf(line, CMD_DATA_MAX, fmt, copy);
     if (n > 0) {
-      const size_t len = clean_line(line, (size_t)n < CMD_DATA_MAX ? (size_t)n : CMD_DATA_MAX - 1u);
+      const size_t len = clean_line(line, join_part(line, (size_t)n < CMD_DATA_MAX ? (size_t)n : CMD_DATA_MAX - 1u));
       if (len > 0) {
         push(&s_logs, 0, packet, (uint32_t)len);
       }

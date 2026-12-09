@@ -15,7 +15,7 @@
       "hint": "Check the host's address and port, and that it is reachable from the Wi-Fi network."
     },
     "ERR_TCP_TIMEOUT": {
-      "message": "TCP connect timed out after {timeout_ms} ms",
+      "message": "TCP connect timed out after {timeout_ms}",
       "hint": "Check that the host is up and reachable from the Wi-Fi network."
     }
   }

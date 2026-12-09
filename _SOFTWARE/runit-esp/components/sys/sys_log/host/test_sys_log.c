@@ -128,6 +128,27 @@ static void test_log_vprintf_ansi_stripping_and_unlinked_skip(void) {
   TEST_ASSERT_NULL(data_matrix_disconnect(&lnk));
 }
 
+/* The Wi-Fi driver writes a line in two parts: "I (t) wifi:", then the message. One line goes out. */
+static void test_log_line_in_two_parts_goes_out_whole(void) {
+  const data_matrix_link_t lnk = {DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_LOG), s_log_sink.port.id};
+  TEST_ASSERT_NULL(data_matrix_connect(&lnk));
+
+  emit_vprintf("%c (%d) %s:", 'I', 42, "wifi");
+  TEST_ASSERT_EQUAL_INT(0, s_log_sink.calls);
+  emit_vprintf("state: %s\n", "init -> auth");
+  TEST_ASSERT_EQUAL_INT(1, s_log_sink.calls);
+  const char* want = "I (42) wifi:state: init -> auth";
+  TEST_ASSERT_EQUAL_UINT32(CMD_HEAD + strlen(want), s_log_sink.last_len);
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(want, s_log_sink.last_data + CMD_HEAD, strlen(want));
+
+  /* The next whole line has nothing before it */
+  emit_vprintf("I (43) tag: next\n");
+  TEST_ASSERT_EQUAL_INT(2, s_log_sink.calls);
+  TEST_ASSERT_EQUAL_UINT32(CMD_HEAD + strlen("I (43) tag: next"), s_log_sink.last_len);
+
+  TEST_ASSERT_NULL(data_matrix_disconnect(&lnk));
+}
+
 static void test_error_history_wraparound_push_and_relay_except_sender(void) {
   const data_matrix_port_id_t mod_err = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_ERRORS);
   TEST_ASSERT_NULL(data_matrix_connect(&(data_matrix_link_t){mod_err, s_err_sink_a.port.id}));
@@ -191,6 +212,7 @@ int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_config_validation_and_router);
   RUN_TEST(test_log_vprintf_ansi_stripping_and_unlinked_skip);
+  RUN_TEST(test_log_line_in_two_parts_goes_out_whole);
   RUN_TEST(test_error_history_wraparound_push_and_relay_except_sender);
   return UNITY_END();
 }

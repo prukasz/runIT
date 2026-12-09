@@ -15,7 +15,7 @@
       "hint": "Check client ID, credentials, and broker access permissions."
     },
     "ERR_MQTT_TIMEOUT": {
-      "message": "MQTT operation timed out after {timeout_ms} ms",
+      "message": "MQTT operation timed out after {timeout_ms}",
       "hint": "Check network latency and Keep-Alive settings."
     },
     "ERR_MQTT_BUFFER_FULL": {
@@ -35,7 +35,7 @@
       "hint": "The broker closed the connection or the Wi-Fi network dropped; the link connects again by itself."
     },
     "ERR_MQTT_MUTEX_TIMEOUT": {
-      "message": "Could not acquire MQTT TX mutex within {wait_ms} ms",
+      "message": "Could not acquire MQTT TX mutex within {wait_ms}",
       "hint": "Another task may be holding the transmission socket."
     },
     "ERR_MQTT_NO_MEM": {
