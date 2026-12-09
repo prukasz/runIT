@@ -63,8 +63,6 @@ export class FakeBoard implements BlePlatform {
     return [this.device]
   }
 
-  async forget(): Promise<void> {}
-
   open(_device: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {
     this.opens++
     this.spec = spec

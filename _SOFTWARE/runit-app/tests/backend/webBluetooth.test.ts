@@ -58,9 +58,6 @@ const browser = (options: { watch: boolean; stale?: boolean }) => {
     removeEventListener(type: string, listener: Handler) {
       handlers.get(type)?.delete(listener)
     },
-    async forget() {
-      log.push('forget')
-    },
     ...(options.watch
       ? {
           async watchAdvertisements() {
@@ -149,16 +146,5 @@ describe('opening a board the page does not hold yet (the desktop app just start
     const channel = await platform.open(ref, spec, { onPacket() {}, onClosed() {} })
     expect(log).toEqual(['find', 'find', 'connect'])
     await channel.close()
-  })
-})
-
-describe('forgetting a board', () => {
-  it('disconnects it and revokes the permission in the browser', async () => {
-    const { bluetooth, log } = browser({ watch: false })
-    const platform = new WebBluetoothPlatform(defs, bluetooth)
-    const [known] = await platform.knownDevices()
-    await platform.forget(known!)
-    expect(log).toEqual(['forget'])
-    await expect(platform.open(known!, spec, { onPacket() {}, onClosed() {} })).rejects.toThrow(/Choose the board first/)
   })
 })

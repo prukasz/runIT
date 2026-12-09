@@ -43,8 +43,6 @@ interface Device extends Emitter {
   readonly gatt?: GattServer
   /** Not in every browser: makes the browser scan for this device, which fires `advertisementreceived`. */
   watchAdvertisements?(options: { signal: AbortSignal }): Promise<void>
-  /** Not in every browser: revokes the page's permission for this device. */
-  forget?(): Promise<void>
 }
 export interface WebBluetooth {
   requestDevice(options: { filters: { services: number[] }[]; optionalServices: number[] }): Promise<Device>
@@ -155,13 +153,6 @@ export class WebBluetoothPlatform implements BlePlatform {
     const devices = await bluetooth.getDevices()
     for (const device of devices) this.devices.set(device.id, device)
     return devices.map((device) => ({ id: device.id, name: device.name }))
-  }
-
-  async forget(ref: BleDeviceRef): Promise<void> {
-    const device = this.devices.get(ref.id)
-    this.devices.delete(ref.id)
-    device?.gatt?.disconnect()
-    await device?.forget?.()
   }
 
   async open(ref: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {

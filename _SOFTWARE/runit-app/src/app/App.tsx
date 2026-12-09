@@ -377,7 +377,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
   const behind = perspective !== 'main'
   const link = conn?.link ?? remote?.link ?? main.link
   const state = conn?.state ?? remote?.state ?? main.state
-  const { reason, board: myBoard, searching, bluetoothOff, available, scan, choose, cancelScan, connect, disconnect, forget } = main
+  const { reason, board: myBoard, searching, bluetoothOff, available, scan, choose, cancelScan, connect, disconnect } = main
   const { theme } = useAppPrefs()
   const panels = usePanels()
   const runSettings = useRunSettings()
@@ -807,7 +807,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
     </button>
   )
   const linkButton = (
-    <button className={`link-toggle ${tone} ${connectionOpen && panels.rightOpen ? 'selected' : ''}`} aria-label="Bluetooth" data-help="The connection to the board: connect, scan for one, or forget it." title={linkTitle} aria-pressed={connectionOpen && panels.rightOpen} onClick={openConnection}>
+    <button className={`link-toggle ${tone} ${connectionOpen && panels.rightOpen ? 'selected' : ''}`} aria-label="Bluetooth" data-help="The connection to the board: connect, scan for one, or switch to another." title={linkTitle} aria-pressed={connectionOpen && panels.rightOpen} onClick={openConnection}>
       <LinkIcon aria-hidden="true" />
     </button>
   )

@@ -71,7 +71,7 @@ function BoardRow({ status, tone, name, detail, detailTitle, active, onShow }: {
 
 /** The right panel when the connection button is open: the transport (Bluetooth or MQTT), the board the app connects to and the boards
  *  linked to it, each a row (its state, its name, its address or topic folded under it), the one connection button, then for Bluetooth the
- *  boards nearby to pick from (desktop app), forgetting the board and connecting automatically, for MQTT the broker and the board's name. */
+ *  boards nearby to pick from (desktop app), switching to another board and connecting automatically, for MQTT the broker and the board's name. */
 export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, auto, onAuto }: {
   /** The app's own connection (useLink). */
   main: ReturnType<typeof useLink>
@@ -132,7 +132,7 @@ export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, aut
               onChange={(id) => { if (id) main.choose(id) }} />
           )}
           <div className="connection-actions">
-            <Button block disabled={!available || !board} onClick={() => void main.forget()}>Forget device</Button>
+            <Button block disabled={!available || bluetoothOff || !!scan} onClick={() => void main.switchBoard()}>Switch board</Button>
           </div>
           <Switch checked={auto} onChange={onAuto} label="Connect automatically" />
         </>

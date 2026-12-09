@@ -56,7 +56,7 @@ Every screen tab (Project, the board profile's page, Boards, Connections, Power,
 UI elements must stay visually stable during interactions:
 
 1. **Buttons must not jump when clicked or when state changes.**
-   - Prefer `disabled` over mounting/unmounting buttons (e.g. `Read`, `Apply`, `Revert`, `Forget board`, `Remove`).
+   - Prefer `disabled` over mounting/unmounting buttons (e.g. `Read`, `Apply`, `Revert`, `Switch board`, `Remove`).
    - Never swap a safe toggle (`Unlock`) for a destructive button (`Remove`) in the same pixel position under the user's pointer. Keep `Remove` next to `Lock/Unlock` in `disabled` state while locked, and give label-swapping buttons a stable `min-width` (e.g. `.interfaces-lock-btn`, `.i2c-transfer-submit`).
    - Do not change button widths dynamically with long variable names (e.g. row delete confirmation uses fixed `Delete` + `×`, never `Delete <long project name>`).
    - In `SerialTerminal`, keep the line-ending dropdown mounted and `disabled` in Hex mode so trailing controls stay put.

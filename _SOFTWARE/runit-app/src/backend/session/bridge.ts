@@ -213,10 +213,6 @@ export class ProxyPlatform implements BlePlatform {
     return Promise.resolve([REMOTE_BOARD])
   }
 
-  forget(): Promise<void> {
-    return Promise.resolve()
-  }
-
   /** Ensures master has its slave transport attached as `SYS_SESSION_SLAVE` without disturbing an already-attached session. */
   async ensureSlave(): Promise<void> {
     if (this.master.state !== 'connected') throw new Error('The main board is not connected.')

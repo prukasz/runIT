@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { RunitLink } from '@backend'
-import type { BleDeviceRef } from '@backend'
 import { boardLabel, parseRemembered } from '../../src/app/connection/board'
 import type { RememberedBoard } from '../../src/app/connection/board'
 import { BLUETOOTH_OFF, BLUETOOTH_OFF_CHOOSE, BluetoothOff, BoardConnection, NeedsUser } from '../../src/app/connection/connection'
@@ -9,10 +8,11 @@ import { answer, elapse, FakeBoard, until } from '../backend/fakes'
 import { linkedBoardRow } from '../../src/app/remote/remote'
 
 const RUNIT: RememberedBoard = { name: 'runit', address: '94:A9:90:DB:32:3E' }
+const OTHER: RememberedBoard = { name: 'arm', address: '94:A9:90:DB:32:40' }
 
 /** A finder whose board is nearby or not (`nearby`), counting its scans; `choice` is what the user picks. */
 const finder = (board: FakeBoard) => {
-  const calls = { find: 0, cancel: 0, forget: 0 }
+  const calls = { find: 0, cancel: 0 }
   const state = { nearby: false, choice: undefined as RememberedBoard | undefined, needsUser: false, off: false }
   const f: BoardFinder = {
     find: async () => {
@@ -27,7 +27,6 @@ const finder = (board: FakeBoard) => {
       return { ref: board.device, board: state.choice }
     },
     cancel: () => { calls.cancel++ },
-    forget: async (_ref: BleDeviceRef | undefined) => { calls.forget++ },
   }
   return { f, calls, state }
 }
@@ -124,7 +123,7 @@ describe('connecting automatically', () => {
   })
 })
 
-describe('Connect and Forget', () => {
+describe('Connect and Switch board', () => {
   it('with no board remembered the user picks one: it is remembered and connected', async () => {
     const { connection, state, link, kept } = setup()
     state.choice = RUNIT
@@ -152,16 +151,29 @@ describe('Connect and Forget', () => {
     connection.close()
   })
 
-  it('Forget drops the link, the permission and the remembered board', async () => {
-    const { connection, state, link, kept, calls } = setup(RUNIT)
+  it('Switch board drops the link and the user picks another: it is remembered and connected', async () => {
+    const { connection, state, link, kept } = setup(RUNIT)
     state.nearby = true
     await connection.connect()
     await until(() => link.state === 'connected', 2000)
-    await connection.forget()
+    state.choice = OTHER
+    await connection.switchBoard()
+    await until(() => link.state === 'connected', 2000)
+    expect(kept.board).toEqual(OTHER)
+    expect(connection.current.board).toEqual(OTHER)
+    await connection.disconnect()
+    connection.close()
+  })
+
+  it('Switch board cancelled keeps the board remembered, not connected', async () => {
+    const { connection, state, link, kept } = setup(RUNIT)
+    state.nearby = true
+    await connection.connect()
+    await until(() => link.state === 'connected', 2000)
+    await connection.switchBoard()
     expect(link.state).toBe('idle')
-    expect(kept.board).toBeUndefined()
-    expect(connection.current.board).toBeUndefined()
-    expect(calls.forget).toBe(1)
+    expect(kept.board).toEqual(RUNIT)
+    expect(connection.current).toMatchObject({ board: RUNIT, choosing: false })
     connection.close()
   })
 })

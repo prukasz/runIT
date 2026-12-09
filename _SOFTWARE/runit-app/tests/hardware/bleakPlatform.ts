@@ -35,10 +35,6 @@ export class BleakPlatform implements BlePlatform {
     return this.known ? [this.known] : []
   }
 
-  async forget(): Promise<void> {
-    this.known = undefined
-  }
-
   async open(device: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {
     this.handlers = handlers
     const opened = await this.helper.call('open', { address: device.id, service: spec.service, write: spec.write, notify: spec.notify, optional: spec.optional ?? [] })

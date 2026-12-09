@@ -11,7 +11,7 @@ import type { RememberedBoard } from './board'
  *              again by the same finder when its held device no longer connects). With no board remembered the user picks one.
  *   auto       the remembered board is connected when the app starts and as soon as Connect automatically is turned on.
  *   disconnect ends the search and the link (`SYS BYE` first: the board takes it as a goodbye, not a lost link).
- *   forget     disconnects, drops the browser's permission and the remembered board.
+ *   switch     disconnects and the user picks another board; it is remembered once picked (a cancel keeps the one before).
  *
  * What finds a board is the platform's (`BoardFinder`: the desktop app scans for its address, a browser opens the board it
  * allowed before); what the app remembers is `RememberedBoard` (board.ts).
@@ -26,8 +26,6 @@ export interface BoardFinder {
   choose(): Promise<{ readonly ref: BleDeviceRef; readonly board: RememberedBoard }>
   /** Ends a scan or a choice under way. */
   cancel(): void
-  /** Drops the browser's permission for the board (`ref`: the last one opened). */
-  forget(ref: BleDeviceRef | undefined): Promise<void>
 }
 
 /** The remembered board cannot be found without the user: the chooser must be shown (a browser that no longer allows it). */
@@ -71,7 +69,6 @@ export class BoardConnection {
   private wanted = false
   private seeking = false
   private wake: (() => void) | undefined
-  private last: BleDeviceRef | undefined
   private readonly offStatus: () => void
 
   constructor(
@@ -126,12 +123,10 @@ export class BoardConnection {
     this.set({ reason: undefined })
   }
 
-  async forget(): Promise<void> {
+  /** Another board: the link ends and the user picks one; the remembered board changes with the pick only (a cancel keeps it). */
+  async switchBoard(): Promise<void> {
     await this.disconnect()
-    await this.finder.forget(this.last).catch(() => undefined)
-    this.last = undefined
-    this.store.write(undefined)
-    this.set({ board: undefined, reason: undefined })
+    await this.choose()
   }
 
   /** Ends the user's choice in the desktop app's list. */
@@ -212,7 +207,6 @@ export class BoardConnection {
 
   /** Opens the link and keeps it (it reconnects by itself); resolves when it is up, or rejects when the user stops it. */
   private async open(ref: BleDeviceRef): Promise<void> {
-    this.last = ref
     await this.link.connect(ref, { retry: true })
   }
 

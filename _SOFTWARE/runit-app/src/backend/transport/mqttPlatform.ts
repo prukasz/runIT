@@ -99,10 +99,6 @@ export class MqttPlatform implements BlePlatform {
     return []
   }
 
-  async forget(): Promise<void> {
-    // Nothing to revoke on MQTT.
-  }
-
   async open(device: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {
     if (!this.client.connected) {
       if (this.options.ensureConnected) await this.options.ensureConnected()
@@ -222,10 +218,6 @@ export class SwitchablePlatform implements BlePlatform {
 
   knownDevices(): Promise<readonly BleDeviceRef[]> {
     return this.active.knownDevices()
-  }
-
-  forget(device: BleDeviceRef): Promise<void> {
-    return this.active.forget(device)
   }
 
   open(device: BleDeviceRef, spec: OpenSpec, handlers: OpenHandlers): Promise<BleChannel> {

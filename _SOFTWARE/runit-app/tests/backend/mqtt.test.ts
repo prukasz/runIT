@@ -315,7 +315,6 @@ describe('MqttClient & MqttPlatform over RunitLink', () => {
       available: false,
       requestDevice: async () => ({ id: 'ble:1', name: 'BleBoard' }),
       knownDevices: async () => [],
-      forget: async () => undefined,
       open: async () => { throw new Error('no ble') },
     }
     const sw = new SwitchablePlatform(ble, mqtt)

@@ -11,7 +11,6 @@ export const AWAY_PLATFORM: BlePlatform = {
   available: false,
   requestDevice: () => Promise.reject(new Error('The board is not linked.')),
   knownDevices: () => Promise.resolve([]),
-  forget: () => Promise.resolve(),
   open: () => Promise.reject(new Error('The board is not linked.')),
 }
 

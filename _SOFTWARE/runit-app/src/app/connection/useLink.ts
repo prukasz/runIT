@@ -23,7 +23,7 @@ import { browserFinder, desktopFinder, SCAN_MS } from './finders'
 import { DesktopScanner } from './scanner'
 
 /*
- * The connection for the screens (connection.ts does the work): the link's state, the user's board, Connect / Disconnect / Forget,
+ * The connection for the screens (connection.ts does the work): the link's state, the user's board, Connect / Disconnect / Switch board,
  * the desktop app's list of boards nearby while the user picks one, and switching between Bluetooth and MQTT transports over one
  * persistent `RunitLink` (`SwitchablePlatform`). The broker, with its login, is the project's (`MqttSettings`); the board an MQTT
  * session opens is the one whose address the project remembers.
@@ -245,7 +245,7 @@ export function useLink(auto: boolean, settings: MqttSettings) {
     cancelScan: () => connection.cancelChoice(),
     connect,
     disconnect,
-    forget: () => connection.forget(),
+    switchBoard: () => connection.switchBoard(),
     mqtt: {
       client: mqttClient,
       status: mqttStatus,

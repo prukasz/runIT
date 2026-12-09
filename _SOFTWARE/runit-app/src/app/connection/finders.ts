@@ -29,7 +29,6 @@ export const desktopFinder = (scanner: DesktopScanner, platform: WebBluetoothPla
     return { ref, board: { name: ref.name || UNNAMED, address } }
   },
   cancel: () => scanner.cancel(),
-  forget: async (ref) => { if (ref) await platform.forget(ref) },
 })
 
 export const browserFinder = (platform: WebBluetoothPlatform): BoardFinder => ({
@@ -44,5 +43,4 @@ export const browserFinder = (platform: WebBluetoothPlatform): BoardFinder => ({
     return { ref, board: { name: ref.name || UNNAMED, browserId: ref.id } }
   },
   cancel: () => undefined,
-  forget: async (ref) => { if (ref) await platform.forget(ref) },
 })
