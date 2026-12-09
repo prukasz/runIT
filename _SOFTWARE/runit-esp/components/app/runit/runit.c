@@ -1,5 +1,6 @@
 #include "runit.h"
 
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include "board_id.h"
 #include "board_time.h"
@@ -54,4 +55,9 @@ void runit_start(void) {
   err_report(sys_device_create_system(RUNIT_DEV_GPIO, RUNIT_DEV_TYPE_GPIO, NULL, 0u));
   err_report(sys_board_boot());          // the profile's devices, after the board's own: its frames name the GPIO's pins
   err_report(sys_board_boot_project());  // the stored project: settings (USB-PD, log, power) and project devices/start commands
+  // The RAM left once the board's modules are up; the boot records run after it (Wi-Fi and MQTT log what they take).
+  ESP_LOGI(TAG, "started: internal heap %u B free (largest block %u B), PSRAM %u B free",
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+           (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+           (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }

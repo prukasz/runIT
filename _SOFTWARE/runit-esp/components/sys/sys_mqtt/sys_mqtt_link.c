@@ -2,7 +2,8 @@
  * @file sys_mqtt_link.c
  * @brief The board's MQTT link (DESIGN.md): the worker keeps TCP and the MQTT session up while Wi-Fi is connected, publishes what the
  * channels queue and hands what comes in to the channel whose topic it is. Only the lock is static: the worker's stack
- * is made by init, the send queues when the link is first online, so a board that never starts MQTT holds neither.
+ * is made by the first connect, the send queues when the link is first online, so a board that never starts MQTT holds
+ * neither. The worker sleeps while the link is not wanted and offline.
  */
 #include "sys_mqtt_link.h"
 #include "sys_mqtt_topic.h"
@@ -10,6 +11,8 @@
 #include "board_id.h"
 #include "board_time.h"
 #include "cmd.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
 #include "kconfig/sys_mqtt.h"
 #include "sys_tcp.h"
 #include "sys_wifi.h"
@@ -43,13 +46,15 @@ typedef struct {
     sys_mqtt_link_channel_t channels[CONFIG_SYS_MQTT_PROVIDERS_MAX];
     RingbufHandle_t tx_rb;     /* NULL until the link is first online; then for good (atomic: senders read it) */
     RingbufHandle_t urgent_rb; /* made with tx_rb, before it */
-    TaskHandle_t worker_task;
+    TaskHandle_t worker_task; /* NULL until the first connect; then for good */
     sys_mqtt_link_conn_state_t state; /* the worker's only */
     uint64_t retry_at_ms; /* OFFLINE tries again from then */
     bool is_online;
     bool connect_enabled;
     bool initialized;
 } sys_mqtt_link_t;
+
+#define TAG "mqtt"
 
 U_MUTEX_DEFINE(g_mqtt_link_lock); /* the channels, the broker, is_online */
 
@@ -78,7 +83,9 @@ static void mqtt_worker_task(void *arg)
     (void)arg;
     while (s_mgr.initialized) {
         step();
-        (void)ulTaskNotifyTake(pdTRUE, MSEC(CONFIG_SYS_MQTT_POLL_MS));
+        /* Not wanted and offline: nothing to do until a connect or a send wakes it. */
+        bool idle = !s_mgr.connect_enabled && s_mgr.state == SYS_MQTT_LINK_STATE_OFFLINE;
+        (void)ulTaskNotifyTake(pdTRUE, idle ? portMAX_DELAY : MSEC(CONFIG_SYS_MQTT_POLL_MS));
     }
     vTaskDelete(NULL); /* a FreeRTOS task never returns */
 }
@@ -453,15 +460,25 @@ err_h sys_mqtt_link_init(const char *broker_host, uint16_t broker_port)
     ERR_TRY(sys_mqtt_client_init(&s_mgr.mqtt, &s_tcp_ops, &s_sock, name));
     strcpy(s_mgr.broker_host, broker_host);
     s_mgr.broker_port = broker_port;
-    s_mgr.connect_enabled = false; /* until sys_mqtt_link_connect */
-
-    /* Set before the worker exists: it loops while this holds and may run before xTaskCreate returns. */
+    s_mgr.connect_enabled = false; /* until sys_mqtt_link_connect, which makes the worker */
     s_mgr.initialized = true;
+    return NULL;
+}
+
+/* The worker, made by the first connect and kept; logs what its stack took of the internal heap. */
+static err_h ensure_worker(void)
+{
+    if (s_mgr.worker_task != NULL) {
+        return NULL;
+    }
+    size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     if (xTaskCreate(mqtt_worker_task, "mqtt_worker", CONFIG_SYS_MQTT_WORKER_STACK_SIZE, NULL,
                     CONFIG_SYS_MQTT_WORKER_TASK_PRIO, &s_mgr.worker_task) != pdPASS) {
-        s_mgr.initialized = false;
+        s_mgr.worker_task = NULL;
         return ERR_NEW(ERR_MQTT_NO_MEM);
     }
+    ESP_LOGI(TAG, "worker started: internal heap %u -> %u B free", (unsigned)before,
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     return NULL;
 }
 
@@ -491,6 +508,7 @@ err_h sys_mqtt_link_connect(void)
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
 
+    ERR_TRY(ensure_worker());
     s_mgr.connect_enabled = true;
     s_mgr.retry_at_ms = 0u;
     xTaskNotifyGive(s_mgr.worker_task);
@@ -504,7 +522,9 @@ err_h sys_mqtt_link_disconnect(void)
     }
 
     s_mgr.connect_enabled = false;
-    xTaskNotifyGive(s_mgr.worker_task);
+    if (s_mgr.worker_task != NULL) {
+        xTaskNotifyGive(s_mgr.worker_task);
+    }
     return NULL;
 }
 
@@ -623,7 +643,7 @@ static err_h enqueue(const char *topic, const uint8_t *data, uint32_t len, uint8
     memcpy((uint8_t *)item + head, data, (size_t)len);
     (void)xRingbufferSendComplete(rb, item);
 
-    xTaskNotifyGive(s_mgr.worker_task);
+    xTaskNotifyGive(s_mgr.worker_task); /* the queues are made by the worker: it is there */
     return NULL;
 }
 

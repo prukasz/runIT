@@ -43,7 +43,7 @@ menu "MQTT (sys_mqtt)"
         default 4096
         range 2048 16384
         help
-            Stack size in bytes for the FreeRTOS mqtt_worker task, made from the heap by sys_mqtt_link_init.
+            Stack size in bytes for the FreeRTOS mqtt_worker task, made from the heap by the first sys_mqtt_link_connect.
 
     config SYS_MQTT_WORKER_TASK_PRIO
         int "MQTT worker task priority"
@@ -72,6 +72,7 @@ menu "MQTT (sys_mqtt)"
         range 1 1000
         help
             How long the worker sleeps between two turns when nothing wakes it (a queued message, connect,
-            disconnect): how often it reads the socket and steps the connection.
+            disconnect) while the link is wanted or not yet offline: how often it reads the socket and steps the
+            connection. Not wanted and offline, it sleeps until woken.
 
 endmenu

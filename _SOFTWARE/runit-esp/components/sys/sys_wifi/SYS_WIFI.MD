@@ -16,6 +16,7 @@ The board's Wi-Fi station: one per board, a singleton with no handle. It holds t
 
 ## Wanted, not waited for
 
+- The driver is made at its first use, not at boot: the first connect or scan starts lwIP, the default event loop, the station's interface and esp_wifi (its buffers and tasks), and logs how much of the internal heap that took (`driver started: internal heap … -> … B free`). It is kept to the restart. `sys_wifi_init` sets the retry timer only: a board that never uses Wi-Fi spends none of that RAM. A driver that could not be made answers the call that needed it (`ERR_WIFI_NO_MEM`, `ERR_WIFI_HW`), leaves Wi-Fi unwanted, and the next call tries again.
 - `sys_wifi_connect` marks the network wanted, starts the driver and returns at once (CONNECTING). It never waits for the IP: STATUS shows when the board is CONNECTED. Calling it again while wanted changes nothing. Without a network set it answers `ERR_WIFI_BAD_STATE`.
 - While wanted, the board rejoins by itself: after a drop or a refused try it tries again after `CONFIG_SYS_WIFI_RETRY_MS` (a `board_timer` run once, TIMER.MD), for as long as it is wanted.
 - `sys_wifi_disconnect` marks it unwanted and stops the radio (OFF). A socket over it is its owner's to close: the MQTT link sees the state leave CONNECTED and closes its own.
@@ -48,4 +49,4 @@ The board's Wi-Fi station: one per board, a singleton with no handle. It holds t
 
 ## Errors (`MODULE_ID_WIFI`)
 
-`ERR_WIFI_BAD_ARG` (a length out of range), `ERR_WIFI_BAD_STATE` (connect with no network set), `ERR_WIFI_NO_MEM` (the station's network interface not created at init), `ERR_WIFI_HW` (a driver call failed: init, the driver not starting, which leaves the station unwanted, or a scan not starting), `ERR_WIFI_BUF_TOO_SMALL` (`sys_wifi_get_ip` / `_get_ssid`).
+`ERR_WIFI_BAD_ARG` (a length out of range), `ERR_WIFI_BAD_STATE` (connect with no network set), `ERR_WIFI_NO_MEM` (the station's network interface not created at the driver's first use), `ERR_WIFI_HW` (a driver call failed: init, the driver not starting, which leaves the station unwanted, or a scan not starting), `ERR_WIFI_BUF_TOO_SMALL` (`sys_wifi_get_ip` / `_get_ssid`).

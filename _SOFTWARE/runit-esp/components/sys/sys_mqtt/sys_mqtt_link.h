@@ -33,10 +33,10 @@ extern "C" {
 typedef void (*sys_mqtt_link_rx_t)(void *ctx, const uint8_t *data, uint32_t len);
 
 /**
- * @brief Starts the link, once, over its TCP socket (sys_tcp.h): its client (the board's name its id) and the worker. It
- * stays offline until sys_mqtt_link_connect (the app's or the boot record's), then connects as soon as Wi-Fi is
- * connected (sys_wifi_connect is the app's or the boot's, never the link's).
- * @return ERR_MQTT_BAD_ARG for a bad argument or a second init, ERR_MQTT_NO_MEM when the worker is not made.
+ * @brief Sets the link up, once, over its TCP socket (sys_tcp.h): its client (the board's name its id), no worker yet.
+ * It stays offline until sys_mqtt_link_connect (the app's or the boot record's), which makes the worker, then connects
+ * as soon as Wi-Fi is connected (sys_wifi_connect is the app's or the boot's, never the link's).
+ * @return ERR_MQTT_BAD_ARG for a bad argument or a second init.
  */
 err_h sys_mqtt_link_init(const char *broker_host, uint16_t broker_port);
 
@@ -46,7 +46,10 @@ MUST_USE err_h sys_mqtt_link_set_broker(const char *broker_host, uint16_t broker
 /** @brief The broker's host and port. */
 MUST_USE err_h sys_mqtt_link_get_broker(char *host_buf, size_t max_len, uint16_t *out_port);
 
-/** @brief Connects (TCP, MQTT) whenever Wi-Fi is connected, and reconnects after a loss. */
+/**
+ * @brief Connects (TCP, MQTT) whenever Wi-Fi is connected, and reconnects after a loss. The first call makes the worker.
+ * @return ERR_MQTT_NO_MEM when the worker is not made.
+ */
 MUST_USE err_h sys_mqtt_link_connect(void);
 
 /** @brief Ends the session, closes the socket and stops reconnecting. */

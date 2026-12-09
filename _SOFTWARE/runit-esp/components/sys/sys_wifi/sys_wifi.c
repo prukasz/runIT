@@ -4,7 +4,8 @@
  *
  * Three threads touch it: callers of the API (the router's work task, the boot), the default event loop (the driver's
  * events) and the board timers' task (the retry, `board_timer`). `g_wifi_lock` guards the state only and is never held across a driver
- * call; `g_wifi_ctl` serialises configure / connect / disconnect, which stop and start the driver.
+ * call; `g_wifi_ctl` serialises configure / connect / disconnect / scan, which stop and start the driver. The driver
+ * itself is made at the first connect or scan (ensure_driver) and kept: a board that never uses Wi-Fi pays nothing.
  */
 #include "sys_wifi.h"
 
@@ -12,11 +13,15 @@
 #include <string.h>
 
 #include "esp_event.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "board_timer.h"
 #include "kconfig/sys_wifi.h"
 #include "utils.h"
+
+#define TAG "wifi"
 
 ERR_MODULE_DEFINE(MODULE_ID_WIFI, ERR_SYS_WIFI_MAP)
 
@@ -41,6 +46,11 @@ static sys_wifi_ap_t s_found[SYS_WIFI_SCAN_MAX];
 
 /** @brief Joins again after a drop or a refused try while wanted (once, CONFIG_SYS_WIFI_RETRY_MS later). */
 static board_timer_t s_retry;
+
+/** @brief The driver's parts, made by ensure_driver at the first use and kept to the restart; under g_wifi_ctl. */
+static bool s_events;      /**< the handlers on the default event loop */
+static esp_netif_t *s_sta; /**< the station's network interface */
+static bool s_driver;      /**< esp_wifi initialised, in RAM storage and STA mode */
 
 /* ----------------------------------------------------------------------------
  * The driver's events
@@ -202,6 +212,56 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
  * Control (under g_wifi_ctl)
  * ------------------------------------------------------------------------- */
 
+static err_h check_esp(esp_err_t rc)
+{
+    return (rc == ESP_OK) ? NULL : ERR_NEW(ERR_WIFI_HW, .esp_err = (int32_t)rc);
+}
+
+/**
+ * @brief The driver, made at its first use (a connect or a scan) and kept: lwIP, the default event loop, the station's
+ * interface and esp_wifi with their buffers and tasks. A part that failed is made again by the next call; the parts made
+ * stay. Logs what it took of the internal heap.
+ */
+static err_h ensure_driver(void)
+{
+    if (s_driver) {
+        return NULL;
+    }
+    size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    ERR_TRY(check_esp(esp_netif_init())); // a second call does nothing
+    esp_err_t rc = esp_event_loop_create_default();
+    if (rc != ESP_ERR_INVALID_STATE) {
+        ERR_TRY(check_esp(rc));
+    }
+    if (!s_events) {
+        ERR_TRY(check_esp(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL, NULL)));
+        ERR_TRY(check_esp(esp_event_handler_instance_register(IP_EVENT, ESP_EVENT_ANY_ID, on_event, NULL, NULL)));
+        s_events = true;
+    }
+    if (s_sta == NULL) {
+        s_sta = esp_netif_create_default_wifi_sta();
+        if (s_sta == NULL) {
+            return ERR_NEW(ERR_WIFI_NO_MEM);
+        }
+    }
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ERR_TRY(check_esp(esp_wifi_init(&cfg)));
+    rc = esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    if (rc == ESP_OK) {
+        rc = esp_wifi_set_mode(WIFI_MODE_STA);
+    }
+    if (rc != ESP_OK) {
+        (void)esp_wifi_deinit();
+        return check_esp(rc);
+    }
+    s_driver = true;
+    ESP_LOGI(TAG, "driver started: internal heap %u -> %u B free (largest block %u B), PSRAM %u B free",
+             (unsigned)before, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    return NULL;
+}
+
 /**
  * @brief Stops the driver, then, when wanted, starts it on the set network (STA_START joins). The state moves at once:
  * CONNECTING when wanted, else OFF; a driver that does not start is left unwanted.
@@ -222,51 +282,38 @@ static err_h apply(void)
     cfg.sta.threshold.authmode = (cfg.sta.password[0] != 0u) ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
 
     board_timer_stop(&s_retry);
-    (void)esp_wifi_stop();
+    if (s_driver) {
+        (void)esp_wifi_stop();
+    }
     if (!wanted) {
         return NULL;
     }
 
-    esp_err_t rc = esp_wifi_set_config(WIFI_IF_STA, &cfg);
-    if (rc == ESP_OK) {
-        rc = esp_wifi_start();
+    err_h err = ensure_driver();
+    if (err == NULL) {
+        esp_err_t rc = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+        if (rc == ESP_OK) {
+            rc = esp_wifi_start();
+        }
+        err = check_esp(rc);
     }
-    if (rc != ESP_OK) {
+    if (err != NULL) {
         U_MUTEX_GUARD(g_wifi_lock);
         s_wifi.wanted = false;
         s_wifi.state = SYS_WIFI_STATE_OFF;
-        s_wifi.last_error = (int32_t)rc;
-        return ERR_NEW(ERR_WIFI_HW, .esp_err = (int32_t)rc);
+        s_wifi.last_error = (err_tag(err) == ERR_WIFI_HW) ? ERR_DATA(err, ERR_WIFI_HW)->esp_err : (int32_t)ESP_ERR_NO_MEM;
     }
-    return NULL;
+    return err;
 }
 
 /* ----------------------------------------------------------------------------
  * API
  * ------------------------------------------------------------------------- */
 
-static err_h check_esp(esp_err_t rc)
-{
-    return (rc == ESP_OK) ? NULL : ERR_NEW(ERR_WIFI_HW, .esp_err = (int32_t)rc);
-}
-
 err_h sys_wifi_init(void)
 {
-    board_timer_init(&s_retry, retry_cb, NULL);
-    ERR_TRY(check_esp(esp_netif_init()));
-    esp_err_t rc = esp_event_loop_create_default();
-    if (rc != ESP_ERR_INVALID_STATE) {
-        ERR_TRY(check_esp(rc));
-    }
-    if (esp_netif_create_default_wifi_sta() == NULL) {
-        return ERR_NEW(ERR_WIFI_NO_MEM);
-    }
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ERR_TRY(check_esp(esp_wifi_init(&cfg)));
-    ERR_TRY(check_esp(esp_wifi_set_storage(WIFI_STORAGE_RAM)));
-    ERR_TRY(check_esp(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL, NULL)));
-    ERR_TRY(check_esp(esp_event_handler_instance_register(IP_EVENT, ESP_EVENT_ANY_ID, on_event, NULL, NULL)));
-    return check_esp(esp_wifi_set_mode(WIFI_MODE_STA));
+    board_timer_init(&s_retry, retry_cb, NULL); // the driver waits for its first use (ensure_driver)
+    return NULL;
 }
 
 err_h sys_wifi_configure(const char *ssid, const char *password)
@@ -365,6 +412,7 @@ err_h sys_wifi_get_ssid(char *buf, size_t max_len)
 err_h sys_wifi_scan(void)
 {
     U_MUTEX_GUARD(g_wifi_ctl);
+    ERR_TRY(ensure_driver());
     bool running;
     bool connected;
     {

@@ -37,7 +37,7 @@ typedef enum sys_wifi_state {
     SYS_WIFI_STATE_CONNECTED    //@alias Connected @description Joined, with an IPv4 address
 } sys_wifi_state_t;
 
-/** @brief Starts the driver (the radio stays off until sys_wifi_connect). Once, at boot. */
+/** @brief Sets the station up with no driver: it is made at the first connect or scan (SYS_WIFI.MD). Once, at boot. */
 err_h sys_wifi_init(void);
 
 /**
