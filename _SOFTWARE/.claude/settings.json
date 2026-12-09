@@ -19,17 +19,6 @@
     "ECC_GATEGUARD": "off"
   },
   "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Grep|Glob|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/tools/agent_hint.py\""
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "matcher": "startup|clear",
