@@ -20,6 +20,16 @@
 /** @brief The most bytes of an IPv4 address as text, its NUL included. */
 #define SYS_WIFI_IP_MAX 16u
 
+/** @brief The most networks a scan keeps: the strongest, one per SSID. */
+#define SYS_WIFI_SCAN_MAX 12u
+
+/** @brief A network a scan found (packed: the SCAN_RESULTS answer is an array of these). */
+typedef struct __attribute__((packed)) sys_wifi_ap {
+    char ssid[SYS_WIFI_SSID_MAX]; /**< NUL-padded; hidden networks are left out */
+    int8_t rssi;                  /**< Signal of its strongest access point, dBm */
+    uint8_t secured;              /**< 1 when it asks for a password, 0 for an open network */
+} sys_wifi_ap_t;
+
 //#ref-enum @alias Wi-Fi state
 typedef enum sys_wifi_state {
     SYS_WIFI_STATE_OFF = 0,     //@alias Off @description Not wanted: the radio is stopped
@@ -60,3 +70,20 @@ err_h sys_wifi_get_ip(char *buf, size_t max_len);
 
 /** @brief The network's SSID, "" when none is set. */
 err_h sys_wifi_get_ssid(char *buf, size_t max_len);
+
+/**
+ * @brief Starts a scan of the networks in range and returns at once (a scan running already: nothing). Works in every
+ * state: when off, the radio runs for the scan only; a join in progress waits for it and goes on after it.
+ * sys_wifi_is_scanning tells when it is done.
+ * @return The driver's error.
+ */
+err_h sys_wifi_scan(void);
+
+/** @brief Whether a scan is running. */
+bool sys_wifi_is_scanning(void);
+
+/**
+ * @brief The networks the last scan found, strongest first, at most `max` (SYS_WIFI_SCAN_MAX are kept).
+ * @return How many were written.
+ */
+size_t sys_wifi_get_scan(sys_wifi_ap_t *aps, size_t max);

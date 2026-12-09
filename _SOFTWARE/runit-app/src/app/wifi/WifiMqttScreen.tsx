@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plug, Radio, RefreshCw, Save, Unplug, Wifi } from 'lucide-react'
+import { Lock, Plug, Radio, RefreshCw, Save, ScanSearch, Unplug, Wifi } from 'lucide-react'
 import {
   bundledEnums,
   decodeMqttTopic,
@@ -13,11 +13,13 @@ import {
   storeRecord,
 } from '@backend'
 import type { RunitLink, ServiceCatalog } from '@backend'
-import { ActionRow, Badge, Button, Card, CardStack, errorText, FormGrid, FormRow, NumberField, PageShell, ScreenNote, TextField, useErrorToast } from '@ui/components'
+import { ActionRow, Badge, Button, Card, CardStack, errorText, FormGrid, FormRow, NumberField, PageShell, ScreenNote, TextField, ToggleChip, useErrorToast } from '@ui/components'
 import type { BadgeTone } from '@ui/components'
 import type { useLink } from '../connection/useLink'
 import type { ProjectWifi } from '../project/projectFile'
 import { wifiErrorText } from './wifiError'
+import { scanWifi, signalText } from './wifiScan'
+import type { WifiNetwork } from './wifiScan'
 
 /*
  * Project -> Wi-Fi & MQTT tab. The Wi-Fi network (this board's) and the MQTT broker with its login (the project's) are kept in the
@@ -91,6 +93,8 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
   const [mqttStatus, setMqttStatus] = useState<MqttBoardStatus | undefined>()
   const [busy, setBusy] = useState<string | undefined>()
   const [note, setNote] = useState<string | undefined>()
+  /** What the board's last scan found; undefined until one ran. */
+  const [networks, setNetworks] = useState<readonly WifiNetwork[] | undefined>()
 
   const { ssid, password } = wifi
   const [keepAlive, setKeepAlive] = useState(30)
@@ -146,6 +150,7 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
     if (!connected) {
       setWifiStatus(undefined)
       setMqttStatus(undefined)
+      setNetworks(undefined)
       return
     }
     void readBoard()
@@ -176,6 +181,17 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
     await services.call('WIFI', 'CONNECT', undefined, { side: 'write', timeoutMs: 3000 })
     await readBoard()
     return `Wi-Fi credentials sent and connection started for "${cleanSsid}".`
+  })
+
+  const wifiScan = () => runAction('Scanning Wi-Fi networks…', async () => {
+    const services = new Services(link, catalog)
+    const found = await scanWifi({
+      write: async (op) => { await services.call('WIFI', op, undefined, { side: 'write', timeoutMs: 3000 }) },
+      read: async (op) => (await services.call('WIFI', op, undefined, { side: 'read', timeoutMs: 3000 })).value,
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    })
+    setNetworks(found)
+    return undefined
   })
 
   const wifiDisconnect = () => runAction('Disconnecting Wi-Fi…', async () => {
@@ -273,9 +289,14 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
             )
             : 'Connect to the board (e.g. via Bluetooth) to send it the Wi-Fi network.'}
           actions={
-            <Button size="sm" disabled={!connected || isBusy} onClick={() => void readBoard()} title="Read Wi-Fi & MQTT status from the board">
-              <RefreshCw aria-hidden="true" />Refresh
-            </Button>
+            <>
+              <Button size="sm" disabled={!connected || isBusy} onClick={() => void wifiScan()} title="List the 2.4 GHz networks the board hears">
+                <ScanSearch aria-hidden="true" />Scan
+              </Button>
+              <Button size="sm" disabled={!connected || isBusy} onClick={() => void readBoard()} title="Read Wi-Fi & MQTT status from the board">
+                <RefreshCw aria-hidden="true" />Refresh
+              </Button>
+            </>
           }
           help="The network is kept in the project. Connect Wi-Fi sends it to the board (WIFI CONFIG) and starts joining it (WIFI CONNECT); the board keeps it joined, rejoining after a drop, until Disconnect."
         >
@@ -298,6 +319,27 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
               />
             </FormRow>
           </FormGrid>
+          {networks && (
+            networks.length === 0
+              ? <p className="wifi-scan-none">The board hears no network.</p>
+              : (
+                <ul className="wifi-scan-list" aria-label="Networks the board hears">
+                  {networks.map((net) => (
+                    <li key={net.ssid}>
+                      <ToggleChip
+                        selected={net.ssid === ssid}
+                        title={`${net.ssid} · ${net.rssi} dBm (${signalText(net.rssi)}) · ${net.secured ? 'password' : 'open'}`}
+                        onClick={() => onWifi({ ssid: net.ssid, password: net.ssid === ssid ? password : '' })}
+                      >
+                        {net.secured && <Lock aria-hidden="true" className="wifi-scan-lock" />}
+                        <span className="wifi-scan-ssid">{net.ssid}</span>
+                        <span className={`wifi-scan-signal wifi-scan-${signalText(net.rssi)}`}>{net.rssi} dBm</span>
+                      </ToggleChip>
+                    </li>
+                  ))}
+                </ul>
+              )
+          )}
           <ActionRow>
             <Button variant="primary" size="sm" disabled={!connected || isBusy || !ssid.trim()} onClick={() => void wifiConnect()}>
               <Wifi aria-hidden="true" />Connect Wi-Fi

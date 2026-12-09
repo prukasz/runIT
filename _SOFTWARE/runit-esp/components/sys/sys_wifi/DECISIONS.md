@@ -7,4 +7,7 @@
 - `g_wifi_lock` guards the state only and is never held across a driver call — a socket send holding it would stall the event handler and lose its state changes; the driver calls are serialised by `g_wifi_ctl` instead.
 - Configure while wanted stops and starts the driver — one path (`apply`) for every change of the network, rather than a disconnect / connect sequence racing the driver's events.
 - No socket in sys_wifi: sockets are `sys_tcp`'s, beside it — the station only joins the network; a socket here would tie one user's transport to the radio's module.
+- A scan starts and returns at once, its end read by STATUS `scanning` and its networks by SCAN_RESULTS — a blocking scan holds the router's work task for seconds; a scan event pushed to the app would be a second path for the same fact.
+- A scan while joining leaves the join and holds the retry back until it ends — the driver refuses a scan during a join and aborts a scan for a join; a scan refused while CONNECTING would hide the networks exactly when the one set is not found.
+- Scan results one per SSID, the strongest `SYS_WIFI_SCAN_MAX`, with only the signal and secured — what the app needs to pick a network, in one frame; every access point with its BSSID, channel and auth mode would not fit and the board joins by SSID.
 - The retry is a `board_timer` run once — the board's one timer service (TIMER.MD), not a FreeRTOS timer of its own.

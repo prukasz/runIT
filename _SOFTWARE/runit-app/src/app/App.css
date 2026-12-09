@@ -24,6 +24,16 @@
 .connection-topic { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--muted); word-break: break-all; }
 .wifi-status-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wifi-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
+/* The networks a scan found: a chip each, a click puts its SSID in the field. */
+.wifi-scan-list { margin: 10px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.wifi-scan-list .ui-chip { display: inline-flex; align-items: center; gap: 6px; }
+.wifi-scan-lock { width: 12px; height: 12px; color: var(--muted); }
+.wifi-scan-ssid { font-weight: 600; }
+.wifi-scan-signal { font-family: var(--font-mono); font-size: var(--text-sm); }
+.wifi-scan-strong { color: var(--status-ok); }
+.wifi-scan-fair { color: var(--status-warn); }
+.wifi-scan-weak { color: var(--status-lost); }
+.wifi-scan-none { margin: 10px 0 0; color: var(--muted); font-size: var(--text-sm); }
 .wifi-topics-preview { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 12px; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 8px; font-size: var(--text-sm); color: var(--muted); }
 .wifi-topic-item code { font-family: var(--font-mono); color: var(--active); }
 .shell .connection-actions .ui-button { width: 100%; height: 46px; padding: 0 18px; border-radius: 7px; border: 1px solid var(--divider); color: var(--active); font-size: var(--text-lg); }
