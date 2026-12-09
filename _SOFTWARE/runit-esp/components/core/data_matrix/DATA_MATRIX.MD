@@ -109,4 +109,4 @@ Host tests in `host/` (`python test_host/run.py data_matrix` from `runit-esp/`, 
 - The deepest chain (provider, session, its sub-port, the router's call callback, another session, its provider) puts a session frame on the sender's stack at each session: measured on the board with SYS TASKS (SYS_SYSTEM.MD), against the BLE host's and the RX tasks' stacks.
 - The board's record: the `ATTACH` frames before the `CONNECT` frames that link the sub-ports.
 - A self-registration macro for a module's port.
-- The host side speaks the former frame: `router_link.py` and the board scripts (the 5-byte header, the module numbers as keys, the PUSH keys).
+- The board suites on `router_link.py` still import its former constants (`runit-esp` build.md §6).

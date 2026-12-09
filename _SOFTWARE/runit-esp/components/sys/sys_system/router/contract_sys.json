@@ -206,9 +206,15 @@
       "description": "Every task of the board (as many as one answer holds): its name, the least stack it has had free since it started (bytes) and its priority.",
       "read": {
         "returns": {
-          "type": "bytes",
-          "label": "Count and tasks",
-          "description": "u8 count, then count rows of sys_system_task_t: char name[16] (NUL-padded), u16 stack_free (bytes), u8 priority."
+          "struct": "sys_system_task_t",
+          "array": true,
+          "lead": { "id": "count", "raw_type": "u8", "label": "Number of tasks" },
+          "description": "One row per task",
+          "fields": [
+            { "id": "name", "label": "Name", "type": "string", "raw_type": "string", "size": 16, "offset": 0, "description": "NUL-padded" },
+            { "id": "stack_free", "label": "Least free stack", "type": "integer", "raw_type": "u16", "size": 2, "offset": 16, "unit": "B", "description": "The least stack it has had free since it started" },
+            { "id": "priority", "label": "Priority", "type": "integer", "raw_type": "u8", "size": 1, "offset": 18 }
+          ]
         }
       }
     }

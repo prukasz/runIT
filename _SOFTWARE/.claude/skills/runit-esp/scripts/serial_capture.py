@@ -6,6 +6,8 @@ import serial
 
 from router_link import LineSplitter
 
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a pipe on Windows is cp1252
+
 port = sys.argv[1]
 secs = float(sys.argv[2]) if len(sys.argv) > 2 and not sys.argv[2].startswith("--") else 15.0
 baud = int(sys.argv[3]) if len(sys.argv) > 3 and not sys.argv[3].startswith("--") else 921600  # the console's rate (CONFIG_ESP_CONSOLE_UART_BAUDRATE)

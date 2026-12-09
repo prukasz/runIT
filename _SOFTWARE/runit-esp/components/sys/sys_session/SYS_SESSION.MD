@@ -118,5 +118,5 @@ On a board, as unittest: `python runit-esp/tools/test_session.py` (the PC's Pyth
 
 ## Open
 
-- The router scripts (`router_link.py` and the suites on it) speak the former frame: they move to the 5-byte header like `session_client.py`.
+- The router suites on `router_link.py` (`router_tests.py`, `vm_suite.py`, `board_tests.py`) still import its former constants: they move to its names from the descriptors (`runit-esp` build.md §6).
 - Two boards on a UART are not run on hardware yet.
