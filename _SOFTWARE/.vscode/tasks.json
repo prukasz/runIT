@@ -36,14 +36,14 @@
       "runOptions": { "instanceLimit": 1 }
     },
     {
-      "label": "runIT: build flash monitor ESP32 (WROOM-32)",
+      "label": "runIT: build flash monitor ESP32 (WROVER)",
       "detail": "Build the firmware for the classic ESP32 (runit-esp/build_esp32), flash it and open the monitor (exit: Ctrl+])",
       "type": "process",
       "command": "powershell.exe",
       "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/runit-esp/idf.ps1",
                "-Target", "esp32", "-Port", "${input:port}", "build", "flash", "monitor"],
       "options": {
-        "statusbar": { "hide": false, "label": "$(zap) ESP32", "detail": "Build, flash and monitor the ESP32 (WROOM-32)" }
+        "statusbar": { "hide": false, "label": "$(zap) ESP32", "detail": "Build, flash and monitor the ESP32 (WROVER)" }
       },
       "problemMatcher": ["$gcc"],
       "presentation": { "reveal": "always", "panel": "dedicated", "focus": true, "clear": true },
@@ -65,14 +65,14 @@
       "runOptions": { "instanceLimit": 1 }
     },
     {
-      "label": "runIT: build ESP32 (WROOM-32)",
+      "label": "runIT: build ESP32 (WROVER)",
       "detail": "Build the firmware for the classic ESP32 (runit-esp/build_esp32)",
       "type": "process",
       "command": "powershell.exe",
       "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/runit-esp/idf.ps1",
                "-Target", "esp32", "build"],
       "options": {
-        "statusbar": { "hide": false, "label": "$(tools) build ESP32", "detail": "Build the firmware for the ESP32 (WROOM-32)" }
+        "statusbar": { "hide": false, "label": "$(tools) build ESP32", "detail": "Build the firmware for the ESP32 (WROVER)" }
       },
       "group": "build",
       "problemMatcher": ["$gcc"],

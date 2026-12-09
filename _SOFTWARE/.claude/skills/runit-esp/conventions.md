@@ -30,6 +30,8 @@ How the macros work:
 - Start tasks in the component's init behind a guard, `if (h == NULL) U_TASK_START(...)`: starting a task twice re-initializes the running task's TCB.
 - Stack sizes, priorities and depths come from the component's `Kconfig.runit` (`CONFIG_<COMPONENT>_*`), not literals (§2).
 
+A large zeroed static table (a few KB) that only tasks touch is `U_PSRAM_BSS` (`static U_PSRAM_BSS T s_x;`): on the ESP32 it goes to PSRAM (`SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`, build.md §2), where the internal heap left before the scheduler starts must hold the tasks the constructors make; on the ESP32-S3 (the option off) and the host it stays where it was. Never for a table an ISR reads, one with a static FreeRTOS object inside (`StaticSemaphore_t`, a stack: a handle is fine) or one with an initializer.
+
 ### Open `utils.h` fixes
 
 | # | Issue | Fix |

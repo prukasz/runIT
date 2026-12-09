@@ -11,6 +11,7 @@
 #include <string.h>
 
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
+#define U_PSRAM_BSS  // internal RAM: the host has no PSRAM
 #define MUST_USE     __attribute__((warn_unused_result))
 
 #include "freertos/FreeRTOS.h"

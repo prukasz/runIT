@@ -40,7 +40,7 @@ U_MUTEX_DEFINE(sys_watch_mutex);
 static struct {
   watch_t watches[CONFIG_SYS_WATCH_MAX];
   board_timer_t timer;
-} s_watch;
+} s_watch U_PSRAM_BSS;
 
 /* ----------------------------------------------------------------------------
  * A read's answer (the router's task): the entry, [hdr PUSH, MODULE_ID_WATCH][owner][id][status][data], out of WATCH

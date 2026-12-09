@@ -21,6 +21,7 @@
 #include "freertos/task.h"
 #include "freertos/timers.h"
 #ifdef ESP_PLATFORM
+#include "esp_attr.h"
 #include "sdkconfig.h"
 #endif
 
@@ -36,6 +37,18 @@ extern "C" {
  * @brief Element count of a real array (not a pointer).
  */
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
+
+/**
+ * @brief A large zeroed static in PSRAM instead of internal RAM (`static U_PSRAM_BSS T s_x;`).
+ *
+ * Only for a table that tasks alone touch: never an ISR, no static FreeRTOS object (`StaticSemaphore_t`, a stack)
+ * inside, no initializer. Empty on the host.
+ */
+#ifdef ESP_PLATFORM
+#define U_PSRAM_BSS EXT_RAM_BSS_ATTR
+#else
+#define U_PSRAM_BSS
+#endif
 
 /**
  * @brief Compiler warns if the caller ignores the return value.

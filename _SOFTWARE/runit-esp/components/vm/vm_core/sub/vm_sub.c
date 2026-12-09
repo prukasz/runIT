@@ -80,7 +80,7 @@ static struct {
   track_t slots[SUB_SLOTS];
   uint16_t count;
   bool full_reported;
-} s_track;
+} s_track U_PSRAM_BSS;
 
 /* ---------------------------------------------------------------------------
  * Frames

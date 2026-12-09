@@ -48,7 +48,7 @@ U_MUTEX_DEFINE(sys_watch_client_mutex);  // the slots: copies and a read's resul
 static struct {
   slot_t slots[CONFIG_SYS_WATCH_CLIENT_MAX];
   board_timer_t timer;
-} s_cl;
+} s_cl U_PSRAM_BSS;
 
 #define FOR_EACH_SLOT(s) for (slot_t* s = s_cl.slots; s < s_cl.slots + CONFIG_SYS_WATCH_CLIENT_MAX; s++)
 
