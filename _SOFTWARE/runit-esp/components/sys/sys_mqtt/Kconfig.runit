@@ -34,12 +34,6 @@ menu "MQTT (sys_mqtt)"
         help
             Initial MQTT broker TCP port (standard unencrypted MQTT port is 1883).
 
-    config SYS_MQTT_DEFAULT_CLIENT_ID
-        string "Default MQTT client ID"
-        default "runit-esp"
-        help
-            Default MQTT client identifier (max 31 chars; changeable at runtime via MQTT CONFIG).
-
     config SYS_MQTT_WORKER_STACK_SIZE
         int "MQTT worker task stack size (bytes)"
         default 4096

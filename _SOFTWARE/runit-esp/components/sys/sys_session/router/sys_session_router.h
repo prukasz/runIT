@@ -11,9 +11,10 @@ extern "C" {
 /* Ops under the root key MODULE_ID_SESSION = 0x2C (SYS_SESSION.MD "Remote"), packed, little-endian;
  * contract_session.json names them. Never renumber. The router registers itself (ROUTER_MODULE_REGISTER). */
 
-/** @brief ID value: this board's id */
+/** @brief ID value: this board's id and its name */
 typedef struct __attribute__((packed)) {
-  uint8_t board_id;  /**< Kept in NVS, used from the next start */
+  uint8_t board_id;  /**< Kept in NVS, the board's a tick after the write */
+  char name[16];     /**< 1..15 printable ASCII characters, NUL-terminated; empty: the default name (board_id.h) */
 } sys_session_id_args_t;
 
 /** @brief ATTACH's head: then the modules of its sub-ports, a u8 each (sys_session_attach). */
@@ -46,7 +47,7 @@ typedef struct __attribute__((packed)) {
 
 /**
  * @brief The table, once: X(P, OP_NAME, op code, key_t, value_t, flags) (cmd_table.h). Sides: ID RW (the write is
- * used from the next start), PEERS R (the value is one row: the answer is u8 count, then a row per session), ATTACH W
+ * the board's a tick later: its id with its name), PEERS R (the value is one row: the answer is u8 count, then a row per session), ATTACH W
  * (the head, then the modules), DETACH W. They are frames of the board's record, replayed at every start.
  */
 #define SESSION_OPERATIONS(X, P)                                              \

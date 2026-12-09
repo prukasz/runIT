@@ -426,6 +426,7 @@ static void on_tick(void* arg) {
   if (s_state.id_due) {
     board_id_apply();
     renamed_self();
+    err_report(SYS_EVENT_PUBLISH(SESSION_EV_IDENTITY, board_id(), 0));
   }
   s_state.id_due = board_id_pending();
   FOR_EACH_SESSION(s) {

@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "board_id.h"
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_uuid.h"
@@ -8,10 +9,10 @@
 #include "kconfig/sys_ble.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
-#include "nvs_store.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 #include "sys_ble_internal.h"
+#include "sys_session_events.h"
 #include "utils.h"
 
 #define TAG __FILE_NAME__
@@ -22,13 +23,9 @@
 #define CONN_ITVL_UNITS    12u      // 15 ms (1.25 ms units): low latency while leaving radio room for concurrent central link
 #define CONN_TIMEOUT_UNITS 200u     // 2 s supervision timeout (10 ms units)
 #define UUID_USER_DESC     0x2901u
-#define BLE_NVS_PART       "nvs"
-#define BLE_NVS_NS         "sys_ble"
-#define BLE_NVS_KEY_NAME   "name"
 
 static uint8_t s_own_addr_type;
 static ble_uuid16_t s_adv_service;  // in the advertisement: a client filters by it
-static char s_device_name[16];      // NUL-terminated BLE advertising name (1..15 chars)
 
 static int gap_event(struct ble_gap_event* event, void* arg);
 
@@ -232,69 +229,36 @@ static void host_task(void* arg) {
   nimble_port_freertos_deinit();
 }
 
-static void load_name(void) {
-  memset(s_device_name, 0, sizeof(s_device_name));
-  strncpy(s_device_name, CONFIG_SYS_BLE_DEVICE_NAME, sizeof(s_device_name) - 1u);
-  nvs_store_ns_t ns = 0;
-  err_h err = nvs_store_open(BLE_NVS_PART, BLE_NVS_NS, &ns);
-  if (err != NULL) {
-    err_free(err);
-    return;
-  }
-  char stored[sizeof(s_device_name)] = {0};
-  uint32_t len = sizeof(stored);
-  err = nvs_store_get(ns, BLE_NVS_KEY_NAME, stored, &len);
-  if (err == NULL && len > 0 && len <= sizeof(stored)) {
-    stored[sizeof(stored) - 1u] = '\0';
-    if (stored[0] != '\0') {
-      memcpy(s_device_name, stored, sizeof(s_device_name));
-    }
-  }
-  err_free(err);
-}
-
-err_h sys_ble_name_get(sys_ble_name_t* out) {
-  memset(out, 0, sizeof(*out));
-  xSemaphoreTake(g_ble_lock, portMAX_DELAY);
-  strncpy(out->name, s_device_name[0] != '\0' ? s_device_name : CONFIG_SYS_BLE_DEVICE_NAME, sizeof(out->name) - 1u);
-  xSemaphoreGive(g_ble_lock);
-  return NULL;
-}
-
-err_h sys_ble_name_set(const sys_ble_name_t* in) {
-  ERR_CHECK(memchr(in->name, '\0', sizeof(in->name)) != NULL, ERR_BAD_ARG);
-  char next[sizeof(s_device_name)] = {0};
-  strncpy(next, in->name[0] != '\0' ? in->name : CONFIG_SYS_BLE_DEVICE_NAME, sizeof(next) - 1u);
-
-  nvs_store_ns_t ns = 0;
-  ERR_TRY(nvs_store_open(BLE_NVS_PART, BLE_NVS_NS, &ns));
-  ERR_TRY(nvs_store_set(ns, BLE_NVS_KEY_NAME, next, (uint32_t)strlen(next) + 1u));
-
-  xSemaphoreTake(g_ble_lock, portMAX_DELAY);
-  memcpy(s_device_name, next, sizeof(s_device_name));
-  xSemaphoreGive(g_ble_lock);
-
-  const int rc = ble_svc_gap_device_name_set(next);
+// A new name of the board (SESSION_EV_IDENTITY, on the SYS lane's task) is the advertised one from here: the GAP name, and
+// the advertisement again with it.
+static err_h on_identity(const sys_event_t* event, void* ctx) {
+  (void)event;
+  (void)ctx;
+  char name[BOARD_NAME_SIZE];
+  board_name(name);
+  const int rc = ble_svc_gap_device_name_set(name);
   ERR_CHECK(rc == 0, ERR_BLE_STACK, .rc = rc);
   if (ble_gap_adv_active()) {
     (void)ble_gap_adv_stop();
     adv_start();
   }
-  ESP_LOGI(TAG, "BLE name set to \"%s\"", next);
+  ESP_LOGI(TAG, "advertising as \"%s\"", name);
   return NULL;
 }
 
 err_h sys_ble_stack_init(uint16_t adv_service) {
   s_adv_service = (ble_uuid16_t)BLE_UUID16_INIT(adv_service);
-  load_name();
   ERR_TRY_ESP(nimble_port_init());
   ble_hs_cfg.reset_cb = on_reset;
   ble_hs_cfg.sync_cb = on_sync;
   ble_svc_gap_init();
   ble_svc_gatt_init();
-  const int rc = ble_svc_gap_device_name_set(s_device_name);
+  char name[BOARD_NAME_SIZE];
+  board_name(name);
+  const int rc = ble_svc_gap_device_name_set(name);
   ERR_CHECK(rc == 0, ERR_BLE_STACK, .rc = rc);
-  return NULL;
+  uint16_t handle;
+  return sys_event_subscribe(SESSION_IDENTITY_FILTER, on_identity, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle);
 }
 
 err_h sys_ble_stack_add_boot(struct ble_gatt_svc_def* svcs) {

@@ -67,14 +67,17 @@ err_h sys_mqtt_codec_decode_remaining_length(const uint8_t *buf, size_t len, siz
  * @param buf           Bufor wyjściowy na sformatowaną ramkę.
  * @param buf_sz        Rozmiar bufora @p buf w bajtach.
  * @param client_id     Identyfikator klienta (zakończony NUL; pusty dozwolony przy clean_session).
+ * @param username      Nazwa użytkownika (NULL lub pusta: brak uwierzytelniania).
+ * @param password      Hasło (NULL lub puste: bez hasła; wysyłane tylko z nazwą użytkownika).
  * @param keepalive_s   Czas keep-alive w sekundach.
  * @param clean_session Flaga Clean Session.
  * @param out_len       Wyjście: długość zapisanej ramki w bajtach.
  * @return NULL w przypadku sukcesu, ERR_MQTT_BAD_ARG dla nieprawidłowych argumentów,
  *         ERR_MQTT_BUFFER_FULL gdy @p buf_sz jest niewystarczające.
  */
-err_h sys_mqtt_codec_build_connect(uint8_t *buf, size_t buf_sz, const char *client_id,
-                                   uint16_t keepalive_s, bool clean_session, size_t *out_len);
+err_h sys_mqtt_codec_build_connect(uint8_t *buf, size_t buf_sz, const char *client_id, const char *username,
+                                   const char *password, uint16_t keepalive_s, bool clean_session,
+                                   size_t *out_len);
 
 /**
  * @brief Buduje ramkę MQTT PUBLISH w buforze wyjściowym.

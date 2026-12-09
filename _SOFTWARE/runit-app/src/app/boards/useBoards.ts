@@ -13,16 +13,20 @@ import { DEVICE_COMMANDS } from '../devices/devices'
 import { readProjectTag } from '../devices/boardSync'
 import { readProjectText } from '../project/projectStore'
 import { statusRuns } from '../useVm'
-import { linkedBoardDevices, linkedBoardId, mainBoardId, partOf, rememberBoard } from './boards'
+import { boardNameError, linkedBoardDevices, linkedBoardId, mainBoardId, mainBoardName, partOf, rememberBoard } from './boards'
 
 /*
  * The app gives the boards their ids (`mainBoardId`, `linkedBoardId`): the board takes it with no restart. With a program
  * running and other boards linked it asks first (`ask`), since their sessions with it start over. A linked board that says the main
  * board's id is refused by it (`ERR_SESSION_ID_TAKEN` on the errors stream) and never reached: the main board takes another id.
  *
- * What the app keeps of the boards by itself, whichever screen is open: this board's id, BLE MAC and BLE name as the board says
- * them when it connects (a new BLE name is written only when the user gives one, BoardsScreen.tsx), and each linked board,
- * detected over its link (its id, BLE MAC/name, the profile it holds, and its devices: the profile's and those its registry lists,
+ * The board's name is kept with its id on the board (BLE and MQTT announce it) and in the project, where it is the one the board is
+ * given: no two boards of the project share a name (`mainBoardName`, `freeBoardName`); a board that says another is given the
+ * project's, over its session (the name only: its links stay).
+ *
+ * What the app keeps of the boards by itself, whichever screen is open: this board's id, BLE MAC and name as the board says
+ * them when it connects (a new name is written only when the user gives one, BoardsScreen.tsx), and each linked board,
+ * detected over its link (its id, BLE MAC, the profile it holds, and its devices: the profile's and those its registry lists,
  * LIST, made since, and the project it was written with, `readProjectTag`) and remembered in the project with the link it came on:
  * as the board of this project its tag names, and, written with another project of the list, with that project's part while its
  * own part here is empty (it opens the project the board runs).
@@ -37,10 +41,9 @@ export interface LinkedBoard {
   readonly devices: readonly KnownBoardDevice[]
 }
 
-const readBleName = async (link: RunitLink, catalog: ServiceCatalog): Promise<string | undefined> => {
-  const { value } = await new Services(link, catalog).call('BLE', 'NAME', undefined, { side: 'read', label: 'BLE NAME' })
-  if (!value || typeof value !== 'object') return undefined
-  const name = String((value as Record<string, unknown>).name ?? '').trim()
+/** The name the board on `link` keeps with its id (none while it says none). */
+const readBoardName = async (link: RunitLink, catalog: ServiceCatalog): Promise<string | undefined> => {
+  const { name } = await new Sessions(link, new Services(link, catalog)).identity()
   return name || undefined
 }
 
@@ -120,15 +123,18 @@ export function useBoards(
     })
   }, [ownId, newOwnId, ownAddress, edit])
 
+  // The main board's name, once its id is settled: the project's when it has one, else the board's; written when they differ.
   useEffect(() => {
-    if (mainState !== 'connected') return
+    if (mainState !== 'connected' || ownId === undefined || newOwnId !== undefined) return
     let alive = true
-    readBleName(main, catalog).then((name) => {
-      if (!alive || !name) return
-      edit((p) => (p.bleName === name ? p : { ...p, bleName: name }))
+    readBoardName(main, catalog).then((said) => {
+      if (!alive || !said) return
+      const name = mainBoardName(projectRef.current, said)
+      edit((p) => (p.boardName === name ? p : { ...p, boardName: name }))
+      if (name !== said) void new Sessions(main).setIdentity(ownId, name).catch(() => undefined)
     }, () => undefined)
     return () => { alive = false }
-  }, [mainState, main, catalog, edit])
+  }, [mainState, main, catalog, edit, ownId, newOwnId])
 
   // Each link whose board is connected is read once per board id (and again on `refreshKey`), then remembered in the project.
   const [read, setRead] = useState<ReadonlyMap<string, LinkedBoard>>(new Map())
@@ -156,10 +162,10 @@ export function useBoards(
         const { value } = await new Services(remote.link, catalog).device(catalog.allDevices, lifecycleOf(catalog).id, DEVICE_COMMANDS.list, undefined, { side: 'read', label: 'linked board devices LIST' })
         return value as readonly { readonly id: unknown; readonly type_id: unknown }[]
       }
-      void Promise.allSettled([readBoardProfile(remote.link, catalog), listed(), readBleName(remote.link, catalog), readProjectTag(remote.link, catalog)]).then(([profileResult, listResult, bleNameResult, tagResult]) => {
+      void Promise.allSettled([readBoardProfile(remote.link, catalog), listed(), readBoardName(remote.link, catalog), readProjectTag(remote.link, catalog)]).then(([profileResult, listResult, boardNameResult, tagResult]) => {
         const stored = profileResult.status === 'fulfilled' ? profileResult.value : undefined
         const rows = listResult.status === 'fulfilled' ? listResult.value : []
-        const bleName = bleNameResult.status === 'fulfilled' ? bleNameResult.value : undefined
+        const boardName = boardNameResult.status === 'fulfilled' ? boardNameResult.value : undefined
         const tag = tagResult.status === 'fulfilled' ? tagResult.value : undefined
         const other = tag && tag.project !== currentRef.current ? readProjectText(tag.project) : undefined
         const part = other ? partOf(other, tag!.board) : undefined
@@ -167,15 +173,21 @@ export function useBoards(
         const profile = stored ? withBoard(stored, base) : undefined
         const devices = linkedBoardDevices(catalog, stored ? stored.devices.map((d) => ({ id: d.id, type: d.type, name: d.name })) : [], rows, ownDevices, profile?.platform ?? base.platform)
         setRead((m) => new Map(m).set(remote.key, { id, ...(profile ? { profile } : {}), ...(profileResult.status === 'rejected' ? { unread: true } : {}), devices }))
-        const ble = remote.target.kind === 'ble' ? { ...remote.target.link, ...(bleName ? { name: bleName } : {}) } : undefined
-        edit((p) => rememberBoard(p, remote.key, {
+        const ble = remote.target.kind === 'ble' ? { ...remote.target.link, ...(boardName ? { name: boardName } : {}) } : undefined
+        const detected = {
           id,
-          ...(bleName ? { name: bleName } : profile ? { name: profile.name } : {}),
+          ...(boardName ? { name: boardName } : profile ? { name: profile.name } : {}),
           ...(ble ? { ble } : {}),
           ...(devices.length > 0 ? { knownDevices: devices } : {}),
           ...(tag ? { tag } : {}),
           ...(part ? { part } : {}),
-        }, currentRef.current) ?? p)
+        }
+        // The project's name for it is the one it is given (a new board's is the one it says, or a free one beside it).
+        const named = (rememberBoard(projectRef.current, remote.key, detected, currentRef.current) ?? projectRef.current).boards?.find((b) => b.id === id)?.name
+        edit((p) => rememberBoard(p, remote.key, detected, currentRef.current) ?? p)
+        if (boardName && named && named !== boardName && !boardNameError(projectRef.current, named, id)) {
+          void new Sessions(remote.link).setIdentity(id, named).catch(() => undefined)
+        }
         finishDetect(remote.key)
       })
     }

@@ -9,6 +9,8 @@
 #define MQTT_REMAINING_LEN_BITS_PER_BYTE 7U
 #define MQTT_CONNECT_VAR_HDR_LEN 10U
 #define MQTT_CONNECT_FLAG_CLEAN_SESSION 0x02U
+#define MQTT_CONNECT_FLAG_PASSWORD 0x40U
+#define MQTT_CONNECT_FLAG_USERNAME 0x80U
 #define MQTT_PUBLISH_RETAIN_BIT 0x01U
 
 ERR_MODULE_DEFINE(MODULE_ID_MQTT, ERR_SYS_MQTT_MAP)
@@ -147,8 +149,9 @@ err_h sys_mqtt_codec_decode_remaining_length(const uint8_t *buf, size_t len, siz
     return ERR_NEW(ERR_MQTT_PROTOCOL, .packet_type = 0U);
 }
 
-err_h sys_mqtt_codec_build_connect(uint8_t *buf, size_t buf_sz, const char *client_id,
-                                   uint16_t keepalive_s, bool clean_session, size_t *out_len)
+err_h sys_mqtt_codec_build_connect(uint8_t *buf, size_t buf_sz, const char *client_id, const char *username,
+                                   const char *password, uint16_t keepalive_s, bool clean_session,
+                                   size_t *out_len)
 {
     if (buf == NULL || client_id == NULL || out_len == NULL) {
         return ERR_NEW(ERR_MQTT_BAD_ARG);
@@ -159,17 +162,35 @@ err_h sys_mqtt_codec_build_connect(uint8_t *buf, size_t buf_sz, const char *clie
         return ERR_NEW(ERR_MQTT_BAD_ARG);
     }
 
+    /* A password goes only with a username (MQTT 3.1.1 §3.1.2.9). */
+    size_t user_len = (username != NULL) ? strlen(username) : 0U;
+    size_t pass_len = (password != NULL && user_len > 0U) ? strlen(password) : 0U;
+    if (user_len > UINT16_MAX || pass_len > UINT16_MAX) {
+        return ERR_NEW(ERR_MQTT_BAD_ARG);
+    }
+
     size_t rem_len = MQTT_CONNECT_VAR_HDR_LEN + 2U + id_len;
+    rem_len += (user_len > 0U) ? 2U + user_len : 0U;
+    rem_len += (pass_len > 0U) ? 2U + pass_len : 0U;
     size_t pos = 0U;
     ERR_TRY(write_fixed_header(buf, buf_sz, (uint8_t)SYS_MQTT_PKT_CONNECT, rem_len, &pos));
 
     static const uint8_t proto_hdr[7] = {0x00U, 0x04U, 'M', 'Q', 'T', 'T', 0x04U};
     memcpy(&buf[pos], proto_hdr, sizeof(proto_hdr));
     pos += sizeof(proto_hdr);
-    buf[pos++] = clean_session ? MQTT_CONNECT_FLAG_CLEAN_SESSION : 0x00U;
+    uint8_t flags = clean_session ? MQTT_CONNECT_FLAG_CLEAN_SESSION : 0x00U;
+    flags |= (user_len > 0U) ? MQTT_CONNECT_FLAG_USERNAME : 0x00U;
+    flags |= (pass_len > 0U) ? MQTT_CONNECT_FLAG_PASSWORD : 0x00U;
+    buf[pos++] = flags;
     write_u16_be(&buf[pos], keepalive_s);
     pos += 2U;
     pos += write_mqtt_string(&buf[pos], client_id, id_len);
+    if (user_len > 0U) {
+        pos += write_mqtt_string(&buf[pos], username, user_len);
+    }
+    if (pass_len > 0U) {
+        pos += write_mqtt_string(&buf[pos], password, pass_len);
+    }
 
     *out_len = pos;
     return NULL;

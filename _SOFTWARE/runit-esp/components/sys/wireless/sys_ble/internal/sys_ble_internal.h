@@ -78,10 +78,6 @@ void sys_ble_central_step(void);
 MUST_USE err_h sys_ble_scan_start(uint16_t duration_ms);
 MUST_USE err_h sys_ble_scan_read(cmd_out_t* out);
 
-/* sys_ble_stack.c: persisted BLE advertising name */
-MUST_USE err_h sys_ble_name_get(sys_ble_name_t* out);
-MUST_USE err_h sys_ble_name_set(const sys_ble_name_t* in);
-
 /* sys_ble.c: NimBLE's events (host task) */
 void sys_ble_on_connect(uint16_t conn, uint16_t mtu);
 void sys_ble_on_disconnect(void);

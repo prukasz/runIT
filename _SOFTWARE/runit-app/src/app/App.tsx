@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowLeftRight, ArrowUp, Bluetooth, BluetoothConnected, BluetoothOff, CircleHelp, ClipboardPaste, Code2, Copy, Cpu, FolderOpen, HardDriveUpload, PanelLeft, Pause, PanelRight, Bug, Eye, Pencil, Play, Redo2, RotateCw, ScrollText, SlidersHorizontal, SquareDashedMousePointer, Trash2, Undo2, Wifi, WifiOff, Workflow, Folder, RefreshCw, MonitorSmartphone, Cast, MonitorPlay } from 'lucide-react'
-import { bundledServiceCatalog, RunitLink } from '@backend'
+import { bundledServiceCatalog, mqttMac, RunitLink } from '@backend'
 import type { LinkState } from '@backend'
 import { ErrorToastProvider, HelpOverlay, MenuOption, OptionMenu, PanelHeader, SegmentedSwitch, ToggleChip, useErrorToast } from '@ui/components'
 import { usePersistedChoice, usePersistedFlag } from '@ui/hooks/useStorage'
@@ -9,12 +9,13 @@ import { usePanels } from '@ui/layout/usePanels'
 import { ConnectionPanel } from './connection/ConnectionPanel'
 import type { LinkedRow } from './connection/ConnectionPanel'
 import { useLink } from './connection/useLink'
+import type { MqttSettings } from './connection/useLink'
 import { useVm } from './useVm'
 import { DebugPanel } from './run/DebugPanel'
 import { useRunSettings } from './run/useRunSettings'
 import { LiveContext } from './run/live'
 import { ProjectScreen } from './project/ProjectScreen'
-import { boardProject, emptyProject, withBoardProject } from './project/projectFile'
+import { boardProject, DEFAULT_PROJECT_MQTT, emptyProject, withBoardProject } from './project/projectFile'
 import type { BoardLink, ProjectFile } from './project/projectFile'
 import { useBoardView, useProject } from './project/useProject'
 import type { ProjectState } from './project/useProject'
@@ -205,10 +206,20 @@ interface BoardChoice {
 function AppContent() {
   const { showError } = useErrorToast()
   const [auto, setAuto] = usePersistedFlag('runit.autoReconnect', true)
-  const main = useLink(auto)
   // One project holds every board: another board's view edits its part of it (useProject.ts `useBoardView`).
   const project = useProject(showError)
   const { edit } = project
+  // The MQTT broker and its login are the project's, and the main board's address names its topics (connection/useLink.ts).
+  const main = useLink(auto, useMemo<MqttSettings>(() => ({
+    broker: project.project.mqtt ?? DEFAULT_PROJECT_MQTT,
+    address: project.project.bleAddress,
+    name: project.project.boardName ?? 'Main board',
+    setBroker: (patch) => edit((p) => ({ ...p, mqtt: { ...(p.mqtt ?? DEFAULT_PROJECT_MQTT), ...patch } }), 'mqtt'),
+    setAddress: (address) => {
+      const mac = mqttMac(address)
+      if (mac) edit((p) => ({ ...p, bleAddress: mac.toUpperCase().replace(/(..)(?=.)/g, '$1:') }), 'address')
+    },
+  }), [project.project.mqtt, project.project.bleAddress, project.project.boardName, edit]))
   const editLinks = useCallback((change: (links: readonly BoardLink[]) => readonly BoardLink[]) => edit((p) => {
     const next = change(p.links ?? [])
     const { links: _old, ...rest } = p
@@ -286,7 +297,7 @@ function AppContent() {
   const idle = { link: away, state: 'idle' as const }
   const perspective: Perspective = views.some((v) => v.board.id === picked) ? picked : 'main'
   const choices: BoardChoice[] = views.length === 0 ? [] : [
-    { id: 'main', name: project.project.bleName ?? 'Main board', ready: masterState === 'connected' },
+    { id: 'main', name: project.project.boardName ?? 'Main board', ready: masterState === 'connected' },
     ...views.map(({ remote, board }) => ({ id: board.id, name: board.name, ready: direct === board.id ? main.state === 'connected' : !!remote?.slavePeer?.open && remote.state === 'connected' })),
   ]
   const openRemoteDevice = useCallback((board: number, device: number) => { setPendingRemoteDevice({ board, device }); setPerspective(board) }, [setPerspective])
@@ -1036,7 +1047,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
                     wired={wired} refresh={routingReads} />
                 : projectTab === WIFI_MQTT_TAB
                 ? <WifiMqttScreen link={link} catalog={devices.services.catalog} connected={state === 'connected'} main={main}
-                    defaultBoardName={project.project.bleName ?? main.board?.name ?? projectName} refresh={wifiReads} />
+                    wifi={project.project.wifi} onWifi={(wifi) => project.edit((p) => ({ ...p, wifi }), 'wifi')} refresh={wifiReads} />
                 : projectTab === BOARDS_TAB
                 ? <BoardsScreen
                     project={project}

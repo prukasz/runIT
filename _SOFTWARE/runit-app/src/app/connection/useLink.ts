@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  DEFAULT_MQTT_BOARD_NAME,
   MqttClient,
   MqttPlatform,
-  normalMqttBoardName,
   RunitLink,
   Services,
   SwitchablePlatform,
@@ -16,6 +14,7 @@ import type { LinkState, MqttBrokerStatus, TransportKind } from '@backend'
 import { readStored, writeStored } from '@ui/hooks/useStorage'
 import { desktop } from '../desktop'
 import type { ScanResult } from '../desktop'
+import type { ProjectMqtt } from '../project/projectFile'
 import { parseRemembered } from './board'
 import type { RememberedBoard } from './board'
 import { BoardConnection } from './connection'
@@ -26,48 +25,21 @@ import { DesktopScanner } from './scanner'
 /*
  * The connection for the screens (connection.ts does the work): the link's state, the user's board, Connect / Disconnect / Forget,
  * the desktop app's list of boards nearby while the user picks one, and switching between Bluetooth and MQTT transports over one
- * persistent `RunitLink` (`SwitchablePlatform`).
+ * persistent `RunitLink` (`SwitchablePlatform`). The broker, with its login, is the project's (`MqttSettings`); the board an MQTT
+ * session opens is the one whose address the project remembers.
  */
 
 const BOARD_KEY = 'runit.board'
 const TRANSPORT_KEY = 'runit.transport'
-const MQTT_CONFIG_KEY = 'runit.mqtt'
 
-export interface MqttConnectionConfig {
-  /** Broker hostname or IPv4 for raw TCP in the desktop app (default `127.0.0.1`). */
-  readonly host: string
-  /** Broker TCP port (default `1883`). */
-  readonly port: number
-  /** WebSocket broker URL (`ws://...` or `wss://...`) for browsers or WS brokers (default `ws://localhost:9001`). */
-  readonly wsUrl: string
-  /** Board name whose MQTT session topic is `session/{boardName}`. */
-  readonly boardName: string
-  /** Optional MQTT client identifier (empty = auto-generated). */
-  readonly clientId: string
-}
-
-const DEFAULT_MQTT_CONFIG: MqttConnectionConfig = {
-  host: '127.0.0.1',
-  port: 1883,
-  wsUrl: 'ws://localhost:9001',
-  boardName: DEFAULT_MQTT_BOARD_NAME,
-  clientId: '',
-}
-
-const parseMqttConfig = (raw: string): MqttConnectionConfig => {
-  try {
-    const parsed = JSON.parse(raw) as Partial<MqttConnectionConfig>
-    const port = typeof parsed.port === 'number' && Number.isInteger(parsed.port) && parsed.port >= 1 && parsed.port <= 65535 ? parsed.port : DEFAULT_MQTT_CONFIG.port
-    return {
-      host: typeof parsed.host === 'string' && parsed.host.trim() ? parsed.host : DEFAULT_MQTT_CONFIG.host,
-      port,
-      wsUrl: typeof parsed.wsUrl === 'string' && parsed.wsUrl.trim() ? parsed.wsUrl : DEFAULT_MQTT_CONFIG.wsUrl,
-      boardName: typeof parsed.boardName === 'string' && parsed.boardName.trim() ? parsed.boardName : DEFAULT_MQTT_CONFIG.boardName,
-      clientId: typeof parsed.clientId === 'string' ? parsed.clientId : '',
-    }
-  } catch {
-    return DEFAULT_MQTT_CONFIG
-  }
+/** What the connection takes from the project for MQTT, and how the screens change it: the broker, and the board's address and name. */
+export interface MqttSettings {
+  readonly broker: ProjectMqtt
+  /** The board's Bluetooth address, which names its topics; undefined while the project has none. */
+  readonly address: string | undefined
+  readonly name: string
+  readonly setBroker: (patch: Partial<ProjectMqtt>) => void
+  readonly setAddress: (address: string) => void
 }
 
 const parseTransport = (raw: string): TransportKind => (raw === 'mqtt' ? 'mqtt' : 'ble')
@@ -97,19 +69,19 @@ interface Held {
   readonly mqttClient: MqttClient
   readonly hasTcp: boolean
   transport: TransportKind
-  mqttConfig: MqttConnectionConfig
+  /** The project's, set at each render of `useLink`. */
+  settings: MqttSettings
   mqttError?: string
   readonly listeners: Set<() => void>
   notify(): void
-  setMqttConfig(patch: Partial<MqttConnectionConfig>): void
-  connectBroker(override?: Partial<MqttConnectionConfig>): Promise<void>
+  connectBroker(): Promise<void>
   disconnectBroker(): Promise<void>
   setTransport(next: TransportKind): Promise<void>
-  connectMqttSession(boardName?: string): Promise<void>
+  connectMqttSession(): Promise<void>
   disconnectAll(): Promise<void>
 }
 
-const make = (): Held => {
+const make = (settings: MqttSettings): Held => {
   let connection!: BoardConnection
   const bridge = desktop
   const defs = bundledLinkDefinitions()
@@ -122,7 +94,7 @@ const make = (): Held => {
 
   const mqttPlatform = new MqttPlatform(mqttClient, defs, {
     ensureConnected: () => held.connectBroker(),
-    getBoardName: () => held.mqttConfig.boardName,
+    getBoard: () => ({ address: held.settings.address, name: held.settings.name }),
   })
   const platform = new SwitchablePlatform(blePlatform, mqttPlatform)
   const initialTransport = readStored(TRANSPORT_KEY, parseTransport, 'ble')
@@ -139,19 +111,13 @@ const make = (): Held => {
     mqttClient,
     hasTcp,
     transport: initialTransport,
-    mqttConfig: readStored(MQTT_CONFIG_KEY, parseMqttConfig, DEFAULT_MQTT_CONFIG),
+    settings,
     listeners: new Set(),
     notify() {
       this.listeners.forEach((fn) => fn())
     },
-    setMqttConfig(patch) {
-      this.mqttConfig = { ...this.mqttConfig, ...patch }
-      writeStored(MQTT_CONFIG_KEY, JSON.stringify(this.mqttConfig))
-      this.notify()
-    },
-    async connectBroker(override) {
-      if (override) this.setMqttConfig(override)
-      const cfg = this.mqttConfig
+    async connectBroker() {
+      const cfg = this.settings.broker
       const mqttBridge = bridge?.mqtt
       const useTcp = Boolean(mqttBridge)
       const label = useTcp ? `${cfg.host.trim()}:${cfg.port}` : cfg.wsUrl.trim()
@@ -159,7 +125,8 @@ const make = (): Held => {
         ? () => tcpMqttStream(mqttBridge!, cfg.host.trim(), cfg.port)
         : () => wsMqttStream(cfg.wsUrl.trim())
       await mqttClient.connect(openStream, {
-        ...(cfg.clientId.trim() ? { clientId: cfg.clientId.trim() } : {}),
+        username: cfg.username,
+        password: cfg.password,
         keepAliveSec: 30,
         label,
       })
@@ -181,10 +148,7 @@ const make = (): Held => {
       writeStored(TRANSPORT_KEY, next)
       this.notify()
     },
-    async connectMqttSession(boardName) {
-      if (boardName !== undefined && boardName.trim()) {
-        this.setMqttConfig({ boardName: boardName.trim() })
-      }
+    async connectMqttSession() {
       if (this.transport !== 'mqtt') {
         await this.setTransport('mqtt')
       } else if (link.state !== 'idle') {
@@ -194,8 +158,7 @@ const make = (): Held => {
       this.notify()
       try {
         if (!mqttClient.connected) await this.connectBroker()
-        const name = normalMqttBoardName(this.mqttConfig.boardName)
-        await link.connect({ id: `mqtt:${name}`, name }, { retry: true })
+        await link.connect(await mqttPlatform.requestDevice(), { retry: true })
       } catch (error) {
         this.mqttError = error instanceof Error ? error.message : String(error)
         this.notify()
@@ -213,8 +176,9 @@ const make = (): Held => {
 
 const page = globalThis as { __runitConnection?: Held }
 
-export function useLink(auto: boolean) {
-  const held = (page.__runitConnection ??= make())
+export function useLink(auto: boolean, settings: MqttSettings) {
+  const held = (page.__runitConnection ??= make(settings))
+  held.settings = settings
   const { connection, scanner, bleAvailable, mqttClient, hasTcp } = held
   const [state, setState] = useState<ConnectionState>(connection.current)
   const [mqttStatus, setMqttStatus] = useState<MqttBrokerStatus>(mqttClient.status)
@@ -285,12 +249,12 @@ export function useLink(auto: boolean) {
     mqtt: {
       client: mqttClient,
       status: mqttStatus,
-      config: held.mqttConfig,
+      /** The project's broker, and the board's address and name. */
+      settings,
       hasTcp,
-      setConfig: (patch: Partial<MqttConnectionConfig>) => held.setMqttConfig(patch),
-      connectBroker: (override?: Partial<MqttConnectionConfig>) => held.connectBroker(override),
+      connectBroker: () => held.connectBroker(),
       disconnectBroker: () => held.disconnectBroker(),
-      connectSession: (boardName?: string) => held.connectMqttSession(boardName),
+      connectSession: () => held.connectMqttSession(),
     },
   }
 }

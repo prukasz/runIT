@@ -23,10 +23,10 @@
 #define RUNIT_BLE_LOGS      0xFFE3  //@alias Logs @description Notify, raw: the log lines, no session
 #define RUNIT_BLE_TELEMETRY 0xFFE4  //@alias Telemetry @description Notify, raw: the watches' entries ([hdr PUSH][owner][id][status][data]), no session
 
-/* Default MQTT topics of the board's own MQTT providers (connectivity/data_matrix_setup.c). */
-#define RUNIT_MQTT_TOPIC_SESSION_TX "session/runit"
-#define RUNIT_MQTT_TOPIC_SESSION_RX "session/runit"
-#define RUNIT_MQTT_TOPIC_BRIDGE_TX  "session/runit/bridge"
-#define RUNIT_MQTT_TOPIC_BRIDGE_RX  "session/runit/bridge"
-#define RUNIT_MQTT_TOPIC_LOGS       "session/runit/logs"
-#define RUNIT_MQTT_TOPIC_TELEMETRY  "session/runit/telemetry"
+/* The topics of the board's own MQTT providers (connectivity/data_matrix_setup.c); %s is the board's Bluetooth MAC, 12
+ * lower-case hex digits. The session's last level is the app's: it picks one per connection and the board answers on the
+ * one a frame came on; the raw ones are never under it. */
+#define RUNIT_MQTT_TOPIC_SESSION   "runit/session/%s/+"
+#define RUNIT_MQTT_TOPIC_BRIDGE    "runit/bridge/%s"
+#define RUNIT_MQTT_TOPIC_LOGS      "runit/logs/%s"
+#define RUNIT_MQTT_TOPIC_TELEMETRY "runit/telemetry/%s"

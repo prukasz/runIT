@@ -19,8 +19,8 @@ import type { BoardDescriptor } from '../devices/boardDescriptor'
  */
 
 /**
- * What is wrong with the boards: an id twice, this board's id, a device on a board the project does not have, a device using a
- * pin of a device on another board (a pin is wired on its own board).
+ * What is wrong with the boards: an id twice, this board's id, a name twice (the main board's `boardName` and the boards' names), a
+ * device on a board the project does not have, a device using a pin of a device on another board (a pin is wired on its own board).
  */
 export const boardProblems = (project: ProjectFile, ownId: number | undefined, catalog?: ServiceCatalog): string[] => {
   const boards = project.boards ?? []
@@ -28,6 +28,9 @@ export const boardProblems = (project: ProjectFile, ownId: number | undefined, c
   boards.forEach((b, i) => {
     if (ownId !== undefined && b.id === ownId) problems.push(`${b.name} has the id of the board the app is connected to (${b.id}).`)
     if (boards.findIndex((o) => o.id === b.id) !== i) problems.push(`${b.name} has the id of ${boards.find((o) => o.id === b.id)!.name} (${b.id}).`)
+    const same = sameName(b.name)
+    if (project.boardName && same(project.boardName)) problems.push(`${b.name} has the name of the main board.`)
+    else if (boards.findIndex((o) => same(o.name)) !== i) problems.push(`${b.name} has the name of ${boards.find((o) => same(o.name))!.name}.`)
   })
   const boardOf = (device: number) => project.devices.find((d) => d.id === device)?.board
   for (const d of project.devices) {
@@ -37,6 +40,48 @@ export const boardProblems = (project: ProjectFile, ownId: number | undefined, c
     }
   }
   return problems
+}
+
+/** The longest board name: what the board keeps (`BOARD_NAME_SIZE` less its end). */
+export const BOARD_NAME_MAX = 15
+
+const sameName = (a: string) => (b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** The board `self` ('main': this board; else a board's id) as the project names it, for the names the others hold. */
+const otherNames = (project: ProjectFile, self: 'main' | number): string[] => [
+  ...(self !== 'main' && project.boardName ? [project.boardName] : []),
+  ...(project.boards ?? []).filter((b) => b.id !== self).map((b) => b.name),
+]
+
+/**
+ * Why `name` cannot be the name of board `self` ('main' for this board, else a board's id), or none: it is kept on the board (1 to
+ * `BOARD_NAME_MAX` printable ASCII characters) and is its BLE and MQTT name, so no two boards of the project share one (case apart).
+ */
+export const boardNameError = (project: ProjectFile, name: string, self: 'main' | number): string | undefined => {
+  const trimmed = name.trim()
+  if (!trimmed) return 'A board needs a name.'
+  if (trimmed.length > BOARD_NAME_MAX) return `A board name is at most ${BOARD_NAME_MAX} characters.`
+  if (!/^[ -~]+$/.test(trimmed)) return 'A board name is plain ASCII: letters, digits, spaces and punctuation.'
+  const taken = otherNames(project, self).find(sameName(trimmed))
+  return taken !== undefined ? `Another board of the project is called ${taken}.` : undefined
+}
+
+/** `wanted`, or (it is taken) the first of `wanted-2`, `wanted-3`, … no other board of the project has. */
+export const freeBoardName = (project: ProjectFile, wanted: string, self: 'main' | number = 'main'): string => {
+  const base = wanted.trim().slice(0, BOARD_NAME_MAX) || 'runit'
+  const names = otherNames(project, self)
+  let name = base
+  for (let n = 2; names.some(sameName(name)); n++) name = `${base.slice(0, BOARD_NAME_MAX - String(n).length - 1)}-${n}`
+  return name
+}
+
+/**
+ * The name this board (the main one) should have when it says `said`: the project's own while it has one no board holds, else the
+ * board's, else the first free name beside it. The project's name is the one the board is given.
+ */
+export const mainBoardName = (project: ProjectFile, said: string): string => {
+  const wanted = project.boardName && !boardNameError(project, project.boardName, 'main') ? project.boardName : said
+  return freeBoardName(project, wanted, 'main')
 }
 
 /**
@@ -173,7 +218,7 @@ export const rememberBoard = (
   }
   const nextLinks: BoardLink[] = links.map((l) => (linkKey(l) === key ? { ...l, board: detected.id } : l))
   if (!current) {
-    const added: ProjectBoard = { name: detected.name?.trim() || detected.ble?.name?.trim() || `Board ${detected.id}`, ...facts }
+    const added: ProjectBoard = { name: freeBoardName(project, detected.name?.trim() || detected.ble?.name?.trim() || `Board ${detected.id}`, detected.id), ...facts }
     return { ...project, boards: [...boards, added], ...(link ? { links: nextLinks } : {}) }
   }
   const next: ProjectBoard = { ...current, ...facts }

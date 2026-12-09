@@ -17,6 +17,8 @@ Moduł `sys_mqtt_provider` pełni jednocześnie trzy role architektoniczne:
 - Maksymalna długość pojedynczej ramki wynosi ściśle `512` bajtów (`CMD_FRAME_MAX` / `SYS_MQTT_MAX_MSG_SIZE`).
 - Bezpieczna współbieżność ścieżki nadawczej `sys_mqtt_tx_f`: obsługa jednoczesnych wywołań z wielu wątków oraz flag `SYS_DATA_PROVIDER_SEND_URGENT` i `SYS_DATA_PROVIDER_SEND_NOWAIT` z użyciem wspólnych kolejek `urgent_rb` / `tx_rb` (każdy wpis ma 1-bajtowy prefiks `provider_id`).
 - Odbiór w callbacku MQTT (`on_message`): wyszukanie pasującego providera po `sub_topic` i przekazanie ramki przez `sys_data_provider_deliver()`; wiadomości na niezarejestrowany temat są bezpiecznie odrzucane.
+- Temat kończący się na `/+` jest filtrem jednego poziomu: `sub_topic` przyjmuje ramki z dowolnego tematu o tym przedrostku i zapamiętuje ostatni poziom jako rozmówcę (`peer`) providera; `pub_topic` zakończony `/+` wysyła na temat rozmówcy (bez rozmówcy nic nie jest wysyłane). Tak sesja płytki odpowiada każdej aplikacji na jej własnym temacie.
+- Identyfikator klienta MQTT to nazwa płytki (`board_name()`), ustawiana przy każdym łączeniu; konfiguracja brokera (komenda CONFIG routera) niesie host, port, nazwę użytkownika, hasło (odczyt zwraca je puste) i keep-alive. Tematy płytki składa `runit` przy starcie z jej adresu (tematy sesji, logów, telemetrii i mostu).
 - Usuwanie providera: najpierw wyrejestrowanie przez `sys_data_provider_remove(id)` (które weryfikuje brak aktywnego użycia i wywołuje `p->destroy(p)`), a dopiero potem zwolnienie slotu w module.
 - Zarządzanie tematami w trakcie działania systemu przez C API oraz handlery komend routera RunIT (`cmd_f`): `change_topic_pub`, `change_topic_sub`, `get_topic_pub`, `get_topic_sub`.
 
@@ -363,7 +365,7 @@ ERR_TRY(sys_wifi_configure(&s_wifi, CONFIG_WIFI_SSID, CONFIG_WIFI_PASSWORD));
 // 3. Inicjalizacja klienta MQTT (wymaga poprawnego transport_ops już w init)
 static sys_mqtt_client_t s_mqtt;
 ERR_TRY(sys_mqtt_client_init(&s_mqtt, sys_mqtt_provider_get_transport_ops(), &s_wifi,
-                             CONFIG_MQTT_CLIENT_ID));
+                             client_id));
 
 // 4. Inicjalizacja Mediatora (tworzy wspólne bufory, rejestruje callbacki i startuje worker)
 ERR_TRY(sys_mqtt_provider_init(&s_wifi, &s_mqtt, CONFIG_MQTT_BROKER_HOST, CONFIG_MQTT_BROKER_PORT));

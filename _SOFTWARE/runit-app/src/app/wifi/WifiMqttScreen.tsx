@@ -4,11 +4,9 @@ import {
   bundledEnums,
   decodeMqttTopic,
   MQTT_PROVIDER_IDS,
-  mqttLogsTopic,
+  mqttMac,
   mqttProviderTopicRequest,
-  mqttSessionTopic,
-  mqttTelemetryTopic,
-  normalMqttBoardName,
+  mqttSessionFilter,
   requestFrame,
   serviceCall,
   Services,
@@ -18,13 +16,17 @@ import type { RunitLink, ServiceCatalog } from '@backend'
 import { ActionRow, Badge, Button, Card, CardStack, errorText, FormGrid, FormRow, NumberField, PageShell, ScreenNote, TextField, useErrorToast } from '@ui/components'
 import type { BadgeTone } from '@ui/components'
 import type { useLink } from '../connection/useLink'
+import type { ProjectWifi } from '../project/projectFile'
 
 /*
- * Project -> Wi-Fi & MQTT tab:
- *   1. Configure & connect the board's Wi-Fi station (over BLE, console, or MQTT).
- *   2. Configure the board's MQTT broker and session topics (`session/{boardName}`, plus raw logs & telemetry).
- *   3. Connect the app itself to an MQTT broker and open a full runIT session on `session/{boardName}`.
+ * Project -> Wi-Fi & MQTT tab. The Wi-Fi network (this board's) and the MQTT broker with its login (the project's) are kept in the
+ * project file; this tab edits them and sends them to the board:
+ *   1. The board's Wi-Fi station (over BLE, console, or MQTT).
+ *   2. The broker: the board's MQTT client takes it (its client id is the board's name, its topics are made of its address).
+ *   3. The app itself connects to the broker and opens a full runIT session with the board on `runit/session/{mac}/{sid}`.
  */
+
+const NO_WIFI: ProjectWifi = { ssid: '', password: '' }
 
 interface WifiStatus {
   readonly state: number
@@ -65,54 +67,36 @@ const mqttTone = (st: MqttBoardStatus | undefined): BadgeTone => {
   return 'neutral'
 }
 
-const stripSessionPrefix = (topic: string | undefined): string | undefined => {
-  if (!topic) return undefined
-  const trimmed = topic.trim()
-  if (trimmed.startsWith('session/')) {
-    const rest = trimmed.slice('session/'.length)
-    if (rest && !rest.includes('/')) return rest
-  }
-  return undefined
-}
-
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Uint8Array)
     ? (value as Record<string, unknown>)
     : {}
 
-export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardName, refresh = 0 }: {
+export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI, onWifi, refresh = 0 }: {
   link: RunitLink
   catalog: ServiceCatalog
   connected: boolean
   main: ReturnType<typeof useLink>
-  defaultBoardName: string
+  /** The Wi-Fi of the board shown, from its project. */
+  wifi?: ProjectWifi
+  onWifi: (wifi: ProjectWifi) => void
   /** Incremented by the top bar's Read button to re-read board Wi-Fi & MQTT state. */
   refresh?: number
 }) {
   const { showError } = useErrorToast()
   const { mqtt } = main
+  const { broker, address, setBroker } = mqtt.settings
+  const mac = mqttMac(address)
 
   const [wifiStatus, setWifiStatus] = useState<WifiStatus | undefined>()
   const [mqttStatus, setMqttStatus] = useState<MqttBoardStatus | undefined>()
   const [busy, setBusy] = useState<string | undefined>()
   const [note, setNote] = useState<string | undefined>()
 
-  // Board Wi-Fi form
-  const [ssid, setSsid] = useState('')
-  const [password, setPassword] = useState('')
-
-  // Board MQTT form
-  const [brokerHost, setBrokerHost] = useState(mqtt.config.host)
-  const [brokerPort, setBrokerPort] = useState(mqtt.config.port)
-  const [boardName, setBoardName] = useState(() => normalMqttBoardName(defaultBoardName || mqtt.config.boardName))
-  const [clientId, setClientId] = useState(() => normalMqttBoardName(defaultBoardName || mqtt.config.boardName))
+  const { ssid, password } = wifi
   const [keepAlive, setKeepAlive] = useState(30)
 
-  const sessionTopic = mqttSessionTopic(boardName)
-  const logsTopic = mqttLogsTopic(boardName)
-  const telemetryTopic = mqttTelemetryTopic(boardName)
-
-  const readBoard = useCallback(async (populateForms = false) => {
+  const readBoard = useCallback(async () => {
     if (!connected) return
     const services = new Services(link, catalog)
     setBusy('Reading Wi-Fi & MQTT status…')
@@ -129,7 +113,6 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
         ssid: String(w.ssid ?? ''),
       }
       setWifiStatus(nextWifi)
-      if (populateForms && nextWifi.ssid) setSsid(nextWifi.ssid)
 
       const mqttAns = await services.call('MQTT', 'STATUS', undefined, { side: 'read', timeoutMs: 3000 })
       const m = asRecord(mqttAns.value)
@@ -154,13 +137,6 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
         ...(currentSessionTopic ? { sessionTopic: currentSessionTopic } : {}),
       }
       setMqttStatus(nextMqtt)
-      if (populateForms) {
-        if (nextMqtt.brokerHost) setBrokerHost(nextMqtt.brokerHost)
-        if (nextMqtt.brokerPort > 0) setBrokerPort(nextMqtt.brokerPort)
-        if (nextMqtt.clientId) setClientId(nextMqtt.clientId)
-        const parsedName = stripSessionPrefix(currentSessionTopic)
-        if (parsedName) setBoardName(parsedName)
-      }
     } catch (error) {
       showError(errorText(error))
     } finally {
@@ -174,11 +150,11 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
       setMqttStatus(undefined)
       return
     }
-    void readBoard(true)
+    void readBoard()
   }, [connected, readBoard])
 
   useEffect(() => {
-    if (refresh > 0 && connected) void readBoard(false)
+    if (refresh > 0 && connected) void readBoard()
   }, [refresh, connected, readBoard])
 
   const runAction = async (label: string, fn: () => Promise<string | undefined>) => {
@@ -200,14 +176,14 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
     if (!cleanSsid) throw new Error('Enter a Wi-Fi SSID first.')
     await services.call('WIFI', 'CONFIG', { ssid: cleanSsid, password }, { side: 'write', timeoutMs: 3000 })
     await services.call('WIFI', 'CONNECT', undefined, { side: 'write', timeoutMs: 5000 })
-    await readBoard(false)
+    await readBoard()
     return `Wi-Fi credentials sent and connection started for "${cleanSsid}".`
   })
 
   const wifiDisconnect = () => runAction('Disconnecting Wi-Fi…', async () => {
     const services = new Services(link, catalog)
     await services.call('WIFI', 'DISCONNECT', undefined, { side: 'write', timeoutMs: 3000 })
-    await readBoard(false)
+    await readBoard()
     return 'Wi-Fi disconnected on the board.'
   })
 
@@ -224,21 +200,18 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
     return `Saved Wi-Fi credentials for "${cleanSsid}" to board boot storage.`
   })
 
+  /** The board's MQTT client takes the project's broker and login; its topics it makes of its own address. */
   const boardMqttFrames = () => {
-    const host = brokerHost.trim()
+    const host = broker.host.trim()
     if (!host) throw new Error('Enter an MQTT broker host first.')
-    const cid = clientId.trim() || normalMqttBoardName(boardName)
     return [
       serviceCall(catalog, 'MQTT', 'CONFIG', {
         broker_host: host,
-        broker_port: brokerPort,
-        client_id: cid,
+        broker_port: broker.port,
+        username: broker.username,
+        password: broker.username ? broker.password : '',
         keepalive_sec: keepAlive,
       }, 'write').request,
-      mqttProviderTopicRequest(catalog, MQTT_PROVIDER_IDS.session, 'pub', 'write', sessionTopic),
-      mqttProviderTopicRequest(catalog, MQTT_PROVIDER_IDS.session, 'sub', 'write', sessionTopic),
-      mqttProviderTopicRequest(catalog, MQTT_PROVIDER_IDS.logs, 'pub', 'write', logsTopic),
-      mqttProviderTopicRequest(catalog, MQTT_PROVIDER_IDS.telemetry, 'pub', 'write', telemetryTopic),
       serviceCall(catalog, 'MQTT', 'CONNECT', undefined, 'write').request,
     ]
   }
@@ -248,16 +221,14 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
     for (const req of requests) {
       await link.request(req, { label: 'MQTT board setup', timeoutMs: 4000 })
     }
-    // Keep the app's target board name in sync so the user can connect over MQTT in one click.
-    mqtt.setConfig({ boardName: normalMqttBoardName(boardName) })
-    await readBoard(false)
-    return `Board MQTT configured for ${brokerHost.trim()}:${brokerPort} on topic "${sessionTopic}".`
+    await readBoard()
+    return `Board MQTT configured for ${broker.host.trim()}:${broker.port}.`
   })
 
   const boardMqttDisconnect = () => runAction('Disconnecting board MQTT…', async () => {
     const services = new Services(link, catalog)
     await services.call('MQTT', 'DISCONNECT', undefined, { side: 'write', timeoutMs: 3000 })
-    await readBoard(false)
+    await readBoard()
     return 'Board MQTT client disconnected.'
   })
 
@@ -266,22 +237,22 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
     if (recordId === undefined) throw new Error('MQTT service has no boot record ID.')
     const frames = boardMqttFrames().map((req) => requestFrame(req))
     await storeRecord(link, catalog, recordId, frames)
-    return `Saved MQTT broker and "${sessionTopic}" topics to board boot storage.`
+    return 'Saved the MQTT broker to board boot storage.'
   })
 
   const appConnectBroker = () => runAction('Connecting app to MQTT broker…', async () => {
     await mqtt.connectBroker()
-    return `App connected to MQTT broker ${mqtt.hasTcp ? `${mqtt.config.host}:${mqtt.config.port}` : mqtt.config.wsUrl}.`
+    return `App connected to MQTT broker ${mqtt.hasTcp ? `${broker.host}:${broker.port}` : broker.wsUrl}.`
   })
 
   const appConnectSession = () => runAction('Opening MQTT session…', async () => {
-    const targetName = normalMqttBoardName(boardName)
-    await mqtt.connectSession(targetName)
-    return `MQTT session open on "${mqttSessionTopic(targetName)}".`
+    await mqtt.connectSession()
+    return 'MQTT session open.'
   })
 
   const appBrokerConnected = mqtt.status.state === 'connected'
   const appBrokerConnecting = mqtt.status.state === 'connecting'
+  const appBrokerLocked = appBrokerConnected || appBrokerConnecting
   const isBusy = busy !== undefined
 
   return (
@@ -299,21 +270,21 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
                 {wifiStatus && wifiStatus.lastError !== 0 && <Badge tone="danger">err {wifiStatus.lastError}</Badge>}
               </span>
             )
-            : 'Connect to the board (e.g. via Bluetooth) to configure Wi-Fi credentials.'}
+            : 'Connect to the board (e.g. via Bluetooth) to send it the Wi-Fi network.'}
           actions={
-            <Button size="sm" disabled={!connected || isBusy} onClick={() => void readBoard(false)} title="Read Wi-Fi & MQTT status from the board">
+            <Button size="sm" disabled={!connected || isBusy} onClick={() => void readBoard()} title="Read Wi-Fi & MQTT status from the board">
               <RefreshCw aria-hidden="true" />Refresh
             </Button>
           }
-          help="Configures the board's Wi-Fi station credentials (WIFI CONFIG) and connects it to your access point (WIFI CONNECT)."
+          help="The network is kept in the project. Connect Wi-Fi sends it to the board (WIFI CONFIG) and joins the access point (WIFI CONNECT)."
         >
           <FormGrid>
             <FormRow label="Network SSID">
               <TextField
                 value={ssid}
                 placeholder="MyWiFiNetwork"
-                disabled={!connected || isBusy}
-                onChange={(e) => setSsid(e.target.value)}
+                autoComplete="off"
+                onChange={(e) => onWifi({ ssid: e.target.value, password })}
               />
             </FormRow>
             <FormRow label="Password">
@@ -321,8 +292,8 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
                 type="password"
                 value={password}
                 placeholder="Wi-Fi password (empty for open AP)"
-                disabled={!connected || isBusy}
-                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="off"
+                onChange={(e) => onWifi({ ssid, password: e.target.value })}
               />
             </FormRow>
           </FormGrid>
@@ -340,52 +311,66 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
         </Card>
 
         <Card
-          title="Board MQTT & Session"
+          title="MQTT broker"
           icon={<Radio aria-hidden="true" />}
           subhead={connected
             ? (
               <span className="wifi-status-row">
-                <Badge tone={mqttTone(mqttStatus)}>{mqttStatus?.online ? 'online' : mqttStatus?.clientStateLabel ?? 'offline'}</Badge>
+                <Badge tone={mqttTone(mqttStatus)}>{mqttStatus?.online ? 'board online' : mqttStatus?.clientStateLabel ?? 'board offline'}</Badge>
                 {mqttStatus?.brokerHost && <span className="wifi-mono">{mqttStatus.brokerHost}:{mqttStatus.brokerPort}</span>}
+                {mqttStatus?.clientId && <span>Client: {mqttStatus.clientId}</span>}
                 {mqttStatus?.sessionTopic && <span className="wifi-mono">{mqttStatus.sessionTopic}</span>}
               </span>
             )
-            : 'Connect to the board to set its MQTT broker and session topic.'}
-          help="Sets the board's MQTT broker, configures its session topic to session/{boardName}, and starts the MQTT client."
+            : 'The broker is kept in the project: the app and the board use it. Connect to the board to send it.'}
+          help="The broker and its login are kept in the project. Apply & Connect gives them to the board's MQTT client: its client id is the board's name, its topics are made of its Bluetooth address."
         >
           <FormGrid>
             <FormRow label="Broker host">
               <TextField
-                value={brokerHost}
+                value={broker.host}
                 placeholder="192.168.1.10"
-                disabled={!connected || isBusy}
-                onChange={(e) => setBrokerHost(e.target.value)}
+                disabled={appBrokerLocked}
+                onChange={(e) => setBroker({ host: e.target.value })}
               />
             </FormRow>
             <FormRow label="Broker port">
               <NumberField
-                value={brokerPort}
+                value={broker.port}
                 min={1}
                 max={65535}
                 integer
-                disabled={!connected || isBusy}
-                onCommit={setBrokerPort}
+                disabled={appBrokerLocked}
+                onCommit={(port) => setBroker({ port })}
               />
             </FormRow>
-            <FormRow label="Board name (session topic)" hint={`Session topic: ${sessionTopic}`}>
+            {!mqtt.hasTcp && (
+              <FormRow label="Broker WebSocket URL" hint="Browser mode requires an MQTT WebSocket listener (e.g. Mosquitto protocol websockets on port 9001).">
+                <TextField
+                  value={broker.wsUrl}
+                  placeholder="ws://localhost:9001"
+                  disabled={appBrokerLocked}
+                  onChange={(e) => setBroker({ wsUrl: e.target.value })}
+                />
+              </FormRow>
+            )}
+            <FormRow label="User name" hint="Empty: the broker lets anyone in.">
               <TextField
-                value={boardName}
-                placeholder="runit"
-                disabled={!connected || isBusy}
-                onChange={(e) => setBoardName(e.target.value)}
+                value={broker.username}
+                placeholder="none"
+                autoComplete="off"
+                disabled={appBrokerLocked}
+                onChange={(e) => setBroker({ username: e.target.value })}
               />
             </FormRow>
-            <FormRow label="MQTT client ID">
+            <FormRow label="Password">
               <TextField
-                value={clientId}
-                placeholder="runit"
-                disabled={!connected || isBusy}
-                onChange={(e) => setClientId(e.target.value)}
+                type="password"
+                value={broker.password}
+                placeholder="none"
+                autoComplete="off"
+                disabled={appBrokerLocked || !broker.username}
+                onChange={(e) => setBroker({ password: e.target.value })}
               />
             </FormRow>
             <FormRow label="Keep-Alive (s)">
@@ -400,27 +385,21 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
             </FormRow>
           </FormGrid>
 
-          <div className="wifi-topics-preview">
-            <span className="wifi-topic-item"><strong>Session:</strong> <code>{sessionTopic}</code></span>
-            <span className="wifi-topic-item"><strong>Logs:</strong> <code>{logsTopic}</code></span>
-            <span className="wifi-topic-item"><strong>Telemetry:</strong> <code>{telemetryTopic}</code></span>
-          </div>
-
           <ActionRow>
-            <Button variant="primary" size="sm" disabled={!connected || isBusy || !brokerHost.trim()} onClick={() => void boardMqttConnect()}>
+            <Button variant="primary" size="sm" disabled={!connected || isBusy || !broker.host.trim()} onClick={() => void boardMqttConnect()}>
               <Radio aria-hidden="true" />Apply &amp; Connect MQTT
             </Button>
             <Button size="sm" disabled={!connected || isBusy} onClick={() => void boardMqttDisconnect()}>
               <Unplug aria-hidden="true" />Disconnect
             </Button>
-            <Button size="sm" disabled={!connected || isBusy || !brokerHost.trim()} onClick={() => void boardMqttSaveBoot()} title="Store MQTT broker and session topics in the board's boot record">
+            <Button size="sm" disabled={!connected || isBusy || !broker.host.trim()} onClick={() => void boardMqttSaveBoot()} title="Store the MQTT broker in the board's boot record">
               <Save aria-hidden="true" />Save for boot
             </Button>
           </ActionRow>
         </Card>
 
         <Card
-          title="App MQTT Broker & Session"
+          title="App MQTT session"
           icon={<Plug aria-hidden="true" />}
           subhead={
             <span className="wifi-status-row">
@@ -431,69 +410,12 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
               {main.transport === 'mqtt' && main.state === 'connected' && <Badge tone="success">session active</Badge>}
             </span>
           }
-          help="Connects this app to the MQTT broker and opens a full runIT session with the board on session/{boardName}."
+          help="Connects this app to the project's broker and opens a full runIT session with the main board on a topic of its own: runit/session/{mac}/{session id}, the session id random for each connection."
         >
-          {mqtt.hasTcp ? (
-            <FormGrid>
-              <FormRow label="Broker host">
-                <TextField
-                  value={mqtt.config.host}
-                  placeholder="127.0.0.1"
-                  disabled={appBrokerConnected || appBrokerConnecting}
-                  onChange={(e) => mqtt.setConfig({ host: e.target.value })}
-                />
-              </FormRow>
-              <FormRow label="Broker port">
-                <NumberField
-                  value={mqtt.config.port}
-                  min={1}
-                  max={65535}
-                  integer
-                  disabled={appBrokerConnected || appBrokerConnecting}
-                  onCommit={(port) => mqtt.setConfig({ port })}
-                />
-              </FormRow>
-              <FormRow label="Session board name" hint={`Topic: ${mqttSessionTopic(mqtt.config.boardName)}`}>
-                <TextField
-                  value={mqtt.config.boardName}
-                  placeholder="runit"
-                  onChange={(e) => {
-                    mqtt.setConfig({ boardName: e.target.value })
-                    setBoardName(e.target.value)
-                  }}
-                />
-              </FormRow>
-              <FormRow label="App client ID (optional)">
-                <TextField
-                  value={mqtt.config.clientId}
-                  placeholder="auto-generated"
-                  disabled={appBrokerConnected || appBrokerConnecting}
-                  onChange={(e) => mqtt.setConfig({ clientId: e.target.value })}
-                />
-              </FormRow>
-            </FormGrid>
-          ) : (
-            <FormGrid>
-              <FormRow label="Broker WebSocket URL" hint="Browser mode requires an MQTT WebSocket listener (e.g. Mosquitto protocol websockets on port 9001).">
-                <TextField
-                  value={mqtt.config.wsUrl}
-                  placeholder="ws://localhost:9001"
-                  disabled={appBrokerConnected || appBrokerConnecting}
-                  onChange={(e) => mqtt.setConfig({ wsUrl: e.target.value })}
-                />
-              </FormRow>
-              <FormRow label="Session board name" hint={`Topic: ${mqttSessionTopic(mqtt.config.boardName)}`}>
-                <TextField
-                  value={mqtt.config.boardName}
-                  placeholder="runit"
-                  onChange={(e) => {
-                    mqtt.setConfig({ boardName: e.target.value })
-                    setBoardName(e.target.value)
-                  }}
-                />
-              </FormRow>
-            </FormGrid>
-          )}
+          <div className="wifi-topics-preview">
+            <span className="wifi-topic-item"><strong>Board:</strong> {mqtt.settings.name}</span>
+            <span className="wifi-topic-item"><strong>Sessions:</strong> <code>{mac ? mqttSessionFilter(mac) : 'the board\'s address is not known yet'}</code></span>
+          </div>
 
           {mqtt.status.error && !appBrokerConnected && <ScreenNote>{mqtt.status.error}</ScreenNote>}
 
@@ -507,17 +429,12 @@ export function WifiMqttScreen({ link, catalog, connected, main, defaultBoardNam
                 <Plug aria-hidden="true" />{appBrokerConnecting ? 'Connecting…' : 'Connect broker'}
               </Button>
             )}
-            {mqtt.hasTcp && !appBrokerConnected && brokerHost.trim() && (
-              <Button size="sm" disabled={isBusy} onClick={() => mqtt.setConfig({ host: brokerHost.trim(), port: brokerPort })}>
-                Copy board broker
-              </Button>
-            )}
             <Button
               variant="primary"
               size="sm"
-              disabled={isBusy}
+              disabled={isBusy || !mac}
               onClick={() => void appConnectSession()}
-              title={`Switch connection to MQTT and open session on ${sessionTopic}`}
+              title={mac ? `Switch connection to MQTT and open a session on ${mqttSessionFilter(mac)}` : "The board's address is not known: connect it once over Bluetooth, or enter it in the connection panel"}
             >
               <Radio aria-hidden="true" />Connect session over MQTT
             </Button>

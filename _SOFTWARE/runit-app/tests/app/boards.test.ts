@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { bundledEnums, bundledLinkDefinitions, bundledServiceCatalog, readDeviceFrame } from '../../src/backend'
-import { boardProject, emptyProject, parseProject, serializeProject, withBoardProject } from '../../src/app/project/projectFile'
+import { asProfile, boardProject, DEFAULT_PROJECT_MQTT, emptyProject, parseProject, serializeProject, withBoardProject } from '../../src/app/project/projectFile'
 import type { ProjectFile } from '../../src/app/project/projectFile'
 import { boardType, deviceList, deviceRecordOf, deviceSections, hydrateRemoteDevices, pinIoEvents, isBuiltinType } from '../../src/app/devices/devices'
 import { createEngine } from '../../src/engine'
 import { blockPinChoices, deviceChoicesFor, eventChoicesFor, eventPinChoices } from '../../src/app/code/useBlocks'
-import { addBoard, boardDevicesOf, connectedBoard, partOf, boardProblems, boardSections, forgetBoard, isKnownRemoteDevice, rememberBoard, remoteBoardGroups, remoteDeviceLabel, linkedBoardDevices, linkedBoardId, mainBoardId, withBoardAliases, withBoardLink } from '../../src/app/boards/boards'
+import { addBoard, boardDevicesOf, boardNameError, freeBoardName, mainBoardName, connectedBoard, partOf, boardProblems, boardSections, forgetBoard, isKnownRemoteDevice, rememberBoard, remoteBoardGroups, remoteDeviceLabel, linkedBoardDevices, linkedBoardId, mainBoardId, withBoardAliases, withBoardLink } from '../../src/app/boards/boards'
 import { bundledBoard } from '../../src/app/devices/boardDescriptor'
 import { boardLinkKind } from '../../src/app/remote/remote'
 
@@ -70,13 +70,13 @@ describe('the other boards of a project', () => {
       ...project,
       boardId: 1,
       bleAddress: '94:a9:90:db:32:3e',
-      bleName: 'runit-master',
+      boardName: 'runit-master',
       links: [{ kind: 'ble', link: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0, name: 'Arm' }, board: 2 }],
       boards: [{ id: 2, name: 'Arm', ble: { addr: 'AA:BB:CC:DD:EE:FF', addrType: 0, name: 'runit-slave' } }],
     }
     const parsedBle = parseProject(serializeProject(bleProj))
     expect(parsedBle.ok && parsedBle.project.bleAddress).toBe('94:A9:90:DB:32:3E')
-    expect(parsedBle.ok && parsedBle.project.bleName).toBe('runit-master')
+    expect(parsedBle.ok && parsedBle.project.boardName).toBe('runit-master')
     expect(parsedBle.ok && parsedBle.project.links).toEqual(bleProj.links)
     expect(parsedBle.ok && parsedBle.project.boards?.[0]?.ble).toEqual(bleProj.boards![0]!.ble)
     expect(parseProject(serializeProject({ ...project, bleAddress: 'not-a-mac' })).ok).toBe(false)
@@ -89,6 +89,26 @@ describe('the other boards of a project', () => {
     const { links: _gone, ...disconnectedBle } = bleProj
     const discAlias = deviceSections(defs, catalog, disconnectedBle, board).find((s) => s.id === deviceRecordOf(20))!
     expect(readDeviceFrame(catalog, discAlias.frames[0]!)!.args).toMatchObject({ flags: catalog.remoteFlags.wireless })
+  })
+
+  it("keeps the board's Wi-Fi and the project's MQTT broker in the project file, out of a board profile", () => {
+    const withNetwork: ProjectFile = {
+      ...project,
+      wifi: { ssid: 'Home', password: 'secret' },
+      mqtt: { host: '10.0.0.5', port: 8883, wsUrl: 'wss://broker.example:9001', username: 'runit', password: 'pw' },
+    }
+    const parsed = parseProject(serializeProject(withNetwork))
+    expect(parsed.ok && parsed.project.wifi).toEqual(withNetwork.wifi)
+    expect(parsed.ok && parsed.project.mqtt).toEqual(withNetwork.mqtt)
+    // A broker with fields left out takes the defaults; one with a wrong port or a field of the wrong type is not a project.
+    const partial = parseProject(serializeProject({ ...project, mqtt: { host: 'broker.local' } as never }))
+    expect(partial.ok && partial.project.mqtt).toEqual({ ...DEFAULT_PROJECT_MQTT, host: 'broker.local' })
+    expect(parseProject(serializeProject({ ...project, mqtt: { ...DEFAULT_PROJECT_MQTT, port: 70000 } })).ok).toBe(false)
+    expect(parseProject(serializeProject({ ...project, mqtt: { ...DEFAULT_PROJECT_MQTT, username: 5 as never } })).ok).toBe(false)
+    expect(parseProject(serializeProject({ ...project, wifi: { ssid: 'Home' } as never })).ok).toBe(false)
+    // What runs is the project's: a board profile holds neither.
+    expect(asProfile(withNetwork).wifi).toBeUndefined()
+    expect(asProfile(withNetwork).mqtt).toBeUndefined()
   })
 
   it("tells each board's link apart: a board on a UART is wired, one on the BLE central wireless, whatever the others are", () => {
@@ -381,6 +401,49 @@ describe('a board made with it away', () => {
     expect(gripper).toMatchObject({ board: 2, name: 'Board 1 Gripper' })
     // Such an alias comes back by itself: it is not removed here.
     expect(isKnownRemoteDevice(aliased, { ...gripper, remoteDevices: planned })).toBe(true)
+  })
+})
+
+describe("the boards' names", () => {
+  const named: ProjectFile = { ...emptyProject('Names'), boardName: 'Pump', boards: [{ id: 2, name: 'Arm' }, { id: 3, name: 'Valve' }] }
+
+  it('are held to the board: 1 to 15 plain ASCII characters, none shared in the project (case apart), the main board counted', () => {
+    expect(boardNameError(named, 'Tank', 'main')).toBeUndefined()
+    expect(boardNameError(named, '  ', 'main')).toMatch(/needs a name/)
+    expect(boardNameError(named, 'a'.repeat(16), 'main')).toMatch(/at most 15/)
+    expect(boardNameError(named, 'płytka', 'main')).toMatch(/ASCII/)
+    expect(boardNameError(named, 'arm', 'main')).toMatch(/called Arm/)
+    expect(boardNameError(named, 'pump', 2)).toMatch(/called Pump/)
+    expect(boardNameError(named, 'Arm', 2)).toBeUndefined()
+  })
+
+  it('are listed as a problem of the project when two boards have one', () => {
+    expect(boardProblems(named, undefined)).toEqual([])
+    expect(boardProblems({ ...named, boards: [{ id: 2, name: 'Pump' }, { id: 3, name: 'valve' }, { id: 4, name: 'VALVE' }] }, undefined)).toEqual([
+      'Pump has the name of the main board.',
+      'VALVE has the name of valve.',
+    ])
+  })
+
+  it('a taken name gets the first free one beside it, within the length', () => {
+    expect(freeBoardName(named, 'Tank')).toBe('Tank')
+    expect(freeBoardName(named, 'Arm')).toBe('Arm-2')
+    expect(freeBoardName({ ...named, boards: [...named.boards!, { id: 4, name: 'Arm-2' }] }, 'arm')).toBe('arm-3')
+    expect(freeBoardName(named, 'a-very-long-board-name').length).toBeLessThanOrEqual(15)
+    expect(freeBoardName(named, 'Pump', 2)).toBe('Pump-2')
+  })
+
+  it("the main board is given the project's name while it is free, else the one it says, else a free one beside it", () => {
+    expect(mainBoardName(named, 'runit')).toBe('Pump')
+    expect(mainBoardName({ ...named, boardName: undefined }, 'runit')).toBe('runit')
+    expect(mainBoardName({ ...named, boardName: undefined }, 'Arm')).toBe('Arm-2')
+    expect(mainBoardName({ ...named, boardName: 'Valve' }, 'runit')).toBe('runit')
+  })
+
+  it('a board found with a name another board has is remembered under a free one', () => {
+    const seen = { ...named, boards: named.boards!.map((b) => ({ ...b, ble: { addr: `AA:0${b.id}`, addrType: 0 } })) }
+    const found = rememberBoard(seen, 'uart:1', { id: 4, name: 'Arm' })!
+    expect(found.boards!.find((b) => b.id === 4)!.name).toBe('Arm-2')
   })
 })
 

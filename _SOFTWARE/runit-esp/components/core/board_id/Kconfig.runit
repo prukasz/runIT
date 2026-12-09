@@ -9,4 +9,12 @@ menu "board_id"
           none given. Two boards of one project need different ids: the app
           sets them with ID.
 
+    config BOARD_NAME_DEFAULT
+        string "Board name until the app sets one"
+        default "runit"
+        help
+          The board's name when the store keeps none (1..15 printable ASCII
+          characters): the BLE advertises it and the MQTT client names itself
+          by it. The app sets it with ID, together with the id.
+
 endmenu

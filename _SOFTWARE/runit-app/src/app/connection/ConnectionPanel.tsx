@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BluetoothOff, ChevronDown, ChevronUp, Loader2, Plug, Unplug } from 'lucide-react'
-import { mqttSessionTopic } from '@backend'
+import { mqttMac, mqttSessionFilter } from '@backend'
 import type { LinkState, TransportKind } from '@backend'
 import type { Perspective } from '../remote/remote'
 import { Badge, Button, ChoiceField, FormRow, NumberField, SegmentedSwitch, Switch, TextField } from '@ui/components'
@@ -18,6 +18,20 @@ const TRANSPORT_OPTIONS: readonly (readonly [TransportKind, string])[] = [
   ['ble', 'Bluetooth'],
   ['mqtt', 'MQTT'],
 ]
+
+/** The board's address as typed: kept as written while it is edited, given on leaving the field when it is one (`mqttMac`). */
+function AddressField({ address, disabled, onCommit }: { address: string | undefined; disabled: boolean; onCommit: (address: string) => void }) {
+  const [text, setText] = useState<string | undefined>()
+  const shown = text ?? address ?? ''
+  const bad = text !== undefined && text.trim() !== '' && !mqttMac(text)
+  return (
+    <>
+      <TextField value={shown} placeholder="AA:BB:CC:DD:EE:FF" aria-invalid={bad} disabled={disabled} onChange={(e) => setText(e.target.value)}
+        onBlur={() => { if (text !== undefined && mqttMac(text)) onCommit(text); setText(undefined) }} />
+      {bad && <p className="connection-error">Twelve hexadecimal digits, as AA:BB:CC:DD:EE:FF.</p>}
+    </>
+  )
+}
 
 /** A board linked to the main one, as its row shows it. */
 export interface LinkedRow {
@@ -82,16 +96,17 @@ export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, aut
   const brokerConnected = mqtt.status.state === 'connected'
   const brokerConnecting = mqtt.status.state === 'connecting'
   const brokerLocked = brokerConnected || brokerConnecting
-  const sessionTopic = mqttSessionTopic(mqtt.config.boardName)
-  const mainName = ble ? board?.name ?? 'no board' : mqtt.config.boardName
-  const mainDetail = ble ? board?.address : sessionTopic
+  const { broker, address, name: boardName } = mqtt.settings
+  const mac = mqttMac(address)
+  const mainName = ble ? board?.name ?? 'no board' : boardName
+  const mainDetail = ble ? board?.address : mac ? mqttSessionFilter(mac) : undefined
   return (
     <div className="connection-panel">
       <SegmentedSwitch label="Connection transport" options={TRANSPORT_OPTIONS} value={transport} onChange={(next) => void main.setTransport(next)} />
       <div className="connection-boards">
         <BoardRow status={view?.status ?? 'Not connected'} {...(view ? { tone: view.tone } : {})} name={mainName}
           {...(mainDetail ? { detail: mainDetail } : {})}
-          detailTitle={ble ? "The board's Bluetooth address: the desktop app finds it by this" : 'MQTT topic carrying the board session'}
+          detailTitle={ble ? "The board's Bluetooth address: the desktop app finds it by this" : "The topics of the board's sessions: the app takes a topic of its own for each connection"}
           {...(many ? { active: shown === 'main', ...(onShow ? { onShow: () => onShow('main') } : {}) } : {})} />
         {linked.map((r) => {
           const v = LINK_VIEW[r.state]
@@ -132,20 +147,28 @@ export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, aut
           {mqtt.hasTcp ? (
             <div className="connection-mqtt-fields">
               <FormRow label="Broker host">
-                <TextField value={mqtt.config.host} placeholder="127.0.0.1" disabled={brokerLocked} onChange={(e) => mqtt.setConfig({ host: e.target.value })} />
+                <TextField value={broker.host} placeholder="127.0.0.1" disabled={brokerLocked} onChange={(e) => mqtt.settings.setBroker({ host: e.target.value })} />
               </FormRow>
               <FormRow label="Port">
-                <NumberField value={mqtt.config.port} min={1} max={65535} integer disabled={brokerLocked} onCommit={(port) => mqtt.setConfig({ port })} />
+                <NumberField value={broker.port} min={1} max={65535} integer disabled={brokerLocked} onCommit={(port) => mqtt.settings.setBroker({ port })} />
               </FormRow>
             </div>
           ) : (
             <div className="connection-mqtt-fields">
               <FormRow label="WebSocket URL">
-                <TextField value={mqtt.config.wsUrl} placeholder="ws://localhost:9001" disabled={brokerLocked} onChange={(e) => mqtt.setConfig({ wsUrl: e.target.value })} />
+                <TextField value={broker.wsUrl} placeholder="ws://localhost:9001" disabled={brokerLocked} onChange={(e) => mqtt.settings.setBroker({ wsUrl: e.target.value })} />
               </FormRow>
               <p>Browsers connect via MQTT over WebSocket. Use the desktop app for TCP port 1883.</p>
             </div>
           )}
+          <div className="connection-mqtt-fields">
+            <FormRow label="User name">
+              <TextField value={broker.username} placeholder="none" autoComplete="off" disabled={brokerLocked} onChange={(e) => mqtt.settings.setBroker({ username: e.target.value })} />
+            </FormRow>
+            <FormRow label="Password">
+              <TextField type="password" value={broker.password} placeholder="none" autoComplete="off" disabled={brokerLocked || !broker.username} onChange={(e) => mqtt.settings.setBroker({ password: e.target.value })} />
+            </FormRow>
+          </div>
           <div className="connection-broker-actions">
             {brokerConnected ? (
               <Button block size="sm" onClick={() => void mqtt.disconnectBroker()}>
@@ -159,9 +182,8 @@ export function ConnectionPanel({ main, linked = [], shown = 'main', onShow, aut
           </div>
           {mqtt.status.error && !brokerConnected && <p className="connection-error">{mqtt.status.error}</p>}
           <div className="connection-mqtt-fields">
-            <FormRow label="Board name">
-              <TextField value={mqtt.config.boardName} placeholder="runit" disabled={up || state === 'connecting'}
-                onChange={(e) => mqtt.setConfig({ boardName: e.target.value })} />
+            <FormRow label="Board address" hint="The board's Bluetooth address: its MQTT topics are made of it">
+              <AddressField address={address} disabled={up || state === 'connecting'} onCommit={mqtt.settings.setAddress} />
             </FormRow>
           </div>
         </>

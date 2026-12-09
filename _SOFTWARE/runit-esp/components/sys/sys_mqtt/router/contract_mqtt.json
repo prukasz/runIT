@@ -75,8 +75,10 @@
       "op": 2,
       "symbol": "MQTT_OP_CONFIG",
       "label": "MQTT broker configuration",
-      "description": "Sets or reads the MQTT broker host, TCP port, client ID, and keep-alive interval.",
-      "tags": ["app"],
+      "description": "Sets or reads the MQTT broker host, TCP port, user name and password, and keep-alive interval. The client ID is the board's name.",
+      "tags": [
+        "app"
+      ],
       "read": {
         "returns": {
           "struct": "sys_mqtt_config_t",
@@ -103,13 +105,22 @@
               "description": "Broker TCP port"
             },
             {
-              "id": "client_id",
-              "label": "Client ID",
+              "id": "username",
+              "label": "User name",
               "type": "string",
               "raw_type": "string",
               "size": 32,
               "offset": 66,
-              "description": "MQTT client identifier (empty on write keeps current)"
+              "description": "Broker user name (0..31 chars; empty: no authentication)"
+            },
+            {
+              "id": "password",
+              "label": "Password",
+              "type": "string",
+              "raw_type": "string",
+              "size": 64,
+              "offset": 98,
+              "description": "Broker password (0..63 chars); a read answers it empty"
             },
             {
               "id": "keepalive_sec",
@@ -117,7 +128,7 @@
               "type": "integer",
               "raw_type": "u16",
               "size": 2,
-              "offset": 98,
+              "offset": 162,
               "unit": "s",
               "min": 0,
               "max": 65535,
@@ -153,13 +164,22 @@
               "description": "Broker TCP port"
             },
             {
-              "id": "client_id",
-              "label": "Client ID",
+              "id": "username",
+              "label": "User name",
               "type": "string",
               "raw_type": "string",
               "size": 32,
               "offset": 66,
-              "description": "MQTT client identifier (empty keeps current)"
+              "description": "Broker user name (0..31 chars; empty: no authentication)"
+            },
+            {
+              "id": "password",
+              "label": "Password",
+              "type": "string",
+              "raw_type": "string",
+              "size": 64,
+              "offset": 98,
+              "description": "Broker password (0..63 chars; sent only with a user name)"
             },
             {
               "id": "keepalive_sec",
@@ -167,7 +187,7 @@
               "type": "integer",
               "raw_type": "u16",
               "size": 2,
-              "offset": 98,
+              "offset": 162,
               "unit": "s",
               "min": 0,
               "max": 65535,
@@ -184,7 +204,9 @@
       "symbol": "MQTT_OP_CONNECT",
       "label": "Connect MQTT",
       "description": "Enables and immediately triggers the Wi-Fi -> TCP -> MQTT connection cycle.",
-      "tags": ["app"],
+      "tags": [
+        "app"
+      ],
       "write": {}
     },
     {
@@ -193,7 +215,9 @@
       "symbol": "MQTT_OP_DISCONNECT",
       "label": "Disconnect MQTT",
       "description": "Disconnects the active MQTT session, closes the TCP socket, and pauses auto-reconnect.",
-      "tags": ["app"],
+      "tags": [
+        "app"
+      ],
       "write": {}
     }
   ]

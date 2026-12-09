@@ -184,6 +184,37 @@ sys_mqtt_client_state_t sys_mqtt_client_get_state(const sys_mqtt_client_t *self)
     return self->state;
 }
 
+err_h sys_mqtt_client_set_client_id(sys_mqtt_client_t *self, const char *client_id)
+{
+    if (self == NULL || client_id == NULL) {
+        return ERR_NEW(ERR_MQTT_BAD_ARG);
+    }
+    size_t len = strlen(client_id);
+    if (len == 0u || len >= sizeof(self->client_id)) {
+        return ERR_NEW(ERR_MQTT_BAD_ARG);
+    }
+    memcpy(self->client_id, client_id, len + 1u);
+    return NULL;
+}
+
+err_h sys_mqtt_client_set_credentials(sys_mqtt_client_t *self, const char *username, const char *password)
+{
+    if (self == NULL || username == NULL || password == NULL || strlen(username) >= sizeof(self->username) ||
+        strlen(password) >= sizeof(self->password)) {
+        return ERR_NEW(ERR_MQTT_BAD_ARG);
+    }
+    memset(self->username, 0, sizeof(self->username));
+    memset(self->password, 0, sizeof(self->password));
+    memcpy(self->username, username, strlen(username));
+    memcpy(self->password, password, strlen(password));
+    return NULL;
+}
+
+const char *sys_mqtt_client_get_username(const sys_mqtt_client_t *self)
+{
+    return (self == NULL) ? NULL : self->username;
+}
+
 uint16_t sys_mqtt_client_get_keepalive(const sys_mqtt_client_t *self)
 {
     if (self == NULL) {
@@ -264,7 +295,7 @@ err_h sys_mqtt_client_connect(sys_mqtt_client_t *self)
 
     size_t frame_len = 0u;
     err = sys_mqtt_codec_build_connect(self->tx_buffer, sizeof(self->tx_buffer), self->client_id,
-                                       self->keepalive_sec, true, &frame_len);
+                                       self->username, self->password, self->keepalive_sec, true, &frame_len);
     if (err == NULL) {
         err = send_tx_frame(self, frame_len);
         if (err != NULL) {

@@ -23,7 +23,7 @@ Component `runit-esp/components/sys/sys_session/`. A **session** is the peer of 
 
 ## Peers and ids
 
-The ids are the header's sources (`CMD_SRC_*`, CMD.MD "The header"); this board's own, its boot id and its build are `board_id`'s (BOARD_ID.MD). A **board id** (0x01..0xEF) is a board's place in the project, set by the app (ID, kept in NVS), not its identity: a board swapped for another takes the same id and the project runs on (its new `boot_id` ends the old session). `CMD_SRC_NONE` (0x00) is **no id given yet**: a new board has it, and so does a board flashed by another; any number of sessions may have such a peer (they are told apart by their provider). A **client** (the app, a test host) picks its id in 0xF0..0xFC.
+The ids are the header's sources (`CMD_SRC_*`, CMD.MD "The header"); this board's own, its name, its boot id and its build are `board_id`'s (BOARD_ID.MD). A **board id** (0x01..0xEF) is a board's place in the project, set by the app (ID, kept in NVS), not its identity: a board swapped for another takes the same id and the project runs on (its new `boot_id` ends the old session). `CMD_SRC_NONE` (0x00) is **no id given yet**: a new board has it, and so does a board flashed by another; any number of sessions may have such a peer (they are told apart by their provider). A **client** (the app, a test host) picks its id in 0xF0..0xFC.
 
 Every peer says its own id as the `src` of its hello, and no two open sessions have the same (`ERR_SESSION_ID_TAKEN`); an id nobody may say (`CMD_SRC_SELF`, `_ALL`) or this board's own is refused too. A board knows its peers only by its sessions: a session has the same rules whoever is on it (the app on BLE, a board on UART).
 
@@ -69,7 +69,7 @@ One board timer (every 10 ms) does it all: the dead-man's pings and ends, the he
 
 ## A new id
 
-A saved board id (`board_id_pending`) is taken by the timer a tick after it sees it, so the write's answer leaves under the old one. Then every open session says hello with the new id. A client learns it from that hello. A board's session stays open here; the peer ends its side (same `boot_id`, other id: no safety) and opens it again, and this board publishes `SESSION_EV_GONE` (no safety) and `SESSION_EV_REACHED` for that peer, so watches and remote devices on both sides subscribe again. A call on the way to a board fails.
+A saved board id and name (`board_id_pending`) are taken by the timer a tick after it sees them, so the write's answer leaves under the old id. Once taken, it publishes **`SESSION_EV_IDENTITY`** (source the board's id now, channel 0, no payload, `SESSION_IDENTITY_FILTER`): whoever shows the name (Bluetooth's advertising name) reads `board_name` again. Then every open session says hello with the new id. A client learns it from that hello. A board's session stays open here; the peer ends its side (same `boot_id`, other id: no safety) and opens it again, and this board publishes `SESSION_EV_GONE` (no safety) and `SESSION_EV_REACHED` for that peer, so watches and remote devices on both sides subscribe again. A call on the way to a board fails.
 
 ## The dead-man
 
@@ -95,7 +95,7 @@ The frames and the table are in `sys_session_router.h`; `contract_session.json` 
 
 | Command | Side | Request / answer |
 |---|---|---|
-| ID | read / write | `sys_session_id_args_t` `{u8 board_id}` (0: none, 1..0xEF): `board_id()`; the write is `board_id_save`, the board's a tick later ("A new id") |
+| ID | read / write | `sys_session_id_args_t` `{u8 board_id, char name[16]}` (the id 0: none, 1..0xEF; the name 1 to 15 printable ASCII characters, NUL-ended): `board_id()` and `board_name`; the write is `board_id_save` of both, the board's a tick later ("A new id") |
 | PEERS | read | → `u8 count`, then `sys_session_info_t` per session, 11 B: `u8 provider`, `u8 open`, `u8 peer_id` (`CMD_SRC_NONE` before its hello), `u8 safety`, `u32 build_id`, `u16 deadman_ms` (0: none), `u8 role` (`SYS_SESSION_SLAVE`, `SYS_SESSION_MASTER` or 0: a client) |
 | ATTACH | write | `sys_session_attach_args_t` `{u8 provider, u8 flags, u16 deadman_ms}`, then a `u8` module per sub-port (none with the slave or master flag) |
 | DETACH | write | `sys_session_detach_args_t` `{u8 provider}` |

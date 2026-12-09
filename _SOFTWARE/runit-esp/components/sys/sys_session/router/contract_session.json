@@ -13,12 +13,12 @@
       "id": "ID",
       "op": 1,
       "symbol": "SESSION_OP_ID",
-      "label": "Board id",
-      "description": "This board's place in the project, kept in NVS; a new one takes effect at the next start.",
+      "label": "Board id and name",
+      "description": "This board's place in the project and its name, kept together in NVS; a new pair is the board's a tick after the write: the BLE advertises the name, the MQTT client names itself by it.",
       "read": {
         "returns": {
           "struct": "sys_session_id_args_t",
-          "description": "The board id",
+          "description": "The board id and its name",
           "fields": [
             {
               "id": "board_id",
@@ -30,6 +30,15 @@
               "description": "0: none given, 1..0xEF",
               "min": 0,
               "max": 239
+            },
+            {
+              "id": "name",
+              "label": "Name",
+              "type": "string",
+              "raw_type": "string",
+              "size": 16,
+              "offset": 1,
+              "description": "1..15 printable ASCII characters, NUL-terminated"
             }
           ]
         }
@@ -45,10 +54,19 @@
               "raw_type": "u8",
               "size": 1,
               "offset": 0,
-              "description": "0: none, 1..0xEF; from the next start",
+              "description": "0: none, 1..0xEF",
               "min": 0,
               "max": 239,
               "default": 0
+            },
+            {
+              "id": "name",
+              "label": "Name",
+              "type": "string",
+              "raw_type": "string",
+              "size": 16,
+              "offset": 1,
+              "description": "1..15 printable ASCII characters, NUL-terminated; empty: the default name"
             }
           ]
         }

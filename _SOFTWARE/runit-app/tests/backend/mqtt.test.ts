@@ -18,10 +18,12 @@ import {
   MqttPacketDecoder,
   MqttPlatform,
   mqttLogsTopic,
+  mqttMac,
   mqttProviderTopicRequest,
+  mqttSessionFilter,
   mqttSessionTopic,
   mqttTelemetryTopic,
-  normalMqttBoardName,
+  randomSessionId,
   RunitLink,
   Services,
   SwitchablePlatform,
@@ -154,15 +156,33 @@ describe('MQTT 3.1.1 codec', () => {
     expect(sub[0]).toBe((MQTT_PACKET.SUBSCRIBE << 4) | 0x02)
     expect(encodePingreq()).toEqual(Uint8Array.of(0xc0, 0x00))
   })
+
+  it('puts the user name and the password in CONNECT, the password only with a user name', () => {
+    const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
+    const plain = encodeConnect('node', 30)
+    expect(plain[9]).toBe(0x02)
+    const login = encodeConnect('node', 30, { username: 'bob', password: 'pw' })
+    expect(login[9]).toBe(0xc2)
+    // After the client id: the user name, then the password, each with its length.
+    expect(text(login.subarray(login.length - 9))).toBe('\u0000\u0003bob\u0000\u0002pw')
+    const nameOnly = encodeConnect('node', 30, { username: 'bob', password: '' })
+    expect(nameOnly[9]).toBe(0x82)
+    expect(encodeConnect('node', 30, { username: '', password: 'secret' })).toEqual(plain)
+  })
 })
 
 describe('MQTT topic conventions and provider own-ops', () => {
-  it('formats session/{boardName} and stream subtopics cleanly', () => {
-    expect(normalMqttBoardName('  My Board / 1  ')).toBe('My_Board_-_1')
-    expect(normalMqttBoardName('')).toBe('runit')
-    expect(mqttSessionTopic('MainBoard')).toBe('session/MainBoard')
-    expect(mqttLogsTopic('MainBoard')).toBe('session/MainBoard/logs')
-    expect(mqttTelemetryTopic('MainBoard')).toBe('session/MainBoard/telemetry')
+  it("writes a board's topics with its address, and a session's with an id of its own", () => {
+    expect(mqttMac('AA:BB:CC:DD:EE:0F')).toBe('aabbccddee0f')
+    expect(mqttMac('aa-bb-cc-dd-ee-0f')).toBe('aabbccddee0f')
+    expect(mqttMac('AA:BB:CC')).toBeUndefined()
+    expect(mqttMac('GG:BB:CC:DD:EE:0F')).toBeUndefined()
+    expect(mqttMac(undefined)).toBeUndefined()
+    expect(mqttSessionFilter('aabbccddee0f')).toBe('runit/session/aabbccddee0f/+')
+    expect(mqttSessionTopic('aabbccddee0f', '1a2b3c4d')).toBe('runit/session/aabbccddee0f/1a2b3c4d')
+    expect(mqttLogsTopic('aabbccddee0f')).toBe('runit/logs/aabbccddee0f')
+    expect(mqttTelemetryTopic('aabbccddee0f')).toBe('runit/telemetry/aabbccddee0f')
+    expect(randomSessionId()).toMatch(/^[0-9a-f]{8}$/)
   })
 
   it('encodes and decodes 64-byte NUL-padded PROVIDER own-op requests', () => {
@@ -202,7 +222,7 @@ describe('MqttClient & MqttPlatform over RunitLink', () => {
     expect(statuses).toContain('disconnected')
   })
 
-  it('runs a full RunitLink session (HELLO, RPC, large frames, logs/telemetry) on session/{boardName} with self-echo filtering', async () => {
+  it('runs a full RunitLink session (HELLO, RPC, large frames, logs/telemetry) on runit/session/{mac}/{sid} with self-echo filtering', async () => {
     vi.useFakeTimers()
     const defs = bundledLinkDefinitions()
     const catalog = bundledServiceCatalog()
@@ -210,11 +230,11 @@ describe('MqttClient & MqttPlatform over RunitLink', () => {
     const client = new MqttClient()
     await client.connect(broker.openStream, { clientId: 'app-1', keepAliveSec: 60 })
 
-    const boardName = 'LabBoard'
-    const sessionTopic = mqttSessionTopic(boardName)
+    const mac = 'aabbccddee0f'
+    const sessionTopic = mqttSessionTopic(mac, '1a2b3c4d')
     const boardSrc = 1
 
-    // Fake board listening on `session/LabBoard`: answers HELLO and SYS PING.
+    // Fake board listening on `runit/session/{mac}/+`: answers HELLO and SYS PING on the topic the request came on.
     broker.onClientPublish((topic, payload) => {
       if (topic !== sessionTopic) return
       const frame = decodeFrame(defs, payload)
@@ -247,23 +267,24 @@ describe('MqttClient & MqttPlatform over RunitLink', () => {
       }
     })
 
-    const platform = new MqttPlatform(client, defs, { getBoardName: () => boardName })
+    const platform = new MqttPlatform(client, defs, { getBoard: () => ({ address: 'AA:BB:CC:DD:EE:0F', name: 'LabBoard' }), sessionId: () => '1a2b3c4d' })
     const link = new RunitLink(platform, { defs, catalog })
 
     const streams: { name?: string; data: Uint8Array }[] = []
     link.onStream((s) => streams.push({ ...(s.name ? { name: s.name } : {}), data: s.data }))
 
     const ref = await platform.requestDevice()
-    expect(ref.name).toBe(boardName)
+    expect(ref).toEqual({ id: `mqtt:${mac}`, name: 'LabBoard' })
 
     const connectPromise = link.connect(ref)
     await vi.advanceTimersByTimeAsync(50)
     await connectPromise
 
     expect(link.state).toBe('connected')
-    expect(broker.subscriptions.has('session/LabBoard')).toBe(true)
-    expect(broker.subscriptions.has('session/LabBoard/logs')).toBe(true)
-    expect(broker.subscriptions.has('session/LabBoard/telemetry')).toBe(true)
+    expect(broker.subscriptions.has(sessionTopic)).toBe(true)
+    expect(broker.subscriptions.has(mqttLogsTopic(mac))).toBe(true)
+    expect(broker.subscriptions.has(mqttTelemetryTopic(mac))).toBe(true)
+    expect(broker.published.every((p) => p.topic === sessionTopic)).toBe(true)
 
     // RPC over MQTT session: SYS PING
     const services = new Services(link, catalog)
@@ -279,7 +300,7 @@ describe('MqttClient & MqttPlatform over RunitLink', () => {
       key: defs.streams.logs,
       seq: 0,
     }, logPayload)
-    broker.publishFromPeer(mqttLogsTopic(boardName), logPush)
+    broker.publishFromPeer(mqttLogsTopic(mac), logPush)
     expect(streams.some((s) => s.name === 'logs' && new TextDecoder().decode(s.data).includes('wifi: connected'))).toBe(true)
 
     await link.disconnect()
@@ -289,7 +310,7 @@ describe('MqttClient & MqttPlatform over RunitLink', () => {
   it('SwitchablePlatform delegates to BLE or MQTT based on active mode', async () => {
     const defs = bundledLinkDefinitions()
     const client = new MqttClient()
-    const mqtt = new MqttPlatform(client, defs, { getBoardName: () => 'SwitchBoard' })
+    const mqtt = new MqttPlatform(client, defs, { getBoard: () => ({ address: 'AA:BB:CC:DD:EE:0F', name: 'SwitchBoard' }) })
     const ble: BlePlatform = {
       available: false,
       requestDevice: async () => ({ id: 'ble:1', name: 'BleBoard' }),
@@ -306,5 +327,23 @@ describe('MqttClient & MqttPlatform over RunitLink', () => {
     expect(sw.mode).toBe('mqtt')
     expect(sw.available).toBe(true)
     expect((await sw.requestDevice()).name).toBe('SwitchBoard')
+  })
+
+  it('opens each session on a topic of its own, and refuses a board whose address is not known', async () => {
+    const defs = bundledLinkDefinitions()
+    const broker = new FakeMqttBroker()
+    const client = new MqttClient()
+    await client.connect(broker.openStream, { clientId: 'app-1', keepAliveSec: 60 })
+    const ids = ['11111111', '22222222']
+    const platform = new MqttPlatform(client, defs, { getBoard: () => ({ address: 'AA:BB:CC:DD:EE:0F', name: 'B' }), sessionId: () => ids.shift()! })
+    const ref = await platform.requestDevice()
+    const handlers = { onPacket: () => undefined, onClosed: () => undefined }
+    const first = await platform.open(ref, { optional: [] } as never, handlers)
+    const second = await platform.open(ref, { optional: [] } as never, handlers)
+    expect([...broker.subscriptions]).toEqual(['runit/session/aabbccddee0f/11111111', 'runit/session/aabbccddee0f/22222222'])
+    await first.close()
+    await second.close()
+    const unknown = new MqttPlatform(client, defs, { getBoard: () => ({ address: undefined, name: 'B' }) })
+    await expect(unknown.requestDevice()).rejects.toThrow(/address/)
   })
 })

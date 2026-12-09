@@ -44,6 +44,9 @@ export interface MqttBrokerStatus {
 
 export interface MqttConnectOptions {
   readonly clientId?: string
+  /** The broker's user name and password (both empty: none). */
+  readonly username?: string
+  readonly password?: string
   readonly keepAliveSec?: number
   readonly timeoutMs?: number
   readonly label?: string
@@ -218,7 +221,7 @@ export class MqttClient {
           reject(new Error('MQTT broker did not reply with CONNACK in time'))
         }, timeoutMs)
         this.connackWaiter = { resolve, reject, timer }
-        stream.write(encodeConnect(clientId, keepAliveSec)).catch((err) => {
+        stream.write(encodeConnect(clientId, keepAliveSec, { username: options.username ?? '', password: options.password ?? '' })).catch((err) => {
           clearTimeout(timer)
           this.connackWaiter = undefined
           reject(err instanceof Error ? err : new Error(String(err)))

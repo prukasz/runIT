@@ -42,7 +42,7 @@ export { connackErrorText, encodeConnect, encodeDisconnect, encodePingreq, encod
 export type { MqttPacket } from './transport/mqttCodec'
 export { MqttClient, tcpMqttStream, wsMqttStream } from './transport/mqttClient'
 export type { MqttBrokerState, MqttBrokerStatus, MqttByteStream, MqttConnectOptions, MqttMessageHandler, TcpSocketBridge } from './transport/mqttClient'
-export { DEFAULT_MQTT_BOARD_NAME, MQTT_PROVIDER_IDS, MQTT_PROVIDER_OPS, MQTT_TOPIC_WIRE_SIZE, mqttBridgeTopic, mqttLogsTopic, MqttPlatform, mqttSessionTopic, mqttTelemetryTopic, normalMqttBoardName, SwitchablePlatform } from './transport/mqttPlatform'
+export { MQTT_PROVIDER_IDS, MQTT_PROVIDER_OPS, MQTT_TOPIC_WIRE_SIZE, mqttBridgeTopic, mqttLogsTopic, mqttMac, MqttPlatform, mqttSessionFilter, mqttSessionTopic, mqttTelemetryTopic, randomSessionId, SwitchablePlatform } from './transport/mqttPlatform'
 export type { MqttPlatformOptions, TransportKind } from './transport/mqttPlatform'
 export { CommandClient, CommandError } from './session/commands'
 export type { CommandClientOptions, CommandErrorCode, CommandEvent, CommandOptions } from './session/commands'

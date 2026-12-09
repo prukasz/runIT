@@ -72,12 +72,21 @@ const buildPacket = (fixedHeader: number, body: Uint8Array): Uint8Array => {
   return out
 }
 
-/** Encodes MQTT 3.1.1 CONNECT with CleanSession=1. */
-export const encodeConnect = (clientId: string, keepAliveSec = 30): Uint8Array => {
+/** A broker's login: the password goes only with a user name (a password alone is not sent). */
+export interface MqttLogin {
+  readonly username?: string
+  readonly password?: string
+}
+
+/** Encodes MQTT 3.1.1 CONNECT with CleanSession=1, with the user name and the password when `login` gives them. */
+export const encodeConnect = (clientId: string, keepAliveSec = 30, login: MqttLogin = {}): Uint8Array => {
+  const username = login.username ?? ''
+  const password = username ? login.password ?? '' : ''
+  const flags = 0x02 | (username ? 0x80 : 0) | (password ? 0x40 : 0)
   const protocol = encodeUtf8('MQTT')
-  const level = Uint8Array.of(4, 0x02, (keepAliveSec >>> 8) & 0xff, keepAliveSec & 0xff)
+  const level = Uint8Array.of(4, flags, (keepAliveSec >>> 8) & 0xff, keepAliveSec & 0xff)
   const id = encodeUtf8(clientId)
-  return buildPacket(MQTT_PACKET.CONNECT << 4, concat(protocol, level, id))
+  return buildPacket(MQTT_PACKET.CONNECT << 4, concat(protocol, level, id, ...(username ? [encodeUtf8(username)] : []), ...(password ? [encodeUtf8(password)] : [])))
 }
 
 /** Encodes MQTT 3.1.1 QoS 0 PUBLISH. */

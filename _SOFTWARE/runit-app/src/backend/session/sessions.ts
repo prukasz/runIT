@@ -8,14 +8,15 @@ import type { RunitLink } from './link'
 import { Services } from './services'
 
 /*
- * The board's sessions (SYS_SESSION.MD "Remote"), through the SESSION router: its id (its place in the project) and the sessions
- * it has (PEERS: on which provider, with whom, open or not, with which dead-man). The session of this link itself is
+ * The board's sessions (SYS_SESSION.MD "Remote"), through the SESSION router: its id (its place in the project) with its name
+ * (kept together; BLE and MQTT announce the name) and the sessions it has (PEERS: on which provider, with whom, open or not, with which dead-man). The session of this link itself is
  * `RunitLink`'s (`link.session`); this is the board's view of all of them. The commands and their fields are the descriptor's
  * (`contract_session.json`), named once in `SESSION_COMMANDS`.
  *
  *   const sessions = new Sessions(link)
  *   await sessions.boardId()                // 0: none given yet
- *   await sessions.setBoardId(1)            // kept in NVS, used from the next start
+ *   await sessions.setBoardId(1)            // kept in NVS, used from the next start; the name stays
+ *   await sessions.setIdentity(1, 'pump')   // the id and the name, taken at the board's next tick
  *   await sessions.peers()                  // [{ provider, open: true, peerId: 0xf0, deadmanMs: 0, ... }]
  */
 
@@ -23,6 +24,7 @@ export const SESSION_COMMANDS = {
   service: 'SESSION',
   id: 'ID',
   boardId: 'board_id',
+  name: 'name',
   peers: 'PEERS',
   /** `[board_id][request]`: an inner request to the board of an open session, its raw answer back. */
   forward: 'FORWARD',
@@ -80,15 +82,26 @@ export class Sessions {
     this.services = services ?? new Services(link)
   }
 
-  /** The board's id: its place in the project (`CMD_SRC_NONE`: none given). */
-  async boardId(options?: CommandOptions): Promise<number> {
+  /** The board's id and its name. */
+  async identity(options?: CommandOptions): Promise<{ readonly id: number; readonly name: string }> {
     const { value } = await this.services.call(SESSION_COMMANDS.service, SESSION_COMMANDS.id, undefined, { ...options, side: 'read' })
-    return Number((value as FieldRecord)[SESSION_COMMANDS.boardId])
+    const record = value as FieldRecord
+    return { id: Number(record[SESSION_COMMANDS.boardId]), name: String(record[SESSION_COMMANDS.name] ?? '').trim() }
   }
 
-  /** Sets the board's id; the board keeps it and takes it at its next start. The descriptor's range is checked by the codec. */
+  /** The board's id: its place in the project (`CMD_SRC_NONE`: none given). */
+  async boardId(options?: CommandOptions): Promise<number> {
+    return (await this.identity(options)).id
+  }
+
+  /** Sets the board's id and name; the board keeps both and takes them at its next tick (the descriptor's ranges are checked by the codec). */
+  async setIdentity(id: number, name: string, options?: CommandOptions): Promise<void> {
+    await this.services.call(SESSION_COMMANDS.service, SESSION_COMMANDS.id, { [SESSION_COMMANDS.boardId]: id, [SESSION_COMMANDS.name]: name }, { ...options, side: 'write' })
+  }
+
+  /** Sets the board's id, its name kept. */
   async setBoardId(id: number, options?: CommandOptions): Promise<void> {
-    await this.services.call(SESSION_COMMANDS.service, SESSION_COMMANDS.id, { [SESSION_COMMANDS.boardId]: id }, { ...options, side: 'write' })
+    await this.setIdentity(id, (await this.identity(options)).name, options)
   }
 
   /** Every session of the board. */

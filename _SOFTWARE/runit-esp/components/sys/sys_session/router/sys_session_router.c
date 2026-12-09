@@ -5,11 +5,13 @@
 #include "sys_session_internal.h"
 
 ROUTER_READ(SESSION, OP_ID) {
-  return CMD_REPLY(SESSION, OP_ID, .board_id = board_id());
+  SESSION_value_OP_ID_t id = {.board_id = board_id()};
+  board_name(id.name);
+  return cmd_append(out, &id, sizeof(id));
 }
 
 ROUTER_WRITE(SESSION, OP_ID) {
-  return board_id_save(args->board_id);
+  return board_id_save(args->board_id, args->name);
 }
 
 // PEERS: u8 count, then rows of its value, one per session.

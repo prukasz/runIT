@@ -12,7 +12,7 @@ Component `runit-esp/components/sys/wireless/sys_ble/`. NimBLE as a concurrent p
 | `router/sys_ble_router.h` / `.c` | The remote interface (root key `MODULE_ID_BLE`): the frames and flags, then `BLE_OPERATIONS`; registers itself |
 | `router/contract_ble.json` | The router's descriptor |
 | `sys_ble_id.h`, `errors/` | `MODULE_ID_DECLARE(MODULE_ID_BLE, 0x..)` (`sys_ble_id.h`), `ERR_SYS_BLE_MAP`, `errors_sys_ble.json` |
-| `Kconfig.runit` | The name, the BLE task, the time a client has to write after it connects, the apply delay |
+| `Kconfig.runit` | The BLE task, the time a client has to write after it connects, the apply delay |
 
 ## Boot
 
@@ -65,7 +65,7 @@ Changes are **staged** and applied by APPLY on the BLE task: at once with no cli
 - On disconnect: TX buffers emptied, subscriptions and half-joined frames dropped, advertising restarts, the hooks hear down.
 - **A central that writes nothing** within `CONFIG_SYS_BLE_FIRST_WRITE_MS` (3 s) of connecting is dropped by the BLE task: a PC's Bluetooth connects again on its own for an app that is gone, and the board, connected, does not advertise, so the app started again could not find it. A client writes at once (the app's session HELLO).
 - `sys_ble_disconnect()` ends the connection from the board's side (`ble_gap_terminate`, the remote user ended it), whoever asks: `app/runit` for the app that left or went silent (RUNIT.MD "The app's BLE link"). Advertising restarts with the disconnect.
-- Advertising carries the service `sys_ble_start` was given (`app/runit`'s runIT service) next to the name, so a client can filter by it. No pairing: `CONFIG_BT_NIMBLE_SECURITY_ENABLE` is off.
+- Advertising carries the service `sys_ble_start` was given (`app/runit`'s runIT service) next to the name, so a client can filter by it. The name is the board's (`board_name`, BOARD_ID.MD): the stack sets it as the GAP name at start and again when the sessions publish `SESSION_EV_IDENTITY` (a new name was taken), restarting the advertising; Bluetooth keeps no name of its own. No pairing: `CONFIG_BT_NIMBLE_SECURITY_ENABLE` is off.
 
 ## Remote (`sys_ble_router`, root key `MODULE_ID_BLE`)
 
@@ -77,7 +77,6 @@ The GATT table is read-only here (changed by `provider_ble`); central scanning i
 | `0x02` LIST | R | – | `u8 count`, per service `{u16 uuid, u8 flags (bit 0 primary, bit 1 locked), u8 n}`, then n × `{u16 uuid, u8 flags, u16 tx, name NUL-ended}`: the table as the next `sys_ble_apply` leaves it |
 | `0x03` SCAN | W | `sys_ble_scan_args_t` `{u16 duration_ms}` | – (starts non-blocking scan for boards advertising `adv_service`) |
 | `0x04` SCAN_RESULTS | R | – | `u8 scanning, u8 count`, then count × `{u8 addr_type, u8 addr[6] LE, i8 rssi, char name[16]}` |
-| `0x05` NAME | R / W | `sys_ble_name_t` `{char name[16]}` | `sys_ble_name_t` (persisted in NVS `sys_ble/name`, up to 15 chars; empty resets to default; updates GAP advertising immediately) |
 
 A characteristic's flags: bit 0 WRITE, 1 INDICATE, 2 NOTIFY, 3 FRAMED (`SYS_BLE_CHR_*`). A TX buffer needs NOTIFY or INDICATE (`ERR_CMD_BAD_ARG`); it holds about half its bytes as one item.
 

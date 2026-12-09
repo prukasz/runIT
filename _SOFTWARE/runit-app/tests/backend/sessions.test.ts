@@ -72,12 +72,22 @@ describe('Sessions', () => {
     for (const command of [SESSION_COMMANDS.id, SESSION_COMMANDS.peers, SESSION_COMMANDS.forward]) expect(catalog.service(SESSION_COMMANDS.service).commands.has(command), command).toBe(true)
   })
 
-  it('reads and sets the board id; the descriptor holds it to 0..the last board id', async () => {
+  it('reads and sets the board id and its name; the descriptor holds the id to 0..the last board id', async () => {
     const { board, link } = await connected()
-    board.respond = (r, send) => send(answer(r, r.data[0] === defs.dir.read ? [5] : []))
+    const name = (text: string) => Uint8Array.from({ length: 16 }, (_, i) => text.charCodeAt(i) || 0)
+    const written: Uint8Array[] = []
+    board.respond = (r, send) => {
+      if (r.data[0] === defs.dir.read) return send(answer(r, [5, ...name('pump')]))
+      written.push(r.data)
+      send(answer(r, []))
+    }
     const sessions = new Sessions(link)
+    expect(await sessions.identity()).toEqual({ id: 5, name: 'pump' })
     expect(await sessions.boardId()).toBe(5)
     await sessions.setBoardId(2)
+    expect([...written.at(-1)!.slice(-17)]).toEqual([2, ...name('pump')])
+    await sessions.setIdentity(3, 'valve')
+    expect([...written.at(-1)!.slice(-17)]).toEqual([3, ...name('valve')])
     await expect(sessions.setBoardId(defs.src.boardLast + 1)).rejects.toThrow(/above/)
     await link.close()
   })

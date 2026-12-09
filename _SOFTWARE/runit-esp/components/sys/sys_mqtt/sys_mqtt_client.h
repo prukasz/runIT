@@ -18,6 +18,12 @@
 /** @brief Maksymalna długość identyfikatora klienta MQTT (łącznie z bajtem NUL). */
 #define SYS_MQTT_CLIENT_ID_MAX 32u
 
+/** @brief Maksymalna długość nazwy użytkownika MQTT (łącznie z bajtem NUL). */
+#define SYS_MQTT_CLIENT_USER_MAX 32u
+
+/** @brief Maksymalna długość hasła MQTT (łącznie z bajtem NUL). */
+#define SYS_MQTT_CLIENT_PASS_MAX 64u
+
 /** @brief Domyślny interwał Keep-Alive w sekundach. */
 #define SYS_MQTT_DEFAULT_KEEPALIVE_S 60u
 
@@ -84,6 +90,8 @@ struct sys_mqtt_client {
     sys_mqtt_client_state_t state;          /**< Aktualny stan połączenia klienta. */
     uint16_t packet_id_counter;             /**< Licznik identyfikatorów pakietów MQTT. */
     char client_id[SYS_MQTT_CLIENT_ID_MAX]; /**< Identyfikator klienta (zakończony NUL). */
+    char username[SYS_MQTT_CLIENT_USER_MAX]; /**< Nazwa użytkownika brokera (pusta: brak). */
+    char password[SYS_MQTT_CLIENT_PASS_MAX]; /**< Hasło brokera (puste: brak). */
     uint16_t keepalive_sec;                 /**< Interwał Keep-Alive w sekundach. */
     uint32_t last_activity_time_ms;         /**< Znacznik czasu ostatniej aktywności [ms]. */
     bool ping_outstanding;                  /**< Czy oczekujemy na odpowiedź PINGRESP. */
@@ -142,6 +150,30 @@ err_h sys_mqtt_client_set_transport(sys_mqtt_client_t *self,
  * @return NULL w przypadku sukcesu lub ERR_MQTT_BAD_ARG gdy @p self == NULL.
  */
 err_h sys_mqtt_client_set_keepalive(sys_mqtt_client_t *self, uint16_t keepalive_sec);
+
+/**
+ * @brief Ustawia identyfikator klienta użyty przy następnym CONNECT.
+ * @param self      Wskaźnik na instancję klienta MQTT.
+ * @param client_id Identyfikator (niepusty, długość < SYS_MQTT_CLIENT_ID_MAX).
+ * @return NULL w przypadku sukcesu, ERR_MQTT_BAD_ARG dla błędnych argumentów.
+ */
+err_h sys_mqtt_client_set_client_id(sys_mqtt_client_t *self, const char *client_id);
+
+/**
+ * @brief Ustawia nazwę użytkownika i hasło wysyłane w następnym CONNECT (puste: bez uwierzytelniania).
+ * @param self     Wskaźnik na instancję klienta MQTT.
+ * @param username Nazwa użytkownika (długość < SYS_MQTT_CLIENT_USER_MAX).
+ * @param password Hasło (długość < SYS_MQTT_CLIENT_PASS_MAX).
+ * @return NULL w przypadku sukcesu, ERR_MQTT_BAD_ARG dla błędnych argumentów.
+ */
+err_h sys_mqtt_client_set_credentials(sys_mqtt_client_t *self, const char *username, const char *password);
+
+/**
+ * @brief Zwraca nazwę użytkownika brokera (pusty napis: brak).
+ * @param self Wskaźnik na instancję klienta MQTT.
+ * @return Wskaźnik na napis albo NULL gdy @p self == NULL.
+ */
+const char *sys_mqtt_client_get_username(const sys_mqtt_client_t *self);
 
 /**
  * @brief Zwraca bieżący stan połączenia klienta MQTT.

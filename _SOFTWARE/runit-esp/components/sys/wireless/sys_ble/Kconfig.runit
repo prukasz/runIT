@@ -1,11 +1,5 @@
 menu "sys_ble"
 
-    config SYS_BLE_DEVICE_NAME
-        string "Device name"
-        default "runit"
-        help
-          The GAP name the board advertises.
-
     config SYS_BLE_TASK_PRIO
         int "BLE task priority"
         default 5

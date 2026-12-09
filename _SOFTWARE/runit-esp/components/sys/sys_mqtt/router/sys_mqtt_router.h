@@ -23,15 +23,16 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(sys_mqtt_status_t) == 100u, "sys_mqtt_status_t wire size");
 
-/** @brief CONFIG mirror (100 B): broker endpoint, client ID, and keep-alive interval. */
+/** @brief CONFIG mirror (164 B): broker endpoint, its credentials, and keep-alive interval. The client ID is the board's name. */
 typedef struct __attribute__((packed)) {
   char broker_host[SYS_MQTT_PROVIDER_HOST_MAX];    /**< Broker hostname or IPv4 (1..63 chars, NUL-terminated) */
   uint16_t broker_port;                            /**< Broker TCP port (1..65535) */
-  char client_id[SYS_MQTT_CLIENT_ID_MAX];          /**< MQTT client ID (0..31 chars; empty keeps current) */
+  char username[SYS_MQTT_CLIENT_USER_MAX];         /**< Broker user name (0..31 chars; empty: no authentication) */
+  char password[SYS_MQTT_CLIENT_PASS_MAX];         /**< Broker password (0..63 chars; a read answers it empty) */
   uint16_t keepalive_sec;                          /**< Keep-Alive interval in seconds (0 = disabled) */
 } sys_mqtt_config_t;
 
-_Static_assert(sizeof(sys_mqtt_config_t) == 100u, "sys_mqtt_config_t wire size");
+_Static_assert(sizeof(sys_mqtt_config_t) == 164u, "sys_mqtt_config_t wire size");
 
 /**
  * @brief MQTT router command table: X(P, OP_NAME, op code, key_t, value_t, flags) (cmd_table.h).

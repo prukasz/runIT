@@ -282,7 +282,7 @@ MUST_USE err_h sys_mqtt_client_set_unsubscribe_callback(sys_mqtt_client_t *self,
 ```c
 MUST_USE err_h sys_mqtt_client_connect(sys_mqtt_client_t *self, const char *broker_ip, uint16_t port);
 ```
-- **Działanie:** Pobiera muteks nadawczy, buduje w `tx_buffer` pakiet `CONNECT` (Clean Session = 1, Keep-Alive, `client_id`), wysyła go przez `transport_ops->send()` i zwalnia muteks. Przestawia stan na `SYS_MQTT_STATE_CONNECTING`.
+- **Działanie:** Pobiera muteks nadawczy, buduje w `tx_buffer` pakiet `CONNECT` (Clean Session = 1, Keep-Alive, `client_id`, a gdy ustawiono dane logowania (`sys_mqtt_client_set_credentials`) także nazwa użytkownika i hasło; hasło tylko z nazwą użytkownika), wysyła go przez `transport_ops->send()` i zwalnia muteks. Przestawia stan na `SYS_MQTT_STATE_CONNECTING`.
 - **Zwraca:** `NULL` po wysłaniu; `ERR_MQTT_BAD_ARG`, `ERR_MQTT_MUTEX_TIMEOUT`, `ERR_MQTT_TRANSPORT`.
 
 ```c
@@ -370,8 +370,8 @@ MUST_USE err_h sys_mqtt_decode_remaining_length(const uint8_t *buf, size_t len, 
 
 #### 2. Enkodery ramek sterujących (Serializery / Frame Builders)
 ```c
-MUST_USE err_h sys_mqtt_build_connect(uint8_t *buf, size_t buf_sz, const char *client_id,
-                                      uint16_t keepalive_s, bool clean_session, size_t *out_len);
+MUST_USE err_h sys_mqtt_build_connect(uint8_t *buf, size_t buf_sz, const char *client_id, const char *username,
+                                      const char *password, uint16_t keepalive_s, bool clean_session, size_t *out_len);
 
 MUST_USE err_h sys_mqtt_build_publish(uint8_t *buf, size_t buf_sz, const char *topic,
                                       const uint8_t *payload, size_t payload_len,

@@ -1,0 +1,15 @@
+{
+  "sources": [
+    "sys_mqtt_codec.c"
+  ],
+  "tests": [
+    "host/test_sys_mqtt_codec.c"
+  ],
+  "includes": [
+    "errors"
+  ],
+  "config": "host/sys_mqtt_host_config.h",
+  "deps": [
+    "errors"
+  ]
+}

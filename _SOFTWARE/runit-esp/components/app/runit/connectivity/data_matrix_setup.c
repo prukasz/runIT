@@ -1,6 +1,10 @@
 #include "runit_connectivity.h"
 
+#include <stdio.h>
+
+#include "board_id.h"
 #include "errors_id.h"
+#include "esp_mac.h"
 #include "kconfig/sys_mqtt.h"
 #include "kconfig/sys_session.h"
 #include "kconfig/sys_system.h"
@@ -38,16 +42,11 @@ static const provider_ble_cfg_t k_ble_logs = {
     .svc = RUNIT_BLE_SERVICE, .chr = RUNIT_BLE_LOGS, .name = "logs"};
 static const provider_ble_cfg_t k_ble_telemetry = {
     .svc = RUNIT_BLE_SERVICE, .chr = RUNIT_BLE_TELEMETRY, .name = "telemetry"};
-static const sys_mqtt_provider_cfg_t k_mqtt = {
-    .pub_topic = RUNIT_MQTT_TOPIC_SESSION_TX, .sub_topic = RUNIT_MQTT_TOPIC_SESSION_RX,
-    .flags = PROVIDER_MQTT_FRAMED, .rx_flags = CMD_SEND_NOWAIT};
-static const sys_mqtt_provider_cfg_t k_mqtt_bridge = {
-    .pub_topic = RUNIT_MQTT_TOPIC_BRIDGE_TX, .sub_topic = RUNIT_MQTT_TOPIC_BRIDGE_RX,
-    .flags = PROVIDER_MQTT_FRAMED, .rx_flags = CMD_SEND_NOWAIT};
-static const sys_mqtt_provider_cfg_t k_mqtt_logs = {
-    .pub_topic = RUNIT_MQTT_TOPIC_LOGS, .sub_topic = "", .flags = 0u, .rx_flags = 0u};
-static const sys_mqtt_provider_cfg_t k_mqtt_telemetry = {
-    .pub_topic = RUNIT_MQTT_TOPIC_TELEMETRY, .sub_topic = "", .flags = 0u, .rx_flags = 0u};
+// The MQTT providers' configs: their topics hold the board's MAC, so they are made at boot (mqtt_topics).
+static sys_mqtt_provider_cfg_t k_mqtt = {.flags = PROVIDER_MQTT_FRAMED, .rx_flags = CMD_SEND_NOWAIT};
+static sys_mqtt_provider_cfg_t k_mqtt_bridge = {.flags = PROVIDER_MQTT_FRAMED, .rx_flags = CMD_SEND_NOWAIT};
+static sys_mqtt_provider_cfg_t k_mqtt_logs = {.flags = 0u, .rx_flags = 0u};
+static sys_mqtt_provider_cfg_t k_mqtt_telemetry = {.flags = 0u, .rx_flags = 0u};
 
 // A provider of the board's own: its id, its type and the driver's CREATE config.
 typedef struct {
@@ -163,6 +162,21 @@ static err_h on_app_gone(const sys_event_t* event, void* ctx) {
   return NULL;
 }
 
+// The MQTT topics of this board: its Bluetooth MAC in each, so the app finds it by the address it knows it by.
+static err_h mqtt_topics(void) {
+  uint8_t mac[6];
+  ERR_TRY_ESP(esp_read_mac(mac, ESP_MAC_BT));
+  char text[13];
+  snprintf(text, sizeof(text), "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  snprintf(k_mqtt.pub_topic, sizeof(k_mqtt.pub_topic), RUNIT_MQTT_TOPIC_SESSION, text);
+  snprintf(k_mqtt.sub_topic, sizeof(k_mqtt.sub_topic), RUNIT_MQTT_TOPIC_SESSION, text);
+  snprintf(k_mqtt_bridge.pub_topic, sizeof(k_mqtt_bridge.pub_topic), RUNIT_MQTT_TOPIC_BRIDGE, text);
+  snprintf(k_mqtt_bridge.sub_topic, sizeof(k_mqtt_bridge.sub_topic), RUNIT_MQTT_TOPIC_BRIDGE, text);
+  snprintf(k_mqtt_logs.pub_topic, sizeof(k_mqtt_logs.pub_topic), RUNIT_MQTT_TOPIC_LOGS, text);
+  snprintf(k_mqtt_telemetry.pub_topic, sizeof(k_mqtt_telemetry.pub_topic), RUNIT_MQTT_TOPIC_TELEMETRY, text);
+  return NULL;
+}
+
 // The board's data (RUNIT.MD "The board's data"): the providers, the sessions and their links, then BLE, once its
 // characteristics are in the table. The modules' ports are registered by their modules before (runit.c).
 err_h runit_data_matrix_setup(void) {
@@ -172,8 +186,10 @@ err_h runit_data_matrix_setup(void) {
   if (CONFIG_SYS_WIFI_DEFAULT_SSID[0] != '\0') {
     ERR_TRY(sys_wifi_configure(&s_wifi, CONFIG_SYS_WIFI_DEFAULT_SSID, CONFIG_SYS_WIFI_DEFAULT_PASSWORD));
   }
-  ERR_TRY(sys_mqtt_client_init(&s_mqtt, sys_mqtt_provider_get_transport_ops(), &s_wifi,
-                               CONFIG_SYS_MQTT_DEFAULT_CLIENT_ID));
+  ERR_TRY(mqtt_topics());
+  char name[BOARD_NAME_SIZE];
+  board_name(name);  // the client's id: the provider takes the board's name again at each connect
+  ERR_TRY(sys_mqtt_client_init(&s_mqtt, sys_mqtt_provider_get_transport_ops(), &s_wifi, name));
   ERR_TRY(sys_mqtt_provider_init(&s_wifi, &s_mqtt, CONFIG_SYS_MQTT_DEFAULT_BROKER_HOST,
                                  CONFIG_SYS_MQTT_DEFAULT_BROKER_PORT));
   ERR_TRY(sys_ble_service_create(RUNIT_BLE_SERVICE, true));  // the providers' characteristics join it

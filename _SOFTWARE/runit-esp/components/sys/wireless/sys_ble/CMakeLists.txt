@@ -6,6 +6,6 @@ idf_component_register(
     INCLUDE_DIRS "." "errors" "router"
     PRIV_INCLUDE_DIRS "internal"
     REQUIRES errors cmd router
-    PRIV_REQUIRES bt utils log esp_ringbuf nvs_store
+    PRIV_REQUIRES bt utils log esp_ringbuf board_id sys_event sys_session
     WHOLE_ARCHIVE
 )

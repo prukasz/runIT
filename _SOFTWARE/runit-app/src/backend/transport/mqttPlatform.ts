@@ -8,38 +8,49 @@ import type { BleChannel, BleDeviceRef, BlePlatform, OpenHandlers, OpenSpec } fr
  * `BlePlatform` implementation over MQTT (`MqttClient`), so `RunitLink`, `Services`, `Watches`, `ErrorLog` and every screen
  * work identically over MQTT as they do over BLE.
  *
- * Topic convention (matching firmware `runit_ids.h` and `sys_mqtt_provider.c`):
- *   - Session (bidirectional, whole runIT frames): `session/{boardName}`
- *   - Raw logs (board -> app):                     `session/{boardName}/logs`
- *   - Raw telemetry (board -> app):                `session/{boardName}/telemetry`
- *   - Board-to-board bridge:                       `session/{boardName}/bridge`
+ * Topic convention (matching firmware `runit_ids.h` and `sys_mqtt_provider.c`; `{mac}` is the board's Bluetooth address, 12
+ * lower-case hex digits, so a board's topics hold no name that can be changed or clash):
+ *   - Session (bidirectional, whole runIT frames): `runit/session/{mac}/{sid}`, `{sid}` random per connection of the app: the
+ *     board listens on `runit/session/{mac}/+` and answers on the sub-topic the request came from, so two apps never meet
+ *   - Raw logs (board -> app):                     `runit/logs/{mac}`
+ *   - Raw telemetry (board -> app):                `runit/telemetry/{mac}`
+ *   - Board-to-board bridge:                       `runit/bridge/{mac}`
  *
  * Because `RunitLink` speaks BLE-fragmented packets on `defs.gatt.session` while `sys_mqtt_provider` publishes whole runIT
  * frames directly on MQTT, `MqttPlatform` reassembles outgoing fragments before PUBLISH and fragments incoming PUBLISHes
- * before handing them to `handlers.onPacket`. Self-echo on the shared `session/{boardName}` topic is dropped by comparing
- * `cmd_hdr_t.src` (byte 1) against the client's source ID (`0xF0..0xFC`).
+ * before handing them to `handlers.onPacket`. Self-echo is dropped by comparing `cmd_hdr_t.src` (byte 1) against the client's
+ * source ID (`0xF0..0xFC`).
  */
 
-/** Default board name when none is specified (`CONFIG_SYS_BLE_DEVICE_NAME`). */
-export const DEFAULT_MQTT_BOARD_NAME = 'runit'
+const MAC_DIGITS = 12
 
-/** Normalises a board name into a clean single-level MQTT topic segment. */
-export const normalMqttBoardName = (name: string | undefined): string => {
-  const cleaned = (name ?? '').trim().replace(/[+#/]+/g, '-').replace(/\s+/g, '_')
-  return cleaned || DEFAULT_MQTT_BOARD_NAME
+/** A board's Bluetooth address (`AA:BB:CC:DD:EE:FF`, with `-` or none) as its topics write it (12 lower-case hex digits); undefined when it is not one. */
+export const mqttMac = (address: string | undefined): string | undefined => {
+  const digits = (address ?? '').replace(/[:-]/g, '').trim().toLowerCase()
+  return digits.length === MAC_DIGITS && /^[0-9a-f]+$/.test(digits) ? digits : undefined
 }
 
-/** Session topic for a board: `session/{boardName}`. */
-export const mqttSessionTopic = (boardName: string | undefined): string => `session/${normalMqttBoardName(boardName)}`
+/** A random id for one connection of the app (the last level of its session topic): 8 lower-case hex digits. */
+export const randomSessionId = (): string => {
+  const bytes = new Uint8Array(4)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
 
-/** Raw logs topic for a board: `session/{boardName}/logs`. */
-export const mqttLogsTopic = (boardName: string | undefined): string => `${mqttSessionTopic(boardName)}/logs`
+/** What a board listens on for its sessions: `runit/session/{mac}/+`. */
+export const mqttSessionFilter = (mac: string): string => `runit/session/${mac}/+`
 
-/** Raw telemetry topic for a board: `session/{boardName}/telemetry`. */
-export const mqttTelemetryTopic = (boardName: string | undefined): string => `${mqttSessionTopic(boardName)}/telemetry`
+/** One session of an app with a board: `runit/session/{mac}/{sid}`. */
+export const mqttSessionTopic = (mac: string, sid: string): string => `runit/session/${mac}/${sid}`
 
-/** Board-to-board bridge topic for a board: `session/{boardName}/bridge`. */
-export const mqttBridgeTopic = (boardName: string | undefined): string => `${mqttSessionTopic(boardName)}/bridge`
+/** Raw logs topic for a board: `runit/logs/{mac}`. */
+export const mqttLogsTopic = (mac: string): string => `runit/logs/${mac}`
+
+/** Raw telemetry topic for a board: `runit/telemetry/{mac}`. */
+export const mqttTelemetryTopic = (mac: string): string => `runit/telemetry/${mac}`
+
+/** Board-to-board bridge topic for a board: `runit/bridge/{mac}`. */
+export const mqttBridgeTopic = (mac: string): string => `runit/bridge/${mac}`
 
 /** Fixed system MQTT provider IDs matching `runit_ids.h`. */
 export const MQTT_PROVIDER_IDS = {
@@ -61,8 +72,10 @@ export const MQTT_TOPIC_WIRE_SIZE = 64
 export interface MqttPlatformOptions {
   /** Optional hook called by `open()` when the broker is not connected yet (auto-connects before opening the session). */
   readonly ensureConnected?: () => Promise<void>
-  /** Board name returned by `requestDevice()` when invoked without an explicit board ref. */
-  readonly getBoardName?: () => string
+  /** The board `requestDevice()` names: its address (any form `mqttMac` reads) and its name for the screens. */
+  readonly getBoard?: () => { readonly address: string | undefined; readonly name: string }
+  /** The id of a session (default `randomSessionId`). */
+  readonly sessionId?: () => string
 }
 
 export class MqttPlatform implements BlePlatform {
@@ -74,9 +87,12 @@ export class MqttPlatform implements BlePlatform {
     private readonly options: MqttPlatformOptions = {},
   ) {}
 
+  /** The board is its address: `mqtt:{mac}`. */
   async requestDevice(): Promise<BleDeviceRef> {
-    const name = normalMqttBoardName(this.options.getBoardName?.())
-    return { id: `mqtt:${name}`, name }
+    const board = this.options.getBoard?.()
+    const mac = mqttMac(board?.address)
+    if (!mac) throw new Error("The board's address is not known: connect it once over Bluetooth, or enter it.")
+    return { id: `mqtt:${mac}`, name: board?.name || mac }
   }
 
   async knownDevices(): Promise<readonly BleDeviceRef[]> {
@@ -93,10 +109,11 @@ export class MqttPlatform implements BlePlatform {
       if (!this.client.connected) throw new Error('Connect to an MQTT broker first.')
     }
 
-    const boardName = normalMqttBoardName(device.name ?? device.id.replace(/^mqtt:/, ''))
-    const sessionTopic = mqttSessionTopic(boardName)
-    const logsTopic = mqttLogsTopic(boardName)
-    const telemetryTopic = mqttTelemetryTopic(boardName)
+    const mac = mqttMac(device.id.replace(/^mqtt:/, ''))
+    if (!mac) throw new Error("The board's address is not known: connect it once over Bluetooth, or enter it.")
+    const sessionTopic = mqttSessionTopic(mac, (this.options.sessionId ?? randomSessionId)())
+    const logsTopic = mqttLogsTopic(mac)
+    const telemetryTopic = mqttTelemetryTopic(mac)
     const wantLogs = spec.optional?.includes(this.defs.gatt.logs) ?? false
     const wantTelemetry = spec.optional?.includes(this.defs.gatt.telemetry) ?? false
 
@@ -124,7 +141,7 @@ export class MqttPlatform implements BlePlatform {
       unsubs.push(await this.client.subscribe(sessionTopic, (_topic, payload) => {
         if (closed || payload.length < this.defs.frameHead) return
         const src = payload[1]!
-        // Drop our own frames echoed back by the MQTT 3.1.1 broker on the shared `session/{board}` topic.
+        // Drop our own frames echoed back by the MQTT 3.1.1 broker on the session topic.
         if (clientSrc !== undefined) {
           if (src === clientSrc) return
         } else if (src >= this.defs.src.clientFirst && src <= this.defs.src.clientLast) {

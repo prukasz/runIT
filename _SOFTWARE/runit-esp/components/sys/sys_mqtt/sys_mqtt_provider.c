@@ -46,9 +46,14 @@ typedef struct {
     uint8_t rx_flags;
 } sys_mqtt_prov_inst_t;
 
+/* A topic ending in "/+" holds one level a peer picks: a filter on the way in, and on the way out the level of the last
+ * message the provider received (a session's id), so each reply goes to the one it answers. */
+#define MQTT_PEER_MAX 24u
+
 typedef struct {
     char pub_topic[SYS_MQTT_PROVIDER_TOPIC_MAX];
     char sub_topic[SYS_MQTT_PROVIDER_TOPIC_MAX];
+    char peer[MQTT_PEER_MAX]; /* the level a "/+" topic has taken from the last message in; "" until one comes */
     bool in_use;
 } sys_mqtt_provider_driver_t;
 
@@ -406,6 +411,23 @@ static err_h validate_tx_args(const sys_data_provider_t *self, const uint8_t *da
     return NULL;
 }
 
+static bool topic_is_wild(const char *topic)
+{
+    size_t len = strlen(topic);
+    return len >= 2u && topic[len - 2u] == '/' && topic[len - 1u] == '+';
+}
+
+/* The level `topic` has where `filter` ("a/b/+") has its "+", or NULL when it is not a topic of that filter. */
+static const char *wild_level(const char *filter, const char *topic)
+{
+    size_t head = strlen(filter) - 1u;
+    if (strncmp(filter, topic, head) != 0) {
+        return NULL;
+    }
+    const char *level = &topic[head];
+    return (level[0] != '\0' && strchr(level, '/') == NULL && strlen(level) < MQTT_PEER_MAX) ? level : NULL;
+}
+
 static sys_data_provider_t *find_provider_by_sub_topic(const char *topic, uint8_t *out_rx_flags,
                                                        bool *out_same_topic)
 {
@@ -415,9 +437,15 @@ static sys_data_provider_t *find_provider_by_sub_topic(const char *topic, uint8_
     }
     xSemaphoreTake(s_mgr.mutex, portMAX_DELAY);
     for (size_t i = 0u; i < CONFIG_SYS_MQTT_PROVIDERS_MAX; i++) {
-        if (s_mgr.drivers[i].in_use && s_mgr.providers[i] != NULL &&
-            s_mgr.drivers[i].sub_topic[0] != '\0' &&
-            strcmp(s_mgr.drivers[i].sub_topic, topic) == 0) {
+        sys_mqtt_provider_driver_t *drv = &s_mgr.drivers[i];
+        if (!drv->in_use || s_mgr.providers[i] == NULL || drv->sub_topic[0] == '\0') {
+            continue;
+        }
+        const char *level = topic_is_wild(drv->sub_topic) ? wild_level(drv->sub_topic, topic) : NULL;
+        if (level != NULL || strcmp(drv->sub_topic, topic) == 0) {
+            if (level != NULL) {
+                strcpy(drv->peer, level);
+            }
             target = s_mgr.providers[i];
             if (out_rx_flags != NULL) {
                 *out_rx_flags = ((const sys_mqtt_prov_inst_t *)target)->rx_flags;
@@ -524,8 +552,19 @@ static bool lookup_pub_topic(uint8_t provider_id, char *out_topic, size_t out_sz
     xSemaphoreTake(s_mgr.mutex, portMAX_DELAY);
     size_t slot = find_slot_by_id_locked(provider_id);
     if (slot < CONFIG_SYS_MQTT_PROVIDERS_MAX && s_mgr.drivers[slot].pub_topic[0] != '\0') {
-        memcpy(out_topic, s_mgr.drivers[slot].pub_topic, out_sz);
-        found = true;
+        const sys_mqtt_provider_driver_t *drv = &s_mgr.drivers[slot];
+        if (!topic_is_wild(drv->pub_topic)) {
+            memcpy(out_topic, drv->pub_topic, out_sz);
+            found = true;
+        } else if (drv->peer[0] != '\0') {
+            /* "a/b/+" with the level of the last message in. */
+            size_t head = strlen(drv->pub_topic) - 1u;
+            if (head + strlen(drv->peer) < out_sz) {
+                memcpy(out_topic, drv->pub_topic, head);
+                strcpy(&out_topic[head], drv->peer);
+                found = true;
+            }
+        }
     }
     xSemaphoreGive(s_mgr.mutex);
     return found;
@@ -616,7 +655,13 @@ static void step_connecting_tcp(void)
     port = s_mgr.broker_port;
     xSemaphoreGive(s_mgr.mutex);
 
-    err_h err = sys_wifi_socket_open(s_mgr.wifi, host, port);
+    /* The client's id is the board's name, as it is now. */
+    char name[BOARD_NAME_SIZE];
+    board_name(name);
+    err_h err = sys_mqtt_client_set_client_id(s_mgr.mqtt, name);
+    if (err == NULL) {
+        err = sys_wifi_socket_open(s_mgr.wifi, host, port);
+    }
     if (err == NULL) {
         err = sys_mqtt_client_connect(s_mgr.mqtt);
     }
@@ -950,7 +995,7 @@ void sys_mqtt_provider_on_message(void *ctx, const char *topic, const uint8_t *p
     bool same_topic = false;
     sys_data_provider_t *target = find_provider_by_sub_topic(topic, &rx_flags, &same_topic);
     if (target != NULL) {
-        /* When pub and sub share one topic (e.g. "session/{board}"), the MQTT 3.1.1 broker echoes
+        /* When pub and sub share one topic (e.g. "runit/session/{mac}/+"), the MQTT 3.1.1 broker echoes
          * our own published frames back to us; drop framed self-echoes by comparing hdr.src. */
         if (same_topic &&
             (__atomic_load_n(&target->state, __ATOMIC_RELAXED) & SYS_DATA_PROVIDER_STATE_FRAMED) !=

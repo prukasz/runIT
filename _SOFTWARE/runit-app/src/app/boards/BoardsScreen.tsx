@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeftRight, Bluetooth, Cable, Cpu, Plus, Radar, Trash2, Unplug } from 'lucide-react'
-import { bleScanRead, bleScanStart } from '@backend'
+import { bleScanRead, bleScanStart, Sessions } from '@backend'
 import type { RunitLink, ScannedBleBoard, Services } from '@backend'
 import { ActionRow, Button, Card, CardStack, FieldError, FormRow, PageShell, ScreenNote, SelectField, TextField, errorText, useErrorToast } from '@ui/components'
 import type { ProjectState } from '../project/useProject'
@@ -10,7 +10,7 @@ import type { RemoteBoard, RemotesState } from '../remote/useRemotes'
 import { linkName } from '../remote/remote'
 import { bundledId, bundledProfiles, entryOf } from '../devices/profileLibrary'
 import { useProfileLibrary } from '../devices/profileStore'
-import { addBoard, boardProblems, devicesOn, forgetBoard, withBoardLink } from './boards'
+import { addBoard, BOARD_NAME_MAX, boardNameError, boardProblems, devicesOn, forgetBoard, withBoardLink } from './boards'
 import type { LinkedBoard } from './useBoards'
 
 /*
@@ -48,44 +48,44 @@ export function BoardsScreen({ project, link, services, connected, viewId, bleAd
   const ownId = connected ? link.session?.boardId : undefined
   const shownAddress = bleAddress ?? project.project.bleAddress
 
-  const [bleName, setBleName] = useState(project.project.bleName ?? '')
-  const [savedBleName, setSavedBleName] = useState(project.project.bleName ?? '')
+  const [boardName, setBoardName] = useState(project.project.boardName ?? '')
+  const [savedBoardName, setSavedBoardName] = useState(project.project.boardName ?? '')
   const [savingName, setSavingName] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [scanned, setScanned] = useState<readonly ScannedBleBoard[] | undefined>()
 
-  // Read this board's BLE advertising name whenever connected; offline, show the name remembered in the project.
+  // Read this board's name whenever connected; offline, show the name remembered in the project.
   useEffect(() => {
     if (!connected) {
-      const remembered = project.project.bleName ?? ''
-      setBleName(remembered)
-      setSavedBleName(remembered)
+      const remembered = project.project.boardName ?? ''
+      setBoardName(remembered)
+      setSavedBoardName(remembered)
       return
     }
     let alive = true
-    services.call('BLE', 'NAME', undefined, { side: 'read', label: 'BLE NAME' }).then(
-      ({ value }) => {
-        if (!alive || !value || typeof value !== 'object') return
-        const name = String((value as Record<string, unknown>).name ?? '')
-        setBleName(name)
-        setSavedBleName(name)
+    new Sessions(link, services).identity().then(
+      ({ name }) => {
+        if (!alive) return
+        setBoardName(name)
+        setSavedBoardName(name)
       },
       () => undefined,
     )
     return () => { alive = false }
-  }, [connected, services, project.project.bleName])
+  }, [connected, link, services, project.project.boardName])
 
-  const saveBleName = async () => {
-    const trimmed = bleName.trim()
-    if (!connected || trimmed === savedBleName) return
+  const nameError = boardName.trim() === savedBoardName ? undefined : boardNameError(project.project, boardName, 'main')
+  const saveBoardName = async () => {
+    const trimmed = boardName.trim()
+    if (!connected || ownId === undefined || trimmed === savedBoardName || boardNameError(project.project, trimmed, 'main')) return
     setSavingName(true)
     try {
-      await services.call('BLE', 'NAME', { name: trimmed }, { side: 'write', label: 'BLE NAME' })
-      const { value } = await services.call('BLE', 'NAME', undefined, { side: 'read', label: 'BLE NAME' })
-      const actual = value && typeof value === 'object' ? String((value as Record<string, unknown>).name ?? trimmed) : trimmed
-      setBleName(actual)
-      setSavedBleName(actual)
-      project.edit((p) => (p.bleName === actual ? p : { ...p, bleName: actual }), 'ble-name')
+      const sessions = new Sessions(link, services)
+      await sessions.setIdentity(ownId, trimmed)
+      const { name } = await sessions.identity()
+      setBoardName(name)
+      setSavedBoardName(name)
+      project.edit((p) => (p.boardName === name ? p : { ...p, boardName: name }), 'board-name')
     } catch (e) {
       showError(errorText(e))
     } finally {
@@ -179,8 +179,11 @@ export function BoardsScreen({ project, link, services, connected, viewId, bleAd
           </ActionRow>
         )}
       >
-        <FormRow label="Name">
-          <TextField aria-label="Board name" value={b.name} onChange={(event) => setBoard(b.id, { name: event.target.value }, `board-name:${b.id}`)} />
+        <FormRow label="Name" note="The name the board announces over Bluetooth and MQTT: written to it when it is linked.">
+          <TextField aria-label="Board name" maxLength={BOARD_NAME_MAX} value={b.name}
+            onChange={(event) => setBoard(b.id, { name: event.target.value }, `board-name:${b.id}`)}
+            onBlur={() => { if (remote && up && !boardNameError(project.project, b.name, b.id)) void new Sessions(remote.link).setIdentity(b.id, b.name.trim()).catch((e) => showError(errorText(e))) }} />
+          {boardNameError(project.project, b.name, b.id) && <FieldError>{boardNameError(project.project, b.name, b.id)}</FieldError>}
         </FormRow>
         <FormRow label="Board ID" note="Given by the app.">
           <span>{b.id}</span>
@@ -225,17 +228,18 @@ export function BoardsScreen({ project, link, services, connected, viewId, bleAd
             <span>{ownId ?? viewId ?? project.project.boardId ?? '-'}</span>
           </FormRow>
           <FormRow
-            label="BLE name"
-            note={connected ? 'Advertising name over Bluetooth (up to 15 characters, saved on the board).' : 'Connect the board to change its BLE name.'}
+            label="Name"
+            note={connected ? 'The name the board announces over Bluetooth and MQTT (up to 15 characters, saved on the board with its id). No two boards of a project share one.' : 'Connect the board to change its name.'}
           >
             <ActionRow inline>
-              <TextField aria-label="BLE name" maxLength={15} disabled={!connected || savingName} value={bleName}
-                onChange={(event) => setBleName(event.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Enter') void saveBleName() }} />
-              <Button size="sm" disabled={!connected || savingName || bleName.trim() === savedBleName} onClick={() => void saveBleName()}>
+              <TextField aria-label="Board name" maxLength={BOARD_NAME_MAX} disabled={!connected || savingName} value={boardName}
+                onChange={(event) => setBoardName(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter') void saveBoardName() }} />
+              <Button size="sm" disabled={!connected || savingName || boardName.trim() === savedBoardName || !!nameError} onClick={() => void saveBoardName()}>
                 Save
               </Button>
             </ActionRow>
+            {nameError && <FieldError>{nameError}</FieldError>}
           </FormRow>
           {shownAddress && (
             <FormRow label="BLE address" note="Remembered in the project.">

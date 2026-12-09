@@ -145,6 +145,28 @@ export interface ProjectSettings {
 
 export const emptySettings = (): ProjectSettings => ({ values: {}, tables: {} })
 
+/** The Wi-Fi network a board joins, as its project keeps it (each board has its own, so it sits in the board's project). */
+export interface ProjectWifi {
+  readonly ssid: string
+  /** Kept as written in the project file: empty for an open network. */
+  readonly password: string
+}
+
+/**
+ * The MQTT broker the project's boards and the app meet on, as the project keeps it. The app reaches it by raw TCP (`host`, `port`,
+ * the desktop app) or by WebSocket (`wsUrl`, a browser); a board reaches it by TCP. `username` and `password` are the broker's login
+ * (generic MQTT user and password), both empty for a broker that lets anyone in. They sit in the project file as written.
+ */
+export interface ProjectMqtt {
+  readonly host: string
+  readonly port: number
+  readonly wsUrl: string
+  readonly username: string
+  readonly password: string
+}
+
+export const DEFAULT_PROJECT_MQTT: ProjectMqtt = { host: '127.0.0.1', port: 1883, wsUrl: 'ws://localhost:9001', username: '', password: '' }
+
 export interface ProjectFile {
   readonly name: string
   readonly program: Project
@@ -173,12 +195,16 @@ export interface ProjectFile {
   readonly screens?: ProjectScreens
   /** Whether Write saves the compiled VM program to start automatically at boot (default: true). */
   readonly autorun?: boolean
+  /** The Wi-Fi this board joins (Project: Wi-Fi / MQTT). Absent: none set. */
+  readonly wifi?: ProjectWifi
+  /** The MQTT broker the project uses (the main board's project holds it for all). Absent: the defaults (`DEFAULT_PROJECT_MQTT`). */
+  readonly mqtt?: ProjectMqtt
   /** This board's id (`SYS_SESSION_ID`): read from the board when it connects, written to it when the user gives another. */
   readonly boardId?: number
   /** This board's BLE MAC address (`AA:BB:CC:DD:EE:FF`), remembered when connected. */
   readonly bleAddress?: string
-  /** This board's BLE advertising name (`BLE NAME`), remembered when connected or changed. */
-  readonly bleName?: string
+  /** This board's name: the board keeps it with its id (`SYS_SESSION_ID`) and gives it to Bluetooth and MQTT; unique in the project. */
+  readonly boardName?: string
   /**
    * This board's links to the other boards: each kept up whenever this board is connected (a BLE one also stored on the board,
    * `SYS_ACTIONS_ID_LINKS`, so it reconnects by itself after a reset). Absent: none.
@@ -210,7 +236,7 @@ export const emptyProject = (name = 'Untitled'): ProjectFile => ({ name, program
 const PROFILE_PARTS: Readonly<Record<keyof ProjectFile, boolean>> = {
   name: true, devices: true, pinAliases: true, reservedPins: true, power: true, platform: true,
   program: false, boardDefaults: false, actions: false, providerNames: false, settings: false, canvas: false, powerDisplay: false,
-  powerManager: false, screens: false, autorun: false, boardId: false, bleAddress: false, bleName: false, links: false, boards: false, profile: false,
+  powerManager: false, screens: false, autorun: false, wifi: false, mqtt: false, boardId: false, bleAddress: false, boardName: false, links: false, boards: false, profile: false,
 }
 
 /**
@@ -276,6 +302,22 @@ const isBleLink = (l: unknown): l is BleBoardLink => isObject(l)
 const isLink = (l: unknown): l is BoardLink => isObject(l) && (l.board === undefined || Number.isInteger(l.board))
   && ((l.kind === 'uart' && isWire(l.wire)) || (l.kind === 'ble' && isBleLink(l.link)))
 
+const readWifi = (raw: unknown): ProjectWifi | 'bad' | undefined => {
+  if (raw === undefined) return undefined
+  return isObject(raw) && typeof raw.ssid === 'string' && typeof raw.password === 'string' ? { ssid: raw.ssid, password: raw.password } : 'bad'
+}
+
+/** A broker's fields not given fall back to the defaults; one given with the wrong type is not readable. */
+const readMqtt = (raw: unknown): ProjectMqtt | 'bad' | undefined => {
+  if (raw === undefined) return undefined
+  if (!isObject(raw)) return 'bad'
+  const text = (key: keyof ProjectMqtt): string | 'bad' => raw[key] === undefined ? String(DEFAULT_PROJECT_MQTT[key]) : typeof raw[key] === 'string' ? raw[key] : 'bad'
+  const port = raw.port === undefined ? DEFAULT_PROJECT_MQTT.port : raw.port
+  const host = text('host'), wsUrl = text('wsUrl'), username = text('username'), password = text('password')
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535 || [host, wsUrl, username, password].includes('bad')) return 'bad'
+  return { host, port, wsUrl, username, password }
+}
+
 /** A project's contents (the file's, or a board's `project` inside it). */
 const readProject = (data: Record<string, unknown>): ParseResult => {
   const program = data.program
@@ -313,9 +355,13 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
   if (data.bleAddress !== undefined && (typeof data.bleAddress !== 'string' || !BLE_MAC_RE.test(data.bleAddress.trim()))) {
     return { ok: false, error: "This board's BLE address in the project is not a valid MAC address." }
   }
-  if (data.bleName !== undefined && typeof data.bleName !== 'string') {
+  if (data.boardName !== undefined && typeof data.boardName !== 'string') {
     return { ok: false, error: "This board's BLE name in the project is not text." }
   }
+  const wifi = readWifi(data.wifi)
+  if (wifi === 'bad') return { ok: false, error: "This board's Wi-Fi in the project is not readable (an SSID and a password, both text)." }
+  const mqtt = readMqtt(data.mqtt)
+  if (mqtt === 'bad') return { ok: false, error: "The MQTT broker in the project is not readable (a host, a port from 1 to 65535, a WebSocket URL, a user and a password)." }
   const links = data.links ?? []
   if (!Array.isArray(links) || !links.every(isLink)) return { ok: false, error: 'The links to the other boards are not readable (each a UART with its pins and rate, or a BLE address).' }
   // A board's own project is read like the file's: its mistakes are the project's, named after the board.
@@ -350,9 +396,11 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
     ...((() => { const screens = readScreens(data.screens); return screens && screens.objects.length > 0 ? { screens } : {} })()),
     ...(typeof data.autorun === 'boolean' ? { autorun: data.autorun } : {}),
     ...(data.powerManager === true ? { powerManager: true } : {}),
+    ...(wifi ? { wifi } : {}),
+    ...(mqtt ? { mqtt } : {}),
     ...(data.boardId !== undefined ? { boardId: data.boardId as number } : {}),
     ...(typeof data.bleAddress === 'string' ? { bleAddress: data.bleAddress.trim().toUpperCase().replace(/-/g, ':') } : {}),
-    ...(typeof data.bleName === 'string' && data.bleName.trim() ? { bleName: data.bleName.trim() } : {}),
+    ...(typeof data.boardName === 'string' && data.boardName.trim() ? { boardName: data.boardName.trim() } : {}),
     ...(links.length > 0 ? { links: links as BoardLink[] } : {}),
     ...(boards.length > 0 ? { boards } : {}),
     ...(Array.isArray(data.reservedPins) && data.reservedPins.every((r) => isObject(r) && Number.isInteger(r.device) && Number.isInteger(r.pin) && typeof r.label === 'string') ? { reservedPins: data.reservedPins as unknown as ProfileReservedPin[] } : {}),

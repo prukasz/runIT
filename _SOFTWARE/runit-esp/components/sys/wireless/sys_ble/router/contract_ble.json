@@ -99,47 +99,6 @@
           "description": "u8 scanning (1 = active), u8 count; per board (24 B): u8 addr_type, u8 addr[6] (LE), i8 rssi, char name[16] (NUL-padded)."
         }
       }
-    },
-    {
-      "id": "NAME",
-      "op": 5,
-      "symbol": "BLE_OP_NAME",
-      "label": "BLE device name",
-      "description": "Advertising name of this board over Bluetooth LE (up to 15 characters, saved in NVS; empty resets to default).",
-      "tags": ["app"],
-      "read": {
-        "returns": {
-          "struct": "sys_ble_name_t",
-          "fields": [
-            {
-              "id": "name",
-              "label": "Name",
-              "type": "string",
-              "raw_type": "string",
-              "size": 16,
-              "offset": 0,
-              "description": "NUL-terminated BLE advertising name (up to 15 characters)"
-            }
-          ]
-        }
-      },
-      "write": {
-        "args": {
-          "struct": "sys_ble_name_t",
-          "fields": [
-            {
-              "id": "name",
-              "label": "Name",
-              "type": "string",
-              "raw_type": "string",
-              "size": 16,
-              "offset": 0,
-              "default": "runit",
-              "description": "NUL-terminated BLE advertising name (up to 15 characters; empty resets to default)"
-            }
-          ]
-        }
-      }
     }
   ]
 }
