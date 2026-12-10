@@ -1,0 +1,7 @@
+# sys_actions — decisions
+
+- A draft belongs to the client that sent its BEGIN (`router_origin`), and a BEGIN replaces any draft — a link (BLE, UART, Wi-Fi) can drop mid-write and never send its ABORT, and the next writer must not be locked out; a WRITE or COMMIT of a client whose draft was replaced fails, so two writers never mix one record (refused: BUSY while a draft is open, with a timeout to free it).
+- A record is written whole or not at all: the draft is in RAM and one `nvs_store_set` stores it — a cut-off write leaves the old record, never half of one.
+- Every record is stored behind the firmware's version (`SYS_ACTIONS_FIRMWARE_VERSION`, bumped by hand on a change that gives a stored frame another meaning), and RUN refuses another version's with an error — a firmware with other keys or ops must not run an old profile or project as different commands; READ and INFO still give it, so the app finds what the board holds (refused: a hash of the contracts, which changes with every added op that breaks nothing; a version in the app's tag, which the firmware cannot read).
+- REMOVE_ALL drops the open draft — what it erases cannot come back through a COMMIT that was already under way.
+- A project's consistency is the app's order of writes, not a transaction here: it removes the boot list and the tag first and stores them last — the firmware stays one record per call (refused: a multi-record transaction with a commit record in the firmware).

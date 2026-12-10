@@ -2,12 +2,15 @@ menu "sys_actions"
 
     config SYS_ACTIONS_PARTITION
         string "NVS partition"
-        default "nvs"
+        default "runit"
         help
-          NVS data partition whose "actions" namespace holds the stored
-          records, one blob (the image) per record, key "a<id>" with the 32-bit
-          ID as 8 hex digits. app/runit makes it ready (nvs_store_init).
+          The project's NVS data partition (partitions.csv): its "actions"
+          namespace holds the stored records, one blob (the image) per record,
+          key "a<id>" with the 32-bit ID as 8 hex digits, and its "board"
+          namespace the profile's JSON (sys_board). app/runit makes it ready
+          (nvs_store_init).
 
+    #@limit @alias Largest record @unit B
     config SYS_ACTIONS_MAX_BYTES
         int "Largest record (bytes)"
         default 4096

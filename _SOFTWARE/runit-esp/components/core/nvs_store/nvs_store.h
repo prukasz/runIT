@@ -31,10 +31,10 @@ typedef uint32_t nvs_store_ns_t;
 typedef void (*nvs_store_key_f)(const char* key, void* ctx);
 
 /**
- * @brief Makes a partition ready. One the store can't use (no free pages, a new version) is erased, with all it held.
- * Boot, the first step: nothing else initialises or erases a partition.
+ * @brief Makes a partition ready. One the store can't use (no free pages, a new version) is erased, with all it held,
+ * and made ready empty. Boot, the first step: nothing else initialises or erases a partition.
  * @param[in] partition The partition's label
- * @return NULL; the implementation's error
+ * @return NULL; ERR_NVS_ERASED (ready, but what it held is gone), the implementation's error
  */
 MUST_USE err_h nvs_store_init(const char* partition);
 

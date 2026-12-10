@@ -6,6 +6,10 @@
       "message": "The file has no chunk {chunk}",
       "hint": "The stored file is incomplete: write it again."
     },
+    "ERR_NVS_ERASED": {
+      "message": "A store partition could not be used (code {code}) and was erased: what it held is gone",
+      "hint": "Write the board's profile and project again."
+    },
     "ERR_NVS_NOT_FOUND": {
       "message": "No such value is stored",
       "hint": "Nothing was saved there yet: write it to the board first."

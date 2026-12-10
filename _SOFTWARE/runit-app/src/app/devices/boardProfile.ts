@@ -1,4 +1,4 @@
-import { bundledEnums, createDeviceCall, crc32, deviceCall, frameImage, recordInfo, removeRecord, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
+import { bundledEnums, createDeviceCall, crc32, deviceCall, frameImage, recordInfo, recordMaxBytes, removeRecord, requestFrame, serviceCall, storeRecord, CommandError } from '@backend'
 import { withBoard } from './boardEditor'
 import { profileDiff } from './profileDiff'
 import type { LinkDefinitions, RunitLink, ServiceCall, ServiceCatalog } from '@backend'
@@ -150,6 +150,9 @@ export const boardHasProfile = async (link: RunitLink, catalog: ServiceCatalog, 
 /** Writes the profile: the JSON, checked, then the record. The caller restarts the board: only a boot runs it. */
 export const writeBoardProfile = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, profile: ProjectFile, boot: ReadonlyMap<number, readonly Step[]>): Promise<void> => {
   const json = boardProfileJson(profile)
+  // A profile whose boot record the board cannot store is refused before the board's own profile is erased.
+  const frames = boardProfileFrames(link.defs, catalog, board, boot)
+  if (frameImage(frames).length > recordMaxBytes()) throw new Error(`The profile's boot record has ${frameImage(frames).length} bytes; the board stores at most ${recordMaxBytes()}: set up fewer pins or chips.`)
   await link.request(serviceCall(catalog, BOARD_SERVICE, 'JSON_ERASE').request, { label: 'BOARD JSON_ERASE' })
   for (let offset = 0; offset < json.length; offset += JSON_CHUNK) {
     const data = json.subarray(offset, offset + JSON_CHUNK)
@@ -158,7 +161,6 @@ export const writeBoardProfile = async (link: RunitLink, catalog: ServiceCatalog
   const info = await jsonInfo(link, catalog)
   if (info.bytes !== json.length || info.crc32 !== crc32(json)) throw new Error('The board\'s profile did not read back whole: connect again to write it again.')
   // A profile with nothing to run at boot (only the chip's own GPIO, no pin set up) has no record: the board keeps none.
-  const frames = boardProfileFrames(link.defs, catalog, board, boot)
   if (frames.length > 0) await storeRecord(link, catalog, BOARD_RECORD_ID, frames)
   else if (await storedRecord(link, catalog)) await removeRecord(link, catalog, BOARD_RECORD_ID)
 }

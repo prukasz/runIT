@@ -6,6 +6,7 @@
 #include "board_time.h"
 #include "err_log.h"
 #include "err_sink.h"
+#include "kconfig/sys_actions.h"
 #include "errors.h"
 #include "nvs_store.h"
 #include "router_queue.h"
@@ -41,7 +42,10 @@ static void error_sink(err_h chain, const cmd_req_t* cmd) {
 
 void runit_start(void) {
   ESP_LOGI(TAG, "runIT rework: up, uptime %llu ms", (unsigned long long)board_time_now_ms());
-  err_report(nvs_store_init("nvs"));
+  // The store's partitions: "nvs" (identity, retained values) and the project's (records, the profile's JSON). An erased
+  // one is reported once the error sink runs, so the log keeps it for the app.
+  err_h nvs_err = nvs_store_init("nvs");
+  err_h project_err = nvs_store_init(CONFIG_SYS_ACTIONS_PARTITION);
   err_report(board_id_init());
   err_report(sys_actions_init());
   err_report(sys_board_init());
@@ -52,6 +56,8 @@ void runit_start(void) {
   err_report(vm_screen_adapter_init());
   err_report(runit_data_matrix_setup());
   err_set_sink(error_sink);
+  err_report(nvs_err);
+  err_report(project_err);
   err_report(sys_device_create_system(RUNIT_DEV_GPIO, RUNIT_DEV_TYPE_GPIO, NULL, 0u));
   err_report(sys_board_boot());          // the profile's devices, after the board's own: its frames name the GPIO's pins
   err_report(sys_board_boot_project());  // the stored project: settings (USB-PD, log, power) and project devices/start commands

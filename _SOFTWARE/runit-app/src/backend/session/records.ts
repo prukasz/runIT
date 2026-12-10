@@ -1,4 +1,5 @@
 import type { FieldRecord } from '../catalog/codec'
+import { bundledLimit } from '../definitions'
 import type { ServiceCatalog } from '../catalog/services'
 import { serviceCall } from '../protocol/calls'
 import type { CallArgs, LeadAnswer } from '../protocol/calls'
@@ -39,6 +40,9 @@ export const crc32 = (bytes: Uint8Array): number => {
   for (const b of bytes) crc = CRC_TABLE[(crc ^ b) & 0xff]! ^ (crc >>> 8)
   return (crc ^ 0xffffffff) >>> 0
 }
+
+/** The largest image the board stores (`CONFIG_SYS_ACTIONS_MAX_BYTES`, `limits.json`): a longer one is refused at BEGIN. */
+export const recordMaxBytes = (): number => bundledLimit('SYS_ACTIONS_MAX_BYTES')
 
 /** Frames back to back, each `[u16 len LE][frame]`: the image of a record (SYS_ACTIONS.MD "Image"). */
 export const frameImage = (frames: readonly Uint8Array[]): Uint8Array => {
@@ -85,6 +89,7 @@ export interface RecordInfo {
 /** Writes a record (BEGIN, WRITE, COMMIT with the CRC), replacing the one with this id; each step answered before the next. */
 export const storeRecord = async (link: RunitLink, catalog: ServiceCatalog, id: number, frames: readonly Uint8Array[]): Promise<void> => {
   const image = frameImage(frames)
+  if (image.length > recordMaxBytes()) throw new Error(`Record ${id.toString(16)}: ${image.length} bytes, the board stores at most ${recordMaxBytes()}.`)
   await call(link, catalog, C.begin, { [F.id]: id, [F.len]: image.length })
   const chunk = writeChunk(link, catalog)
   for (let offset = 0; offset < image.length; offset += chunk) await call(link, catalog, C.write, { [F.offset]: offset, [F.data]: image.subarray(offset, offset + chunk) })

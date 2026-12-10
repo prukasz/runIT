@@ -16,15 +16,19 @@
 #define NAMESPACE "actions"
 #define KEY_LEN   10u  // "a" + 8 hex digits + NUL
 #define LEN_BYTES 2u   // [u16 len] in front of every frame
+#define VER_BYTES 2u   // [u16 SYS_ACTIONS_FIRMWARE_VERSION] in front of every stored image
 
 ERR_MODULE_DEFINE(MODULE_ID_ACTIONS, ERR_SYS_ACTIONS_MAP)
 
-/* The one record being written, on the heap while it is; NULL `image`: none. */
+/* The one record being written, on the heap while it is; NULL `image`: none. Its owner is the peer that began it
+   (cmd_req_t.src): only it writes, commits or aborts it, and a BEGIN from anyone replaces it, so a draft whose link
+   ended (BLE, UART, Wi-Fi) never blocks the next write. */
 typedef struct {
   uint8_t* image;
   uint32_t id;
   uint16_t len;   // image bytes so far
   uint16_t want;  // the announced image length
+  uint8_t owner;  // cmd_req_t.src of its BEGIN
 } draft_t;
 
 U_MUTEX_DEFINE(sys_actions_mutex);  // s_draft: both router tasks
@@ -82,14 +86,20 @@ static err_h frames_check(const uint8_t* img, uint32_t len, uint16_t* count) {
   return NULL;
 }
 
+// Stores the image behind the version of the firmware that stores it.
 static err_h store(uint32_t id, const uint8_t* image, uint32_t len) {
+  uint8_t* blob = malloc(VER_BYTES + len);
+  ERR_CHECK(blob != NULL, ERR_NO_MEM, .size = VER_BYTES + len);
+  const uint16_t version = SYS_ACTIONS_FIRMWARE_VERSION;
+  memcpy(blob, &version, VER_BYTES);
+  memcpy(blob + VER_BYTES, image, len);
   char key[KEY_LEN];
   key_of(id, key);
-  return nvs_store_set(s_nvs, key, image, len);
+  err_h err = nvs_store_set(s_nvs, key, blob, VER_BYTES + len);
+  free(blob);
+  return err;
 }
 
-/* Reads a stored image into a new buffer with `extra` bytes after it (the
- * caller frees it). ERR_ACTION_NOT_FOUND when there is none. */
 // The store's "not found" as the record's.
 static err_h not_found_is(err_h err, uint32_t id) {
   if (err != NULL && err_tag(err) == ERR_NVS_NOT_FOUND) {
@@ -99,27 +109,37 @@ static err_h not_found_is(err_h err, uint32_t id) {
   return err;
 }
 
-static err_h load(uint32_t id, uint32_t extra, uint8_t** out, uint32_t* len) {
+/* Reads a stored image into a new buffer with `extra` bytes after it (the caller frees it). ERR_ACTION_NOT_FOUND when
+ * there is none. `runnable`: it is to be run or copied, so one stored by another firmware version, whose frames may name
+ * other ops, is ERR_ACTION_FIRMWARE; reading and its INFO take it as it is. */
+static err_h load(uint32_t id, uint32_t extra, bool runnable, uint8_t** out, uint32_t* len) {
   ERR_TRY(check_id(id));
   char key[KEY_LEN];
   key_of(id, key);
   *len = 0;
   ERR_TRY(not_found_is(nvs_store_get(s_nvs, key, NULL, len), id));
-  ERR_CHECK(*len > 0, ERR_ACTION_BAD_FRAME, .offset = 0);
+  ERR_CHECK(*len > VER_BYTES, ERR_ACTION_BAD_FRAME, .offset = 0);
   uint8_t* blob = malloc(*len + extra);
   ERR_CHECK(blob != NULL, ERR_NO_MEM, .size = (uint32_t)(*len + extra));
   err_h err = nvs_store_get(s_nvs, key, blob, len);
+  uint16_t version = 0;
+  memcpy(&version, blob, VER_BYTES);
+  if (err == NULL && runnable && version != SYS_ACTIONS_FIRMWARE_VERSION) {
+    err = ERR_NEW(ERR_ACTION_FIRMWARE, .id = id, .got = version, .want = SYS_ACTIONS_FIRMWARE_VERSION);
+  }
   if (err != NULL) {
     free(blob);
     return err;
   }
+  *len -= VER_BYTES;
+  memmove(blob, blob + VER_BYTES, *len);
   *out = blob;
   return NULL;
 }
 
 // load() plus the framing check: the frame count of a usable image. Frees the blob on a failure.
-static err_h load_checked(uint32_t id, uint32_t extra, uint8_t** blob, uint32_t* len, uint16_t* count) {
-  ERR_TRY(load(id, extra, blob, len));
+static err_h load_checked(uint32_t id, uint32_t extra, bool runnable, uint8_t** blob, uint32_t* len, uint16_t* count) {
+  ERR_TRY(load(id, extra, runnable, blob, len));
   err_h err = frames_check(*blob, *len, count);
   if (err != NULL) {
     free(*blob);
@@ -196,7 +216,7 @@ err_h sys_actions_run(uint32_t id, bool keep_going) {
   uint8_t* blob;
   uint32_t len;
   uint16_t count;
-  ERR_TRY(load_checked(id, CMD_DATA_MAX, &blob, &len, &count));
+  ERR_TRY(load_checked(id, CMD_DATA_MAX, true, &blob, &len, &count));
   s_depth++;
   err_h err = replay(id, blob, count, blob + len, keep_going);
   s_depth--;
@@ -215,18 +235,29 @@ err_h sys_actions_request(uint32_t id, bool urgent) {
  * Writing a record
  * ------------------------------------------------------------------------- */
 
+// Who calls: the command's sender on a router task, else the board itself.
+static uint8_t caller(void) {
+  const cmd_req_t* origin = router_origin();
+  return origin != NULL ? origin->src : CMD_SRC_SELF;
+}
+
 // Lock held.
 static void draft_close(void) {
   free(s_draft.image);
   s_draft = (draft_t){0};
 }
 
-// Lock held. ERR_BUSY unless none is open.
+// Lock held. Whether the caller's draft is open.
+static bool draft_mine(void) {
+  return s_draft.image != NULL && s_draft.owner == caller();
+}
+
+// Lock held. Replaces any open draft.
 static err_h draft_open(uint32_t id, uint16_t len) {
-  ERR_CHECK(s_draft.image == NULL, ERR_BUSY);
+  draft_close();
   uint8_t* image = malloc(len);
   ERR_CHECK(image != NULL, ERR_NO_MEM, .size = len);
-  s_draft = (draft_t){.image = image, .id = id, .want = len};
+  s_draft = (draft_t){.image = image, .id = id, .want = len, .owner = caller()};
   return NULL;
 }
 
@@ -240,7 +271,7 @@ err_h sys_actions_record_begin(uint32_t id, uint16_t len) {
 
 // Lock held.
 static err_h draft_write(uint16_t offset, const uint8_t* data, uint16_t len) {
-  ERR_CHECK(s_draft.image != NULL, ERR_ACTION_NO_DRAFT);
+  ERR_CHECK(draft_mine(), ERR_ACTION_NO_DRAFT);
   ERR_CHECK(offset == s_draft.len, ERR_BAD_OFFSET, .got = offset, .want = s_draft.len);
   ERR_CHECK((uint32_t)offset + len <= s_draft.want, ERR_ACTION_TOO_BIG, .len = (uint16_t)(offset + len),
             .max = s_draft.want);
@@ -267,42 +298,33 @@ static err_h draft_store(uint32_t crc32) {
 
 err_h sys_actions_record_commit(uint32_t crc32) {
   U_MUTEX_GUARD(sys_actions_mutex);
-  err_h err;
-  if (s_draft.image == NULL) {
-    err = ERR_NEW(ERR_ACTION_NO_DRAFT);
-  } else {
-    err = draft_store(crc32);
-    draft_close();
-  }
+  ERR_CHECK(draft_mine(), ERR_ACTION_NO_DRAFT);
+  err_h err = draft_store(crc32);
+  draft_close();
   return err;
 }
 
 void sys_actions_abort(void) {
   U_MUTEX_GUARD(sys_actions_mutex);
-  draft_close();
+  if (draft_mine()) {
+    draft_close();
+  }
 }
 
 /* ----------------------------------------------------------------------------
  * Stored records
  * ------------------------------------------------------------------------- */
 
-// True when `id` is stored with exactly this image.
+// True when `id` is stored with exactly this image, by this firmware version.
 static bool stored_equal(uint32_t id, const uint8_t* image, size_t size) {
-  char key[KEY_LEN];
-  key_of(id, key);
-  uint32_t have = 0;
-  err_h err = nvs_store_get(s_nvs, key, NULL, &have);
-  if (err != NULL || have != size) {
+  uint8_t* old;
+  uint32_t have;
+  err_h err = load(id, 0, true, &old, &have);
+  if (err != NULL) {
     err_free(err);
     return false;
   }
-  uint8_t* old = malloc(size);
-  if (old == NULL) {
-    return false;
-  }
-  err = nvs_store_get(s_nvs, key, old, &have);
-  const bool same = err == NULL && memcmp(old, image, size) == 0;
-  err_free(err);
+  const bool same = have == size && memcmp(old, image, size) == 0;
   free(old);
   return same;
 }
@@ -320,7 +342,7 @@ err_h sys_actions_set(uint32_t id, const uint8_t* image, uint16_t len) {
 err_h sys_actions_copy(uint32_t from, uint32_t to) {
   uint8_t* blob;
   uint32_t len;
-  ERR_TRY(load(from, 0, &blob, &len));
+  ERR_TRY(load(from, 0, true, &blob, &len));
   err_h err = sys_actions_set(to, blob, (uint16_t)len);
   free(blob);
   return err;
@@ -331,7 +353,7 @@ err_h sys_actions_info(uint32_t id, sys_actions_info_t* out) {
   uint8_t* blob;
   uint32_t len;
   uint16_t count;
-  ERR_TRY(load_checked(id, 0, &blob, &len, &count));
+  ERR_TRY(load_checked(id, 0, false, &blob, &len, &count));
   out->bytes = (uint16_t)len;
   out->count = count;
   out->crc32 = crc32_ieee(0, blob, len);
@@ -343,7 +365,7 @@ err_h sys_actions_read(uint32_t id, uint16_t offset, uint8_t* buf, uint32_t cap,
   ERR_CHECK(buf != NULL && len != NULL, ERR_BAD_ARG);
   uint8_t* blob;
   uint32_t size;
-  ERR_TRY(load(id, 0, &blob, &size));
+  ERR_TRY(load(id, 0, false, &blob, &size));
   err_h err = NULL;
   if (offset > size) {
     err = ERR_NEW(ERR_BAD_OFFSET, .got = offset, .want = size);
@@ -360,7 +382,7 @@ err_h sys_actions_dump(uint32_t id, sys_actions_frame_f fn, void* ctx) {
   uint8_t* blob;
   uint32_t len;
   uint16_t count;
-  ERR_TRY(load_checked(id, 0, &blob, &len, &count));
+  ERR_TRY(load_checked(id, 0, false, &blob, &len, &count));
   err_h err = NULL;
   const uint8_t* img = blob;
   for (uint16_t i = 0; i < count && err == NULL; i++) {
@@ -382,7 +404,8 @@ err_h sys_actions_remove(uint32_t id) {
 
 err_h sys_actions_remove_all(void) {
   U_MUTEX_GUARD(sys_actions_mutex);
-  err_h err = s_draft.image == NULL ? NULL : ERR_NEW(ERR_BUSY);
+  draft_close();  // a record being written goes too: its COMMIT then finds no draft
+  err_h err = NULL;
   uint32_t ids[8];
   // Erasing invalidates the NVS iterator, so each pass lists afresh from the lowest ID.
   while (err == NULL) {

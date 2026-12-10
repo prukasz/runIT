@@ -2,6 +2,10 @@
   "$schema": "../../../../templates/error-texts.schema.json",
   "module": "MODULE_ID_ACTIONS",
   "errors": {
+    "ERR_ACTION_FIRMWARE": {
+      "message": "{id} was written for firmware version {got}; this firmware is version {want}, so it does not run",
+      "hint": "Write the board's profile and the project to the board again."
+    },
     "ERR_ACTION_NOT_FOUND": {
       "message": "{id} does not exist",
       "hint": "Write the project to the board (toolbar), or check which action is called."

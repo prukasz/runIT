@@ -1,6 +1,6 @@
 import { createEngine } from '@engine'
 import type { LoadFrame } from '@engine'
-import { ACTIONS_COMMANDS, bleLinkFrames, deviceCall, lifecycleOf, linksRecordId, listRecords, onboardActionIds, PROVIDER_COMMANDS, readRecord, removeRecord, requestFrame, runRecord, serviceCall, Services, storeRecord } from '@backend'
+import { ACTIONS_COMMANDS, bleLinkFrames, bundledEnumValue, deviceCall, frameImage, lifecycleOf, linksRecordId, listRecords, onboardActionIds, PROVIDER_COMMANDS, readRecord, recordMaxBytes, removeRecord, requestFrame, runRecord, serviceCall, Services, storeRecord } from '@backend'
 import type { LinkDefinitions, RunitLink, ServiceCatalog } from '@backend'
 import type { ProjectFile } from '../project/projectFile'
 import { programDeviceDiagnostics } from '../code/useBlocks'
@@ -29,17 +29,19 @@ import type { BoardDescriptor } from './boardDescriptor'
  *           project boot record (`SYS_ACTIONS_ID_PROJECT`, 0x03000000) listing `ACTIONS RUN_ALL` for settings/devices and
  *           `ACTIONS RUN` for the VM program records is stored so firmware replays them at every boot after the board profile
  *           (`sys_board_boot_project`), each section is run live now, and the project's actions are stored as user records.
- *           Stale device, settings and project-class records are removed so they do not come back.
+ *           Stale device, settings and project-class records are removed so they do not come back; the Wi-Fi and MQTT records
+ *           (the Wi-Fi screen's, `connectionRecords`) stay, so the board stays reachable over Wi-Fi.
  *           The project's tag (`PROJECT_TAG_RECORD_ID`: its id in the app's list, its name, which board of it this is) is stored
  *           too, so a board that connects opens the project it runs (`readProjectTag`).
+ *           The records are stored in `writePlan`'s order: the boot list and the tag go first and come back last, so a Write
+ *           cut off on any link (BLE, UART, Wi-Fi) or by a power cut leaves a board that boots its profile only and names no
+ *           project, never one that boots a mix of two projects. Every image is checked against the board's largest record
+ *           before anything is sent.
  *   read    nothing: the board keeps no copy of the project (its profile has its own tab, boardProfile.ts).
  */
 
 /** Base ID for stored VM program boot chunks in `SYS_ACTIONS_CLASS_PROJECT` (0x03000001, 0x03000002, ...). */
 export const PROJECT_PROGRAM_RECORD_BASE = ((PROJECT_CLASS << 24) | 1) >>> 0
-
-/** Safe max image size per stored record (below firmware `CONFIG_SYS_ACTIONS_MAX_BYTES` = 4096). */
-const PROGRAM_RECORD_MAX_BYTES = 3584
 
 export interface SyncProgress {
   readonly step: string
@@ -89,7 +91,7 @@ export const programBootSections = (
   }
   for (const frame of rawFrames) {
     const entryBytes = 2 + frame.length
-    if (chunk.length > 0 && chunkBytes + entryBytes > PROGRAM_RECORD_MAX_BYTES) flush()
+    if (chunk.length > 0 && chunkBytes + entryBytes > recordMaxBytes()) flush()
     chunk.push(frame)
     chunkBytes += entryBytes
   }
@@ -167,6 +169,32 @@ export const removeProjectBoot = async (link: RunitLink, catalog: ServiceCatalog
   return true
 }
 
+/** One step of a Write's storing (`writePlan`). */
+export type RecordStep =
+  | { readonly kind: 'store'; readonly id: number; readonly frames: readonly Uint8Array[] }
+  | { readonly kind: 'remove'; readonly id: number }
+
+/**
+ * The records a Write stores and removes, in an order a cut-off Write cannot turn into a mixed project: first the boot list
+ * and the tag go (a board cut off from here on boots its profile only, and the app finds no project on it), then every record
+ * is stored and the unwanted ones removed, and last the boot list, which names only records already whole, then the tag.
+ * `ids`: the records on the board; `records`: what the project keeps (settings, devices, program, link, actions);
+ * `drop`: records it no longer keeps (stale ones, old actions).
+ */
+export const writePlan = (ids: readonly number[], records: readonly Section[], drop: readonly number[], boot: Section | undefined, tag: Section): RecordStep[] => [
+  ...[PROJECT_RECORD_ID, tag.id].filter((id) => ids.includes(id)).map((id): RecordStep => ({ kind: 'remove', id })),
+  ...records.map((r): RecordStep => ({ kind: 'store', id: r.id, frames: r.frames })),
+  ...drop.map((id): RecordStep => ({ kind: 'remove', id })),
+  ...(boot ? [{ kind: 'store', id: boot.id, frames: boot.frames } as const] : []),
+  { kind: 'store', id: tag.id, frames: tag.frames },
+]
+
+/** A problem for every record too large for the board (`recordMaxBytes`): none is sent then. */
+export const recordSizeProblems = (records: readonly Section[]): string[] => records
+  .map((r) => ({ id: r.id, bytes: frameImage(r.frames).length }))
+  .filter((r) => r.bytes > recordMaxBytes())
+  .map((r) => `Record ${r.id.toString(16).padStart(8, '0')} has ${r.bytes} bytes; the board stores at most ${recordMaxBytes()}: make that part of the project smaller.`)
+
 /** What keeps the screens off the board: a screen with no display to draw on, a limit of the board's. */
 const writeScreenProblems = (project: ProjectFile, catalog: ServiceCatalog, board: BoardDescriptor): string[] => {
   if (!project.screens || screensOf(project.screens).length === 0) return []
@@ -174,12 +202,15 @@ const writeScreenProblems = (project: ProjectFile, catalog: ServiceCatalog, boar
   return screenProblems(project.screens)
 }
 
+/** The Wi-Fi and MQTT records: the Wi-Fi screen stores them, a Write never touches them (the link a Write may come over). */
+export const connectionRecords = (): ReadonlySet<number> => new Set(['SYS_ACTIONS_ID_WIFI', 'SYS_ACTIONS_ID_MQTT'].map((n) => bundledEnumValue('settings_record', n)))
+
 /**
  * The records of `ids` a Write removes because the project no longer keeps them (`kept`), so they do not come back at boot:
  * a device, a setting (the system class: the power manager, the screens and the BLE link too), an old VM program chunk.
- * The project's boot list and the board profile's records are never among them.
+ * The project's boot list, the board profile's records and the Wi-Fi screen's (`connectionRecords`) are never among them.
  */
-export const staleRecords = (ids: readonly number[], kept: ReadonlySet<number>): number[] => ids.filter((id) => (
+export const staleRecords = (ids: readonly number[], kept: ReadonlySet<number>): number[] => ids.filter((id) => !connectionRecords().has(id) && (
   recordClass(id) === DEVICE_CLASS
   || recordClass(id) === SETTINGS_CLASS
   || (recordClass(id) === PROJECT_CLASS && id !== PROJECT_RECORD_ID)
@@ -192,6 +223,13 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
     ...gattProblems(project.settings.gatt ?? []), ...writeScreenProblems(project, catalog, board)]
   if (problems.length > 0) throw new Error(problems[0])
   const { settings, screens, sections, program, links, boot } = projectRecords(defs, catalog, board, project)
+  const actions: Section[] = project.actions
+    .filter((a) => a.steps.length > 0)
+    .map((a) => ({ id: actionRecordOf(a.id), frames: a.steps.map((s) => stepFrame(defs, catalog, s)) }))
+  const tagRecord: Section = { id: PROJECT_TAG_RECORD_ID, frames: projectTagFrames(tag) }
+  const records = [...sections, ...program.sections, ...(links ? [links] : []), ...actions]
+  const tooBig = recordSizeProblems([...records, ...(boot ? [boot] : []), tagRecord])
+  if (tooBig.length > 0) throw new Error(tooBig[0])
 
   // Stop any running VM before sweeping devices so it cannot call devices being removed/recreated.
   if (defs.keys.vm !== undefined) {
@@ -216,24 +254,18 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
     for (const call of gattRemoves(catalog, have, project.settings.gatt)) await link.request(call.request, { label: 'BLE provider REMOVE' })
   }
 
+  // Stored in writePlan's order: a Write cut off anywhere leaves the profile only, never two projects mixed.
   const ids = await listRecords(link, catalog)
-  const kept = new Set([...sections.map((s) => s.id), ...program.sections.map((s) => s.id), PROJECT_TAG_RECORD_ID])
-  await storeRecord(link, catalog, PROJECT_TAG_RECORD_ID, projectTagFrames(tag))
-  for (const section of sections) await storeRecord(link, catalog, section.id, section.frames)
-  for (const section of program.sections) await storeRecord(link, catalog, section.id, section.frames)
-  // Persist (or let stale cleanup remove) the BLE central slave link record (replayed at boot before SYS_ACTIONS_ID_PROJECT).
-  if (links) {
-    kept.add(links.id)
-    await storeRecord(link, catalog, links.id, links.frames)
+  const stale = staleRecords(ids, new Set([...records.map((r) => r.id), PROJECT_TAG_RECORD_ID]))
+  const onboard = onboardActionIds()
+  const wanted = new Set(actions.map((a) => a.id))
+  const oldActions = ids.filter((id) => recordClass(id) === USER_CLASS && !onboard.has(id & 0xffffff) && !wanted.has(id))
+  const plan = writePlan(ids, records, [...stale, ...oldActions], boot, tagRecord)
+  for (const [i, step] of plan.entries()) {
+    onProgress?.({ step: 'Storing', done: i, total: plan.length })
+    if (step.kind === 'store') await storeRecord(link, catalog, step.id, step.frames)
+    else await removeRecord(link, catalog, step.id)
   }
-  // Store (or clear) the project boot list so firmware replays settings, devices and the VM program in order at every boot.
-  if (boot) {
-    await storeRecord(link, catalog, boot.id, boot.frames)
-  } else if (ids.includes(PROJECT_RECORD_ID)) {
-    await removeRecord(link, catalog, PROJECT_RECORD_ID)
-  }
-  const stale = staleRecords(ids, kept)
-  for (const id of stale) await removeRecord(link, catalog, id)
 
   const totalRun = sections.length + program.sections.length
   for (const [i, section] of sections.entries()) {
@@ -244,16 +276,6 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
     onProgress?.({ step: 'Program', done: sections.length + i, total: totalRun })
     await runRecord(link, catalog, section.id, false)
   }
-
-  const onboard = onboardActionIds()
-  const stored = ids.filter((id) => recordClass(id) === USER_CLASS && !onboard.has(id & 0xffffff))
-  const wanted = new Set(project.actions.map((a) => actionRecordOf(a.id)))
-  for (const [i, action] of project.actions.entries()) {
-    onProgress?.({ step: 'Actions', done: i, total: project.actions.length })
-    if (action.steps.length === 0) continue
-    await storeRecord(link, catalog, actionRecordOf(action.id), action.steps.map((s) => stepFrame(defs, catalog, s)))
-  }
-  for (const id of stored) if (!wanted.has(id) || project.actions.find((a) => actionRecordOf(a.id) === id)?.steps.length === 0) await removeRecord(link, catalog, id)
 
   const removed = stale.length > 0 ? ` ${stale.length} record(s) the project no longer has removed.` : ''
   const progNote = program.kind === 'ok'

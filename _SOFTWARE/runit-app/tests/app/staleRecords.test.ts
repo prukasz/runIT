@@ -22,4 +22,8 @@ describe('the records a Write removes', () => {
   it("never are the boot list, the tag, or a record of the board's profile", () => {
     expect(staleRecords([PROJECT_RECORD_ID, PROJECT_TAG_RECORD_ID, profile], new Set([PROJECT_TAG_RECORD_ID]))).toEqual([])
   })
+
+  it("never are the Wi-Fi and MQTT records: a Write over Wi-Fi keeps the board reachable", () => {
+    expect(staleRecords([record('SYS_ACTIONS_ID_WIFI'), record('SYS_ACTIONS_ID_MQTT')], new Set())).toEqual([])
+  })
 })

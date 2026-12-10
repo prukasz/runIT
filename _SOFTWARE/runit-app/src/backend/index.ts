@@ -56,7 +56,7 @@ export { decodePeers, peersCall, readPeers, SESSION_COMMANDS, Sessions } from '.
 export type { SessionPeer } from './session/sessions'
 export { WATCH_HEAD, Watches } from './session/watches'
 export type { FollowSpec, WatchHandler, WatchSpec } from './session/watches'
-export { ACTIONS_COMMANDS, crc32, frameImage, listRecords, parseImage, readRecord, recordInfo, removeRecord, runRecord, storeRecord } from './session/records'
+export { ACTIONS_COMMANDS, crc32, frameImage, listRecords, parseImage, readRecord, recordInfo, recordMaxBytes, removeRecord, runRecord, storeRecord } from './session/records'
 export type { RecordInfo } from './session/records'
 export { ErrorLog } from './session/errorlog'
 export type { ErrorEntry, ErrorFilter, ErrorLogOptions, SeenRecords } from './session/errorlog'

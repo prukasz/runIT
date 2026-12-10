@@ -102,19 +102,37 @@ static void test_name_is_saved_with_the_id_and_taken_with_it(void) {
   TEST_ASSERT_EQUAL_STRING("123456789012345", name);
 }
 
-static void test_corrupt_stored_id_falls_back_to_default(void) {
+// The id and the name are one stored value: [u8 id][BOARD_NAME_SIZE name].
+static void store_raw(const void* value, uint32_t len) {
   nvs_store_ns_t ns = 0;
   TEST_ASSERT_NULL(nvs_store_open("nvs", "board_id", &ns));
-  const uint8_t bad = 0xF5u;
-  TEST_ASSERT_NULL(nvs_store_set(ns, "id", &bad, sizeof(bad)));
-  const char bad_name[] = "a	b";
-  TEST_ASSERT_NULL(nvs_store_set(ns, "name", bad_name, sizeof(bad_name)));
+  TEST_ASSERT_NULL(nvs_store_set(ns, "board", value, len));
+}
 
+static void assert_board(uint8_t id, const char* want) {
   TEST_ASSERT_NULL(board_id_init());
-  TEST_ASSERT_EQUAL_UINT8(CONFIG_BOARD_ID_DEFAULT, board_id());
+  TEST_ASSERT_EQUAL_UINT8(id, board_id());
   char name[BOARD_NAME_SIZE];
   board_name(name);
-  TEST_ASSERT_EQUAL_STRING(CONFIG_BOARD_NAME_DEFAULT, name);
+  TEST_ASSERT_EQUAL_STRING(want, name);
+}
+
+static void test_corrupt_stored_id_falls_back_to_default(void) {
+  uint8_t bad[1 + BOARD_NAME_SIZE] = {0xF5u, 'a', '\t', 'b'};
+  store_raw(bad, sizeof(bad));
+  assert_board(CONFIG_BOARD_ID_DEFAULT, CONFIG_BOARD_NAME_DEFAULT);
+
+  /* A bad name keeps a good id, and the other way round. */
+  uint8_t good_id[1 + BOARD_NAME_SIZE] = {0x42u, 'a', '\t', 'b'};
+  store_raw(good_id, sizeof(good_id));
+  assert_board(0x42u, CONFIG_BOARD_NAME_DEFAULT);
+  uint8_t good_name[1 + BOARD_NAME_SIZE] = {0xF5u, 'A', 'r', 'm'};
+  store_raw(good_name, sizeof(good_name));
+  assert_board(CONFIG_BOARD_ID_DEFAULT, "Arm");
+
+  /* A value of another length is not this firmware's: both are the defaults. */
+  store_raw(good_id, 1);
+  assert_board(CONFIG_BOARD_ID_DEFAULT, CONFIG_BOARD_NAME_DEFAULT);
 }
 
 int main(void) {

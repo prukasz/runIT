@@ -100,7 +100,7 @@ await sessions.peers()                                            // [{ provider
 
 ## Records
 
-`session/records.ts` (SYS_ACTIONS.MD): `storeRecord` (BEGIN, WRITE, COMMIT with the CRC; a WRITE carries what a body holds less a WRITE with no data), `recordInfo`, `readRecord` (from offset 0 to INFO's bytes, checked by the CRC), `listRecords` (LIST's lead is the total, asked from `start` until all came), `runRecord` (`keepGoing`: RUN_ALL), `removeRecord`; `crc32`, `frameImage`, `parseImage`. Commands and fields: `ACTIONS_COMMANDS`.
+`session/records.ts` (SYS_ACTIONS.MD): `storeRecord` (BEGIN, WRITE, COMMIT with the CRC; a WRITE carries what a body holds less a WRITE with no data; an image over `recordMaxBytes`, the board's `SYS_ACTIONS_MAX_BYTES` from the bundled limits, is refused before BEGIN), `recordInfo`, `readRecord` (from offset 0 to INFO's bytes, checked by the CRC), `listRecords` (LIST's lead is the total, asked from `start` until all came), `runRecord` (`keepGoing`: RUN_ALL), `removeRecord`; `crc32`, `frameImage`, `parseImage`. Commands and fields: `ACTIONS_COMMANDS`.
 
 ## The board's Bluetooth
 

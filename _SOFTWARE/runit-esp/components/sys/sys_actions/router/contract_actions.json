@@ -37,7 +37,7 @@
       "op": 3,
       "symbol": "ACTIONS_OP_BEGIN",
       "label": "Start writing a record",
-      "description": "Opens a ready-made action record image of the given length in bytes for writing.",
+      "description": "Opens a ready-made action record image of the given length in bytes for writing, owned by the sender; it replaces a record another write left open.",
       "write": {
         "args": {
           "struct": "sys_actions_begin_args_t",
@@ -272,7 +272,7 @@
       "op": 6,
       "symbol": "ACTIONS_OP_ABORT",
       "label": "Abort the record being written",
-      "description": "Drops the record being written and the data not stored yet.",
+      "description": "Drops the caller's record being written and the data not stored yet; another peer's is left.",
       "write": {}
     },
     {

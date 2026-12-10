@@ -14,6 +14,7 @@
   X(M, ERR_ACTION_DEPTH,      8,  ERR_SEV_MEDIUM, { uint8_t depth; }) /* RUN nested deeper than CONFIG_SYS_ACTIONS_MAX_DEPTH */          \
   X(M, ERR_ACTION_WRONG_TASK, 9,  ERR_SEV_HIGH,   {}) /* sys_actions_run outside a router task */                                        \
   X(M, ERR_ACTION_STEP,       10, ERR_SEV_NONE,   { uint32_t id; uint16_t step; }) /* context: frame `step` (from 0) failed */           \
-  X(M, ERR_ACTION_BAD_ID,     11, ERR_SEV_HIGH,   {}) /* ID 0 (SYS_ACTIONS_ID_NONE) */
+  X(M, ERR_ACTION_BAD_ID,     11, ERR_SEV_HIGH,   {}) /* ID 0 (SYS_ACTIONS_ID_NONE) */                                                   \
+  X(M, ERR_ACTION_FIRMWARE,   12, ERR_SEV_HIGH,   { uint32_t id; uint16_t got; uint16_t want; }) /* stored by another version */
 
 ERR_TAGS_DECLARE(MODULE_ID_ACTIONS, ERR_SYS_ACTIONS_MAP)

@@ -22,7 +22,7 @@ The app (`runit-app/src/app/devices/boardProfile.ts`) encodes its board descript
 
 ## Boot
 
-`sys_board_boot` queues a RUN_ALL of the profile record (`SYS_ACTIONS_ID_BOARD`); `sys_board_boot_project` queues `SYS_ACTIONS_ID_LINKS` (outgoing BLE central link and slave session) followed by `SYS_ACTIONS_ID_PROJECT` (project settings, devices and remote aliases): a failing frame is reported and the next ones run. `app/runit` calls them once the router runs and the board's own devices exist (the ESP32-S3's GPIO, whose pins the record's buses and ports name). With no record the board has no devices of its own but its GPIO, and no way but its console and BLE.
+`sys_board_boot` queues a RUN_ALL of the profile record (`SYS_ACTIONS_ID_BOARD`); `sys_board_boot_project` queues `SYS_ACTIONS_ID_WIFI`, `SYS_ACTIONS_ID_MQTT`, `SYS_ACTIONS_ID_LINKS` (outgoing BLE central link and slave session) and `SYS_ACTIONS_ID_PROJECT` (project settings, devices and remote aliases): a failing frame is reported and the next ones run. A record stored by another firmware version does not run at all (`ERR_ACTION_FIRMWARE`, SYS_ACTIONS.MD): after such a firmware the profile and the project are written again. `app/runit` calls them once the router runs and the board's own devices exist (the ESP32-S3's GPIO, whose pins the record's buses and ports name). With no record the board has no devices of its own but its GPIO, and no way but its console and BLE.
 
 ## A device of the board
 
@@ -30,7 +30,7 @@ The ESP32-S3's GPIO (device `0x00`) is the one device the record does not create
 
 ## The JSON
 
-A JSON file of `nvs_store` (NVS_STORE.MD), namespace `board` in the partition `CONFIG_SYS_ACTIONS_PARTITION`, opened by `sys_board_init`. The firmware stores it and never reads it.
+A JSON file of `nvs_store` (NVS_STORE.MD), namespace `board` in the project's partition `CONFIG_SYS_ACTIONS_PARTITION` (`runit`, with the records), opened by `sys_board_init`. The firmware stores it and never reads it.
 
 ## Remote (`sys_board_router`, root key `MODULE_ID_BOARD`)
 

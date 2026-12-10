@@ -23,14 +23,14 @@ An implementation includes `nvs_store_iface.h`, writes its functions as the `nvs
 
 | Call | Does |
 |---|---|
-| `nvs_store_init(partition)` | Makes a partition ready, at the start of the boot, once per partition: the only place that initialises or erases one. A partition the store can't use (no free pages, a new version) is erased, with all it held |
+| `nvs_store_init(partition)` | Makes a partition ready, at the start of the boot, once per partition: the only place that initialises or erases one. A partition the store can't use (no free pages, a new version) is erased, with all it held, and made ready empty: `ERR_NVS_ERASED{code}` says so (`app/runit` reports it once the log runs) |
 | `nvs_store_open(partition, name, &ns)` | Opens a namespace (at most 15 characters), at boot; it stays open |
 | `nvs_store_get(ns, key, buf, &len)` | The value's size into `len`, and with `buf` the value (`len` in: the room); `ERR_NVS_NOT_FOUND` |
 | `nvs_store_set(ns, key, data, len)` | Writes the value and commits it: after the call it survives a power cut; the old value stays until the new one is whole |
 | `nvs_store_erase(ns, key)` | Erases one value (`ERR_NVS_NOT_FOUND`), or with `key` NULL every value of the namespace, and commits |
 | `nvs_store_keys(ns, fn, ctx)` | Calls `fn(key, ctx)` per key of the namespace; `fn` never writes or erases in it |
 
-Keys are at most 15 characters. Who keeps what: `board_id` (BOARD_ID.MD), `sys_actions` (SYS_ACTIONS.MD "Storage"), `sys_board`'s JSON (SYS_BOARD.MD), the VM's retained values (VM_CORE.MD).
+Keys are at most 15 characters. The partitions (`partitions.csv`): `nvs` holds ESP-IDF's PHY calibration, `board_id` (BOARD_ID.MD) and the VM's retained values (VM_CORE.MD); `runit`, the project's (512 KB), holds `sys_actions`' records (SYS_ACTIONS.MD "Storage") and `sys_board`'s JSON (SYS_BOARD.MD), so the project never takes the room of the board's identity. `app/runit` makes both ready.
 
 ## JSON files
 
@@ -49,7 +49,7 @@ A file shares its partition (or has one of its own): when `nvs_store_init` erase
 
 ## Errors (`MODULE_ID_NVS`)
 
-`ERR_NVS_BAD_ARG` (an append with no data, or no chunk left), `ERR_NVS_OFFSET{got, want}`, `ERR_NVS_NO_CHUNK{chunk}`, `ERR_NVS_NOT_FOUND`. The implementation's other failures are the core's `ERR_ESP_ERR`.
+`ERR_NVS_BAD_ARG` (an append with no data, or no chunk left), `ERR_NVS_OFFSET{got, want}`, `ERR_NVS_NO_CHUNK{chunk}`, `ERR_NVS_NOT_FOUND`, `ERR_NVS_ERASED{code}` (`nvs_store_init`: the partition was unusable, ESP-IDF's `code`, and is empty now). The implementation's other failures are the core's `ERR_ESP_ERR`.
 
 ## Tests
 

@@ -17,8 +17,13 @@
 
 #define PARTITION "nvs"
 #define NAMESPACE "board_id"
-#define KEY_ID    "id"
-#define KEY_NAME  "name"
+#define KEY       "board"
+
+// What the store keeps under KEY: the id and the name in one value, so one write keeps both or neither.
+typedef struct {
+  uint8_t id;
+  char name[BOARD_NAME_SIZE];
+} stored_t;
 
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
@@ -61,26 +66,23 @@ err_h board_id_init(void) {
   s_board.build_id = board_id_port_build();
   nvs_store_ns_t ns = 0;
   ERR_TRY(nvs_store_open(PARTITION, NAMESPACE, &ns));
-  uint8_t id = 0;
-  uint32_t len = sizeof(id);
-  err_h err = nvs_store_get(ns, KEY_ID, &id, &len);
+  stored_t kept = {0};
+  uint32_t len = sizeof(kept);
+  err_h err = nvs_store_get(ns, KEY, &kept, &len);
   if (err != NULL && err_tag(err) == ERR_NVS_NOT_FOUND) {
-    err_free(err);  // none kept: the default
-  } else {
-    ERR_TRY(err);
-    s_board.id = s_board.saved = len == sizeof(id) && id_ok(id) ? id : s_board.id;
-  }
-  char name[BOARD_NAME_SIZE] = {0};
-  len = sizeof(name);
-  err = nvs_store_get(ns, KEY_NAME, name, &len);
-  if (err != NULL && err_tag(err) == ERR_NVS_NOT_FOUND) {
-    err_free(err);
+    err_free(err);  // none kept: the defaults
     return NULL;
   }
   ERR_TRY(err);
-  if (len <= sizeof(name) && name_ok(name)) {  // one that is not a name is the default's
-    name_set(s_board.name, name);
-    name_set(s_board.saved_name, name);
+  if (len != sizeof(kept)) {
+    return NULL;  // not one this firmware keeps: the defaults
+  }
+  if (id_ok(kept.id)) {
+    s_board.id = s_board.saved = kept.id;
+  }
+  if (name_ok(kept.name)) {  // one that is not a name is the default's
+    name_set(s_board.name, kept.name);
+    name_set(s_board.saved_name, kept.name);
   }
   return NULL;
 }
@@ -97,19 +99,18 @@ void board_name(char out[BOARD_NAME_SIZE]) {
 
 err_h board_id_save(uint8_t id, const char* name) {
   ERR_CHECK(id_ok(id), ERR_BAD_ARG);
-  char next[BOARD_NAME_SIZE] = {0};
+  stored_t next = {.id = id};
   if (name[0] == '\0') {
-    name_set(next, CONFIG_BOARD_NAME_DEFAULT);
+    name_set(next.name, CONFIG_BOARD_NAME_DEFAULT);
   } else {
     ERR_CHECK(name_ok(name), ERR_BAD_ARG);
-    name_set(next, name);
+    name_set(next.name, name);
   }
   nvs_store_ns_t ns = 0;
   ERR_TRY(nvs_store_open(PARTITION, NAMESPACE, &ns));
-  ERR_TRY(nvs_store_set(ns, KEY_ID, &id, sizeof(id)));
-  ERR_TRY(nvs_store_set(ns, KEY_NAME, next, (uint32_t)strlen(next) + 1u));
+  ERR_TRY(nvs_store_set(ns, KEY, &next, sizeof(next)));
   s_board.saved = id;
-  name_set(s_board.saved_name, next);
+  name_set(s_board.saved_name, next.name);
   return NULL;
 }
 

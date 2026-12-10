@@ -13,7 +13,7 @@ Component `runit-esp/components/app/runit/`. The last layer: it knows every modu
 
 ## Boot order
 
-`nvs_store_init`, `board_id_init`, `sys_actions_init`, `sys_board_init`, `router_init`, `sys_log_init`, `vm_init` (the modules' ports before the links to them; the VM's `VM_STREAM`), `vm_screen_adapter_init` (its VM hooks, the boards reached), `runit_data_matrix_setup` (the providers, the sessions and their links, BLE), the error sink, the ESP32-S3's GPIO (`0x00`, system), `sys_board_boot`, `sys_board_boot_project`, then a log line of the RAM left (`started: internal heap … B free (largest block … B), PSRAM … B free`). A step that fails is reported (`err_report`) and the next one runs.
+`nvs_store_init` of both partitions (`nvs` and the project's, `CONFIG_SYS_ACTIONS_PARTITION`; their errors, `ERR_NVS_ERASED` among them, are reported once the error sink is set, so the log keeps them), `board_id_init`, `sys_actions_init`, `sys_board_init`, `router_init`, `sys_log_init`, `vm_init` (the modules' ports before the links to them; the VM's `VM_STREAM`), `vm_screen_adapter_init` (its VM hooks, the boards reached), `runit_data_matrix_setup` (the providers, the sessions and their links, BLE), the error sink, the ESP32-S3's GPIO (`0x00`, system), `sys_board_boot`, `sys_board_boot_project`, then a log line of the RAM left (`started: internal heap … B free (largest block … B), PSRAM … B free`). A step that fails is reported (`err_report`) and the next one runs.
 
 - Wi-Fi and the MQTT link take no driver, task or buffer at boot (`sys_wifi_init`, `sys_mqtt_link_init` in `runit_data_matrix_setup` only set them up): the first connect makes them, from a boot record or the app, and each logs what it took (SYS_WIFI.MD; sys_mqtt `DECISIONS.md`).
 

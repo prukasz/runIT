@@ -19,14 +19,16 @@ static err_h check(esp_err_t rc) {
   return ERR_ESP(rc);
 }
 
+// An unusable partition is erased and made ready empty: ERR_NVS_ERASED says what was lost.
 static err_h flash_init(const char* partition) {
-  esp_err_t rc = nvs_flash_init_partition(partition);
-  if (rc == ESP_ERR_NVS_NO_FREE_PAGES || rc == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-    ESP_LOGW(TAG, "partition '%s' unusable (%s): erasing", partition, esp_err_to_name(rc));
-    ERR_TRY_ESP(nvs_flash_erase_partition(partition));
-    rc = nvs_flash_init_partition(partition);
+  const esp_err_t rc = nvs_flash_init_partition(partition);
+  if (rc != ESP_ERR_NVS_NO_FREE_PAGES && rc != ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    return ERR_ESP(rc);
   }
-  return ERR_ESP(rc);
+  ESP_LOGW(TAG, "partition '%s' unusable (%s): erasing", partition, esp_err_to_name(rc));
+  ERR_TRY_ESP(nvs_flash_erase_partition(partition));
+  ERR_TRY_ESP(nvs_flash_init_partition(partition));
+  return ERR_NEW(ERR_NVS_ERASED, .code = (uint32_t)rc);
 }
 
 static err_h flash_open(const char* partition, const char* name, nvs_store_ns_t* ns) {

@@ -26,6 +26,12 @@ extern "C" {
  * router_route takes: no seq / flags), 1..CMD_DATA_MAX bytes.
  */
 
+/* The firmware's version of stored records: every record is stored behind it, and one stored by another version is
+ * never run (ERR_ACTION_FIRMWARE), the board's profile and project included. Bumped by hand with a change that gives a
+ * stored frame another meaning (a module's key, an op, a frame's fields): the profile and the project are then written
+ * again from the app. */
+#define SYS_ACTIONS_FIRMWARE_VERSION 1u
+
 /* ----------------------------------------------------------------------------
  * IDs: [class u8][index u24]. The one place they are assigned; never renumber.
  * 0 is "no record". Any client may write any class; the class only keeps the
@@ -115,27 +121,28 @@ MUST_USE err_h sys_actions_request(uint32_t id, bool urgent);
 
 /**
  * @brief Writes a whole image: begin, write in order, commit. Commit checks the length, the CRC and the framing, stores
- * the image (replacing a record with that ID) and closes the draft, also on failure. One at a time (ERR_BUSY);
- * the image is on the heap only while it is written.
+ * the image (replacing a record with that ID) and closes the draft, also on failure. One draft at a time, owned by
+ * the peer that began it (router_origin's src): a BEGIN replaces any open draft, so one left by a link that ended
+ * never blocks; only the owner writes, commits or aborts it. The image is on the heap only while it is written.
  * @param[in] id  The record's ID
  * @param[in] len Image size in bytes
- * @return ERR_BUSY while another draft is open
+ * @return ERR_ACTION_TOO_BIG, ERR_NO_MEM
  */
 MUST_USE err_h sys_actions_record_begin(uint32_t id, uint16_t len);
 
 /**
- * @brief The next bytes of the open draft.
+ * @brief The next bytes of the caller's draft.
  * @param[in] offset Must equal the bytes written so far
  * @param[in] data   The bytes
  * @param[in] len    Number of bytes
- * @return The error of the write; a failure drops the draft
+ * @return ERR_ACTION_NO_DRAFT (none of the caller's: another BEGIN replaced it), ERR_BAD_OFFSET
  */
 MUST_USE err_h sys_actions_record_write(uint16_t offset, const uint8_t* data, uint16_t len);
 
 /**
- * @brief Checks the draft's length, CRC and framing and stores it; the draft is closed also on failure.
+ * @brief Checks the caller's draft (length, CRC, framing) and stores it; the draft is closed also on failure.
  * @param[in] crc32 CRC-32 of the whole image
- * @return The error of the check or of the store
+ * @return ERR_ACTION_NO_DRAFT, the error of the check or of the store
  */
 MUST_USE err_h sys_actions_record_commit(uint32_t crc32);
 
@@ -159,7 +166,7 @@ MUST_USE err_h sys_actions_set(uint32_t id, const uint8_t* image, uint16_t len);
  */
 MUST_USE err_h sys_actions_copy(uint32_t from, uint32_t to);
 
-/** @brief Drops the record being written (nothing stored). No-op when none is open. */
+/** @brief Drops the caller's draft (nothing stored). No-op when it has none. */
 void sys_actions_abort(void);
 
 /**
@@ -210,10 +217,9 @@ MUST_USE err_h sys_actions_dump(uint32_t id, sys_actions_frame_f fn, void* ctx);
 MUST_USE err_h sys_actions_remove(uint32_t id);
 
 /**
- * @brief Removes every stored record, of every class (settings, devices, project, user). ERR_BUSY while a
- * record is being written. Stops at the first failing removal and returns its error; the records after it
- * stay.
- * @return ERR_BUSY, or the error of the first failing removal
+ * @brief Removes every stored record, of every class (settings, devices, project, user), and drops a draft being
+ * written. Stops at the first failing removal and returns its error; the records after it stay.
+ * @return The error of the first failing removal
  */
 MUST_USE err_h sys_actions_remove_all(void);
 
