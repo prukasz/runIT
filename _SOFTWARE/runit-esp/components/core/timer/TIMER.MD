@@ -19,6 +19,7 @@ typedef struct { board_timer_t timer; ... } module_t;
 static void on_timeout(void* ctx) { ... }        // the timers' task
 
 board_timer_init(&m->timer, on_timeout, m);      // set up, stopped
+static board_timer_t t = BOARD_TIMER(on_timeout, NULL);  // the same, a static initializer
 board_timer_start(&m->timer, 10);                // every 10 ms; the same period again keeps the phase
 board_timer_once(&m->timer, 500);                // once, 500 ms from now
 board_timer_stop(&m->timer);                     // before the struct is freed

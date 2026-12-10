@@ -46,13 +46,6 @@ _Static_assert(ROUTER_STATUS_ERROR << 2 == CMD_TYPE_STATUS, "the type byte's sta
    sessions' command sub-ports and the providers that carry commands with no session. */
 #define ROUTER_PORT DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_ROUTER)
 
-/**
- * @brief Registers the router's port (ROUTER_PORT), starts the calls' timer and the urgent and work tasks. After
- * data_matrix's start.
- * @return The port's registration error, or the error of the task start
- */
-MUST_USE err_h router_init(void);
-
 /* ----------------------------------------------------------------------------
  * Commands in, answers out: every command comes with the callback its answer goes to, so the router keeps nothing of
  * who sent it.

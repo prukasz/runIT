@@ -45,7 +45,8 @@ static struct {
 static U_PSRAM_BSS sys_wifi_ap_t s_found[SYS_WIFI_SCAN_MAX];
 
 /** @brief Joins again after a drop or a refused try while wanted (once, CONFIG_SYS_WIFI_RETRY_MS later). */
-static board_timer_t s_retry;
+static void retry_cb(void *ctx);
+static board_timer_t s_retry = BOARD_TIMER(retry_cb, NULL); // the driver waits for its first use (ensure_driver)
 
 /** @brief The driver's parts, made by ensure_driver at the first use and kept to the restart; under g_wifi_ctl. */
 static bool s_events;      /**< the handlers on the default event loop */
@@ -309,12 +310,6 @@ static err_h apply(void)
 /* ----------------------------------------------------------------------------
  * API
  * ------------------------------------------------------------------------- */
-
-err_h sys_wifi_init(void)
-{
-    board_timer_init(&s_retry, retry_cb, NULL); // the driver waits for its first use (ensure_driver)
-    return NULL;
-}
 
 err_h sys_wifi_configure(const char *ssid, const char *password)
 {

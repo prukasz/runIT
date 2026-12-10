@@ -4,7 +4,7 @@
 The palette: every block type this firmware can run, as a table of pointers indexed by block type (its number,
 vm_block.h). A block type defines itself with VM_BLOCK_TYPE_DEFINE in its own file, an entry of the linker set
 `vm_block_types` (linker_set.h), the way a device driver does (SYS_DEVICE_TYPE_DEFINE): nothing central lists the blocks
-or their numbers, and nothing runs before app_main. vm_init fills the table from the set, so a pass finds a body by its
+or their numbers, and nothing runs before app_main. The VM's constructor fills the table from the set, so a pass finds a body by its
 index. The component that holds the block files is linked WHOLE_ARCHIVE, because nothing references a block and the
 linker would leave its entry out.
 */
@@ -22,7 +22,7 @@ extern const vm_block_type_t* g_vm_block_types[VM_BLOCK_TYPES_MAX];
 /** @brief An entry of the linker set `vm_block_types`: VM_BLOCK_TYPE_DEFINE adds one. */
 typedef const vm_block_type_t* vm_block_type_p;
 
-/** @brief Fills the palette (g_vm_block_types) from the set `vm_block_types`. Called by vm_init, before a program loads. */
+/** @brief Fills the palette (g_vm_block_types) from the set `vm_block_types`. Called by the VM's constructor (vm_start), before app_main. */
 void vm_block_types_init(void);
 
 /**

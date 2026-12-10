@@ -104,6 +104,18 @@ static void test_stopped_once_never_runs(void) {
   TEST_ASSERT_EQUAL_INT(0, s_probe[0].calls);
 }
 
+// A timer set up by BOARD_TIMER, never by board_timer_init (a module's static timer, sys_wifi's retry), runs as one.
+static probe_t s_static_probe;
+static board_timer_t s_static = BOARD_TIMER(on_timer, &s_static_probe);
+
+static void test_a_static_timer_runs_like_one_set_up(void) {
+  TEST_ASSERT_FALSE(s_static.running);
+  board_timer_once(&s_static, 5);
+  host_ms(5);
+  TEST_ASSERT_EQUAL_INT(1, s_static_probe.calls);
+  TEST_ASSERT_FALSE(s_static.running);
+}
+
 // A callback slower than its period (a bus that hangs): 15 ticks pass while it runs, so it is due again when it ends.
 static void on_slow(void* ctx) {
   on_timer(ctx);
@@ -132,6 +144,7 @@ int main(void) {
   RUN_TEST(test_same_period_keeps_phase);
   RUN_TEST(test_two_timers);
   RUN_TEST(test_stopped_once_never_runs);
+  RUN_TEST(test_a_static_timer_runs_like_one_set_up);
   RUN_TEST(test_slow_timer_does_not_starve_another);
   return UNITY_END();
 }

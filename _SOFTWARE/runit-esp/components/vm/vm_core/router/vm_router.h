@@ -32,12 +32,10 @@ CMD_TABLE_DECLARE(VM)
 
 ROUTER_MODULE_DECLARE(vm_router);
 
-/**
- * @brief Starts the VM: the event subscriptions (the program's events, the board's SAFE), telemetry, retained values,
- * the supervisor task (stopped until a program starts it). Boot step, after sys_event_init, the telemetry stream and
- * the router setup. At SAFE the VM stops (a device fault, reason FAULT, also latches: `EXEC` ACK_FAULT clears it).
- */
-MUST_USE err_h vm_init(void);
+/* The VM starts by itself before app_main (vm_router.c): the event subscriptions (the program's events, the board's
+ * SAFE), telemetry, the supervisor task (stopped until a program starts it). At SAFE the VM stops (a device fault,
+ * reason FAULT, also latches: `EXEC` ACK_FAULT clears it). Its retained values come from the store: vm_retain_init
+ * (vm_retain.h), at boot after nvs_store_init. */
 
 #ifdef __cplusplus
 }

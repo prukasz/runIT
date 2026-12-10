@@ -23,8 +23,7 @@
 #include "sys_session.h"
 #include "sys_system.h"
 #include "sys_watch.h"
-#include "vm_router.h"
-#include "vm_screen_adapter.h"
+#include "vm_retain.h"
 
 #define TAG __FILE_NAME__
 
@@ -49,11 +48,9 @@ void runit_start(void) {
   err_report(board_id_init());
   err_report(sys_actions_init());
   err_report(sys_board_init());
-  err_report(router_init());
-  // The modules' ports before the links to them.
+  // The modules' ports before the links to them (the router's, the VM's and the others' are up before app_main).
   err_report(sys_log_init());
-  err_report(vm_init());
-  err_report(vm_screen_adapter_init());
+  err_report(vm_retain_init());
   err_report(runit_data_matrix_setup());
   err_set_sink(error_sink);
   err_report(nvs_err);

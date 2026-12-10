@@ -24,7 +24,7 @@ Rules:
 
 ## 3. Boot
 
-`runit_start()` runs the boot steps in order (RUNIT.MD "Boot order"): `nvs_store_init`, `board_id_init`, `sys_actions_init`, `sys_board_init`, `router_init`, `sys_log_init`, `runit_data_matrix_setup` (the providers, the sessions and their links, BLE), the error sink, the ESP32-S3's GPIO, `sys_board_boot` (the board's profile). A failing step is reported and the boot goes on.
+`runit_start()` runs the boot steps in order (RUNIT.MD "Boot order"): `nvs_store_init`, `board_id_init`, `sys_actions_init`, `sys_board_init`, `sys_log_init`, `vm_retain_init`, `runit_data_matrix_setup` (the providers, the sessions and their links, BLE), the error sink, the ESP32-S3's GPIO, `sys_board_boot` (the board's profile). A failing step is reported and the boot goes on.
 
 ## 4. Flows
 
@@ -44,8 +44,8 @@ Rules:
 
 | What | Where |
 |---|---|
-| Module routers under their root keys | each module's `ROUTER_MODULE_REGISTER`, bound by `router_init` |
-| The modules' ports | registered by `router_init` and `sys_log_init`, the others by a constructor of their module (before `app_main`) |
+| Module routers under their root keys | each module's `ROUTER_MODULE_REGISTER`, a linker set (router.h) |
+| The modules' ports | registered by `sys_log_init`, the others (the router's, the VM's among them) by a constructor of their module (before `app_main`) |
 | The board's providers, sessions and links (console, runIT BLE session, raw logs and telemetry) | `connectivity/data_matrix_setup.c` (`k_providers`, `k_sessions`, `runit_data_matrix_setup`) |
 | The error sink | `error_sink` in `runit.c` |
 | Power layout and limits for the power manager | the project that turns it on (record `SYS_ACTIONS_ID_POWER_LAYOUT`: LAYOUT and RAIL of `SYS_POWER_MANAGER.MD`, the values of the board's profile); `runit_start` never starts it |

@@ -219,8 +219,10 @@ static err_h on_reached(const sys_event_t *event, void *ctx) {
   return NULL;
 }
 
-err_h vm_screen_adapter_init(void) {
+// Before app_main: the VM's passes and loads (vm_exec_add_hooks) and the boards reached (SESSION_EV_REACHED: their
+// bindings send again).
+__attribute__((constructor)) static void adapter_start(void) {
   uint16_t handle;
-  ERR_TRY(sys_event_subscribe(SESSION_REACHED_FILTER, on_reached, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle));
-  return vm_exec_add_hooks((vm_exec_hooks_t){.sample = vm_screen_adapter_sample, .reset = vm_screen_adapter_clear});
+  err_boot(sys_event_subscribe(SESSION_REACHED_FILTER, on_reached, NULL, SYS_EVENT_RUN_QUEUED_SYS, &handle));
+  err_boot(vm_exec_add_hooks((vm_exec_hooks_t){.sample = vm_screen_adapter_sample, .reset = vm_screen_adapter_clear}));
 }

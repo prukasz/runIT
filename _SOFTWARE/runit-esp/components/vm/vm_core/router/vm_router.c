@@ -216,14 +216,15 @@ static err_h on_safe(const sys_event_t* event, void* ctx) {
   return NULL;
 }
 
-err_h vm_init(void) {
+// Before app_main: the palette, the event subscriptions (the program's events, the board's SAFE), telemetry and the
+// supervisor task (stopped until a program starts it). The retained values read the store: vm_retain_init, at boot.
+__attribute__((constructor)) static void vm_start(void) {
   uint16_t handle;
   vm_block_types_init();
-  ERR_TRY(vm_event_init());
-  ERR_TRY(sys_event_subscribe(SYS_SAFE_FILTER, on_safe, NULL, SYS_EVENT_RUN_INLINE, &handle));
-  ERR_TRY(vm_sub_init());
-  ERR_TRY(vm_retain_init());
-  return vm_exec_start();
+  err_boot(vm_event_init());
+  err_boot(sys_event_subscribe(SYS_SAFE_FILTER, on_safe, NULL, SYS_EVENT_RUN_INLINE, &handle));
+  err_boot(vm_sub_init());
+  err_boot(vm_exec_start());
 }
 
 static const router_op_t k_ops[] = {

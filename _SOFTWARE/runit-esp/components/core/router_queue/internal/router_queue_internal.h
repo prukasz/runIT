@@ -18,7 +18,7 @@ extern data_matrix_port_t router_port;
 /** @brief An ANSWER that came in on the router's port from `from`: it ends this board's call with its seq, if any. */
 void router_request_answer(data_matrix_port_id_t from, const cmd_hdr_t* hdr, const uint8_t* body, uint32_t len);
 
-/** @brief Starts the calls' timer (their timeouts). router_init. */
+/** @brief Starts the calls' timer (their timeouts). The router's constructor, before app_main. */
 void router_request_init(void);
 
 #ifdef __cplusplus

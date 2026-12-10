@@ -179,7 +179,6 @@ static err_h mqtt_topics(void) {
 // characteristics are in the table. The modules' ports are registered by their modules before (runit.c).
 err_h runit_data_matrix_setup(void) {
   ERR_TRY(sys_session_set_boards(k_slave_subs, ARRAY_LEN(k_slave_subs), k_master_subs, ARRAY_LEN(k_master_subs)));
-  ERR_TRY(sys_wifi_init());
   if (CONFIG_SYS_WIFI_DEFAULT_SSID[0] != '\0') {  // a built-in network, joined at boot
     ERR_TRY(sys_wifi_configure(CONFIG_SYS_WIFI_DEFAULT_SSID, CONFIG_SYS_WIFI_DEFAULT_PASSWORD));
     ERR_TRY(sys_wifi_connect());

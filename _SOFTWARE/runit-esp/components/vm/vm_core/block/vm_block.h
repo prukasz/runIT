@@ -105,7 +105,7 @@ typedef bool (*vm_block_verify_fn)(vm_block_h);
  * number where it defines its type (VM_BLOCK_TYPE_DEFINE, vm_blocks.h): no list of the numbers exists. They are part of
  * the program format: a number is never reused for another block and never changes. The logic blocks take numbers under
  * 32, the device blocks (one per contract, then one per device's own ops) from 32. templates/sync.sh checks that no two
- * blocks share a number (crosscheck.py: a descriptor's wire_id against the block's definition), and vm_init asserts it. */
+ * blocks share a number (crosscheck.py: a descriptor's wire_id against the block's definition), and the VM's constructor asserts it. */
 #define VM_BLK_NONE        0   // reserved: a block_type nobody set is zero and resolves to no block
 #define VM_BLOCK_TYPES_MAX 64  // the palette holds numbers below this
 

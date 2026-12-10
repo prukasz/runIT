@@ -210,9 +210,7 @@ static void pass(void) {
 /* ---- helpers --------------------------------------------------------------------------------------------------- */
 
 void setUp(void) {
-  if (s_hooks_added == 0) {
-    TEST_ASSERT_NULL(vm_screen_adapter_init());
-  }
+  TEST_ASSERT_EQUAL_INT(1, s_hooks_added);  // by the adapter's constructor, before main
   s_hooks.reset();
   run_all();  // the SETs of a test before: answered, after its program's reset
   memset(s_registry, 0, sizeof(s_registry));

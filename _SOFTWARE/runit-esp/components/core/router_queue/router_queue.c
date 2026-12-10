@@ -255,14 +255,11 @@ static void urgent_task(void* arg) {
   }
 }
 
-// The router tasks: static (stack and TCB in U_TASK_DEFINE), so they start before app_main, after the rings above.
-__attribute__((constructor)) static void tasks_start(void) {
+// Before app_main: the router tasks (static: stack and TCB in U_TASK_DEFINE), after the rings above; the port; the
+// calls' timer.
+__attribute__((constructor)) static void router_start(void) {
   U_TASK_START(router_urgent_task_h, urgent_task, NULL, CONFIG_ROUTER_URGENT_TASK_PRIO);
   U_TASK_START(router_work_task_h, work_task, NULL, CONFIG_ROUTER_WORK_TASK_PRIO);
-}
-
-err_h router_init(void) {
-  ERR_TRY(data_matrix_register(&router_port));
+  err_boot(data_matrix_register(&router_port));
   router_request_init();
-  return NULL;
 }

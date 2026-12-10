@@ -17,9 +17,9 @@ Component `components/core/router_queue/`. It runs the commands of this board: i
 
 | File | Role |
 |---|---|
-| `router_queue.h` | The flags and statuses (of a command, `cmd_req_t` in `utils/cmd_types.h`; its error record is `err_record_cmd`, `err_record.h`), `ROUTER_PORT`, `router_init`, submit, inject, the calls (`router_request`, `_wait`, `_fail_to`), report, origin, is-task, urgent work. The routing, the handler and the op tables are `router.h` (ROUTER.MD) |
+| `router_queue.h` | The flags and statuses (of a command, `cmd_req_t` in `utils/cmd_types.h`; its error record is `err_record_cmd`, `err_record.h`), `ROUTER_PORT`, submit, inject, the calls (`router_request`, `_wait`, `_fail_to`), report, origin, is-task, urgent work. The routing, the handler and the op tables are `router.h` (ROUTER.MD) |
 | `errors/router_queue_errors.h`, `errors/errors_router_queue.json` | `ERR_ROUTER_QUEUE_MAP` (`MODULE_ID_ROUTER_QUEUE`) and the messages |
-| `router_queue.c` | `router_inject`, the port (its frames in, the answers out to ports), the urgent and work tasks (started by a constructor, before `app_main`), the answers to the callbacks, the report of a failed command, origin, `router_run_urgent`, `router_init` |
+| `router_queue.c` | `router_inject`, the port (its frames in, the answers out to ports), the urgent and work tasks, the port and the calls' timer (started by the constructor `router_start`, before `app_main`), the answers to the callbacks, the report of a failed command, origin, `router_run_urgent` |
 | `router_request.c` | This board's calls: their slots, the answers that end them, their timer, the wait |
 | `internal/router_queue_internal.h` | Between the two: the port, an answer for a call, the calls' start |
 | `Kconfig.runit` | Queues, task prio and stack |

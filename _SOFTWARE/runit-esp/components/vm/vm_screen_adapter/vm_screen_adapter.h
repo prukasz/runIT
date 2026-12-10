@@ -28,12 +28,8 @@ typedef enum vm_screen_mode_e {
 /** @brief The last member of vm_screen_mode_e */
 #define VM_SCREEN_MODE_LAST VM_SCREEN_MODE_EVERY
 
-/**
- * @brief Hooks the adapter to the VM's passes and loads (vm_exec_add_hooks) and to the boards reached
- * (SESSION_EV_REACHED: their bindings send again). Once, at the start, after vm_init.
- * @return The error of sys_event_subscribe or vm_exec_add_hooks, or NULL
- */
-MUST_USE err_h vm_screen_adapter_init(void);
+/* The adapter hooks itself to the VM's passes and loads and to the boards reached before app_main
+ * (vm_screen_adapter.c). */
 
 /**
  * @brief Binds element `idx` of the program's object `obj_id` (vm_id.h; 0 for a single value) to single-value property

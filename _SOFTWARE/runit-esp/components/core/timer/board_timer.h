@@ -40,6 +40,9 @@ typedef struct board_timer_s {
   bool running;
 } board_timer_t;
 
+/** @brief A stopped timer as a static initializer, the same as board_timer_init: `static board_timer_t t = BOARD_TIMER(fn, NULL);` */
+#define BOARD_TIMER(fn_, ctx_) {.fn = (fn_), .ctx = (ctx_)}
+
 /**
  * @brief Sets up a stopped timer. Not on a running one.
  * @param[out] t   The timer

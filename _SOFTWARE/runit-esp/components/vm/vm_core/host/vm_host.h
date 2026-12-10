@@ -13,6 +13,7 @@
 #include "vm_exec.h"
 #include "vm_loader.h"
 #include "vm_obj_access.h"
+#include "vm_retain.h"
 #include "vm_router.h"
 #include "vm_sub.h"
 #include "vm_wire.h"
@@ -449,7 +450,7 @@ static inline void vmh_boot_step(const char* what, err_h e) {
 
 static inline void vmh_boot(void) {
   err_set_sink(vmh_sink);
-  vmh_boot_step("vm_init", vm_init());
+  vmh_boot_step("vm_retain_init", vm_retain_init());  // the rest of the VM started before main
   vmh_boot_step("data_matrix_register", data_matrix_register(&vmh_port));
   const data_matrix_link_t link = {.from = DATA_MATRIX_PORT(DATA_MATRIX_PORT_MODULE, MODULE_ID_VM), .to = VMH_TEST_PORT};
   vmh_boot_step("data_matrix_connect", data_matrix_connect(&link));
