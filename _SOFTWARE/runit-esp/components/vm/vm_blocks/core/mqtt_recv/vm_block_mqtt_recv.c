@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "sys_mqtt_link.h"
+#include "vm_obj_dyn.h"
+#include "vm_obj_json.h"
 
 /*
  *           -------------
@@ -17,7 +19,10 @@
  *  sys_mqtt_link_poll_rx.
  *
  *  - Runs every enabled pass: when a newer message arrived on `channel` since this block's `last_seq`,
- *    writes it to VALUE and pulses ENO for one pass.
+ *    writes/links it to VALUE and pulses ENO for one pass.
+ *  - If VALUE is a pointer cell (VM_OBJ_PTR — default owned output or a user Reference variable): parses the
+ *    incoming UTF-8 JSON payload into a dynamic VM object/folder tree via vm_obj_from_json() and links it into
+ *    slot 0 via vm_obj_link_direct() (automatically releasing the previous dynamic tree).
  *  - If VALUE is a text variable (VM_OBJ_STR), copies the raw UTF-8 payload (NUL-padded to the object's size).
  *  - If VALUE is a number or boolean, parses "true"/"on"/"false"/"off" or a decimal float (strtof) and writes
  *    the converted scalar.
@@ -35,6 +40,9 @@ _Static_assert(sizeof(vm_block_mqtt_recv_data_t) == 8, "vm_block_mqtt_recv_data_
 typedef enum vm_out_mqtt_recv_e {
   VM_OUT_MQTT_RECV_VALUE = 0,
 } vm_out_mqtt_recv_e;
+
+/* Single-threaded VM task scratch buffer so 512+ bytes are not placed on the VM stack. */
+static uint8_t s_mqtt_recv_buf[SYS_MQTT_LINK_RX_MAX + 1u];
 
 static bool vm_verify_mqtt_recv(vm_block_h b) {
   vm_block_mqtt_recv_data_t d;
@@ -129,22 +137,31 @@ static void vm_blk_mqtt_recv(vm_block_h b) {
   vm_block_mqtt_recv_data_t state;
   memcpy(&state, vm_block_get_custom_data(b), sizeof(state));
 
-  uint8_t buf[SYS_MQTT_LINK_RX_MAX + 1u];
   size_t len = 0u;
-  if (!sys_mqtt_link_poll_rx(state.channel, &state.last_seq, buf, SYS_MQTT_LINK_RX_MAX, &len)) {
+  if (!sys_mqtt_link_poll_rx(state.channel, &state.last_seq, s_mqtt_recv_buf, SYS_MQTT_LINK_RX_MAX, &len)) {
     vm_block_set_eno(b, false);
     return;
   }
   memcpy(vm_block_get_custom_data(b), &state, sizeof(state));
-  buf[len] = '\0';
+  s_mqtt_recv_buf[len] = '\0';
 
   if (b->cfg.q_cnt > VM_OUT_MQTT_RECV_VALUE) {
     vm_obj_h out = vm_block_get_outputs(b)[VM_OUT_MQTT_RECV_VALUE];
-    if (out != NULL && out->head.d.obj_t == VM_OBJ_STR) {
-      BLOCK_CALL(write_text_object(out, buf, len), b);
+    if (out != NULL && out->head.d.obj_t == VM_OBJ_PTR) {
+      vm_obj_h parsed = NULL;
+      err_h e = vm_obj_from_json(&parsed, (const char*)s_mqtt_recv_buf, len);
+      if (e == NULL) {
+        e = vm_obj_link_direct(out, 0u, parsed);
+        if (e != NULL) {
+          vm_obj_dyn_release(parsed);
+        }
+      }
+      BLOCK_CALL(e, b);
+    } else if (out != NULL && out->head.d.obj_t == VM_OBJ_STR) {
+      BLOCK_CALL(write_text_object(out, s_mqtt_recv_buf, len), b);
     } else if (out != NULL) {
       float parsed = 0.0f;
-      if (parse_scalar_text((const char*)buf, &parsed)) {
+      if (parse_scalar_text((const char*)s_mqtt_recv_buf, &parsed)) {
         BLOCK_CALL(VM_OBJ_SET_SCALAR(parsed, out), b);
       }
     }

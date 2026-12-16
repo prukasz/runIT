@@ -16,8 +16,8 @@ const filesUnder = (dir: string, ext: string): string[] =>
   })
 
 describe('the catalog from generated/', () => {
-  it('has all 30 blocks and needs no assumption', () => {
-    expect(catalog.blocks).toHaveLength(30)
+  it('has all 32 blocks and needs no assumption', () => {
+    expect(catalog.blocks).toHaveLength(32)
     expect(catalog.warnings).toEqual([])
   })
 

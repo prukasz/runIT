@@ -27,7 +27,7 @@ extern "C" {
 #define SYS_MQTT_LINK_HOST_MAX 64u
 
 /** @brief The most bytes kept per channel for polling the latest received payload (`sys_mqtt_link_poll_rx`). */
-#define SYS_MQTT_LINK_RX_MAX 128u
+#define SYS_MQTT_LINK_RX_MAX SYS_MQTT_MAX_MSG_SIZE
 
 /**
  * @brief A channel's reader, on the worker task: one message in (`data`, `len`), or with `data` NULL the link's

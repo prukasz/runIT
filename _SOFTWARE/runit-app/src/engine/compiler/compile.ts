@@ -151,8 +151,8 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
   const outputCount = new Map<string, number>()
   const tree = project.variables
 
-  /** A whole-variable target: the object an output pin writes. */
-  const targetObject = (blockId: string, pin: number, path: ObjectPath): number | undefined => {
+  /** A whole-variable target: the object an output pin writes (`object` outputs may also write a Reference pointer cell). */
+  const targetObject = (blockId: string, pin: number, pinValue: ValueKind, path: ObjectPath): number | undefined => {
     const here = onBlock(blockId)
     const found = resolvePath(tree, path)
     if (!found.ok) {
@@ -160,8 +160,13 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       return undefined
     }
     const t = found.target
-    if (t.element !== null || t.dynamic || t.variable.kind !== 'value') {
-      here('error', 'output-not-a-variable', 'An output writes a whole variable (a number or a list), not an element, a folder or a run-time position.', { pin: { side: 'out', index: pin } })
+    const allowRef = pinValue === 'object' && t.variable.kind === 'reference'
+    if (t.element !== null || t.dynamic || (t.variable.kind !== 'value' && !allowRef)) {
+      here('error', 'output-not-a-variable',
+        pinValue === 'object'
+          ? 'An object output writes a Reference or value variable, not an element, a folder or a run-time position.'
+          : 'An output writes a whole variable (a number or a list), not an element, a folder or a run-time position.',
+        { pin: { side: 'out', index: pin } })
       return undefined
     }
     const id = layout.ids.get(t.variable.id)
@@ -186,7 +191,8 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     outputs.set(id, written)
     for (let i = 0; i < count; i++) {
       const target = instance.outputs[i]
-      const object = target ? targetObject(id, i, target.path) : newObject(ownedType(pins.outputs[i]!.pin.value))
+      const pin = pins.outputs[i]!.pin
+      const object = target ? targetObject(id, i, pin.value, target.path) : newObject(ownedType(pin.value))
       written.out[i] = object
     }
     if (usedEno.has(id) || options.allEnableOuts) written.eno = newObject('bool')
@@ -199,6 +205,11 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
       if (source?.kind !== 'variable' || r.pins.inputs[i]?.pin.value !== 'cell') return
       const folder = cellContainer(tree, source.path)
       if (folder) live.add(folder)
+    })
+    r.instance.outputs.forEach((target, i) => {
+      if (!target || r.pins.outputs[i]?.pin.value !== 'object') return
+      const found = resolvePath(tree, target.path)
+      if (found.ok && found.target.variable.kind === 'reference') live.add(found.target.variable.id)
     })
   }
 
@@ -260,7 +271,8 @@ export const compile = (ctx: CompileContext, project: Project, options: CompileO
     const pointed = pointerTarget(pointers, source)
     if (pointed === undefined) {
       if (source.steps?.length) here('error', 'output-not-a-pointer', 'Only an output that points at an element (Item) can be read into.', at)
-      return table.whole(object)
+      // A block output whose object is a 1-slot pointer cell (e.g. MQTT receive's parsed JSON pointer) points at its object in slot [0].
+      return objects[object]?.type === 'ptr' ? table.intern(object, [{ kind: 'literal', value: 0 }]) : table.whole(object)
     }
     // A pointer output (iterate's Item): the element itself, never a copy.
     if ('ok' in pointed) {

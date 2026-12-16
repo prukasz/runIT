@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundledEnumValue, bundledLinkDefinitions, bundledServiceCatalog, readProviderFrame } from '../../src/backend'
 import { createEngine, newBlock } from '../../src/engine'
-import type { Project, ValueVariable } from '../../src/engine'
+import type { FolderVariable, Project, ReferenceVariable, ValueVariable } from '../../src/engine'
 import { emptyProject, emptySettings, parseProject, serializeProject } from '../../src/app/project/projectFile'
 import type { MqttChannel } from '../../src/app/project/projectFile'
 import { buildProviderRegistry } from '../../src/app/routing/providerRegistry'
@@ -168,5 +168,79 @@ describe('MQTT send and MQTT receive VM blocks', () => {
     const strSource = { kind: 'variable' as const, path: { root: 'msg', steps: [] } }
     expect(sentBy(ctx, strSource)).toBe('object')
     expect(fits(outPin, 'out', sentBy(ctx, strSource), strSource)).toBe(true)
+  })
+
+  it('compiles folder send, unwired pointer output forwarding, and dynamic Reference receive', () => {
+    const folderVar: FolderVariable = {
+      id: 'telemetry',
+      name: 'telemetry',
+      kind: 'folder',
+      children: [
+        { id: 'temp', name: 'temp', kind: 'value', type: 'f32', count: 1, initial: 23.5 },
+        { id: 'ok', name: 'ok', kind: 'value', type: 'bool', count: 1, initial: true },
+      ],
+    }
+    const rxRef: ReferenceVariable = { id: 'rx', name: 'rx', kind: 'reference', target: null, dynamic: true }
+    const outSpeed: ValueVariable = { id: 'speed', name: 'speed', kind: 'value', type: 'f32', count: 1, initial: 0 }
+
+    const sendFolder = newBlock('sendFolder', 'mqtt_send', {
+      values: { channel: 0x12 },
+      inputs: [{ kind: 'variable', path: { root: 'telemetry', steps: [] } }],
+    })
+    const recvRef = newBlock('recvRef', 'mqtt_recv', {
+      values: { channel: 0x12 },
+      outputs: [{ path: { root: 'rx', steps: [] } }],
+    })
+    const readNested = newBlock('readNested', 'set', {
+      inputs: [
+        { kind: 'variable', path: { root: 'rx', steps: [{ kind: 'index', index: 0 }, { kind: 'name', name: 'motor' }, { kind: 'name', name: 'speed' }] } },
+        { kind: 'variable', path: { root: 'speed', steps: [] } },
+      ],
+    })
+    const recvOwned = newBlock('recvOwned', 'mqtt_recv', {
+      values: { channel: 0x13 },
+    })
+    const forwardOwned = newBlock('forwardOwned', 'mqtt_send', {
+      values: { channel: 0x14 },
+      inputs: [{ kind: 'output', block: 'recvOwned', pin: 0 }],
+    })
+
+    const program: Project = { variables: [folderVar, rxRef, outSpeed], blocks: [sendFolder, recvRef, readNested, recvOwned, forwardOwned] }
+    const compiled = engine.compile(program)
+    expect(compiled.diagnostics).toEqual([])
+    expect(compiled.ok).toBe(true)
+
+    // Unwired MQTT_RECV owns a 1-slot pointer cell (`ptr`), and forwarding its output dereferences slot [0].
+    const ownedOutId = compiled.ids.outputs.get('recvOwned')!.out[0]!
+    expect(compiled.ir!.objects[ownedOutId]!.type).toBe('ptr')
+    const forwardBlk = compiled.ir!.blocks[compiled.ids.blocks.get('forwardOwned')!]!
+    const forwardAcc = compiled.ir!.accessors[forwardBlk.inputs[0]!]!
+    expect(forwardAcc.root).toBe(ownedOutId)
+    expect(forwardAcc.steps).toEqual([{ kind: 'literal', value: 0 }])
+
+    // Dynamic Reference `rx` preserves [0].motor.speed runtime walk.
+    const readBlk = compiled.ir!.blocks[compiled.ids.blocks.get('readNested')!]!
+    const readAcc = compiled.ir!.accessors[readBlk.inputs[0]!]!
+    expect(readAcc.root).toBe(compiled.ids.variables.get('rx'))
+    expect(readAcc.steps).toEqual([
+      { kind: 'literal', value: 0 },
+      { kind: 'name', name: 'motor' },
+      { kind: 'name', name: 'speed' },
+    ])
+
+    // Canvas fits() allows wiring a Reference variable onto MQTT_RECV's object output pin.
+    const outPin = pinsOf(engine.catalog, recvRef)!.outputs[0]
+    const ctx: BlockContext = {
+      catalog: engine.catalog,
+      project: program,
+      deviceName: () => undefined,
+      pinName: () => '',
+      eventName: () => undefined,
+      actionName: () => undefined,
+      screens: [],
+      language: () => undefined,
+    }
+    const refSource = { kind: 'variable' as const, path: { root: 'rx', steps: [] } }
+    expect(fits(outPin, 'out', sentBy(ctx, refSource), refSource)).toBe(true)
   })
 })

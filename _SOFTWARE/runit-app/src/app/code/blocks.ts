@@ -222,7 +222,7 @@ export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: S
 /** Whether a pin takes what is sent: the enables a boolean or a number, an input by its kind, an output only a variable. */
 export const fits = (pin: ConcretePin | undefined, side: PinTarget['side'], sent: Sent, source: Source): boolean => {
   if (side === 'en') return sent === 'number' || sent === 'bool'
-  if (side === 'out') return source.kind === 'variable' && (sent !== 'object' || pin?.pin.value === 'any')
+  if (side === 'out') return source.kind === 'variable' && (sent !== 'object' || pin?.pin.value === 'any' || pin?.pin.value === 'object')
   if (!pin) return false
   if (pin.pin.value === 'object') return true
   // A cell names an element of a folder: only a variable path can.

@@ -61,9 +61,15 @@ bool     vm_get_as_bool(vm_obj_t_e type, const void* src);
 MUST_USE err_h vm_internal_scalar_payload_check(vm_obj_payload_t p, vm_obj_h owner, uint16_t id);
 
 // The scalar an accessor points at (its first element): an error for an empty or non-scalar payload.
+// A chain landing on a single PTR slot (e.g. `rx[0].motor.speed` via VM_IDX_NAME) names the object in that slot.
 static __always_inline err_h vm_acc_scalar(const vm_accessor_t* acc, vm_obj_payload_t* out) {
   err_h e = vm_acc_resolve(acc, out);
   if (unlikely(e)) return e;
+  if (unlikely(acc->count > 0u && out->type == VM_OBJ_PTR && out->ptr != NULL && out->count == 1u)) {
+    vm_obj_h linked = *(vm_obj_h*)out->ptr;
+    if (unlikely(!linked)) return vm_err_null_obj(acc->id, acc->count, vm_obj_get_id(out->owner));
+    *out = vm_make_payload(linked);
+  }
   if (unlikely(!out->count || !vm_type_is_scalar(out->type))) return vm_internal_scalar_payload_check(*out, out->owner, acc->id);
   return NULL;
 }

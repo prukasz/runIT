@@ -1162,6 +1162,55 @@ static void test_mqtt_recv_pulses_and_parses_numbers_and_keywords(void) {
   TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(out, 0));
 }
 
+static void test_mqtt_json_folder_send_and_recv_pointer(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+
+  /* Build a folder `telemetry` containing `temp` (23.5f) and `ok` (true), and a 1-slot PTR cell `rx_ptr` for MQTT_RECV. */
+  const uint16_t temp = vmh_obj(&p, VM_OBJ_F, 1, VM_OBJ_F_MUTABLE, "temp");
+  const float tv = 23.5f;
+  vmh_data(&p, temp, 0, &tv, sizeof(tv));
+  const uint16_t ok = vmh_obj(&p, VM_OBJ_B, 1, VM_OBJ_F_MUTABLE, "ok");
+  const uint8_t ov = 1u;
+  vmh_data(&p, ok, 0, &ov, sizeof(ov));
+  const uint16_t folder = vmh_obj(&p, VM_OBJ_PTR, 2, VM_OBJ_F_MUTABLE, "telemetry");
+  const uint16_t kids[2] = {temp, ok};
+  vmh_data(&p, folder, 0, kids, sizeof(kids));
+
+  const uint16_t rx_ptr = vmh_obj(&p, VM_OBJ_PTR, 1, VM_OBJ_F_MUTABLE, "rx");
+  const uint16_t send_eno = vmh_b(&p, false);
+  const uint16_t recv_eno = vmh_b(&p, false);
+
+  static const vm_block_mqtt_send_data_t send_cfg = {.channel = 0x12u};
+  static const vm_block_mqtt_recv_data_t recv_cfg = {.channel = 0x12u};
+  const vmh_blk_t b_send = {.type = VM_BLK_MQTT_SEND, .nin = 1, .in = {vmh_pin(&p, folder)},
+                            .state = &send_cfg, .state_len = sizeof(send_cfg), .has_eno = true, .eno = send_eno};
+  const vmh_blk_t b_recv = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {rx_ptr},
+                            .state = &recv_cfg, .state_len = sizeof(recv_cfg), .has_eno = true, .eno = recv_eno};
+  vmh_block(&p, &b_send);
+  vmh_block(&p, &b_recv);
+  vmh_start_scan(&p);
+
+  /* Pass 1: MQTT_SEND serializes folder as JSON. */
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(send_eno));
+  TEST_ASSERT_EQUAL_STRING("{\"temp\":23.5,\"ok\":true}", s_mqtt_tx_buf);
+
+  /* Pass 2: Inject nested JSON into MQTT_RECV -> links dynamic folder into rx_ptr[0]. */
+  mqtt_inject_rx(0x12u, "{\"motor\":{\"speed\":120},\"ok\":false}");
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(recv_eno));
+  vm_obj_h ptr_obj = vm_obj_get_by_id(rx_ptr);
+  TEST_ASSERT_NOT_NULL(ptr_obj);
+  vm_obj_h root = ((vm_obj_h*)ptr_obj->payload)[0];
+  TEST_ASSERT_NOT_NULL(root);
+  TEST_ASSERT_EQUAL_UINT8(VM_OBJ_PTR, root->head.d.obj_t);
+  char roundtrip[128];
+  size_t rlen = 0u;
+  TEST_ASSERT_NULL(vm_obj_to_json(root, roundtrip, sizeof(roundtrip), &rlen));
+  TEST_ASSERT_EQUAL_STRING("{\"motor\":{\"speed\":120},\"ok\":false}", roundtrip);
+}
+
 int main(void) {
   vmh_boot();
   UNITY_BEGIN();
@@ -1210,5 +1259,6 @@ int main(void) {
   RUN_TEST(test_mqtt_send_publishes_on_rising_edge_and_ignores_offline);
   RUN_TEST(test_mqtt_send_with_no_channel_rejects_the_program);
   RUN_TEST(test_mqtt_recv_pulses_and_parses_numbers_and_keywords);
+  RUN_TEST(test_mqtt_json_folder_send_and_recv_pointer);
   return UNITY_END();
 }

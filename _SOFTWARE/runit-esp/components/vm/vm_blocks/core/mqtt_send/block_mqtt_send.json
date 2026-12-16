@@ -4,10 +4,10 @@
   "kind": "vm-block",
   "id": "mqtt_send",
   "alias": "MQTT send",
-  "description": "Publishes a value on one of the project's MQTT channels (created in Connections) once each time its enable turns on.",
+  "description": "Publishes a value or folder as JSON on one of the project's MQTT channels (created in Connections) once each time its enable turns on.",
   "category": "system",
   "order": 40,
-  "tags": ["mqtt", "publish", "send", "wifi", "broker", "topic", "network", "channel"],
+  "tags": ["mqtt", "publish", "send", "json", "folder", "object", "wifi", "broker", "topic", "network", "channel"],
   "integration": "core",
   "activation": {
     "kind": "enable-rising",
@@ -23,7 +23,7 @@
     {
       "id": "value",
       "alias": "Value",
-      "description": "The text, number or boolean to publish. Numbers and booleans are formatted as text; text variables are sent as UTF-8.",
+      "description": "The folder, array, text, number or boolean to publish. Folders (including nested folders) and arrays are serialized as compact JSON; text variables are sent as raw UTF-8; single numbers and booleans are formatted as ASCII text.",
       "value": "object",
       "required": true
     }

@@ -10,7 +10,7 @@ describe('the engine over the bundled descriptors', () => {
   })
 
   it('knows the whole palette', () => {
-    expect(engine.catalog.blocks).toHaveLength(30)
+    expect(engine.catalog.blocks).toHaveLength(32)
     expect(engine.catalog.warnings).toEqual([])
   })
 })

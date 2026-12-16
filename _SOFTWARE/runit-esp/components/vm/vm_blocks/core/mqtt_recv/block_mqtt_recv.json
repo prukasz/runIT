@@ -4,10 +4,10 @@
   "kind": "vm-block",
   "id": "mqtt_recv",
   "alias": "MQTT receive",
-  "description": "Pulses its output for one pass when a new message arrives on one of the project's MQTT channels (created in Connections) and writes the payload to Value.",
+  "description": "Pulses its output for one pass when a new message arrives on one of the project's MQTT channels (created in Connections), parsing JSON objects into a folder tree and returning a pointer to it.",
   "category": "system",
   "order": 41,
-  "tags": ["mqtt", "subscribe", "receive", "recv", "wifi", "broker", "topic", "network", "channel"],
+  "tags": ["mqtt", "subscribe", "receive", "recv", "json", "folder", "object", "pointer", "wifi", "broker", "topic", "network", "channel"],
   "integration": "core",
   "activation": {
     "kind": "enabled",
@@ -23,8 +23,8 @@
     {
       "id": "value",
       "alias": "Value",
-      "description": "The received payload: raw UTF-8 text when wired to a Text variable, or parsed number / boolean (true, false, on, off) when wired to a numeric or boolean variable.",
-      "value": "any"
+      "description": "Pointer to the parsed JSON object/folder tree when left unwired or wired to a Reference variable (enable 'Known at run time' on the Reference to read fields as ref[0].field). When wired to a Text variable, receives raw UTF-8 text; when wired to a number or boolean variable, parses scalar text.",
+      "value": "object"
     }
   ],
   "fields": [

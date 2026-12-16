@@ -333,10 +333,23 @@ static MUST_USE err_h copy_checked(vm_obj_payload_t s, vm_obj_payload_t d, vm_ob
   return copy_tree(s, d, d_owner, 0, true, user);
 }
 
+static MUST_USE err_h deref_ptr_slot(const vm_accessor_t* acc, vm_obj_payload_t* p) {
+  if (acc->count > 0u && p->type == VM_OBJ_PTR && p->ptr != NULL && p->count == 1u) {
+    vm_obj_h linked = *(vm_obj_h*)p->ptr;
+    if (unlikely(!linked)) {
+      return vm_err_null_obj(acc->id, acc->count, vm_obj_get_id(p->owner));
+    }
+    *p = vm_make_payload(linked);
+  }
+  return NULL;
+}
+
 err_h vm_internal_obj_copy_content(const vm_accessor_t* source, const vm_accessor_t* target, bool user) {
   vm_obj_payload_t src, dst;
   ERR_TRY(vm_acc_resolve(source, &src));
   ERR_TRY(vm_acc_resolve(target, &dst));
+  ERR_TRY(deref_ptr_slot(source, &src));
+  ERR_TRY(deref_ptr_slot(target, &dst));
   return copy_checked(src, dst, dst.owner, user);
 }
 
