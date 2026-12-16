@@ -102,7 +102,7 @@ export function ProjectTabs({ tab, onTab, sections, state, free, profile = false
   const slab = (id: string, Icon: LucideIcon, label: string, title?: string, count?: FreeCount) => {
     const on = sectionsOn(sections, id)
     const unread = on.reduce((n, s) => n + (s.service.key === undefined || !errors ? 0 : errors.console.unread(`router_key:${s.service.key}`)), 0)
-    const changed = on.some((s) => differs(s, state))
+    const changed = on.some((s) => differs(s, state)) || (id === CONNECTIONS_TAB && state.mqttChannelsDiffers())
     return (
       <TreeSlab key={id} icon={<DeviceTile size="small" icon={Icon} />} label={label} {...(title ? { title } : {})} selected={tab === id} isError={unread > 0}
         badges={<>

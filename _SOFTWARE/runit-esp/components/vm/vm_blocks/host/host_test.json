@@ -8,7 +8,9 @@
   "includes": [
     "core/*",
     "../vm_screen_adapter",
-    "../vm_screen_adapter/errors"
+    "../vm_screen_adapter/errors",
+    "../../sys/sys_mqtt",
+    "../../sys/sys_mqtt/errors"
   ],
   "deps": [
     "vm_core"

@@ -1,0 +1,42 @@
+{
+  "$schema": "../../../../../../templates/vm-block.schema.json",
+  "schemaVersion": 3,
+  "kind": "vm-block",
+  "id": "mqtt_recv",
+  "alias": "MQTT receive",
+  "description": "Pulses its output for one pass when a new message arrives on one of the project's MQTT channels (created in Connections) and writes the payload to Value.",
+  "category": "system",
+  "order": 41,
+  "tags": ["mqtt", "subscribe", "receive", "recv", "wifi", "broker", "topic", "network", "channel"],
+  "integration": "core",
+  "activation": {
+    "kind": "enabled",
+    "text": "Runs every pass while enabled and pulses Received for one pass whenever a newer message arrived on the channel."
+  },
+  "eno": {
+    "alias": "Received",
+    "description": "A one-pass pulse on the pass a new MQTT message arrived. Wire a Latch below it to hold the state."
+  },
+  "header": { "subtitle": "Receive from {channel}" },
+  "body": ["{channel}"],
+  "outputs": [
+    {
+      "id": "value",
+      "alias": "Value",
+      "description": "The received payload: raw UTF-8 text when wired to a Text variable, or parsed number / boolean (true, false, on, off) when wired to a numeric or boolean variable.",
+      "value": "any"
+    }
+  ],
+  "fields": [
+    {
+      "id": "channel",
+      "alias": "Channel",
+      "description": "The MQTT channel to receive from, created in Project -> Connections.",
+      "type": "mqtt_channel",
+      "raw_type": "u8",
+      "offset": 0,
+      "size": 1,
+      "required": true
+    }
+  ]
+}

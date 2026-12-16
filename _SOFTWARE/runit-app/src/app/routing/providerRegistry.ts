@@ -46,6 +46,7 @@ export function buildProviderRegistry(inputs: {
   }
   for (const p of live) add(p.id, 'board', providerTypeLabel(p.type))
   for (const s of project.settings.gatt ?? []) for (const c of s.characteristics) add(c.provider, 'way', providerTypeLabel(PROV_TYPE.ble))
+  for (const ch of project.settings.mqttChannels ?? []) add(ch.provider, 'way', providerTypeLabel(PROV_TYPE.mqtt))
   // Unnamed providers of one kind are told apart by a number, in the order of their ids.
   const kinds = new Map<string, number[]>()
   for (const h of held.filter((o) => !o.given).sort((a, b) => a.id - b.id)) kinds.set(h.base, [...(kinds.get(h.base) ?? []), h.id])

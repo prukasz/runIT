@@ -131,6 +131,17 @@ export interface GattService {
 }
 
 /**
+ * A custom MQTT channel the project adds (`provider_mqtt.json`, `SYS_DATA_PROVIDER_TYPE_MQTT`):
+ * its provider id, publish topic, subscribe topic filter, and whether it carries framed runIT packets.
+ */
+export interface MqttChannel {
+  readonly provider: number
+  readonly pubTopic: string
+  readonly subTopic: string
+  readonly framed: boolean
+}
+
+/**
  * The board's settings the project keeps: each is written as its settings record (a section of the stored project, so it is
  * applied at every start). A setting left out is not written: the board keeps its own.
  */
@@ -141,6 +152,8 @@ export interface ProjectSettings {
   readonly tables: Readonly<Record<string, readonly SettingsRow[]>>
   /** The user's GATT services. */
   readonly gatt?: readonly GattService[]
+  /** The user's custom MQTT pub/sub channels. */
+  readonly mqttChannels?: readonly MqttChannel[]
 }
 
 export const emptySettings = (): ProjectSettings => ({ values: {}, tables: {} })
@@ -302,6 +315,9 @@ const isBleLink = (l: unknown): l is BleBoardLink => isObject(l)
 const isLink = (l: unknown): l is BoardLink => isObject(l) && (l.board === undefined || Number.isInteger(l.board))
   && ((l.kind === 'uart' && isWire(l.wire)) || (l.kind === 'ble' && isBleLink(l.link)))
 
+const isMqttChannel = (c: unknown): c is MqttChannel => isObject(c)
+  && Number.isInteger(c.provider) && typeof c.pubTopic === 'string' && typeof c.subTopic === 'string' && typeof c.framed === 'boolean'
+
 const readWifi = (raw: unknown): ProjectWifi | 'bad' | undefined => {
   if (raw === undefined) return undefined
   return isObject(raw) && typeof raw.ssid === 'string' && typeof raw.password === 'string' ? { ssid: raw.ssid, password: raw.password } : 'bad'
@@ -342,7 +358,8 @@ const readProject = (data: Record<string, unknown>): ParseResult => {
   }
   const settings = data.settings ?? emptySettings()
   if (!isObject(settings) || !isObject(settings.values ?? {}) || !isObject(settings.tables ?? {})
-    || (settings.gatt !== undefined && !Array.isArray(settings.gatt))) {
+    || (settings.gatt !== undefined && !Array.isArray(settings.gatt))
+    || (settings.mqttChannels !== undefined && (!Array.isArray(settings.mqttChannels) || !settings.mqttChannels.every(isMqttChannel)))) {
     return { ok: false, error: "The board settings of the project are not readable." }
   }
   const rawBoards = data.boards ?? []

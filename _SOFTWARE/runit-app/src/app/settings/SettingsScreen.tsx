@@ -22,7 +22,7 @@ import { hexNumber } from '@ui/hex'
  */
 
 /** Source badge plus fixed-position Apply and Revert buttons (never shifting when values change). */
-function SourceBar({ source, differs, kept, connected, busy, onApply, onDrop }: {
+export function SourceBar({ source, differs, kept, connected, busy, onApply, onDrop }: {
   source: SettingSource; differs: boolean; kept: boolean; connected: boolean; busy: boolean; onApply: () => void; onDrop: () => void
 }) {
   const canApply = connected && (differs || (!kept && source === 'project'))

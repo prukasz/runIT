@@ -35,6 +35,8 @@ export interface BlockContext {
   readonly actionName: (id: number) => string | undefined
   /** The project's screens (Screens view), by their names. */
   readonly screens: readonly { readonly id: number; readonly name: string }[]
+  /** The project's custom MQTT channels (Project -> Connections), by provider id. */
+  readonly mqttChannels?: readonly { readonly id: number; readonly name: string; readonly pubTopic: string; readonly subTopic: string }[]
   readonly language: (type: string) => ExpressionLanguage | undefined
   /** The board has the device suspended now (safe state, a fault, a SUSPEND): its blocks say so. Unknown (no board): false. */
   readonly deviceSuspended?: (id: number) => boolean
@@ -220,7 +222,7 @@ export const sentBy = (ctx: Pick<BlockContext, 'catalog' | 'project'>, source: S
 /** Whether a pin takes what is sent: the enables a boolean or a number, an input by its kind, an output only a variable. */
 export const fits = (pin: ConcretePin | undefined, side: PinTarget['side'], sent: Sent, source: Source): boolean => {
   if (side === 'en') return sent === 'number' || sent === 'bool'
-  if (side === 'out') return source.kind === 'variable' && sent !== 'object'
+  if (side === 'out') return source.kind === 'variable' && (sent !== 'object' || pin?.pin.value === 'any')
   if (!pin) return false
   if (pin.pin.value === 'object') return true
   // A cell names an element of a folder: only a variable path can.
@@ -264,6 +266,7 @@ export const fieldText = (ctx: BlockContext, block: BlockInstance, field: Field)
   if (field.type === 'event') return ctx.eventName(deviceOf(), raw) ?? String(raw)
   if (field.type === 'action') return ctx.actionName(raw) ?? `action ${raw}`
   if (field.type === 'screen') return ctx.screens.find((s) => s.id === raw)?.name ?? 'a removed screen'
+  if (field.type === 'mqtt_channel') return ctx.mqttChannels?.find((c) => c.id === raw)?.name ?? 'a removed MQTT channel'
   return numberText(raw, field.unit)
 }
 

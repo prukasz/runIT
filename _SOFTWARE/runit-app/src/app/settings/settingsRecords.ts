@@ -3,6 +3,7 @@ import type { LinkDefinitions, ServiceCatalog } from '@backend'
 import type { Section } from '../devices/devices'
 import type { ProjectSettings } from '../project/projectFile'
 import { gattRecord } from './gatt'
+import { mqttChannelRecord, mqttChannelsRecordId } from './mqttChannels'
 import { boardSettingSections, POWER_PD_KEY, powerPdValues, tableArgs } from './settings'
 import type { BoardPowerSettings } from './settings'
 
@@ -32,6 +33,9 @@ export const settingsRecords = (
       }),
       ...(section.record?.editor === 'ble' && settings.gatt ? [{ id: section.record.id, frames: gattRecord(defs, catalog, settings.gatt) }] : []),
     ].filter((s) => s.frames.length > 0))
+  const mqtt = settings.mqttChannels && settings.mqttChannels.length > 0
+    ? [{ id: mqttChannelsRecordId(), frames: mqttChannelRecord(defs, catalog, settings.mqttChannels) }]
+    : []
   // The settings of one service kept as one record share its id: their frames are one section.
-  return [...sections.reduce((byId, s) => byId.set(s.id, { id: s.id, frames: [...(byId.get(s.id)?.frames ?? []), ...s.frames] }), new Map<number, Section>()).values()]
+  return [...[...sections, ...mqtt].reduce((byId, s) => byId.set(s.id, { id: s.id, frames: [...(byId.get(s.id)?.frames ?? []), ...s.frames] }), new Map<number, Section>()).values()]
 }

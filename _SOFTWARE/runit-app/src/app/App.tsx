@@ -38,6 +38,7 @@ import { setProviderName, useBoardSettings } from './settings/useBoardSettings'
 import { AppSettingsScreen } from './appSettings/AppSettingsScreen'
 import { useAppPrefs } from './appSettings/AppPrefs'
 import { SettingsScreen, SettingsSection } from './settings/SettingsScreen'
+import { MqttChannelsSection } from './settings/MqttChannelsCard'
 import { APP_TAB, BOARDS_TAB, CONNECTIONS_TAB, DISPLAY_TAB, I2C_TAB, POWER_TAB, SPI_TAB, UART_TAB, WIFI_MQTT_TAB, PROJECT_TAB, ProjectTabs, projectSections, sectionsOn, sectionTab } from './project/ProjectTabs'
 import { WifiMqttScreen } from './wifi/WifiMqttScreen'
 import { DisplayScreen } from './display/DisplayScreen'
@@ -424,8 +425,8 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
   const connection = useMemo(() => ({ foreign, onWritten: () => { if (ownsConnection) onWritten(projectTag, project.project.powerManager === true) } }), [foreign, ownsConnection, onWritten, projectTag, project.project.powerManager])
   const devices = useDevices({ link, linkState: state, project, profile: boardProfile, remoteContext, onBeforeWrite: remotes?.beginMasterWrite, onAfterWrite: afterProjectWrite, onError: showError, tag: projectTag, connection })
   const validateProgram = useCallback(
-    () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live),
-    [code.engine.catalog, project.project.program, devices.devices, devices.live],
+    () => programDeviceDiagnostics(code.engine.catalog, project.project.program, devices.devices, devices.live, project.project.settings.mqttChannels ?? []),
+    [code.engine.catalog, project.project.program, devices.devices, devices.live, project.project.settings.mqttChannels],
   )
   const screens = useScreens(project, devices, showError, view === 'Screens', link, devices.writtenProgram)
   // The screens the program sets: this board's and, on the main board, the main board's values on the other boards' screens.
@@ -558,7 +559,7 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
   const [wifiReads, setWifiReads] = useState(0)
   const pageSection = view === 'Project' && projectTab.startsWith('settings:') ? tabSettings[0] : undefined
   const pageRead = view === 'Project' && projectTab === CONNECTIONS_TAB
-    ? { disabled: !routing.connected || !!routing.busy, run: () => { void routing.refresh(); setRoutingReads((n) => n + 1) } }
+    ? { disabled: !routing.connected || !!routing.busy, run: () => { void routing.refresh(); void boardSettings.refreshMqttChannels(); setRoutingReads((n) => n + 1) } }
     : view === 'Project' && projectTab === WIFI_MQTT_TAB
     ? { disabled: state !== 'connected', run: () => setWifiReads((n) => n + 1) }
     : pageSection
@@ -1043,7 +1044,8 @@ function Workspace({ perspective, project, mainProgram, mainTwin, remotes, linke
             : view === 'Project' && projectTab.startsWith('settings:') && tabSettings[0]
               ? <SettingsScreen section={tabSettings[0]} state={boardSettings} context={pinContext} nameOf={nameOf} registry={providers} />
             : projectTab === CONNECTIONS_TAB
-                ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)} settings={settingsCards}
+                ? <ConnectionsScreen registry={providers} routing={routing} onName={(id, name) => setProviderName(project, id, name)}
+                    settings={<>{settingsCards}<MqttChannelsSection state={boardSettings} registry={providers} onAfterApply={routing.refresh} /></>}
                     wired={wired} refresh={routingReads} />
                 : projectTab === WIFI_MQTT_TAB
                 ? <WifiMqttScreen link={link} catalog={devices.services.catalog} connected={state === 'connected'} main={main}

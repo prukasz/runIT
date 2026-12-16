@@ -22,6 +22,8 @@
 #include "vm_block_iterate.c"
 #include "vm_block_latch.c"
 #include "vm_block_map.c"
+#include "vm_block_mqtt_recv.c"
+#include "vm_block_mqtt_send.c"
 #include "vm_block_on_event.c"
 #include "vm_block_periodic.c"
 #include "vm_block_random.c"
@@ -50,12 +52,67 @@ err_h vm_screen_adapter_show(uint8_t screen_id) {
   return NULL;
 }
 
+/* Mock of sys_mqtt_link for MQTT_SEND and MQTT_RECV host tests. */
+static uint8_t s_mqtt_tx_channel;
+static char s_mqtt_tx_buf[SYS_MQTT_LINK_RX_MAX + 1u];
+static size_t s_mqtt_tx_len;
+static uint32_t s_mqtt_tx_count;
+static bool s_mqtt_offline;
+
+static uint8_t s_mqtt_rx_channel;
+static uint8_t s_mqtt_rx_buf[SYS_MQTT_LINK_RX_MAX];
+static size_t s_mqtt_rx_len;
+static uint32_t s_mqtt_rx_seq;
+
+err_h sys_mqtt_link_send(uint8_t id, const uint8_t* data, uint32_t len, uint8_t flags, uint32_t wait_ms) {
+  (void)flags;
+  (void)wait_ms;
+  if (s_mqtt_offline) {
+    return ERR_NEW(ERR_MQTT_NOT_CONNECTED);
+  }
+  s_mqtt_tx_channel = id;
+  s_mqtt_tx_len = len < SYS_MQTT_LINK_RX_MAX ? (size_t)len : SYS_MQTT_LINK_RX_MAX;
+  memcpy(s_mqtt_tx_buf, data, s_mqtt_tx_len);
+  s_mqtt_tx_buf[s_mqtt_tx_len] = '\0';
+  s_mqtt_tx_count++;
+  return NULL;
+}
+
+bool sys_mqtt_link_poll_rx(uint8_t id, uint32_t* seq, uint8_t* buf, size_t max_len, size_t* out_len) {
+  if (id != s_mqtt_rx_channel || s_mqtt_rx_seq == 0u || *seq == s_mqtt_rx_seq) {
+    return false;
+  }
+  size_t n = s_mqtt_rx_len < max_len ? s_mqtt_rx_len : max_len;
+  memcpy(buf, s_mqtt_rx_buf, n);
+  *out_len = n;
+  *seq = s_mqtt_rx_seq;
+  return true;
+}
+
+static void mqtt_inject_rx(uint8_t channel, const char* text) {
+  s_mqtt_rx_channel = channel;
+  s_mqtt_rx_len = strlen(text);
+  if (s_mqtt_rx_len > SYS_MQTT_LINK_RX_MAX) {
+    s_mqtt_rx_len = SYS_MQTT_LINK_RX_MAX;
+  }
+  memcpy(s_mqtt_rx_buf, text, s_mqtt_rx_len);
+  s_mqtt_rx_seq++;
+}
+
 void setUp(void) {
   vmh_clean();
   s_action = 0;
   s_actions = 0;
   s_screen = 0;
   s_shows = 0;
+  s_mqtt_tx_channel = 0;
+  s_mqtt_tx_buf[0] = '\0';
+  s_mqtt_tx_len = 0;
+  s_mqtt_tx_count = 0;
+  s_mqtt_offline = false;
+  s_mqtt_rx_channel = 0;
+  s_mqtt_rx_len = 0;
+  s_mqtt_rx_seq = 0;
 }
 
 void tearDown(void) {
@@ -1027,6 +1084,84 @@ static void test_on_event_pulses_on_the_pass_of_a_matching_event_with_its_value(
   TEST_ASSERT_EQUAL_INT32(33, vmh_get_i32(value, 0));
 }
 
+/* ---- MQTT_SEND, MQTT_RECV ---- */
+
+static void test_mqtt_send_publishes_on_rising_edge_and_ignores_offline(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t en = vmh_b(&p, false), val = vmh_f(&p, 23.5f), eno = vmh_b(&p, false);
+  static const vm_block_mqtt_send_data_t cfg = {.channel = 0x10u};
+  const vmh_blk_t b = {.type = VM_BLK_MQTT_SEND, .nin = 1, .in = {vmh_pin(&p, val)}, .nen = 1, .en = {vmh_pin(&p, en)},
+                       .state = &cfg, .state_len = sizeof(cfg), .has_eno = true, .eno = eno};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(0, s_mqtt_tx_count);
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(1, s_mqtt_tx_count);
+  TEST_ASSERT_EQUAL_UINT8(0x10u, s_mqtt_tx_channel);
+  TEST_ASSERT_EQUAL_STRING("23.5", s_mqtt_tx_buf);
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+
+  vmh_pass();  // stays high: does not fire again
+  TEST_ASSERT_EQUAL_UINT32(1, s_mqtt_tx_count);
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+
+  // Offline: ENO stays false without faulting the block.
+  s_mqtt_offline = true;
+  TEST_ASSERT_NULL(vmh_write_b(en, false));
+  vmh_pass();
+  TEST_ASSERT_NULL(vmh_write_b(en, true));
+  vmh_pass();
+  TEST_ASSERT_EQUAL_UINT32(1, s_mqtt_tx_count);
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+}
+
+static void test_mqtt_send_with_no_channel_rejects_the_program(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t val = vmh_i32(&p, 1);
+  static const vm_block_mqtt_send_data_t cfg = {.channel = 0u};
+  const vmh_blk_t b = {.type = VM_BLK_MQTT_SEND, .nin = 1, .in = {vmh_pin(&p, val)},
+                       .state = &cfg, .state_len = sizeof(cfg)};
+  vmh_block(&p, &b);
+  err_h err = vmh_load(&p);
+  TEST_ASSERT_NOT_NULL(err);
+  err_free(err);
+}
+
+static void test_mqtt_recv_pulses_and_parses_numbers_and_keywords(void) {
+  vmh_prog_t p;
+  vmh_init(&p);
+  const uint16_t out = vmh_f(&p, 0.0f), eno = vmh_b(&p, false);
+  static const vm_block_mqtt_recv_data_t cfg = {.channel = 0x11u};
+  const vmh_blk_t b = {.type = VM_BLK_MQTT_RECV, .nout = 1, .out = {out},
+                       .state = &cfg, .state_len = sizeof(cfg), .has_eno = true, .eno = eno};
+  vmh_block(&p, &b);
+  vmh_start_scan(&p);
+
+  vmh_pass();
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+
+  mqtt_inject_rx(0x11u, "42.25");
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_FLOAT(42.25f, vmh_get_f(out, 0));
+
+  vmh_pass();  // no newer message: ENO drops, value stays
+  TEST_ASSERT_FALSE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_FLOAT(42.25f, vmh_get_f(out, 0));
+
+  mqtt_inject_rx(0x11u, "true");
+  vmh_pass();
+  TEST_ASSERT_TRUE(vmh_get_b(eno));
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, vmh_get_f(out, 0));
+}
+
 int main(void) {
   vmh_boot();
   UNITY_BEGIN();
@@ -1072,5 +1207,8 @@ int main(void) {
   RUN_TEST(test_show_screen_shows_its_screen_once_per_rising_enable);
   RUN_TEST(test_show_screen_with_no_screen_rejects_the_program);
   RUN_TEST(test_on_event_pulses_on_the_pass_of_a_matching_event_with_its_value);
+  RUN_TEST(test_mqtt_send_publishes_on_rising_edge_and_ignores_offline);
+  RUN_TEST(test_mqtt_send_with_no_channel_rejects_the_program);
+  RUN_TEST(test_mqtt_recv_pulses_and_parses_numbers_and_keywords);
   return UNITY_END();
 }

@@ -85,6 +85,15 @@ function FieldInput({ field, block, blocks, onChange }: { field: Field; block: B
     case 'screen':
       // A screen by its name; one removed from the project is said so, never by its ID.
       return choose(blocks.ctx.screens.map((s) => ({ value: String(s.id), label: s.name })), undefined, () => 'A removed screen')
+    case 'mqtt_channel':
+      return choose(
+        (blocks.ctx.mqttChannels ?? []).map((c) => {
+          const topics = [c.pubTopic && `TX: ${c.pubTopic}`, c.subTopic && `RX: ${c.subTopic}`].filter(Boolean).join(' · ')
+          return { value: String(c.id), label: c.name, ...(topics ? { description: topics } : {}) }
+        }),
+        undefined,
+        () => 'A removed MQTT channel',
+      )
     case 'string':
       return <TextField aria-label={field.alias} value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value || undefined)} />
     default:
@@ -231,8 +240,11 @@ export function BlockDetails({ blocks, code }: { blocks: BlocksState; code: Code
               )}
               {settingsOnly.map((field) => {
                 const wired = wiredField(field.id)
+                const emptyMqtt = field.type === 'mqtt_channel' && (blocks.ctx.mqttChannels?.length ?? 0) === 0
+                  ? 'No MQTT channels in this project yet: add one in Project → Connections.'
+                  : undefined
                 return (
-                  <FormRow key={field.id} label={field.alias} note={field.description} hint={wired ? `Read from ${wired} while wired.` : field.hints.find((h) => h.text)?.text}>
+                  <FormRow key={field.id} label={field.alias} note={field.description} hint={wired ? `Read from ${wired} while wired.` : emptyMqtt ?? field.hints.find((h) => h.text)?.text}>
                     <FieldInput field={field} block={block} blocks={blocks} onChange={(v) => setValue(field.id, v)} />
                     <FieldError>{fieldProblem(field.id)}</FieldError>
                   </FormRow>

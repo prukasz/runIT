@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { bleTableCall, decodeBleTable, PROVIDER_COMMANDS, serviceCall, Services } from '@backend'
+import { bleTableCall, decodeBleTable, decodeMqttTopic, mqttProviderTopicRequest, PROVIDER_COMMANDS, serviceCall, Services } from '@backend'
 import type { FieldValues, LiveGattService, RunitLink, ServiceCall } from '@backend'
 import { errorText } from '@ui/components'
 import { editTracked, redoTracked, resetTracked, startTracked, undoTracked } from '../project/history'
 import type { TrackedHistory } from '../project/history'
-import type { GattService, ProjectSettings, SettingsRow } from '../project/projectFile'
+import type { GattService, MqttChannel, ProjectSettings, SettingsRow } from '../project/projectFile'
 import type { useProject } from '../project/useProject'
 import { bleProviders, gattApply, gattProblems, sameGatt } from './gatt'
+import { customMqttProviderRows, mqttChannelApply, mqttChannelProblems, sameMqttChannels } from './mqttChannels'
+import type { LiveMqttChannel } from './mqttChannels'
 import { boardSettingSections, groupDefaults, groupValues, sameRows, sameValues, tableArgs, tableRows } from './settings'
 import type { BoardPowerSettings, SettingGroup, SettingSection, SettingTable } from './settings'
 
@@ -32,7 +34,13 @@ export interface LiveSettings {
   readonly gatt?: readonly LiveGattService[]
   /** The ids of the board's providers of type BLE. */
   readonly bleProviders?: readonly number[]
+  /** The ids of the board's non-system providers of type MQTT. */
+  readonly mqttProviders?: readonly number[]
+  /** Live custom MQTT channels read back from the board. */
+  readonly mqttChannels?: readonly LiveMqttChannel[]
 }
+
+const MQTT_CHANNELS_KEY = 'MQTT_CHANNELS'
 
 /** Where a setting's values come from: the project, the board (the project keeps none), or nowhere yet. */
 export type SettingSource = 'project' | 'board' | 'none'
@@ -100,11 +108,39 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
     return ok
   }, [services, link.defs, onError])
 
+  /** Reads custom (non-system) MQTT providers and their pub/sub topics from the board. */
+  const readMqttChannels = useCallback(async (userAction = false): Promise<boolean> => {
+    try {
+      const providers = await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)
+      const rows = customMqttProviderRows(services.catalog, providers.data)
+      const channels: LiveMqttChannel[] = []
+      for (const row of rows) {
+        const pubRaw = await link.request(mqttProviderTopicRequest(services.catalog, row.provider, 'pub', 'read'))
+        const subRaw = await link.request(mqttProviderTopicRequest(services.catalog, row.provider, 'sub', 'read'))
+        channels.push({
+          provider: row.provider,
+          pubTopic: decodeMqttTopic(pubRaw),
+          subTopic: decodeMqttTopic(subRaw),
+          framed: row.framed,
+        })
+      }
+      setLive((l) => ({ ...l, mqttProviders: rows.map((r) => r.provider), mqttChannels: channels }))
+      setError(MQTT_CHANNELS_KEY, undefined)
+      return true
+    } catch (failure) {
+      const msg = `Reading MQTT channels: ${errorText(failure)}`
+      setError(MQTT_CHANNELS_KEY, msg)
+      if (userAction) onError?.(msg)
+      return false
+    }
+  }, [services, link, onError])
+
   const read = useCallback(async (section?: SettingSection, userAction = false) => {
     let ok = true
     for (const s of section ? [section] : readable) ok = (await readSection(s, userAction)) && ok
+    if (!section) ok = (await readMqttChannels(userAction)) && ok
     return ok
-  }, [readable, readSection])
+  }, [readable, readSection, readMqttChannels])
 
   // Read as soon as the link is up; what was shown of another board is dropped. A board that has just powered up may not answer
   // every section yet (its services still start), so the sections that failed are read again a few times.
@@ -116,16 +152,18 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
     let alive = true
     void (async () => {
       let pending = readable
-      for (let attempt = 0; alive && pending.length > 0 && attempt < 5; attempt++) {
+      let needMqtt = true
+      for (let attempt = 0; alive && (pending.length > 0 || needMqtt) && attempt < 5; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, 1500))
         if (!alive) return
         const failed: SettingSection[] = []
         for (const s of pending) if (!(await readSection(s, false))) failed.push(s)
         pending = failed
+        if (needMqtt && await readMqttChannels(false)) needMqtt = false
       }
     })()
     return () => { alive = false }
-  }, [connected, readable, readSection])
+  }, [connected, readable, readSection, readMqttChannels])
 
   const editSettings = useCallback((change: (s: ProjectSettings) => ProjectSettings, key?: string) =>
     project.edit((p) => ({ ...p, settings: change(p.settings) }), key), [project])
@@ -228,6 +266,45 @@ export function useBoardSettings(link: RunitLink, connected: boolean, project: P
       void send(section.service.id, gattApply(link.defs, services.catalog, live.bleProviders, settings.gatt), section)
     },
     dropGatt: () => editSettings(({ gatt: _, ...s }) => s),
+
+    /* ---- custom MQTT channels ---- */
+    mqttChannelsSource: (): SettingSource => (settings.mqttChannels ? 'project' : 'none'),
+    mqttChannels: (): readonly MqttChannel[] => settings.mqttChannels ?? [],
+    mqttChannelsDiffers: (): boolean => settings.mqttChannels !== undefined && live.mqttChannels !== undefined && !sameMqttChannels(settings.mqttChannels, live.mqttChannels),
+    changeMqttChannels: (channels: readonly MqttChannel[]) => editSettings((s) => ({ ...s, mqttChannels: channels }), 'setting:mqttChannels'),
+    applyMqttChannels: (onAfter?: () => Promise<void> | void) => {
+      const channels = settings.mqttChannels
+      if (channels === undefined) return
+      const problems = mqttChannelProblems(channels, (id) => project.project.providerNames?.[id] ?? '')
+      if (problems.length > 0) {
+        setError(MQTT_CHANNELS_KEY, problems[0])
+        onError?.(problems[0]!)
+        return
+      }
+      void (async () => {
+        setBusy(MQTT_CHANNELS_KEY)
+        try {
+          const have = live.mqttProviders ?? customMqttProviderRows(services.catalog, (await services.call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)).data).map((r) => r.provider)
+          for (const c of mqttChannelApply(link.defs, services.catalog, have, channels)) await services.send(c)
+          setError(MQTT_CHANNELS_KEY, undefined)
+        } catch (failure) {
+          const msg = `Writing MQTT channels: ${errorText(failure)}`
+          setError(MQTT_CHANNELS_KEY, msg)
+          onError?.(msg)
+        } finally {
+          setBusy(undefined)
+        }
+        await readMqttChannels(false)
+        await onAfter?.()
+      })()
+    },
+    dropMqttChannels: () => editSettings(({ mqttChannels: _, ...s }) => s),
+    refreshMqttChannels: () => readMqttChannels(false),
+    readMqttChannels: () => {
+      void readMqttChannels(true).then((ok) => {
+        if (ok) editSettings(({ mqttChannels: _, ...s }) => s)
+      })
+    },
 
     /** Re-reads what is currently on the board into `live` without dropping project overrides (e.g. after toolbar Write). */
     refresh: () => read(undefined, false),

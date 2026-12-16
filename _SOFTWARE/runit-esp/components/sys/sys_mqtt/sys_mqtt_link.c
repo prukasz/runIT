@@ -33,6 +33,9 @@ typedef struct {
     char pub_topic[SYS_MQTT_LINK_TOPIC_MAX];
     char sub_topic[SYS_MQTT_LINK_TOPIC_MAX];
     char peer[MQTT_PEER_MAX]; /* the level the filter's last "+" took from the last message in; "" until one comes */
+    uint8_t last_rx[SYS_MQTT_LINK_RX_MAX];
+    uint16_t last_rx_len;
+    uint32_t rx_seq;
     sys_mqtt_link_rx_t rx;
     void *ctx;
     uint8_t id;
@@ -167,10 +170,12 @@ static sys_mqtt_link_channel_t *free_channel_locked(void)
 
 /* The readers of every channel whose subscribe filter `topic` (`len` bytes, no NUL) matches, into `rx` / `ctx`, their
  * count returned; each such channel takes the level of its filter's last "+" as its peer ("" when it has none or the
- * level does not fit). */
-static size_t find_readers(const char *topic, size_t len, sys_mqtt_link_rx_t *rx, void **ctx)
+ * level does not fit) and caches the payload for `sys_mqtt_link_poll_rx`. */
+static size_t find_readers(const char *topic, size_t len, const uint8_t *payload, size_t payload_len,
+                           sys_mqtt_link_rx_t *rx, void **ctx)
 {
     size_t count = 0u;
+    size_t cache_len = payload_len < SYS_MQTT_LINK_RX_MAX ? payload_len : SYS_MQTT_LINK_RX_MAX;
     U_MUTEX_GUARD(g_mqtt_link_lock);
     for (size_t i = 0u; i < CONFIG_SYS_MQTT_PROVIDERS_MAX; i++) {
         sys_mqtt_link_channel_t *ch = &s_mgr.channels[i];
@@ -187,6 +192,13 @@ static size_t find_readers(const char *topic, size_t len, sys_mqtt_link_rx_t *rx
             memcpy(ch->peer, level, level_len);
         }
         ch->peer[level_len] = '\0';
+        if (cache_len != 0u && payload != NULL) {
+            memcpy(ch->last_rx, payload, cache_len);
+        }
+        ch->last_rx_len = (uint16_t)cache_len;
+        if (++ch->rx_seq == 0u) {
+            ch->rx_seq = 1u;
+        }
         rx[count] = ch->rx;
         ctx[count] = ch->ctx;
         count++;
@@ -442,7 +454,7 @@ static void on_message(void *ctx, const char *topic, size_t topic_len, const uin
 
     sys_mqtt_link_rx_t rx[CONFIG_SYS_MQTT_PROVIDERS_MAX];
     void *rx_ctx[CONFIG_SYS_MQTT_PROVIDERS_MAX];
-    size_t count = find_readers(topic, topic_len, rx, rx_ctx);
+    size_t count = find_readers(topic, topic_len, payload, payload_len, rx, rx_ctx);
     for (size_t i = 0u; i < count; i++) {
         rx[i](rx_ctx[i], payload, (uint32_t)payload_len);
     }
@@ -700,5 +712,27 @@ err_h sys_mqtt_link_get_topic(uint8_t id, bool pub, char *buf, size_t max_len)
 {
     U_MUTEX_GUARD(g_mqtt_link_lock);
     const sys_mqtt_link_channel_t *ch = find_channel_locked(id);
+    if (ch == NULL) {
+        return ERR_NEW(ERR_MQTT_BAD_ARG);
+    }
     return copy_out(pub ? ch->pub_topic : ch->sub_topic, buf, max_len);
+}
+
+bool sys_mqtt_link_poll_rx(uint8_t id, uint32_t *seq, uint8_t *buf, size_t max_len, size_t *out_len)
+{
+    if (seq == NULL || out_len == NULL || (max_len > 0u && buf == NULL)) {
+        return false;
+    }
+    U_MUTEX_GUARD(g_mqtt_link_lock);
+    const sys_mqtt_link_channel_t *ch = find_channel_locked(id);
+    if (ch == NULL || ch->rx_seq == 0u || ch->rx_seq == *seq) {
+        return false;
+    }
+    size_t n = ch->last_rx_len < max_len ? (size_t)ch->last_rx_len : max_len;
+    if (n > 0u) {
+        memcpy(buf, ch->last_rx, n);
+    }
+    *out_len = n;
+    *seq = ch->rx_seq;
+    return true;
 }

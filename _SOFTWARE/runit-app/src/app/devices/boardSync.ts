@@ -5,6 +5,7 @@ import type { LinkDefinitions, RunitLink, ServiceCatalog } from '@backend'
 import type { ProjectFile } from '../project/projectFile'
 import { programDeviceDiagnostics } from '../code/useBlocks'
 import { bleProviders, gattProblems, gattRemoves } from '../settings/gatt'
+import { customMqttProviders, mqttChannelProblems, mqttChannelRemoves } from '../settings/mqttChannels'
 import { settingsRecords } from '../settings/settingsRecords'
 import { powerManagerSection, powerRecordId } from './boardProfile'
 import { RENDER, screenDisplay, screenProblems, screensOf, screensSection } from '../screens/screens'
@@ -220,7 +221,7 @@ export const staleRecords = (ids: readonly number[], kept: ReadonlySet<number>):
 export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, board: BoardDescriptor, project: ProjectFile, tag: ProjectTag, onProgress?: (p: SyncProgress) => void): Promise<string> => {
   const defs = link.defs
   const problems = [...deviceProblems(project, catalog, board), ...boardProblems(project, link.session?.boardId, catalog),
-    ...gattProblems(project.settings.gatt ?? []), ...writeScreenProblems(project, catalog, board)]
+    ...gattProblems(project.settings.gatt ?? []), ...mqttChannelProblems(project.settings.mqttChannels ?? [], (id) => project.providerNames?.[String(id)] ?? ''), ...writeScreenProblems(project, catalog, board)]
   if (problems.length > 0) throw new Error(problems[0])
   const { settings, screens, sections, program, links, boot } = projectRecords(defs, catalog, board, project)
   const actions: Section[] = project.actions
@@ -248,10 +249,17 @@ export const writeToBoard = async (link: RunitLink, catalog: ServiceCatalog, boa
   onProgress?.({ step: 'Devices', done: 0, total: sections.length })
   await link.request(deviceCall(catalog, catalog.allDevices!, lifecycleOf(catalog).id, DEVICE_COMMANDS.remove, undefined, 'write').request, { timeoutMs: 10_000, label: 'devices REMOVE (sweep)' })
 
-  // The providers the project's BLE record creates may be on the board from the last Write: they go first.
-  if (project.settings.gatt?.length) {
-    const have = bleProviders(catalog, (await new Services(link, catalog).call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)).data)
+  // The providers the project's BLE and MQTT channel records create may be on the board from the last Write: they go first.
+  const provList = (project.settings.gatt?.length || project.settings.mqttChannels !== undefined)
+    ? (await new Services(link, catalog).call(PROVIDER_COMMANDS.service, PROVIDER_COMMANDS.list)).data
+    : undefined
+  if (provList && project.settings.gatt?.length) {
+    const have = bleProviders(catalog, provList)
     for (const call of gattRemoves(catalog, have, project.settings.gatt)) await link.request(call.request, { label: 'BLE provider REMOVE' })
+  }
+  if (provList) {
+    const haveMqtt = customMqttProviders(catalog, provList)
+    for (const call of mqttChannelRemoves(catalog, haveMqtt)) await link.request(call.request, { label: 'MQTT channel REMOVE' })
   }
 
   // Stored in writePlan's order: a Write cut off anywhere leaves the profile only, never two projects mixed.

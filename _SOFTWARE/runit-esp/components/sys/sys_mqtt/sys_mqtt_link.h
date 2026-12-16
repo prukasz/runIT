@@ -26,6 +26,9 @@ extern "C" {
 /** @brief The most bytes of the broker's host name or address, its NUL included. */
 #define SYS_MQTT_LINK_HOST_MAX 64u
 
+/** @brief The most bytes kept per channel for polling the latest received payload (`sys_mqtt_link_poll_rx`). */
+#define SYS_MQTT_LINK_RX_MAX 128u
+
 /**
  * @brief A channel's reader, on the worker task: one message in (`data`, `len`), or with `data` NULL the link's
  * state (`len` != 0: online).
@@ -102,6 +105,14 @@ MUST_USE err_h sys_mqtt_link_set_topic(uint8_t id, bool pub, const char *topic);
 
 /** @brief Channel `id`'s publish (`pub`) or subscribe topic. */
 MUST_USE err_h sys_mqtt_link_get_topic(uint8_t id, bool pub, char *buf, size_t max_len);
+
+/**
+ * @brief Reads the latest message received on channel `id` since `*seq` (0 = any message received so far).
+ * Copies up to `max_len` bytes into `buf`, writes the copied byte count to `*out_len`, and advances `*seq`
+ * to the channel's monotonic message counter. Non-blocking; safe to call from the VM task.
+ * @return true when a newer message was copied; false when no channel `id` is open or no new message arrived.
+ */
+bool sys_mqtt_link_poll_rx(uint8_t id, uint32_t *seq, uint8_t *buf, size_t max_len, size_t *out_len);
 
 #ifdef __cplusplus
 }
