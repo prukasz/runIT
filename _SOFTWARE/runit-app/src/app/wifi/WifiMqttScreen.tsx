@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Lock, Plug, Radio, RefreshCw, Save, ScanSearch, Unplug, Wifi } from 'lucide-react'
 import {
   bundledEnums,
@@ -93,11 +93,13 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
 
   const { ssid, password } = wifi
   const [keepAlive, setKeepAlive] = useState(30)
+  const readingRef = useRef(false)
 
-  const readBoard = useCallback(async () => {
-    if (!connected) return
+  const fetchBoard = useCallback(async (silent: boolean) => {
+    if (!connected || readingRef.current) return
+    readingRef.current = true
     const services = new Services(link, catalog)
-    setBusy('Reading Wi-Fi & MQTT status…')
+    if (!silent) setBusy('Reading Wi-Fi & MQTT status…')
     try {
       const wifiAns = await services.call('WIFI', 'STATUS', undefined, { side: 'read', timeoutMs: 3000 })
       const w = asRecord(wifiAns.value)
@@ -136,11 +138,14 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
       }
       setMqttStatus(nextMqtt)
     } catch (error) {
-      showError(errorText(error))
+      if (!silent) showError(errorText(error))
     } finally {
-      setBusy(undefined)
+      readingRef.current = false
+      if (!silent) setBusy(undefined)
     }
   }, [connected, link, catalog, showError])
+
+  const readBoard = useCallback(() => fetchBoard(false), [fetchBoard])
 
   useEffect(() => {
     if (!connected) {
@@ -155,6 +160,15 @@ export function WifiMqttScreen({ link, catalog, connected, main, wifi = NO_WIFI,
   useEffect(() => {
     if (refresh > 0 && connected) void readBoard()
   }, [refresh, connected, readBoard])
+
+  // Poll silently while Wi-Fi is still joining or board MQTT is enabled and not yet online.
+  const shouldPoll = connected && busy === undefined
+    && (wifiStatus?.state === 1 || (mqttStatus?.enabled === true && !mqttStatus.online))
+  useEffect(() => {
+    if (!shouldPoll) return
+    const timer = window.setInterval(() => { void fetchBoard(true) }, 1500)
+    return () => window.clearInterval(timer)
+  }, [shouldPoll, fetchBoard])
 
   const runAction = async (label: string, fn: () => Promise<string | undefined>) => {
     setBusy(label)

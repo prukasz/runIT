@@ -12,7 +12,28 @@
       "type": "esp32s3_gpio",
       "name": "ESP32-S3 GPIO",
       "config": {},
-      "defaults": []
+      "defaults": [
+        {
+          "kind": "device",
+          "device": 0,
+          "contract": "IO",
+          "command": "MODE",
+          "args": {
+            "pin": 48,
+            "mode": "SYS_IO_MODE_INPUT_PULLDOWN"
+          }
+        },
+        {
+          "kind": "device",
+          "device": 0,
+          "contract": "IO",
+          "command": "MODE",
+          "args": {
+            "pin": 38,
+            "mode": "SYS_IO_MODE_INPUT_PULLDOWN"
+          }
+        }
+      ]
     },
     {
       "id": 1,
@@ -53,7 +74,18 @@
   ],
   "boardDefaults": [],
   "actions": [],
-  "pinAliases": [],
+  "pinAliases": [
+    {
+      "device": 0,
+      "pin": 48,
+      "name": "Onboard RGB LED (v1.0)"
+    },
+    {
+      "device": 0,
+      "pin": 38,
+      "name": "Onboard RGB LED (v1.1)"
+    }
+  ],
   "settings": {
     "values": {},
     "tables": {}

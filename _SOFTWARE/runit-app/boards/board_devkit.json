@@ -90,7 +90,22 @@
       }
     }
   ],
-  "pin_setup": [],
+  "pin_setup": [
+    {
+      "device": 0,
+      "pin": 48,
+      "mode": "SYS_IO_MODE_INPUT_PULLDOWN",
+      "label": "Onboard RGB LED (v1.0)",
+      "description": "Pull-down on ESP32-S3-DevKitC-1 v1.0 WS2812B DIN pin to prevent RF/floating noise from lighting the LED"
+    },
+    {
+      "device": 0,
+      "pin": 38,
+      "mode": "SYS_IO_MODE_INPUT_PULLDOWN",
+      "label": "Onboard RGB LED (v1.1)",
+      "description": "Pull-down on ESP32-S3-DevKitC-1 v1.1 WS2812B DIN pin to prevent RF/floating noise from lighting the LED"
+    }
+  ],
   "reserved_pins": [
     {
       "device": 0,

@@ -72,7 +72,10 @@ describe('a devkit board (board_devkit.json)', () => {
     const { emptyProject } = await import('../../src/app/project/projectFile')
     const board = bundledBoard('devkit')
     expect(board.devices.map((d) => [d.id, d.descriptor])).toEqual([[0, 'device_esp32s3_gpio'], [1, 'device_esp32s3_i2c'], [2, 'device_esp32s3_i2c']])
-    expect(board.pinSetup).toEqual([])
+    expect(board.pinSetup.map((p) => [p.device, p.pin, p.mode])).toEqual([
+      [0, 48, 'SYS_IO_MODE_INPUT_PULLDOWN'],
+      [0, 38, 'SYS_IO_MODE_INPUT_PULLDOWN'],
+    ])
     expect(board.power.rails).toEqual([])
     expect(board.power.input).toBeUndefined()
     expect(defaultReadings(board, true).map((r) => [r.read.command, r.field])).toEqual([['STATUS', 'source'], ['STATUS', 'input_mV']])
